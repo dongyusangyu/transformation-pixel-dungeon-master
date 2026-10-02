@@ -476,6 +476,7 @@ public class Assets {
         public static final String SLIMEMUCUS4    = "sprites/slimemucus4.png";
 		public static final String DECOY    = "sprites/decoy.png";
 		public static final String DRONES    = "sprites/drones.png";
+		public static final String SWEEPER = "sprites/tmobs/sweeper.png";
 		public static final String UES_DRONES = "sprites/UES_drones.png";
         public static final String DRONES1    = "sprites/drones1.png";
         public static final String DRONES2    = "sprites/drones2.png";

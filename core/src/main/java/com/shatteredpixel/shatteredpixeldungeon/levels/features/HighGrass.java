@@ -58,6 +58,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.PetrifiedSeed;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level.Feeling;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
@@ -77,7 +79,8 @@ public class HighGrass {
 		Char ch = Actor.findChar(pos);
 		
 		if (level.map[pos] == Terrain.FURROWED_GRASS){
-			if (ch instanceof Hero && (((Hero) ch).heroClass == HeroClass.HUNTRESS || hero.subClass.is(HeroSubClass.WARDEN))){
+			if (ch instanceof Hero && (((Hero) ch).heroClass == HeroClass.HUNTRESS
+					|| (hero != null && hero.subClass.is(HeroSubClass.WARDEN)))){
 				//Do nothing
 				freezeTrample = true;
 			} else {
@@ -85,7 +88,10 @@ public class HighGrass {
 			}
 			
 		} else {
-			if(hero.pointsNegative(Talent.THORNS_SPRANG)>Random.Int(10) && ch instanceof Hero){
+			if (level instanceof TowerLevel && level.feeling == Feeling.THORNS && ch != null) {
+				Buff.affect(ch, Bleeding.class).set(Random.IntRange(3, 5));
+			}
+			if(hero != null && hero.pointsNegative(Talent.THORNS_SPRANG)>Random.Int(10) && ch instanceof Hero){
 				Buff.affect(ch, Bleeding.class).set(1);
 			}
 			if(hero != null && hero.pointsNegative(Talent.GRASS_MOB)>Random.Int(10)){
@@ -107,12 +113,13 @@ public class HighGrass {
 
 
 			}
-			if (ch instanceof Hero && ((Hero) ch).heroClass == HeroClass.HUNTRESS || hero.subClass.is(HeroSubClass.WARDEN)){
+			if ((ch instanceof Hero && ((Hero) ch).heroClass == HeroClass.HUNTRESS)
+					|| (hero != null && hero.subClass.is(HeroSubClass.WARDEN))){
 				Level.set(pos, Terrain.FURROWED_GRASS);
 				freezeTrample = true;
 			} else {
 				Level.set(pos, Terrain.GRASS);
-				if(ch instanceof Mob && hero.pointsInTalent(Talent.WAKE_SNAKE)>Random.Int(10)){
+				if(ch instanceof Mob && hero != null && hero.pointsInTalent(Talent.WAKE_SNAKE)>Random.Int(10)){
 					Snake mob=new Snake();
 					GameScene.add( mob );
 					AllyBuff.affectAndLoot(mob, hero, Corruption.class);
@@ -173,7 +180,7 @@ public class HighGrass {
 			if (naturalismLevel >= 0) {
 				// Seed, scales from 1/25 to 1/9
 				float lootChance = 1/(25f - naturalismLevel*4f);
-				if(naturalismLevel>0 && hero.hasTalent(Talent.JOURNEY_NATURE)){
+				if(naturalismLevel>0 && hero != null && hero.hasTalent(Talent.JOURNEY_NATURE)){
 					lootChance*=1.5f;
 				}
 
@@ -183,8 +190,15 @@ public class HighGrass {
 					lootChance *= 0.5f;
 				}
 
+				float stoneChance = PetrifiedSeed.stoneInsteadOfSeedChance();
+				if (level instanceof TowerLevel && level.feeling == Feeling.THORNS) {
+					// Boost seeds only, preserving the trinket's absolute runestone drop chance.
+					float multiplier = stoneChance + (1 - stoneChance) * 2.5f;
+					lootChance *= multiplier;
+					stoneChance /= multiplier;
+				}
 				if (Random.Float() < lootChance) {
-					if (Random.Float() < PetrifiedSeed.stoneInsteadOfSeedChance()) {
+					if (Random.Float() < stoneChance) {
 						level.drop(Generator.randomUsingDefaults(Generator.Category.STONE), pos).sprite.drop();
 					} else {
 						level.drop(Generator.random(Generator.Category.SEED), pos).sprite.drop();

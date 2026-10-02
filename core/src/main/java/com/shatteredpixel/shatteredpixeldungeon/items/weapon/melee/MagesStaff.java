@@ -162,6 +162,7 @@ public class MagesStaff extends MeleeWeapon {
 
 	@Override
 	public int buffedVisiblyUpgraded() {
+		if (isCrystalEffectExhausted(Dungeon.hero)) return 0;
 		if (wand != null){
 			return Math.max(super.buffedVisiblyUpgraded(), wand.buffedVisiblyUpgraded());
 		} else {
@@ -263,6 +264,7 @@ public class MagesStaff extends MeleeWeapon {
 			}
 		}
 
+		if (this.wand != null) this.wand.setStaffOwner(null);
 		this.wand = null;
 
 		wand.resinBonus = 0;
@@ -360,6 +362,7 @@ public class MagesStaff extends MeleeWeapon {
 	
 	public void updateWand(boolean levelled){
 		if (wand != null) {
+			wand.setStaffOwner(this);
 			int curCharges = wand.curCharges;
 			wand.level(level());
 			//gives the wand one additional max charge
@@ -440,6 +443,7 @@ public class MagesStaff extends MeleeWeapon {
 		wand = (Wand) bundle.get(WAND);
 		if (wand != null) {
 			wand.maxCharges = Math.min(wand.maxCharges + 1, 10);
+			wand.setStaffOwner(this);
 		}
 	}
 

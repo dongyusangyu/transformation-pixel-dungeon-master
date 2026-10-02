@@ -37,6 +37,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
@@ -182,11 +185,39 @@ public class LiquidMetal extends Item {
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return item instanceof MissileWeapon && !(item instanceof Dart) && !(item instanceof RuneString);
+			return (item instanceof Weapon && ((Weapon) item).hasCrystalEnchantment())
+					|| (item instanceof RingOfKing && ((RingOfKing) item).hasCrystalEnchantment())
+					|| (item instanceof MissileWeapon && !(item instanceof Dart) && !(item instanceof RuneString));
 		}
 
 		@Override
 		public void onSelect( Item item ) {
+			if (item instanceof RingOfKing && ((RingOfKing) item).hasCrystalEnchantment()) {
+				int used = repairCrystalRing((RingOfKing) item, quantity());
+				if (used <= 0) {
+					GLog.w(Messages.get(LiquidMetal.class, "already_fixed"));
+					return;
+				}
+				Catalog.countUses(LiquidMetal.class, used);
+				quantity(quantity() - used);
+				if (quantity() <= 0) detachAll(hero.belongings.backpack);
+				GLog.i(Messages.get(LiquidMetal.class, "apply", used));
+				finishRepairAnimation();
+				return;
+			}
+			if (item instanceof Weapon && ((Weapon) item).hasCrystalEnchantment()) {
+				int used = repairCrystalWeapon((Weapon) item, quantity());
+				if (used <= 0) {
+					GLog.w(Messages.get(LiquidMetal.class, "already_fixed"));
+					return;
+				}
+				Catalog.countUses(LiquidMetal.class, used);
+				quantity(quantity() - used);
+				if (quantity() <= 0) detachAll(hero.belongings.backpack);
+				GLog.i(Messages.get(LiquidMetal.class, "apply", used));
+				finishRepairAnimation();
+				return;
+			}
 			if (item != null && item instanceof MissileWeapon) {
 				MissileWeapon m = (MissileWeapon)item;
 
@@ -236,16 +267,44 @@ public class LiquidMetal extends Item {
 					detachAll(hero.belongings.backpack);
 				}
 
-				curUser.sprite.operate(curUser.pos);
-				Sample.INSTANCE.play(Assets.Sounds.DRINK);
-				updateQuickslot();
-                if (hero != null && hero.hasTalent(Talent.FAST_RELOAD) && hero.heroClass != HeroClass.FRIAR){
-                    Buff.affect(hero, GreaterHaste.class).set(hero.pointsInTalent(Talent.FAST_RELOAD));
-                }
-				curUser.sprite.emitter().start(Speck.factory(Speck.LIGHT), 0.1f, 10);
+				finishRepairAnimation();
 			}
 		}
 	};
+
+	private void finishRepairAnimation() {
+		curUser.sprite.operate(curUser.pos);
+		Sample.INSTANCE.play(Assets.Sounds.DRINK);
+		updateQuickslot();
+		if (hero != null && hero.hasTalent(Talent.FAST_RELOAD) && hero.heroClass != HeroClass.FRIAR) {
+			Buff.affect(hero, GreaterHaste.class).set(hero.pointsInTalent(Talent.FAST_RELOAD));
+		}
+		curUser.sprite.emitter().start(Speck.factory(Speck.LIGHT), 0.1f, 10);
+	}
+
+	//Each unit of metal adds the same total durability, regardless of stack size.
+	static int repairCrystalWeapon(Weapon weapon, int available) {
+		if (!weapon.hasCrystalEnchantment() || available <= 0) return 0;
+		int count = weapon instanceof MissileWeapon ? Math.max(1, weapon.quantity()) : 1;
+		int tier = Math.max(1, weapon.weaponTier());
+		double fullCost = 5d * (tier + 1) * Math.pow(1.35d, weapon.normalCrystalLevel()) * count;
+		double missing = 100d - weapon.crystalDurability();
+		int needed = (int) Math.ceil(fullCost * missing / 100d);
+		int used = Math.min(available, needed);
+		if (used > 0) Crystal.showRepairMessage(weapon.repairCrystal((float) (100d * used / fullCost)), false);
+		return used;
+	}
+
+	static int repairCrystalRing(RingOfKing ring, int available) {
+		if (!ring.hasCrystalEnchantment() || available <= 0) return 0;
+		double fullCost = 5d * (ring.getWeapon().weaponTier() + 1)
+				* Math.pow(1.35d, ring.normalCrystalLevel());
+		double missing = 100d - ring.crystalDurability();
+		int needed = (int) Math.ceil(fullCost * missing / 100d);
+		int used = Math.min(available, needed);
+		if (used > 0) ring.repairCrystal((float) (100d * used / fullCost));
+		return used;
+	}
 
 	static boolean hasMetalLeftAfterReplenishing(float maxToUse, int available) {
 		return Math.ceil(maxToUse) < available;

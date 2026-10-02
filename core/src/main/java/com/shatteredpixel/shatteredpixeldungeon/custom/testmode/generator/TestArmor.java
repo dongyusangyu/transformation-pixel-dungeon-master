@@ -129,7 +129,7 @@ public class TestArmor extends TestGenerator {
     }
 
     @SuppressWarnings("unchecked")
-    private Class<? extends Armor.Glyph>[] glyphList(int category) {
+    static Class<? extends Armor.Glyph>[] glyphList(int category) {
         switch (category) {
             case 1:
                 return (Class<? extends Armor.Glyph>[]) Armor.Glyph.common.clone();
@@ -144,8 +144,16 @@ public class TestArmor extends TestGenerator {
         }
     }
 
-    private int maxEnchantSlots(int category) {
+    private static int maxEnchantSlots(int category) {
         return glyphList(category).length;
+    }
+
+    static int maxGlyphSelection() {
+        int max = 0;
+        for (int category = 1; category <= 4; category++) {
+            max = Math.max(max, maxEnchantSlots(category));
+        }
+        return Math.max(1, max) - 1;
     }
 
     private void clampEnchantSelection() {
@@ -211,17 +219,21 @@ public class TestArmor extends TestGenerator {
                 protected void onChange() {
                     enchant_rarity = getSelectedValue();
                     clampEnchantSelection();
+                    if (o_enchantId != null) o_enchantId.setSelectedValue(enchant_id);
                     updateText();
                 }
             };
             o_enchantRarity.setSelectedValue(enchant_rarity);
             add(o_enchantRarity);
 
-            o_enchantId = new OptionSlider(Messages.get(this, "enchant_id"), "0", "8", 0, 8) {
+            int maxGlyphId = maxGlyphSelection();
+            o_enchantId = new OptionSlider(Messages.get(this, "enchant_id"), "0",
+                    Integer.toString(maxGlyphId), 0, maxGlyphId) {
                 @Override
                 protected void onChange() {
                     enchant_id = getSelectedValue();
                     clampEnchantSelection();
+                    o_enchantId.setSelectedValue(enchant_id);
                     updateText();
                 }
             };

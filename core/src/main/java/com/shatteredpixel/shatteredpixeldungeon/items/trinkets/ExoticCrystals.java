@@ -54,7 +54,7 @@ public class ExoticCrystals extends Trinket {
 			return 0f;
 		} else {
 
-			return 0.125f + 0.125f*level;
+			return 0.2f + 0.2f*level;
 		}
 	}
 

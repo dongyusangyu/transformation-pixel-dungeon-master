@@ -77,6 +77,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.MetalShard;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.EternalPower;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.AlchemyCarbine;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.AlchemyScene;
@@ -93,11 +95,16 @@ import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.IdentityHashMap;
 
 public class QuickRecipe extends Component {
 	
 	private ArrayList<Item> ingredients;
 	private boolean quickAlchemyEnabled = true;
+
+	static boolean enablesQuickAlchemyForWeaponRecipe(Item sampleOutput) {
+		return sampleOutput instanceof AlchemyCarbine;
+	}
 	
 	private ArrayList<ItemSlot> inputs;
 	private QuickRecipe.arrow arrow;
@@ -108,34 +115,41 @@ public class QuickRecipe extends Component {
 	}
 	
 	public QuickRecipe(Recipe r, ArrayList<Item> inputs, final Item output) {
+		this(r, inputs, output, inputs);
+	}
+
+	QuickRecipe(Recipe r, ArrayList<Item> inputs, final Item output,
+			ArrayList<Item> displayInputs) {
+		if (inputs == null || displayInputs == null || inputs.size() != displayInputs.size()) {
+			throw new IllegalArgumentException("Recipe input and display input counts must match");
+		}
 		
 		ingredients = inputs;
 		int cost = r.cost(inputs);
 		boolean hasInputs = true;
+		IdentityHashMap<Item, Integer> reserved = new IdentityHashMap<>();
 		this.inputs = new ArrayList<>();
-		for (final Item in : inputs) {
+		for (int i = 0; i < inputs.size(); i++) {
+			final Item in = inputs.get(i);
+			final Item display = displayInputs.get(i);
 			anonymize(in);
 			ItemSlot curr;
-			curr = new ItemSlot(in) {
+			curr = new ItemSlot(display) {
 				{
 					hotArea.blockLevel = PointerArea.NEVER_BLOCK;
 				}
 
 				@Override
 				protected void onClick() {
-					ShatteredPixelDungeon.scene().addToFront(new WndInfoItem(in));
+					if (display == in || in instanceof EternalPower.Recipe.KineticWeaponPlaceholder) {
+						ShatteredPixelDungeon.scene().addToFront(new WndInfoItem(in));
+					}
 				}
 			};
 
-			int quantity = 0;
 			if (Dungeon.hero != null) {
-				ArrayList<Item> similar = Dungeon.hero.belongings.getAllSimilar(in);
-				for (Item sim : similar) {
-					//if we are looking for a specific item, it must be IDed
-					if (sim.getClass() != in.getClass() || sim.isIdentified())
-						quantity += sim.quantity();
-				}
-				if (quantity < in.quantity()) {
+				ArrayList<Item> similar = Recipe.ingredientCandidates(in, Dungeon.hero.belongings);
+				if (!reserveIngredient(in, similar, reserved)) {
 					curr.sprite.alpha(0.3f);
 					hasInputs = false;
 				}
@@ -181,6 +195,48 @@ public class QuickRecipe extends Component {
 		layout();
 	}
 
+	static boolean reserveIngredient(Item required, ArrayList<Item> candidates,
+			IdentityHashMap<Item, Integer> reserved) {
+		if (required instanceof EternalPower.Recipe.ThrowingHammerMaterial
+				|| required instanceof EternalPower.Recipe.KineticWeaponPlaceholder) {
+			for (Item candidate : candidates) {
+				boolean usedSet = false;
+				for (Item previous : reserved.keySet()) {
+					if (EternalPower.Recipe.sameMissileSet(previous, candidate)) {
+						usedSet = true;
+						break;
+					}
+				}
+				int needed = required instanceof EternalPower.Recipe.KineticWeaponPlaceholder
+						? EternalPower.Recipe.kineticMaterialQuantity(candidate) : required.quantity();
+				if (!usedSet && reserved.getOrDefault(candidate, 0) == 0 && candidate.quantity() >= needed) {
+					reserved.put(candidate, candidate instanceof MissileWeapon ? candidate.quantity() : needed);
+					return true;
+				}
+			}
+			return false;
+		}
+		return reserveQuantity(required.quantity(), candidates, reserved);
+	}
+
+	static boolean reserveQuantity(int required, ArrayList<Item> candidates,
+			IdentityHashMap<Item, Integer> reserved) {
+		IdentityHashMap<Item, Integer> next = new IdentityHashMap<>(reserved);
+		for (Item candidate : candidates) {
+			int available = candidate.quantity() - next.getOrDefault(candidate, 0);
+			int take = Math.min(required, Math.max(0, available));
+			if (take > 0) {
+				next.put(candidate, next.getOrDefault(candidate, 0) + take);
+				required -= take;
+			}
+			if (required == 0) {
+				reserved.putAll(next);
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private QuickRecipe disableQuickAlchemy() {
 		quickAlchemyEnabled = false;
 		arrow.enable(false);
@@ -191,6 +247,19 @@ public class QuickRecipe extends Component {
 		final Recipe recipe;
 		final Class<? extends Item>[] ingredientTypes;
 		final Class<? extends Item> outputType;
+		private IngredientDisplay[] randomModeDisplays;
+		private int[] ingredientQuantities;
+		private boolean useRecipeSampleOutput;
+
+		static class IngredientDisplay {
+			final int image;
+			final int icon;
+
+			IngredientDisplay(int image, int icon) {
+				this.image = image;
+				this.icon = icon;
+			}
+		}
 
 		@SafeVarargs
 		GuideRecipe(Recipe recipe, Class<? extends Item> outputType,
@@ -201,11 +270,86 @@ public class QuickRecipe extends Component {
 		}
 
 		QuickRecipe create() {
+			return create(Dungeon.hero != null && Dungeon.hero.randomMode);
+		}
+
+		QuickRecipe create(boolean randomMode) {
+			ArrayList<Item> inputs = createInputs();
+			return new QuickRecipe(recipe, inputs, previewOutput(inputs),
+					displayInputs(inputs, randomMode));
+		}
+
+		Item previewOutput(ArrayList<Item> inputs) {
+			return useRecipeSampleOutput ? recipe.sampleOutput(inputs)
+					: Reflection.newInstance(outputType);
+		}
+
+		ArrayList<Item> createInputs() {
 			ArrayList<Item> inputs = new ArrayList<>();
-			for (Class<? extends Item> ingredientType : ingredientTypes) {
-				inputs.add(Reflection.newInstance(ingredientType));
+			for (int i = 0; i < ingredientTypes.length; i++) {
+				Item ingredient = Reflection.newInstance(ingredientTypes[i]);
+				if (ingredientQuantities != null) ingredient.quantity(ingredientQuantities[i]);
+				inputs.add(ingredient);
 			}
-			return new QuickRecipe(recipe, inputs, Reflection.newInstance(outputType));
+			return inputs;
+		}
+
+		ArrayList<Item> displayInputs(ArrayList<Item> inputs, boolean randomMode) {
+			if (inputs == null || inputs.size() != ingredientTypes.length) {
+				throw new IllegalArgumentException("Recipe input count must match ingredient count");
+			}
+
+			ArrayList<Item> displayInputs = inputs;
+			if (randomMode && randomModeDisplays != null) {
+				displayInputs = new ArrayList<>();
+				for (int i = 0; i < inputs.size(); i++) {
+					IngredientDisplay display = randomModeDisplays[i];
+					if (display == null) {
+						displayInputs.add(inputs.get(i));
+					} else {
+						displayInputs.add(new DisplayItem(display.image, display.icon));
+					}
+				}
+			}
+			return displayInputs;
+		}
+
+		GuideRecipe randomModeDisplays(IngredientDisplay... displays) {
+			if (displays == null || displays.length != ingredientTypes.length) {
+				throw new IllegalArgumentException("Recipe display count must match ingredient count");
+			}
+			randomModeDisplays = displays;
+			return this;
+		}
+
+		GuideRecipe ingredientQuantities(int... quantities) {
+			if (quantities == null || quantities.length != ingredientTypes.length) {
+				throw new IllegalArgumentException("Recipe quantity count must match ingredient count");
+			}
+			ingredientQuantities = quantities.clone();
+			return this;
+		}
+
+		GuideRecipe useRecipeSampleOutput() {
+			useRecipeSampleOutput = true;
+			return this;
+		}
+	}
+
+	private static class DisplayItem extends Item {
+		DisplayItem(int image, int icon) {
+			this.image = image;
+			this.icon = icon;
+		}
+
+		@Override
+		public boolean isIdentified() {
+			return true;
+		}
+
+		@Override
+		public String info() {
+			return "";
 		}
 	}
 
@@ -222,11 +366,28 @@ public class QuickRecipe extends Component {
 
 	static ArrayList<GuideRecipe> weaponCraftingGuideRecipes() {
 		ArrayList<GuideRecipe> recipes = new ArrayList<>();
+		recipes.add(new GuideRecipe(new EternalPower.Recipe(), EternalPower.class,
+				EternalPower.Recipe.ThrowingHammerMaterial.class,
+				EternalPower.Recipe.KineticWeaponPlaceholder.class,
+				com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfStamina.class)
+				.randomModeDisplays(null,
+						new GuideRecipe.IngredientDisplay(ItemSpriteSheet.WEAPON_HOLDER,
+								ItemSpriteSheet.Icons.SCROLL_ENCHANT),
+					null)
+				.ingredientQuantities(EternalPower.Recipe.THROWING_HAMMER_QUANTITY, 1,
+						EternalPower.Recipe.STAMINA_POTION_QUANTITY)
+				.useRecipeSampleOutput());
 		recipes.add(new GuideRecipe(new Necronomicon.Recipe(), Necronomicon.class,
 				CorpseDust.class, RubbingsTome.class,
 				Necronomicon.AlchemyWandPlaceholder.class));
 		recipes.add(new GuideRecipe(new WandOfCursedFlame.Recipe(), WandOfCursedFlame.class,
-				WandOfMagicMissile.class, WandOfFireblast.class, MetalShard.class));
+				WandOfMagicMissile.class, WandOfFireblast.class, MetalShard.class)
+				.randomModeDisplays(
+						new GuideRecipe.IngredientDisplay(ItemSpriteSheet.WAND_HOLDER,
+								ItemSpriteSheet.Icons.WAND_MAGIC_MISSILE),
+						new GuideRecipe.IngredientDisplay(ItemSpriteSheet.WAND_HOLDER,
+								ItemSpriteSheet.Icons.WAND_FIREBOLT),
+						null));
 		return recipes;
 	}
 	
@@ -450,10 +611,13 @@ public class QuickRecipe extends Component {
 				result.add(new QuickRecipe(new BeaconOfReturning.Recipe()));
 				return result;
 			case 9:
-				for (Recipe.WeaponRecipe recipe : Recipe.weaponRecipes()) {
+				for (Recipe recipe : Recipe.allWeaponRecipes()) {
+					if (recipe instanceof EternalPower.Recipe) continue;
 					ArrayList<Item> inputs = recipe.getIngredients();
-					result.add(new QuickRecipe(recipe, inputs, recipe.sampleOutput(inputs))
-							.disableQuickAlchemy());
+					Item sampleOutput = recipe.sampleOutput(inputs);
+					QuickRecipe quickRecipe = new QuickRecipe(recipe, inputs, sampleOutput);
+					if (!enablesQuickAlchemyForWeaponRecipe(sampleOutput)) quickRecipe.disableQuickAlchemy();
+					result.add(quickRecipe);
 				}
 				for (GuideRecipe recipe : weaponCraftingGuideRecipes()) {
 					result.add(recipe.create());

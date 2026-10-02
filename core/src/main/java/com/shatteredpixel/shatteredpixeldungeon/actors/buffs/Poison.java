@@ -65,8 +65,18 @@ public class Poison extends Buff implements Hero.Doom {
 		this.left = Math.max(duration, left);
 	}
 
+	/** Applies a saved duration without applying BronzeWatch a second time. */
+	void setUnadjusted(float duration) {
+		left = Math.max(duration, left);
+	}
+
 	public void extend( float duration ) {
 		this.left += BronzeWatch.adjustDuration(target, duration);
+	}
+
+	/** Delays the first poison tick without changing its stored duration. */
+	public void delay( float duration ) {
+		postpone(duration);
 	}
 	
 	@Override
@@ -121,7 +131,8 @@ public class Poison extends Buff implements Hero.Doom {
 	public void onDeath() {
 		Badges.validateDeathFromPoison();
 		
-		Dungeon.fail( this );
-		GLog.n( Messages.get(this, "ondeath") );
+		if (Dungeon.fail( this )) {
+			GLog.n( Messages.get(this, "ondeath") );
+		}
 	}
 }

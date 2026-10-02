@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.DeathKnightExecutionMark;
 import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.effects.DeathKnightSlash;
+import com.shatteredpixel.shatteredpixeldungeon.effects.DeathKnightSlash.WaveShape;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.BlastParticle;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -73,6 +74,7 @@ public class DeathKnight extends TowerBoss {
     private static final String PENDING_BANDS = "pending_bands";
     private static final String PENDING_LANDING_CELL = "pending_landing_cell";
     private static final String PENDING_TARGET_CELL = "pending_target_cell";
+    private static final String PENDING_ORIGIN_CELL = "pending_origin_cell";
     private static final String PENDING_PAUSED = "pending_paused";
     private static final String REWARD_DROPPED = "reward_dropped";
     private static final String NOTICE_ANNOUNCED = "notice_announced";
@@ -89,6 +91,7 @@ public class DeathKnight extends TowerBoss {
     private DeathKnightBombardment.Band[] pendingBands = new DeathKnightBombardment.Band[0];
     private int pendingLandingCell = -1;
     private int pendingTargetCell = -1;
+    private int pendingOriginCell = -1;
     private int pendingTurns;
     private int skillIndex;
     private int normalActions;
@@ -376,6 +379,7 @@ public class DeathKnight extends TowerBoss {
         pendingCells = new int[0];
         pendingBands = new DeathKnightBombardment.Band[0];
         pendingLandingCell = -1;
+        pendingOriginCell = -1;
         pendingTurns = 0;
     }
 
@@ -500,6 +504,7 @@ public class DeathKnight extends TowerBoss {
         pendingBands = normalizedBands(bands, pendingCells.length);
         pendingLandingCell = landingCell;
         pendingTargetCell = targetCell;
+        pendingOriginCell = pos;
         pendingTurns = telegraphTurns(skill);
         pendingPaused = false;
         if (sprite instanceof DeathKnightSprite) ((DeathKnightSprite) sprite).charge();
@@ -581,7 +586,28 @@ public class DeathKnight extends TowerBoss {
 
     private void showBombardmentFx() {
         if (sprite == null || sprite.parent == null || pendingCells.length == 0) return;
-        DeathKnightSlash.show(pos, pendingCells, pendingBands);
+        int origin = pendingOriginCell >= 0 ? pendingOriginCell : pos;
+        WaveShape shape;
+        switch (pendingSkill) {
+            case CONE:
+                shape = WaveShape.CONE;
+                break;
+            case CROSS:
+                shape = WaveShape.CROSS;
+                break;
+            case RING:
+                shape = WaveShape.RING;
+                break;
+            case EXECUTION:
+                shape = WaveShape.EXECUTION;
+                break;
+            case SOUL_LINE:
+            case LINE:
+            default:
+                shape = WaveShape.LINE;
+                break;
+        }
+        DeathKnightSlash.show(origin, pendingTargetCell, shape, pendingCells, pendingBands);
     }
 
     private boolean beginLeapResolution(int whiteCell) {
@@ -1175,6 +1201,7 @@ public class DeathKnight extends TowerBoss {
         bundle.put(PENDING_BANDS, bandOrdinals);
         bundle.put(PENDING_LANDING_CELL, pendingLandingCell);
         bundle.put(PENDING_TARGET_CELL, pendingTargetCell);
+        bundle.put(PENDING_ORIGIN_CELL, pendingOriginCell);
         bundle.put(PENDING_PAUSED, pendingPaused);
         bundle.put(REWARD_DROPPED, rewardDropped);
         bundle.put(NOTICE_ANNOUNCED, noticeAnnounced);
@@ -1228,6 +1255,10 @@ public class DeathKnight extends TowerBoss {
                 ? bundle.getInt(PENDING_TARGET_CELL) : -1;
         if (pendingTargetCell < -1 || (Dungeon.level != null
                 && pendingTargetCell >= Dungeon.level.length())) pendingTargetCell = -1;
+        pendingOriginCell = bundle.contains(PENDING_ORIGIN_CELL)
+                ? bundle.getInt(PENDING_ORIGIN_CELL) : pos;
+        if (pendingOriginCell < 0 || (Dungeon.level != null
+                && pendingOriginCell >= Dungeon.level.length())) pendingOriginCell = -1;
         pendingPaused = bundle.getBoolean(PENDING_PAUSED);
         rewardDropped = bundle.getBoolean(REWARD_DROPPED);
         noticeAnnounced = bundle.getBoolean(NOTICE_ANNOUNCED);

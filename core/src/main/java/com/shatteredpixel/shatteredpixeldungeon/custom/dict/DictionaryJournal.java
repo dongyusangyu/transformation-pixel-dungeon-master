@@ -256,6 +256,7 @@ public enum DictionaryJournal {
         MOBS.d.put("tower_dark_mechanical_fist",       DictSpriteSheet.TOWER_DARK_MECHANICAL_FIST);
         MOBS.d.put("tower_myriad_black_shadow",        DictSpriteSheet.TOWER_MYRIAD_BLACK_SHADOW);
         MOBS.d.put("tower_tapir_crocodile",            DictSpriteSheet.TOWER_TAPIR_CROCODILE);
+        MOBS.d.put("tower_sweeper",                    DictSpriteSheet.TOWER_SWEEPER);
         MOBS.d.put("tower_pestilence_knight",          DictSpriteSheet.TOWER_PESTILENCE_KNIGHT);
         MOBS.d.put("tower_death_knight",               DictSpriteSheet.TOWER_DEATH_KNIGHT);
         MOBS.d.put("tower_gentleman_elf",              DictSpriteSheet.TOWER_GENTLEMAN_ELF);
@@ -348,6 +349,9 @@ public enum DictionaryJournal {
         WEAPONS.d.put("melee_soulblade",            EXItemSpriteSheet.SOUL_BLADE);
         WEAPONS.d.put("melee_lakesword",             EXItemSpriteSheet.LAKE_SWORD_SHEATHED);
         WEAPONS.d.put("melee_mountainguard",         EXItemSpriteSheet.MOUNTAIN_GUARD);
+        WEAPONS.d.put("melee_divinewoodstaff",       EXItemSpriteSheet.DIVINE_WOOD_STAFF);
+        WEAPONS.d.put("melee_heavyblade",            EXItemSpriteSheet.HEAVY_BLADE);
+        WEAPONS.d.put("melee_alchemycarbine",       EXItemSpriteSheet.ALCHEMY_CARBINE);
         //duelist ability
         WEAPONS.d.put("duelist_ability",    ItemSpriteSheet.WEAPON_HOLDER);
         //ench & curse
@@ -380,6 +384,7 @@ public enum DictionaryJournal {
         WEAPONS.d.put("missile_trident",    ItemSpriteSheet.TRIDENT);
         WEAPONS.d.put("missile_gungnir",    EXItemSpriteSheet.GUNGNIR);
         WEAPONS.d.put("missile_portableblackhole", EXItemSpriteSheet.PORTABLE_BLACK_HOLE);
+        WEAPONS.d.put("missile_eternalpower", EXItemSpriteSheet.ETERNAL_POWER);
         WEAPONS.d.put("missile_cube",       ItemSpriteSheet.FORCE_CUBE);
         WEAPONS.d.put("missile_spiritbow",  ItemSpriteSheet.SPIRIT_BOW);
         WEAPONS.d.put("missile_tatteki",  ItemSpriteSheet.TATTEKI);

@@ -131,6 +131,15 @@ public class Crossbow extends MeleeWeapon {
 				3*lvl;  //+3 per crossbow level
 	}
 
+	/** Called when a physical dart is launched from this crossbow. */
+	public void onDartFired(Hero shooter) {
+	}
+
+	/** Returns the unidentified-stat representative for darts fired by this weapon. */
+	public Crossbow typicalDartWeapon() {
+		return new Crossbow();
+	}
+
 	public String statsInfo(){
 		if (isIdentified()){
 			return Messages.get(this, "stats_desc", dartMin(), dartMax());

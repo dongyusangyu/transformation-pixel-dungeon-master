@@ -609,6 +609,21 @@ public class TowerBossLevel extends TowerLevel {
 		return false;
 	}
 
+	public String activeBossIdForDeath() {
+		String selectedBossId = encounter.selectedBossId();
+		if (!encounter.bossEncounterStarted() || encounter.bossEncounterDefeated()
+				|| selectedBossId == null) {
+			return null;
+		}
+		for (Mob mob : mobs) {
+			if (mob instanceof TowerBoss && mob.isAlive()
+					&& selectedBossId.equals(((TowerBoss) mob).towerBossId())) {
+				return selectedBossId;
+			}
+		}
+		return null;
+	}
+
 	private TowerBossEncounter.Host encounterHost() {
 		return new TowerBossEncounter.Host() {
 			@Override

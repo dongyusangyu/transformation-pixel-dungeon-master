@@ -67,15 +67,19 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Friendly;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Heavy;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Polarized;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Pressurized;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Sacrificial;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wayward;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wondrous;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blooming;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.CorrosionEnchanted;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Corrupting;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Elastic;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Eldritch;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Kinetic;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Lucky;
@@ -83,7 +87,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Projec
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Sweeping;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Unstable;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Venomous;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vampiric;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vorpal;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RunicBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Scimitar;
@@ -162,6 +168,10 @@ abstract public class Weapon extends KindOfWeapon {
 	protected float availableUsesToID = usesToID()/2f;
 	
 	public Enchantment enchantment;
+	private static final String CRYSTAL_STATE = "crystal_state";
+	protected CrystalState crystalState;
+	private transient RingOfKing crystalRingOwner;
+	private transient Weapon crystalRingAttackWeapon;
 	public boolean enchantHardened = false;
 	public boolean curseInfusionBonus = false;
 	public boolean masteryPotionBonus = false;
@@ -232,11 +242,13 @@ abstract public class Weapon extends KindOfWeapon {
 					damage = trinityEnchant.proc(this, attacker, defender, damage);
 				}
                 if (defender.isAlive() && !becameAlly && ringEnchant != null){
-                    damage = ringEnchant.proc(ring.getWeapon(), attacker, defender, damage);
+                    damage = ring.procEnchantment(this, attacker, defender, damage);
                 }
 				if (defender.isAlive() && !becameAlly) {
 					int dmg = ((Hero) attacker).subClass.is(HeroSubClass.PALADIN) ? 6 : 2;
-					defender.damage(Math.round(dmg * Enchantment.genericProcChanceMultiplier(attacker)), HolyWeapon.INSTANCE, DamageTag.MAGICAL);
+					if (!isCrystalEffectExhausted(attacker)) {
+						defender.damage(Math.round(dmg * Enchantment.genericProcChanceMultiplier(attacker)), HolyWeapon.INSTANCE, DamageTag.MAGICAL);
+					}
 				}
 
 			} else {
@@ -280,7 +292,7 @@ abstract public class Weapon extends KindOfWeapon {
 					damage = trinityEnchant.proc(this, attacker, defender, damage);
 				}
                 if (defender.isAlive() && !becameAlly && ringEnchant != null){
-                    damage = ringEnchant.proc(ring.getWeapon(), attacker, defender, damage);
+                    damage = ring.procEnchantment(this, attacker, defender, damage);
                 }
 			}
 
@@ -354,6 +366,7 @@ abstract public class Weapon extends KindOfWeapon {
 	@Override
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle( bundle );
+		if (crystalState != null) bundle.put(CRYSTAL_STATE, crystalState);
 		bundle.put( USES_LEFT_TO_ID, usesLeftToID );
 		bundle.put( AVAILABLE_USES, availableUsesToID );
 		bundle.put( ENCHANTMENT, enchantment );
@@ -370,6 +383,14 @@ abstract public class Weapon extends KindOfWeapon {
 		usesLeftToID = bundle.getFloat( USES_LEFT_TO_ID );
 		availableUsesToID = bundle.getFloat( AVAILABLE_USES );
 		enchantment = (Enchantment)bundle.get( ENCHANTMENT );
+		crystalState = bundle.contains(CRYSTAL_STATE)
+				? (CrystalState) bundle.get(CRYSTAL_STATE) : null;
+		if (hasCrystalEnchantment() && crystalState == null) {
+			float initial = this instanceof MissileWeapon
+					? ((MissileWeapon) this).normalDurabilityLeft() : CrystalState.MAX_DURABILITY;
+			crystalState = new CrystalState(initial);
+		}
+		if (crystalState != null) crystalState.normalizeAfterLoad();
 		enchantHardened = bundle.getBoolean( ENCHANT_HARDENED );
 		curseInfusionBonus = bundle.getBoolean( CURSE_INFUSION_BONUS );
 		masteryPotionBonus = bundle.getBoolean( MASTERY_POTION_BONUS );
@@ -383,6 +404,8 @@ abstract public class Weapon extends KindOfWeapon {
 		super.reset();
 		usesLeftToID = usesToID();
 		availableUsesToID = usesToID()/2f;
+		if (hasCrystalEnchantment()) crystalState = new CrystalState();
+		else crystalState = null;
 	}
 
 	@Override
@@ -503,10 +526,11 @@ abstract public class Weapon extends KindOfWeapon {
 	}
 
 	public int STRReq(){
+		int effectiveLevel = effectiveWeaponLevel(level());
 		if(hero != null && hasEnchant(Heavy.class,hero)){
-			return STRReq(level()) + randomModeSTRReqOffset + (int)(2*Enchantment.genericProcChanceMultiplier(hero));
+			return STRReq(effectiveLevel) + randomModeSTRReqOffset + (int)(2*Enchantment.genericProcChanceMultiplier(hero));
 		}else{
-		return STRReq(level()) + randomModeSTRReqOffset;}
+		return STRReq(effectiveLevel) + randomModeSTRReqOffset;}
 	}
 
 	public abstract int STRReq(int lvl);
@@ -548,7 +572,7 @@ abstract public class Weapon extends KindOfWeapon {
 		if (hero!=null && hero.hasTalent(Talent.PROTECT_CURSE) && this.cursed){
 			level += hero.pointsInTalent(Talent.PROTECT_CURSE);
 		}
-		return level+super.buffedLvl();
+		return effectiveWeaponLevel(level+super.buffedLvl());
 	}
 	
 	@Override
@@ -581,7 +605,9 @@ abstract public class Weapon extends KindOfWeapon {
 		
 		cursed = false;
 
-		return super.upgrade();
+		Item upgraded = super.upgrade();
+		if (hasCrystalEnchantment()) setCrystalDurability(CrystalState.MAX_DURABILITY);
+		return upgraded;
 	}
 
 	@Override
@@ -632,8 +658,21 @@ abstract public class Weapon extends KindOfWeapon {
 	}
 	
 	public Weapon enchant( Enchantment ench ) {
+		boolean hadCrystal = hasCrystalEnchantment();
 		if (ench == null || !ench.curse()) curseInfusionBonus = false;
 		enchantment = ench;
+		if (ench instanceof Crystal) {
+			if (!hadCrystal || crystalState == null) {
+				float initial = this instanceof MissileWeapon
+						? ((MissileWeapon) this).crystalStartingDurability() : CrystalState.MAX_DURABILITY;
+				crystalState = new CrystalState(initial);
+			}
+		} else if (hadCrystal) {
+			if (this instanceof MissileWeapon && crystalState != null) {
+				((MissileWeapon) this).inheritCrystalDurability(crystalState.durability());
+			}
+			crystalState = null;
+		}
 		updateQuickslot();
 		if (ench != null && isIdentified() && hero != null
 				&& hero.isAlive() && hero.belongings.contains(this)){
@@ -698,6 +737,110 @@ abstract public class Weapon extends KindOfWeapon {
 		return enchantment != null && enchantment.curse();
 	}
 
+	public boolean hasCrystalEnchantment() {
+		return enchantment instanceof Crystal;
+	}
+
+	/** Keeps wear when a scroll changes a weapon while retaining its enchantment. */
+	public void copyCrystalStateFrom(Weapon source) {
+		if (source != null && source.hasCrystalEnchantment() && hasCrystalEnchantment()) {
+			source.crystalDurability();
+			crystalState = source.crystalState.copy();
+		} else {
+			crystalState = null;
+		}
+	}
+
+	public float crystalDurability() {
+		if (!hasCrystalEnchantment()) return CrystalState.MAX_DURABILITY;
+		if (crystalState == null) crystalState = new CrystalState();
+		return crystalState.durability();
+	}
+
+	public float crystalVisualDurability() {
+		if (!hasCrystalEnchantment()) return CrystalState.MAX_DURABILITY;
+		if (crystalState == null) crystalState = new CrystalState();
+		return crystalState.visualDurability();
+	}
+
+	public boolean isCrystalExhausted() {
+		return hasCrystalEnchantment() && crystalState != null && crystalState.exhausted();
+	}
+
+	public boolean isCrystalEffectExhausted(Char attacker) {
+		if (crystalRingOwner != null) return crystalRingOwner.isCrystalExhausted();
+		if (hasCrystalEnchantment()) return isCrystalExhausted();
+		if (!(this instanceof MeleeWeapon) || !usesHeroCrystalEffects(attacker) || hero == null) return false;
+		BodyForm.BodyFormBuff form = hero.buff(BodyForm.BodyFormBuff.class);
+		return form != null && form.enchant() instanceof Crystal && form.isCrystalExhausted();
+	}
+
+	private boolean usesHeroCrystalEffects(Char attacker) {
+		return attacker == hero || attacker instanceof MirrorImage || attacker instanceof ShadowClone.ShadowAlly;
+	}
+
+	private boolean isCrystalLevelExhausted() {
+		if (isCrystalExhausted()) return true;
+		if (!(this instanceof MeleeWeapon) || hasCrystalEnchantment() || hero == null) return false;
+		BodyForm.BodyFormBuff form = hero.buff(BodyForm.BodyFormBuff.class);
+		return form != null && form.enchant() instanceof Crystal && form.isCrystalExhausted();
+	}
+
+	public void setCrystalRingOwner(RingOfKing ring) {
+		crystalRingOwner = ring;
+	}
+
+	public RingOfKing crystalRingOwner() {
+		return crystalRingOwner;
+	}
+
+	public void setCrystalRingAttackWeapon(Weapon weapon) {
+		crystalRingAttackWeapon = weapon;
+	}
+
+	public Weapon crystalRingAttackWeapon() {
+		return crystalRingAttackWeapon;
+	}
+
+	public CrystalState.Change applyCrystalWear(float amount) {
+		if (!hasCrystalEnchantment()) return CrystalState.Change.NONE;
+		if (crystalState == null) crystalState = new CrystalState();
+		CrystalState.Change change = crystalState.wear(amount);
+		if (change != CrystalState.Change.NONE) Item.updateQuickslot();
+		return change;
+	}
+
+	public CrystalState.Change repairCrystal(float amount) {
+		if (!hasCrystalEnchantment()) return CrystalState.Change.NONE;
+		if (crystalState == null) crystalState = new CrystalState();
+		CrystalState.Change change = crystalState.repair(amount);
+		if (change != CrystalState.Change.NONE) Item.updateQuickslot();
+		return change;
+	}
+
+	public void setCrystalDurability(float amount) {
+		setCrystalDurability(amount, false);
+	}
+
+	protected void setCrystalDurability(float amount, boolean wasExhausted) {
+		if (!hasCrystalEnchantment()) return;
+		if (crystalState == null) crystalState = new CrystalState();
+		crystalState.resetTo(amount, wasExhausted);
+		Item.updateQuickslot();
+	}
+
+	public int effectiveWeaponLevel(int level) {
+		return isCrystalLevelExhausted() ? 0 : level;
+	}
+
+	public int normalCrystalLevel() {
+		return level();
+	}
+
+	public Weapon crystalSourceWeapon() {
+		return this;
+	}
+
 	private static ItemSprite.Glowing HOLY = new ItemSprite.Glowing( 0xFFFF00 );
 
 	@Override
@@ -705,6 +848,8 @@ abstract public class Weapon extends KindOfWeapon {
 		if (isEquipped(Dungeon.hero) && !hasCurseEnchant() && Dungeon.hero.buff(HolyWeapon.HolyWepBuff.class) != null
 				&& (Dungeon.hero.subClass != HeroSubClass.PALADIN || enchantment == null)){
 			return HOLY;
+		} else if (enchantment instanceof Crystal) {
+			return ((Crystal) enchantment).glowing(this);
 		} else {
 			return enchantment != null && (cursedKnown || !enchantment.curse()) ? enchantment.glowing() : null;
 		}
@@ -713,15 +858,16 @@ abstract public class Weapon extends KindOfWeapon {
 	public static abstract class Enchantment implements Bundlable {
 
 		public static final Class<?>[] common = new Class<?>[]{
-				Blazing.class, Chilling.class, Kinetic.class, Shocking.class};
+				Blazing.class, Chilling.class, Kinetic.class, Shocking.class,
+				Venomous.class};
 
 		public static final Class<?>[] uncommon = new Class<?>[]{
-				Blocking.class, Blooming.class, Elastic.class,
+				Blocking.class, Blooming.class, Eldritch.class, Elastic.class,
 				Lucky.class, Projecting.class, Unstable.class,
-                CorrosionEnchanted.class};
+				Vorpal.class, CorrosionEnchanted.class};
 
 		public static final Class<?>[] rare = new Class<?>[]{
-				Corrupting.class, Grim.class, Vampiric.class, Sweeping.class};
+				Corrupting.class, Grim.class, Vampiric.class, Sweeping.class, Crystal.class};
 
 		public static final float[] typeChances = new float[]{
 				50, //12.5% each
@@ -732,7 +878,7 @@ abstract public class Weapon extends KindOfWeapon {
 		public static final Class<?>[] curses = new Class<?>[]{
 				Annoying.class, Displacing.class, Dazzling.class, Explosive.class,
 				Sacrificial.class, Wayward.class, Polarized.class, Friendly.class,
-				Heavy.class
+				Heavy.class, Pressurized.class, Wondrous.class
 		};
 
 		private static final long RANDOM_MODE_POOL_SEED = 0x5EED5A11A71E1L;
@@ -829,6 +975,10 @@ abstract public class Weapon extends KindOfWeapon {
                 desc += "\n\n"+Messages.get(this, "runemark");
             }
 			return desc;
+		}
+
+		public String desc(Weapon weapon) {
+			return desc();
 		}
 
 		public boolean curse() {

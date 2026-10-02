@@ -207,9 +207,12 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WarScythe;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Whip;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WornShortsword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.AuxiliaryCore;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.AlchemyCarbine;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.ChainMace;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.DemonTailWhip;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.DivineWoodStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.GreatGreatGreatsword;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.HeavyBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.HundredTonHammer;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.MercuryBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.OracleTerminal;
@@ -223,6 +226,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.TwoHand
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.VenomousSickle;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.Bolas;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.EternalPower;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.FishingSpear;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ForceCube;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.Gungnir;
@@ -554,9 +558,12 @@ public class Generator {
 					RadiantGoldHalberd.class,
 					SoulBlade.class,
 					LakeSword.class,
-					MountainGuard.class
+					MountainGuard.class,
+					DivineWoodStaff.class,
+					HeavyBlade.class,
+					AlchemyCarbine.class
 			};
-			WEP_T6.defaultProbs = new float[]{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1};
+			WEP_T6.defaultProbs = new float[]{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1};
 			WEP_T6.probs = WEP_T6.defaultProbs.clone();
 			
 			//see Generator.randomArmor
@@ -634,9 +641,10 @@ public class Generator {
 
 			MIS_T6.classes = new Class<?>[]{
 					Gungnir.class,
-					PortableBlackHole.class
+					PortableBlackHole.class,
+					EternalPower.class
 			};
-			MIS_T6.defaultProbs = new float[]{ 1, 1 };
+			MIS_T6.defaultProbs = new float[]{ 1, 1, 1 };
 			MIS_T6.probs = MIS_T6.defaultProbs.clone();
 			
 			FOOD.classes = new Class<?>[]{

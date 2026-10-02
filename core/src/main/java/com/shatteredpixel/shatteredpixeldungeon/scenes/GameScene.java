@@ -51,6 +51,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Snake;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BannerSprites;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
+import com.shatteredpixel.shatteredpixeldungeon.effects.CheckedCell;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.EmoIcon;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
@@ -58,6 +59,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Pushing;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Ripple;
 import com.shatteredpixel.shatteredpixeldungeon.effects.SpellSprite;
+import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShadowParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
@@ -232,6 +234,8 @@ public class GameScene extends PixelScene {
 	private Group floorEmitters;
 	private Group emitters;
 	private Group effects;
+	private Group checkedCells;
+	private Group targetedCells;
 	private Group gases;
 	private Group spells;
 	private Group statuses;
@@ -371,6 +375,9 @@ public class GameScene extends PixelScene {
 		for (Mob mob : level.mobs) {
 			addMobSprite( mob );
 		}
+		for (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot record : level.sweeperReboots) {
+			showSweeperReboot(record);
+		}
 
 		raisedTerrain = new RaisedTerrainTilemap();
 		add( raisedTerrain );
@@ -410,6 +417,16 @@ public class GameScene extends PixelScene {
 		add( spells );
 
 		add(overFogEffects);
+
+		checkedCells = new Group();
+		add(checkedCells);
+
+		targetedCells = new Group();
+		add(targetedCells);
+		for (TargetedCell cell : TargetedCell.cells.valueList()) {
+			cell.reset(cell.pos, cell.time);
+			targetedCells.add(cell);
+		}
 
 		statuses = new Group();
 		add( statuses );
@@ -620,7 +637,7 @@ public class GameScene extends PixelScene {
 			case DESCEND:
 			case FALL:
 				if (Dungeon.hero.isAlive()) {
-					Badges.validateNoKilling();
+					Badges.validateNoKilling(Dungeon.branch);
 				}
 				break;
 		}
@@ -766,40 +783,12 @@ public class GameScene extends PixelScene {
 				WndHero.lastIdx = 1;
 			}
 
-			switch (level.feeling) {
-				case CHASM:
-					GLog.w(level.feeling.desc());
-					Notes.add(Notes.Landmark.CHASM_FLOOR);
-					break;
-				case WATER:
-					GLog.w(level.feeling.desc());
-					Notes.add(Notes.Landmark.WATER_FLOOR);
-					break;
-				case GRASS:
-					GLog.w(level.feeling.desc());
-					Notes.add(Notes.Landmark.GRASS_FLOOR);
-					break;
-				case DARK:
-					GLog.w(level.feeling.desc());
-					Notes.add(Notes.Landmark.DARK_FLOOR);
-					break;
-				case LARGE:
-					GLog.w(level.feeling.desc());
-					Notes.add(Notes.Landmark.LARGE_FLOOR);
-					break;
-				case TRAPS:
-					GLog.w(level.feeling.desc());
-					Notes.add(Notes.Landmark.TRAPS_FLOOR);
-					break;
-				case SECRETS:
-					GLog.w(level.feeling.desc());
-					Notes.add(Notes.Landmark.SECRETS_FLOOR);
-					break;
-				case SKY_ISLAND:
-				case BARREN:
-				case CHAOS:
-					GLog.w(level.feeling.desc());
-					break;
+			if (level.feeling != Level.Feeling.NONE) {
+				GLog.w(level.feeling.desc());
+				Notes.Landmark feelingRecord = Notes.landmarkForFeeling(level.feeling);
+				if (feelingRecord != null) {
+					Notes.add(feelingRecord, Dungeon.depth, Dungeon.branch);
+				}
 			}
             int cnt = 0;
 			for (Mob mob : level.mobs) {
@@ -1337,6 +1326,22 @@ public class GameScene extends PixelScene {
 		scene.addMobSprite( mob );
 	}
 
+	/** A reboot visual is not added to the level's combat mob collection. */
+	public static void showSweeperReboot(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot record) {
+		if (scene == null || !record.isPending()) return;
+		com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Sweeper sweeper = record.sweeper();
+		if (sweeper.sprite == null || sweeper.sprite.parent != scene.mobs) scene.addMobSprite(sweeper);
+		if (sweeper.sprite instanceof com.shatteredpixel.shatteredpixeldungeon.sprites.tmobs.SweeperSprite) {
+			((com.shatteredpixel.shatteredpixeldungeon.sprites.tmobs.SweeperSprite)sweeper.sprite).showRebootProgress(record.remainingTurns());
+		}
+	}
+
+	public static void restoreSweeperSprite(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Sweeper sweeper) {
+		if (sweeper.sprite != null) sweeper.sprite.killAndErase();
+		sweeper.sprite = null;
+		if (scene != null) scene.addMobSprite(sweeper);
+	}
+
 	public static void add( Mob mob, float delay ) {
 		level.mobs.add( mob );
 		//mobs added on partial turns wait until next full turn to act
@@ -1370,7 +1375,37 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void effectOverFog( Visual effect ) {
-		scene.overFogEffects.add( effect );
+		if (scene != null) scene.overFogEffects.add( effect );
+	}
+
+	public static CheckedCell checkedCell( int pos, int source ) {
+		if (scene != null) {
+			CheckedCell check = (CheckedCell) scene.checkedCells.recycle(CheckedCell.class);
+			check.reset(pos, source);
+			return check;
+		}
+		return null;
+	}
+
+	public static TargetedCell targetedCell( int pos, int color, float delay ) {
+		return targetedCell(pos, delay);
+	}
+
+	public static TargetedCell targetedCell( int pos, float delay ) {
+		if (scene != null) {
+			TargetedCell cell;
+			synchronized (TargetedCell.cells) {
+				if (TargetedCell.cells.containsKey(pos)) {
+					cell = TargetedCell.cells.get(pos);
+					cell.reset(pos, Actor.now() + delay);
+					return cell;
+				}
+			}
+			cell = (TargetedCell) scene.targetedCells.recycle(TargetedCell.class);
+			cell.reset(pos, Actor.now() + delay);
+			return cell;
+		}
+		return null;
 	}
 
 	public static Ripple ripple( int pos ) {

@@ -45,8 +45,11 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.CorpseDust;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfStamina;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerGenerationRules;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
@@ -801,7 +804,7 @@ public class AlchemyScene extends PixelScene {
 
 			Recipe recipe = recipes.get(i);
 
-			int cost = Talent.alchemyEnergyCost(hero, recipe.cost(ingredients));
+			int cost = adjustedAlchemyCost(Talent.alchemyEnergyCost(hero, recipe.cost(ingredients)));
             /*
 			if (toolkit != null){
 				cost = Math.max(0, cost - toolkit.availableEnergy());
@@ -855,7 +858,7 @@ public class AlchemyScene extends PixelScene {
 		Item result = null;
 		
 		if (recipe != null){
-			int cost = Talent.alchemyEnergyCost(hero, recipe.cost(ingredients));
+			int cost = adjustedAlchemyCost(Talent.alchemyEnergyCost(hero, recipe.cost(ingredients)));
 			int alchemyCost = cost;
 			if (toolkit != null){
 				cost = toolkit.consumeEnergy(cost);
@@ -910,6 +913,13 @@ public class AlchemyScene extends PixelScene {
 		if (alchGuide != null){
 			alchGuide.updateList();
 		}
+	}
+
+	private int adjustedAlchemyCost(int baseCost) {
+		if (Dungeon.level instanceof TowerLevel) {
+			return TowerGenerationRules.alchemyCost(baseCost, Dungeon.level.feeling);
+		}
+		return baseCost;
 	}
 
 	public void craftItem( ArrayList<Item> ingredients, Item result ){
@@ -990,23 +1000,59 @@ public class AlchemyScene extends PixelScene {
 	
 	public void populate(ArrayList<Item> toFind, Belongings inventory){
 		clearSlots();
-		
-		int curslot = 0;
+		ArrayList<Item> selected = detachRecipeIngredients(toFind, inventory, inputs.length);
+		for (int i = 0; i < selected.size(); i++) {
+			inputs[i].item(selected.get(i));
+		}
+		updateState();
+	}
+
+	static ArrayList<Item> detachRecipeIngredients(ArrayList<Item> toFind,
+			Belongings inventory, int capacity) {
+		ArrayList<Item> selected = new ArrayList<>();
 		for (Item finding : toFind){
+			if (selected.size() >= capacity) break;
 			int needed = finding.quantity();
-			ArrayList<Item> found = inventory.getAllSimilar(finding);
-			while (!found.isEmpty() && needed > 0){
+			ArrayList<Item> found = Recipe.ingredientCandidates(finding, inventory);
+			if (finding instanceof PotionOfStamina) {
+				Item combined = detachStackedQuantity(needed, found, inventory.backpack);
+				if (combined != null && selected.size() < capacity) {
+					selected.add(combined);
+				}
+				continue;
+			}
+			while (!found.isEmpty() && needed > 0 && selected.size() < capacity){
 				Item detached;
-				detached = detachIngredient(found.get(0), inventory.backpack);
-				inputs[curslot].item(detached);
-				curslot++;
+				detached = detachQuickRecipeIngredient(finding, found.get(0),
+						inventory.backpack);
+				if (detached == null || selected.size() >= capacity) break;
+				selected.add(detached);
 				needed -= detached.quantity();
 				if (detached == found.get(0)) {
 					found.remove(0);
 				}
 			}
 		}
-		updateState();
+		return selected;
+	}
+
+	static Item detachQuickRecipeIngredient(Item finding, Item source, Bag container) {
+		return detachIngredient(source, container);
+	}
+
+	static Item detachStackedQuantity(int needed, ArrayList<Item> found, Bag container) {
+		Item combined = null;
+		while (found != null && !found.isEmpty() && needed > 0) {
+			Item stack = found.remove(0);
+			int take = Math.min(needed, stack.quantity());
+			Item detached = take < stack.quantity()
+					? stack.split(take) : stack.detachAll(container);
+			if (detached == null) continue;
+			if (combined == null) combined = detached;
+			else combined.merge(detached);
+			needed -= take;
+		}
+		return combined;
 	}
 
 	private boolean saveNeeded = false;

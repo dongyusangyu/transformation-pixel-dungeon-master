@@ -225,7 +225,7 @@ public class Tatteki extends Weapon {
         if (enchantment != null && (cursedKnown || !enchantment.curse())){
             info += "\n\n" + Messages.capitalize(Messages.get(Weapon.class, "enchanted", enchantment.name()));
             if (enchantHardened) info += " " + Messages.get(Weapon.class, "enchant_hardened");
-            info += " " + enchantment.desc();
+            info += " " + enchantment.desc(this);
         } else if (enchantHardened){
             info += "\n\n" + Messages.get(Weapon.class, "hardened_no_enchant");
         }
@@ -308,6 +308,7 @@ public class Tatteki extends Weapon {
 
     @Override
     public int buffedLvl() {
+        if (isCrystalExhausted()) return 0;
         if (hero != null && isEquipped(hero)){
             KindOfWeapon other = null;
             if (hero.belongings.weapon() != this) other = hero.belongings.weapon();
@@ -317,7 +318,7 @@ public class Tatteki extends Weapon {
                 return otherLevel;
             }
         }
-        return super.buffedLvl();
+        return effectiveWeaponLevel(super.buffedLvl());
     }
 
     @Override
@@ -325,11 +326,26 @@ public class Tatteki extends Weapon {
         return false;
     }
 
+    @Override
+    public int normalCrystalLevel() {
+        if (hero != null && isEquipped(hero)) {
+            KindOfWeapon other = hero.belongings.weapon() == this
+                    ? hero.belongings.secondWep() : hero.belongings.weapon();
+            if (other instanceof MeleeWeapon) return other.level();
+        }
+        return level();
+    }
+
     public Tamaru knockTamaru(){
         return new Tamaru();
     }
 
     public class Tamaru extends MissileWeapon implements MissileWeapon.QianfaRepeatProjectile {
+
+        @Override
+        public Weapon crystalSourceWeapon() {
+            return Tatteki.this;
+        }
 
         {
             image = ItemSpriteSheet.TAMARU;
@@ -441,6 +457,7 @@ public class Tatteki extends Weapon {
 
         @Override
         protected void onThrow( int cell ) {
+			com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal.AttackWear crystalWear = prepareCrystalSourceUse();
 			if (!phantomProjectile) {
 				for (Mob mob : Dungeon.level.mobs.toArray( new Mob[0] )) {
 					if (mob.alignment == Char.Alignment.ENEMY && Dungeon.level.heroFOV[mob.pos]) {
@@ -466,6 +483,7 @@ public class Tatteki extends Weapon {
 				if (!curUser.shoot( enemy, this )) {
 					Splash.at(cell, 0x88FFFFFF, 1);
 				} else {
+					consumeCrystalSource(crystalWear);
 					onSuccessfulThrow(enemy);
 				}
             }

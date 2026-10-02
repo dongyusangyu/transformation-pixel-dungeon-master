@@ -289,6 +289,7 @@ public abstract class Mob extends Char {
 	protected boolean act() {
 		
 		super.act();
+		updateMobPerception();
 		
 		boolean justAlerted = alerted;
 		alerted = false;
@@ -318,7 +319,7 @@ public abstract class Mob extends Char {
 		
 		enemy = chooseEnemy();
 		
-		boolean enemyInFOV = enemy != null && enemy.isAlive() && fieldOfView[enemy.pos] && enemy.invisible <= 0;
+		boolean enemyInFOV = enemy != null && enemy.isAlive() && canSeeTarget(enemy);
 
 		//prevents action, but still updates enemy seen status
 		if (buff(Feint.AfterImage.FeintConfusion.class) != null){
@@ -383,6 +384,16 @@ public abstract class Mob extends Char {
 
 
 	
+	/** Allows specialized sensors without changing other characters' visibility. */
+	protected void updateMobPerception() {
+	}
+
+	protected boolean canSeeTarget(Char target) {
+		return target != null && fieldOfView != null && target.pos >= 0
+				&& target.pos < fieldOfView.length && fieldOfView[target.pos]
+				&& target.invisible <= 0;
+	}
+
 	protected Char chooseEnemy() {
 
 		Dread dread = buff( Dread.class );
@@ -452,7 +463,7 @@ public abstract class Mob extends Char {
 				//try to find an enemy mob to attack first.
 				for (Mob mob : Dungeon.level.mobs)
 					if (mob.alignment == Alignment.ENEMY && mob != this
-							&& fieldOfView[mob.pos] && mob.invisible <= 0) {
+							&& canSeeTarget(mob)) {
 						enemies.add(mob);
 					}
 				
@@ -460,13 +471,13 @@ public abstract class Mob extends Char {
 					//try to find ally mobs to attack second.
 					for (Mob mob : Dungeon.level.mobs)
 						if (mob.alignment == Alignment.ALLY && mob != this
-								&& fieldOfView[mob.pos] && mob.invisible <= 0) {
+								&& canSeeTarget(mob)) {
 							enemies.add(mob);
 						}
 					
 					if (enemies.isEmpty()) {
 						//try to find the hero third
-						if (fieldOfView[hero.pos] && hero.invisible <= 0) {
+						if (canSeeTarget(hero)) {
 							enemies.add(hero);
 						}
 					}
@@ -476,8 +487,8 @@ public abstract class Mob extends Char {
 			} else if (Actor.isSpecialEnemyAlignment(alignment)) {
 				//look for the other special enemy alignments to attack
 				for (Mob mob : Dungeon.level.mobs)
-					if (Actor.isHostile(this, mob) && fieldOfView[mob.pos]
-							&& mob.invisible <= 0 && !mob.isInvulnerable(getClass()))
+					if (Actor.isHostile(this, mob) && canSeeTarget(mob)
+							&& !mob.isInvulnerable(getClass()))
 						enemies.add(mob);
 
 			//if we are an ally...
@@ -485,8 +496,8 @@ public abstract class Mob extends Char {
 				//look for hostile mobs to attack
 				for (Mob mob : Dungeon.level.mobs)
 					if (mob.alignment == Alignment.ENEMY
-							&& !(mob instanceof DeceptiveHeroTarget) && fieldOfView[mob.pos]
-							&& mob.invisible <= 0 && !mob.isInvulnerable(getClass()))
+							&& !(mob instanceof DeceptiveHeroTarget) && canSeeTarget(mob)
+							&& !mob.isInvulnerable(getClass()))
 						//do not target passive mobs
 						//intelligent allies also don't target mobs which are wandering or asleep
 						if (mob.state != mob.PASSIVE &&
@@ -498,11 +509,11 @@ public abstract class Mob extends Char {
 			} else if (alignment == Alignment.ENEMY) {
 				//look for ally mobs to attack
 				for (Mob mob : Dungeon.level.mobs)
-					if (mob.alignment == Alignment.ALLY && fieldOfView[mob.pos] && mob.invisible <= 0)
+					if (mob.alignment == Alignment.ALLY && canSeeTarget(mob))
 						enemies.add(mob);
 
 				//and look for the hero
-				if (fieldOfView[hero.pos] && hero.invisible <= 0) {
+				if (canSeeTarget(hero)) {
 					enemies.add(hero);
 				}
 				
@@ -1078,7 +1089,7 @@ public abstract class Mob extends Char {
 			if (alignment == Alignment.ENEMY) {
 				Statistics.enemiesSlain++;
 				Badges.validateMonstersSlain();
-				Statistics.qualifiedForNoKilling = false;
+				Statistics.invalidateNoKillingForBranch(Dungeon.branch);
 				Bestiary.setSeen(getClass());
 				Bestiary.countEncounter(getClass());
 
@@ -1505,7 +1516,7 @@ public abstract class Mob extends Char {
 				Char closestHostile = null;
 
 				for (Char ch : Actor.chars()){
-					if (fieldOfView[ch.pos] && ch.invisible == 0 && ch.alignment != alignment && ch.alignment != Alignment.NEUTRAL){
+					if (canSeeTarget(ch) && ch.alignment != alignment && ch.alignment != Alignment.NEUTRAL){
 						int distance = distance(ch);
 						boolean silentSteps = false;
 						//silent steps rogue talent, which also applies to rogue's shadow clone
@@ -1713,7 +1724,7 @@ public abstract class Mob extends Char {
 			boolean swapped = false;
 			if (!recentlyAttackedBy.isEmpty()){
 				for (Char ch : recentlyAttackedBy){
-					if (ch != null && ch.isActive() && Actor.chars().contains(ch) && Actor.isHostile(Mob.this, ch) && fieldOfView[ch.pos] && ch.invisible == 0 && !isCharmedBy(ch)) {
+					if (ch != null && ch.isActive() && Actor.chars().contains(ch) && Actor.isHostile(Mob.this, ch) && canSeeTarget(ch) && !isCharmedBy(ch)) {
 						if (canAttack(ch) || enemy == null || Dungeon.level.distance(pos, ch.pos) < Dungeon.level.distance(pos, enemy.pos)) {
 							enemy = ch;
 							target = ch.pos;

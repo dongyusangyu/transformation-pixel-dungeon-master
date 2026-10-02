@@ -83,7 +83,9 @@ public class WandOfCursedFlame extends DamageWand {
         for (int offset : PathFinder.NEIGHBOURS9) {
             int cell = center + offset;
             if (!CursedFlame.canIgnite(Dungeon.level, cell)) continue;
-            flame = Blob.seed(cell, duration, CursedFlame.class);
+            flame = Blob.seed(cell,
+                    CursedFlame.ignitionDuration(Dungeon.level, cell, duration),
+                    CursedFlame.class);
             Char target = Actor.findChar(cell);
             if (target != null && processed.add(target)) wandProc(target, chargesPerCast());
         }

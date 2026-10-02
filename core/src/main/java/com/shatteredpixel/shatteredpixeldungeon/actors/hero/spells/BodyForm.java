@@ -29,6 +29,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.cleric.Tri
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.CrystalState;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
@@ -79,6 +81,7 @@ public class BodyForm extends ClericSpell {
 		}
 
 		private Bundlable effect;
+		private CrystalState crystalState;
 
 		@Override
 		public int icon() {
@@ -96,7 +99,33 @@ public class BodyForm extends ClericSpell {
 		}
 
 		public void setEffect(Bundlable effect){
+			boolean wasCrystal = this.effect instanceof Crystal;
+			boolean isCrystal = effect instanceof Crystal;
+			if (isCrystal && !wasCrystal) crystalState = new CrystalState();
+			else if (!isCrystal) crystalState = null;
 			this.effect = effect;
+		}
+
+		public boolean isCrystalExhausted() {
+			return effect instanceof Crystal && crystalState != null && crystalState.exhausted();
+		}
+
+		public float crystalDurability() {
+			if (!(effect instanceof Crystal)) return CrystalState.MAX_DURABILITY;
+			if (crystalState == null) crystalState = new CrystalState();
+			return crystalState.durability();
+		}
+
+		public CrystalState.Change applyCrystalWear(float amount) {
+			if (!(effect instanceof Crystal)) return CrystalState.Change.NONE;
+			if (crystalState == null) crystalState = new CrystalState();
+			return crystalState.wear(amount);
+		}
+
+		public CrystalState.Change repairCrystal(float amount) {
+			if (!(effect instanceof Crystal)) return CrystalState.Change.NONE;
+			if (crystalState == null) crystalState = new CrystalState();
+			return crystalState.repair(amount);
 		}
 
 		public Weapon.Enchantment enchant(){
@@ -124,17 +153,23 @@ public class BodyForm extends ClericSpell {
 		}
 
 		private static final String EFFECT = "effect";
+		private static final String CRYSTAL_STATE = "crystal_state";
 
 		@Override
 		public void storeInBundle(Bundle bundle) {
 			super.storeInBundle(bundle);
 			bundle.put(EFFECT, effect);
+			if (crystalState != null) bundle.put(CRYSTAL_STATE, crystalState);
 		}
 
 		@Override
 		public void restoreFromBundle(Bundle bundle) {
 			super.restoreFromBundle(bundle);
 			effect = bundle.get(EFFECT);
+			crystalState = bundle.contains(CRYSTAL_STATE)
+					? (CrystalState) bundle.get(CRYSTAL_STATE)
+					: effect instanceof Crystal ? new CrystalState() : null;
+			if (crystalState != null) crystalState.normalizeAfterLoad();
 		}
 	}
 

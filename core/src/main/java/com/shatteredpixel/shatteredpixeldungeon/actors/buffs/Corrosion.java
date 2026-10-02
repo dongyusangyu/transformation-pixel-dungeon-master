@@ -78,6 +78,13 @@ public class Corrosion extends Buff implements Hero.Doom {
 		this.source = source;
 	}
 
+	/** Restores a saved state without applying BronzeWatch or changing Actor id. */
+	void setUnadjusted(float duration, float damage) {
+		left = Math.max(duration, left);
+		this.damage = Math.max(this.damage, damage);
+		source = null;
+	}
+
 	public void extend( float duration ) {
 		left += BronzeWatch.adjustDuration(target, duration);
 	}
@@ -129,8 +136,9 @@ public class Corrosion extends Buff implements Hero.Doom {
 			Badges.validateDeathFromFriendlyMagic();
 		}
 
-		Dungeon.fail( this );
-		GLog.n(Messages.get(this, "ondeath"));
+		if (Dungeon.fail( this )) {
+			GLog.n(Messages.get(this, "ondeath"));
+		}
 	}
 
 }

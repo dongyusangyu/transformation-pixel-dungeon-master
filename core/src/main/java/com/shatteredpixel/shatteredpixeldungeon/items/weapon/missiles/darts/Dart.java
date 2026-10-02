@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Blowpipe;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
@@ -223,12 +224,29 @@ public class Dart extends MissileWeapon {
 	}
 
 	@Override
+	public Weapon crystalSourceWeapon() {
+		if (!hasCrystalEnchantment()) {
+			if (bow != null) return bow;
+			if (pipe != null) return pipe;
+		}
+		return super.crystalSourceWeapon();
+	}
+
+	@Override
 	protected void onThrow(int cell) {
 		updateCrossbow();
 		updateBlowpipe();
+		notifyCrossbowOfDartLaunch(curUser);
 		//we have to set this here, as on-hit effects can move the target we aim at
 		chargedShotPos = cell;
 		super.onThrow(cell);
+	}
+
+	void notifyCrossbowOfDartLaunch(Hero shooter) {
+		updateCrossbow();
+		if (bow != null && !phantomProjectile && !spawnedForEffect) {
+			bow.onDartFired(shooter);
+		}
 	}
 
 	protected boolean processingChargedShot = false;
@@ -275,14 +293,23 @@ public class Dart extends MissileWeapon {
 
 	@Override
 	public void throwSound() {
+		String sound = throwSoundAsset();
+		if (sound != null) {
+			Sample.INSTANCE.play(sound, 1, Random.Float(0.87f, 1.15f));
+		} else {
+			super.throwSound();
+		}
+	}
+
+	String throwSoundAsset() {
 		updateCrossbow();
 		updateBlowpipe();
 		if (bow != null) {
-			Sample.INSTANCE.play(Assets.Sounds.ATK_CROSSBOW, 1, Random.Float(0.87f, 1.15f));
+			return Assets.Sounds.ATK_CROSSBOW;
 		}else if (pipe != null) {
-			Sample.INSTANCE.play(Assets.Sounds.BLOWPIPE, 1, Random.Float(0.87f, 1.15f));
+			return Assets.Sounds.BLOWPIPE;
 		} else {
-			super.throwSound();
+			return null;
 		}
 	}
 	
@@ -293,10 +320,12 @@ public class Dart extends MissileWeapon {
 		if (bow != null && !bow.isIdentified()){
 			Crossbow realBow = bow;
 			//create a temporary bow for IDing purposes
-			bow = new Crossbow();
-			String info = super.info();
-			bow = realBow;
-			return info;
+			bow = realBow.typicalDartWeapon();
+			try {
+				return super.info();
+			} finally {
+				bow = realBow;
+			}
 		}else if (pipe != null && !pipe.isIdentified()){
 			Blowpipe realPipe = pipe;
 			//create a temporary bow for IDing purposes

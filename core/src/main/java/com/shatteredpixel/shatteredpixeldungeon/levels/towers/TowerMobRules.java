@@ -29,10 +29,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.MyriadBlackSha
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MyriadEcho;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.RatSkull;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.MimicCrocodile;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.LandPiranha;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Piranha;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Obscura;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RoastLambWarlock;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SoulCollector;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Sweeper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.TapirCrocodile;
 import com.watabou.utils.Random;
 
@@ -45,6 +48,18 @@ public final class TowerMobRules {
 	static final float BASE_TAPIR_CROCODILE_CHANCE = 0.025f;
 
 	private TowerMobRules() {
+	}
+
+	enum NaturalSpawnTheme {
+		DEFAULT,
+		FLYING_ONLY,
+		GREAT_LAKE
+	}
+
+	enum GreatLakeSelection {
+		PIRANHA,
+		LAND_PIRANHA,
+		MIMIC_CROCODILE
 	}
 
 	static Selection select(float roll) {
@@ -131,6 +146,7 @@ public final class TowerMobRules {
 			case RUNE_SPINNER: mob = new RuneSpinner(); break;
 			case CHAIN_SHADOW_THIEF: mob = new ChainShadowThief(); break;
 			case DEATH_BUTTERFLY: mob = new DeathButterfly(); break;
+			case SWEEPER: mob = new Sweeper(); break;
 			default: throw new IllegalStateException("Unknown Myriad echo selection");
 		}
 		mob.HT = 1;
@@ -190,6 +206,9 @@ public final class TowerMobRules {
 			case DEATH_BUTTERFLY:
 				mob = new DeathButterfly();
 				break;
+			case SWEEPER:
+				mob = new Sweeper();
+				break;
 			default:
 				throw new IllegalStateException("Unknown tower mob selection");
 		}
@@ -211,15 +230,42 @@ public final class TowerMobRules {
 	}
 
 	public static Mob createNaturalSpawn(boolean flyingOnly) {
-		if (!flyingOnly) {
+		return createNaturalSpawn(flyingOnly
+				? NaturalSpawnTheme.FLYING_ONLY
+				: NaturalSpawnTheme.DEFAULT);
+	}
+
+	static Mob createNaturalSpawn(NaturalSpawnTheme theme) {
+		if (theme == NaturalSpawnTheme.GREAT_LAKE) {
+			switch (selectGreatLake(Random.Int(4))) {
+				case PIRANHA:
+					return prepareNaturalSpawn(new Piranha());
+				case LAND_PIRANHA:
+					return prepareNaturalSpawn(new LandPiranha());
+				case MIMIC_CROCODILE:
+					return prepareNaturalSpawn(new MimicCrocodile());
+				default:
+					throw new IllegalStateException("Unknown Great Lake mob selection");
+			}
+		}
+		if (theme == NaturalSpawnTheme.DEFAULT) {
 			return prepareNaturalSpawn(create(select(Random.Float())));
 		}
-
 		ArrayList<Selection> eligible = eligibleSelections(true);
 		if (eligible.isEmpty()) {
 			throw new IllegalStateException("No flying monsters are registered for sky island tower floors");
 		}
 		return prepareNaturalSpawn(create(Random.element(eligible)));
+	}
+
+	static GreatLakeSelection selectGreatLake(int roll) {
+		if (roll < 0 || roll >= 4) {
+			throw new IllegalArgumentException("Great Lake mob roll must be between 0 and 3");
+		}
+		if (roll < 2) return GreatLakeSelection.PIRANHA;
+		return roll == 2
+				? GreatLakeSelection.LAND_PIRANHA
+				: GreatLakeSelection.MIMIC_CROCODILE;
 	}
 
 	enum Selection {
@@ -237,7 +283,8 @@ public final class TowerMobRules {
 		MARSH_SLIME,
 		RUNE_SPINNER,
 		CHAIN_SHADOW_THIEF,
-		DEATH_BUTTERFLY
+		DEATH_BUTTERFLY,
+		SWEEPER
 	}
 
 	private enum MyriadEchoSelection {
@@ -250,7 +297,8 @@ public final class TowerMobRules {
 		MARSH_SLIME,
 		RUNE_SPINNER,
 		CHAIN_SHADOW_THIEF,
-		DEATH_BUTTERFLY;
+		DEATH_BUTTERFLY,
+		SWEEPER;
 
 		private static MyriadEchoSelection select(float roll) {
 			MyriadEchoSelection[] values = values();

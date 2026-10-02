@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Blowpipe;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.AlchemyCarbine;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.MercuryBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.RadiantGoldHalberd;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.Bolas;
@@ -130,6 +131,7 @@ public class MissileSprite extends ItemSprite implements Tweener.Listener {
 		ANGULAR_SPEEDS.put(Javelin.class,       0);
 		ANGULAR_SPEEDS.put(Trident.class,       0);
 		ANGULAR_SPEEDS.put(MercuryBlade.MercuryProjectile.class, 0);
+		ANGULAR_SPEEDS.put(AlchemyCarbine.PoisonBullet.class, 0);
 		
 		ANGULAR_SPEEDS.put(SpiritBow.SpiritArrow.class,       0);
 		ANGULAR_SPEEDS.put(ScorpioSprite.ScorpioShot.class,   0);
@@ -163,6 +165,28 @@ public class MissileSprite extends ItemSprite implements Tweener.Listener {
 			}
 		}
 		return DEFAULT_ANGULAR_SPEED;
+	}
+
+	static float speedMultiplierFor(Item item) {
+		if (item instanceof AlchemyCarbine.PoisonBullet) return 3f;
+		if (item instanceof Dart && Dungeon.hero != null
+				&& Dungeon.hero.belongings != null
+				&& (Dungeon.hero.belongings.weapon() instanceof Crossbow
+				|| Dungeon.hero.belongings.secondWep() instanceof Crossbow)) {
+			return 3f;
+		} else if (item instanceof Dart && Dungeon.hero != null
+				&& Dungeon.hero.belongings != null
+				&& (Dungeon.hero.belongings.weapon() instanceof Blowpipe
+				|| Dungeon.hero.belongings.secondWep() instanceof Blowpipe)) {
+			return 2f;
+		} else if (item instanceof SpiritBow.SpiritArrow
+				|| item instanceof ScorpioSprite.ScorpioShot
+				|| item instanceof TenguSprite.TenguShuriken
+				|| item instanceof Tatteki.Tamaru
+				|| item instanceof DronesSprite.Bullet) {
+			return 1.5f;
+		}
+		return 1f;
 	}
 
 	//TODO it might be nice to have a source and destination angle, to improve thrown weapon visuals
@@ -204,24 +228,7 @@ public class MissileSprite extends ItemSprite implements Tweener.Listener {
 			updateFrame();
 		}
 		
-		float speed = SPEED;
-		if (item instanceof Dart
-				&& (Dungeon.hero.belongings.weapon() instanceof Crossbow
-				|| Dungeon.hero.belongings.secondWep() instanceof Crossbow)){
-			speed *= 3f;
-			
-		}else if (item instanceof Dart
-                && (Dungeon.hero.belongings.weapon() instanceof Blowpipe
-                || Dungeon.hero.belongings.secondWep() instanceof Blowpipe)){
-            speed *= 2f;
-
-        } else if (item instanceof SpiritBow.SpiritArrow
-				|| item instanceof ScorpioSprite.ScorpioShot
-				|| item instanceof TenguSprite.TenguShuriken
-				|| item instanceof Tatteki.Tamaru
-				|| item instanceof DronesSprite.Bullet){
-			speed *= 1.5f;
-		}
+		float speed = SPEED * speedMultiplierFor(item);
 		
 		PosTweener tweener = new PosTweener( this, to, d.length() / speed );
 		tweener.listener = this;

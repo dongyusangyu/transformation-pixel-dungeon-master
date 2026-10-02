@@ -325,7 +325,8 @@ public enum Bestiary {
 				AlienatedPrismaticGuard.class, SoulCollector.class,
 				HeavyCrabification.class, MarshSlime.class, RuneSpinner.class,
 				ChainShadowThief.class, DeathButterfly.class, DarkMechanicalFist.class,
-				MyriadBlackShadow.class, TapirCrocodile.class);
+				MyriadBlackShadow.class, TapirCrocodile.class,
+				com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Sweeper.class);
 		TOWER_BOSSES.addEntities(HungerKnight.class,PestilenceKnight.class, DeathKnight.class,
 				GentlemanElf.class);
 		TOWER_TRAPS.addEntities(RoastSheepTrap.class, RedCrossTrap.class, MaliceTrap.class,

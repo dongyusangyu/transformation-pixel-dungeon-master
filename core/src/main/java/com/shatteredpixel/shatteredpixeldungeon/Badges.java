@@ -1381,7 +1381,14 @@ public class Badges {
 	}
 
 	public static void validateNoKilling() {
-		if (!local.contains( Badge.NO_MONSTERS_SLAIN ) && Statistics.completedWithNoKilling) {
+		validateNoKilling(Dungeon.branch);
+	}
+
+	public static void validateNoKilling(int branch) {
+		boolean completed = branch == TowerLevel.BRANCH
+				? Statistics.completedWithTowerNoKilling
+				: branch == 0 && Statistics.completedWithNoKilling;
+		if (!local.contains( Badge.NO_MONSTERS_SLAIN ) && completed) {
 			Badge badge = Badge.NO_MONSTERS_SLAIN;
 			local.add( badge );
 			displayBadge( badge );
@@ -1491,7 +1498,9 @@ public class Badges {
 	
 	private static void displayBadge( Badge badge ) {
 
-		if (badge == null || (badge.type != BadgeType.JOURNAL && !Dungeon.customSeedText.isEmpty()) || Dungeon.isChallenged(Challenges.TEST_MODE)   ) {
+		if (badge == null || badge.type == BadgeType.HIDDEN
+				|| (badge.type != BadgeType.JOURNAL && !Dungeon.customSeedText.isEmpty())
+				|| Dungeon.isChallenged(Challenges.TEST_MODE)) {
 			return;
 		}
 

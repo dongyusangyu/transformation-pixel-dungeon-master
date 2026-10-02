@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -80,7 +81,7 @@ public abstract class AllyBuff extends Buff {
 
 			Statistics.enemiesSlain++;
 			Badges.validateMonstersSlain();
-			Statistics.qualifiedForNoKilling = false;
+			Statistics.invalidateNoKillingForBranch(Dungeon.branch);
 			Bestiary.setSeen(enemy.getClass());
 			Bestiary.countEncounter(enemy.getClass());
 

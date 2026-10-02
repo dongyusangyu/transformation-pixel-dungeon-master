@@ -443,7 +443,9 @@ public class TwinDemonEyes extends Trinket {
 
         if (expectedLevel.flamable[collisionCell]
                 && CursedFlame.canIgnite(expectedLevel, collisionCell)) {
-            GameScene.add(Blob.seed(collisionCell, 2, CursedFlame.class, expectedLevel));
+            GameScene.add(Blob.seed(collisionCell,
+                    CursedFlame.ignitionDuration(expectedLevel, collisionCell, 2),
+                    CursedFlame.class, expectedLevel));
             if (owner.sprite != null) CellEmitter.get(collisionCell).burst(CursedFlameParticle.FACTORY, 6);
         } else if (expectedLevel.solid[collisionCell]
                 && CursedFlame.canIgnite(expectedLevel, previousFreeCell)) {

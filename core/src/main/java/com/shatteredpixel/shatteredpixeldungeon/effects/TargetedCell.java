@@ -21,33 +21,117 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.effects;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
+import com.watabou.utils.Bundlable;
+import com.watabou.utils.Bundle;
+import com.watabou.utils.SparseArray;
 
-public class TargetedCell extends Image {
+public class TargetedCell extends Image implements Bundlable {
+
+	public int pos;
+	public float time;
 
 	private float alpha;
+	private boolean persistent = true;
 
-	public TargetedCell( int pos, int color ) {
-		super(Icons.get(Icons.TARGET));
-		hardlight(color);
+	public static SparseArray<TargetedCell> cells = new SparseArray<>();
 
+	public TargetedCell() {
+	}
+
+	public void reset( int pos, float time ) {
+		unregister();
+		revive();
+		persistent = true;
+		resetVisuals(pos, time);
+		synchronized (cells) {
+			cells.put(pos, this);
+		}
+	}
+
+	private void resetVisuals(int pos, float time) {
+		copy(Icons.get(Icons.TARGET));
 		origin.set( width/2f );
+		camera = null;
 
+		this.pos = pos;
 		point( DungeonTilemap.tileToWorld( pos ) );
+		hardlight(0xFF0000);
 
 		alpha = 1f;
+		this.time = time;
+		alpha(1f);
+		scale.set(1f);
+
+	}
+
+	public TargetedCell( int pos, int color ) {
+		this();
+		// Existing colored effects use a real-time fade and are not saved warnings.
+		persistent = false;
+		resetVisuals(pos, Actor.now());
+		hardlight(color);
 	}
 
 	@Override
 	public void update() {
-		if ((alpha -= Game.elapsed/2f) > 0) {
-			alpha( alpha );
-			scale.set( alpha );
-		} else {
-			killAndErase();
+		alpha -= Game.elapsed;
+		if (persistent && time >= Actor.now()) {
+			alpha = Math.max(alpha, 0.6f);
 		}
+		if (alpha > 0) {
+			alpha( alpha );
+			scale.set( (float)Math.pow(alpha, 0.33f) );
+		} else {
+			time = 0;
+			if (persistent) kill();
+			else killAndErase();
+		}
+	}
+
+	private void unregister() {
+		synchronized (cells) {
+			if (cells.get(pos) == this) cells.remove(pos);
+		}
+	}
+
+	@Override
+	public void kill() {
+		unregister();
+		super.kill();
+	}
+
+	@Override
+	public void destroy() {
+		super.destroy();
+		// A saved warning may be reattached when GameScene is recreated.
+		buffer = null;
+	}
+
+	public static void fixTime(float min) {
+		synchronized (cells) {
+			for (TargetedCell c : cells.valueList()) {
+				c.time -= min;
+			}
+		}
+	}
+
+	private static final String POS = "pos";
+	private static final String TIME = "time";
+
+	@Override
+	public void storeInBundle(Bundle bundle) {
+		bundle.put(POS, pos);
+		bundle.put(TIME, time);
+	}
+
+	@Override
+	public void restoreFromBundle(Bundle bundle) {
+		pos = bundle.getInt(POS);
+		time = bundle.getFloat(TIME);
 	}
 }

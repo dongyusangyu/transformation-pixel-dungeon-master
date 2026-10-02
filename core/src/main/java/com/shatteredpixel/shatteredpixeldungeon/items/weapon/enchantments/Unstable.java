@@ -44,7 +44,10 @@ public class Unstable extends Weapon.Enchantment {
 			//projecting not included, no on-hit effect
 			Shocking.class,
 			Vampiric.class,
-			Sweeping.class
+			Sweeping.class,
+			Venomous.class,
+			Vorpal.class,
+			Eldritch.class
 	};
 
 	@Override

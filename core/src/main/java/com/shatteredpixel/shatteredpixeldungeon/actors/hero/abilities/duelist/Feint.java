@@ -67,7 +67,7 @@ import java.util.ArrayList;
 public class Feint extends ArmorAbility {
 
 	{
-		baseChargeUse = 50;
+		baseChargeUse = 35;
 	}
 
 	@Override

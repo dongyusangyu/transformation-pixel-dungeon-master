@@ -38,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SaltCube;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
@@ -143,6 +144,10 @@ public class Hunger extends Buff implements Hero.Doom {
 				hungerDelay /= SaltCube.hungerGainMultiplier();
 				if(hero.pointsInTalent(Talent.NATURAL_AFFINITY)>0){
 					hungerDelay*=1+hero.pointsInTalent(Talent.NATURAL_AFFINITY)*0.25f;
+				}
+				if (Dungeon.level instanceof TowerLevel
+						&& Dungeon.level.feeling == com.shatteredpixel.shatteredpixeldungeon.levels.Level.Feeling.RESTAURANT) {
+					hungerDelay /= 0.8f;
 				}
 				float newLevel = level;
 				if (hero.pointsInTalent(Talent.FASTING)==2 && hero.HP>=hero.HT*0.8){
@@ -404,7 +409,8 @@ public class Hunger extends Buff implements Hero.Doom {
 
 		Badges.validateDeathFromHunger();
 
-		Dungeon.fail( this );
-		GLog.n( Messages.get(this, "ondeath") );
+		if (Dungeon.fail( this )) {
+			GLog.n( Messages.get(this, "ondeath") );
+		}
 	}
 }

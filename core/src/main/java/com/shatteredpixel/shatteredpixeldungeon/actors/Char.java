@@ -168,16 +168,21 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Corrupting;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Kinetic;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vorpal;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sickle;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.ShockingDart;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -457,7 +462,32 @@ public abstract class Char extends Actor {
 		return false;
 	}
 
+	protected int roundAttackDamage(float damage) {
+		return Math.round(damage);
+	}
+
+	private Crystal.AttackWear crystalAttackWear;
+
 	public boolean attack(Char enemy, float dmgMulti, float dmgBonus, float accMulti,
+			DamageTag... damageTags) {
+		if (enemy == null) return false;
+		Crystal.AttackWear previous = crystalAttackWear;
+		Weapon source = null;
+		if (this == Dungeon.hero) {
+			KindOfWeapon attacking = ((Hero) this).belongings.attackingWeapon();
+			if (attacking instanceof Weapon) source = (Weapon) attacking;
+		} else if (this instanceof DriedRose.GhostHero) {
+			source = ((DriedRose.GhostHero) this).weapon();
+		}
+		crystalAttackWear = Crystal.prepareAttack(source, this);
+		try {
+			return attackWithCrystalContext(enemy, dmgMulti, dmgBonus, accMulti, damageTags);
+		} finally {
+			crystalAttackWear = previous;
+		}
+	}
+
+	private boolean attackWithCrystalContext(Char enemy, float dmgMulti, float dmgBonus, float accMulti,
 			DamageTag... damageTags) {
 
 		if (enemy == null) return false;
@@ -473,6 +503,7 @@ public abstract class Char extends Actor {
 			attackTags.add(physicalAttackDeliveryTag());
 		}
 		
+		boolean bypassDefenses = attackTags.contains(DamageTag.UNAVOIDABLE);
 		boolean visibleFight = Dungeon.level.heroFOV[pos] || Dungeon.level.heroFOV[enemy.pos];
 
 		if (enemy.isInvulnerable(getClass())) {
@@ -488,8 +519,8 @@ public abstract class Char extends Actor {
 		} else if (attackAlwaysHits(enemy, attackTags.toArray(new DamageTag[0]))
 				|| hit(this, enemy, accMulti, attackTags.toArray(new DamageTag[0]))) {
 			
-			int dr = Math.round(enemy.drRoll() * AscensionChallenge.statModifier(enemy));
-			dr = modifyEnemyArmor(enemy, dr);
+			int dr = bypassDefenses ? 0
+					: modifyEnemyArmor(enemy, Math.round(enemy.drRoll() * AscensionChallenge.statModifier(enemy)));
 
 			if (attackIgnoresArmor(enemy)) {
 				dr = 0;
@@ -563,21 +594,21 @@ public abstract class Char extends Actor {
 
 			//enemy endure
 			endure = enemy.buff(Endure.EndureTracker.class);
-			if (endure != null){
+			if (!bypassDefenses && endure != null){
 				dmg = endure.adjustDamageTaken(dmg);
 			}
 
-			if (enemy.buff(ScrollOfChallenge.ChallengeArena.class) != null){
+			if (!bypassDefenses && enemy.buff(ScrollOfChallenge.ChallengeArena.class) != null){
 				dmg *= 0.67f;
 			}
 
-			if (Dungeon.hero.alignment == enemy.alignment
+			if (!bypassDefenses && Dungeon.hero.alignment == enemy.alignment
 					&& Dungeon.hero.buff(AuraOfProtection.AuraBuff.class) != null
 					&& (Dungeon.level.distance(enemy.pos, Dungeon.hero.pos) <= 2 || enemy.buff(LifeLinkSpell.LifeLinkSpellBuff.class) != null)){
 				dmg *= 0.9f - 0.1f*Dungeon.hero.pointsInTalent(Talent.AURA_OF_PROTECTION);
 			}
 
-			if (enemy.buff(MonkEnergy.MonkAbility.Meditate.MeditateResistance.class) != null){
+			if (!bypassDefenses && enemy.buff(MonkEnergy.MonkAbility.Meditate.MeditateResistance.class) != null){
 				dmg *= 0.2f;
 			}
 
@@ -605,8 +636,10 @@ public abstract class Char extends Actor {
 			}
 			
 			DamageTag[] resolvedAttackTags = attackTags.toArray(new DamageTag[0]);
-			int effectiveDamage = enemy.defenseProc(this, Math.round(dmg), resolvedAttackTags);
+			int effectiveDamage = bypassDefenses ? roundAttackDamage(dmg)
+					: enemy.defenseProc(this, roundAttackDamage(dmg), resolvedAttackTags);
 			boolean enemyAliveAfterDefenseProc = enemy.isAlive();
+			boolean hostileBeforeAttackProc = enemy.alignment != alignment;
 			int attackHealthBefore = enemy.HP + enemy.shielding();
 			//do not trigger on-hit logic if defenseProc returned a negative value
 			if (effectiveDamage >= 0) {
@@ -623,7 +656,7 @@ public abstract class Char extends Actor {
 				}
 				effectiveDamage = Math.max(effectiveDamage - dr, 0);
 
-				if (enemy.buff(Viscosity.ViscosityTracker.class) != null) {
+				if (!bypassDefenses && enemy.buff(Viscosity.ViscosityTracker.class) != null) {
 					effectiveDamage = enemy.buff(Viscosity.ViscosityTracker.class).deferDamage(effectiveDamage);
 					enemy.buff(Viscosity.ViscosityTracker.class).detach();
 				}
@@ -657,7 +690,8 @@ public abstract class Char extends Actor {
 
 			// If the enemy is already dead, interrupt the attack.
 			// This matters as defence procs can sometimes inflict self-damage, such as armor glyphs.
-			if (!enemy.isAlive()){
+			if (!enemy.isAlive() || (hostileBeforeAttackProc && enemy.alignment == alignment
+					&& enemy.buff(Corruption.class) != null)){
 				//attackProc may deal damage directly. Include that damage in the completed
 				//attack result, but preserve the old no-on-hit behavior for defenseProc kills.
 				if (enemyAliveAfterDefenseProc) {
@@ -687,6 +721,9 @@ public abstract class Char extends Actor {
 			if (this == Dungeon.hero) {
 				AgentMinRewardTracker.onHeroAttackEnemy(enemy, effectiveDamage);
 			}
+			// Conversion completes this attack. Do not apply its remaining effects to the new ally.
+			if (hostileBeforeAttackProc && enemy.alignment == alignment
+					&& enemy.buff(Corruption.class) != null) return true;
 
 
 
@@ -752,15 +789,16 @@ public abstract class Char extends Actor {
 							|| this instanceof MirrorImage || this instanceof PrismaticImage){
 						Badges.validateDeathFromFriendlyMagic();
 					}
-					Dungeon.fail( this );
-					if (this instanceof RogueBoss){
-						if (Dungeon.hero.heroClass == HeroClass.NINJA){
-							GLog.n( Messages.capitalize(Messages.get(RogueBoss.class, "executeninja")) );
+					if (Dungeon.fail( this )) {
+						if (this instanceof RogueBoss){
+							if (Dungeon.hero.heroClass == HeroClass.NINJA){
+								GLog.n( Messages.capitalize(Messages.get(RogueBoss.class, "executeninja")) );
+							}else{
+								GLog.n( Messages.capitalize(Messages.get(RogueBoss.class, "kill")) );
+							}
 						}else{
-							GLog.n( Messages.capitalize(Messages.get(RogueBoss.class, "kill")) );
+							GLog.n( Messages.capitalize(Messages.get(Char.class, "kill", name())) );
 						}
-					}else{
-						GLog.n( Messages.capitalize(Messages.get(Char.class, "kill", name())) );
 					}
 					//GLog.n( Messages.capitalize(Messages.get(Char.class, "kill", name())) );
 					
@@ -1097,6 +1135,7 @@ public abstract class Char extends Actor {
 			Char enemy, int healthBefore, DamageTag... damageTags) {
 		int damageDealt = resolvedAttackDamage(enemy, healthBefore);
 		onAttackResolved(enemy, true, damageDealt, damageTags);
+		if (crystalAttackWear != null) crystalAttackWear.consume(this);
 		return damageDealt;
 	}
 
@@ -1321,6 +1360,10 @@ public abstract class Char extends Actor {
 			return;
 		}
 
+		// Keep the delivery tags from the attack itself.  Floor-specific damage
+		// transformations may change the effective damage type, but they should
+		// not turn a physical Vorpal hit into a magical one.
+		DamageTag[] originalDamageTags = damageTags;
 		damageTags = effectiveDamageTags(damageTags);
 		EnumSet<DamageTag> tags = DamageTag.of(damageTags);
 		boolean unavoidable = tags.contains(DamageTag.UNAVOIDABLE);
@@ -1348,8 +1391,9 @@ public abstract class Char extends Actor {
 						link.detach();
 						if (ch == Dungeon.hero){
 							Badges.validateDeathFromFriendlyMagic();
-							Dungeon.fail(src);
-							GLog.n( Messages.get(LifeLink.class, "ondeath") );
+							if (Dungeon.fail(src)) {
+								GLog.n( Messages.get(LifeLink.class, "ondeath") );
+							}
 						}
 					}
 				}
@@ -1421,6 +1465,15 @@ public abstract class Char extends Actor {
 			}
 		}
 
+		Vorpal.VorpalTracker vorpal = src instanceof Char
+				? ((Char) src).buff(Vorpal.VorpalTracker.class) : null;
+		int vorpalDamage = -1;
+		if (vorpal != null
+				&& vorpal.matches((Char) src, this, originalDamageTags)) {
+			vorpal.detach();
+			vorpalDamage = Math.round(damage);
+		}
+
 		if (!unavoidable && !tags.contains(DamageTag.CURSED_FIRE_RESOLVED) && isImmune( srcClass )) {
 			damage = 0;
 		} else if (!unavoidable && !tags.contains(DamageTag.CURSED_FIRE_RESOLVED)) {
@@ -1471,6 +1524,10 @@ public abstract class Char extends Actor {
 		}
 
 		dmg = Math.max(0, modifyPreShieldDamage(dmg, src, damageTags));
+		if (vorpalDamage >= 0
+				&& Vorpal.convertDamage(this, vorpal, vorpalDamage, dmg)) {
+			return;
+		}
 		int shielded = dmg;
 		BrokenSeal.WarriorShield warriorShield = buff(BrokenSeal.WarriorShield.class);
 		int warriorShieldBefore = warriorShield == null ? 0 : warriorShield.shielding();
@@ -1509,6 +1566,10 @@ public abstract class Char extends Actor {
 		}
 		dmg = Math.max(0, modifyFinalDamage(dmg, src, damageTags));
 		shielded = absorbed;
+		if (dmg >= HP && buff(Corrupting.CorruptingTracker.class) != null
+				&& buff(Corrupting.CorruptingTracker.class).resolveLethalHit()) {
+			dmg = 0;
+		}
 		int hpBeforeDamage = Math.max(0, HP);
 		HP -= dmg;
 		if (src == hero && src instanceof Hero && alignment == Alignment.ENEMY
@@ -1524,9 +1585,10 @@ public abstract class Char extends Actor {
 			}
 		}
 
-		if (HP > 0 && buff(Grim.GrimTracker.class) != null){
+		if (HP > 0 && src instanceof Char
+				&& ((Char) src).buff(Grim.GrimTracker.class) != null){
 
-			float finalChance = buff(Grim.GrimTracker.class).maxChance;
+			float finalChance = ((Char) src).buff(Grim.GrimTracker.class).maxChance;
 			finalChance *= (float)Math.pow( ((HT - HP) / (float)HT), 2);
 
 			if (Random.Float() < finalChance) {
@@ -1534,23 +1596,27 @@ public abstract class Char extends Actor {
 				dmg += extraDmg;
 				HP -= extraDmg;
 
-				sprite.emitter().burst( ShadowParticle.UP, 5 );
-				if (!isAlive() && buff(Grim.GrimTracker.class).qualifiesForBadge){
+				if (sprite != null) sprite.emitter().burst( ShadowParticle.UP, 5 );
+				if (!isAlive() && ((Char) src).buff(Grim.GrimTracker.class).qualifiesForBadge){
 					Badges.validateGrimWeapon();
 				}
 			}
 		}
 
-		if (HP < 0 && src instanceof Char && alignment == Alignment.ENEMY){
-			if (((Char) src).buff(Kinetic.KineticTracker.class) != null){
-				int dmgToAdd = -HP;
+		if (src instanceof Char && ((Char) src).buff(Kinetic.KineticTracker.class) != null){
+			int dmgToAdd = 0;
+			// A real hit spends the old bonus; only hostile overkill builds a new one.
+			if (HP < 0 && alignment != ((Char) src).alignment){
+				dmgToAdd = -HP;
 				dmgToAdd -= ((Char) src).buff(Kinetic.KineticTracker.class).conservedDamage;
 				dmgToAdd = Math.round(dmgToAdd * Weapon.Enchantment.genericProcChanceMultiplier((Char) src));
-				if (dmgToAdd > 0) {
-					Buff.affect((Char) src, Kinetic.ConservedDamage.class).setBonus(dmgToAdd);
-				}
-				((Char) src).buff(Kinetic.KineticTracker.class).detach();
 			}
+			if (dmgToAdd > 0) {
+				Buff.affect((Char) src, Kinetic.ConservedDamage.class).setBonus(dmgToAdd);
+			} else if (((Char) src).buff(Kinetic.ConservedDamage.class) != null){
+				((Char) src).buff(Kinetic.ConservedDamage.class).detach();
+			}
+			((Char) src).buff(Kinetic.KineticTracker.class).detach();
 		}
 
 		if (sprite != null) {
@@ -1601,8 +1667,11 @@ public abstract class Char extends Actor {
 		}
 		for (Buff buff : buffs()) {
 			if (buff instanceof DamageMultiplier) {
-				multiplier *= Math.max(0f,
+				float incoming = Math.max(0f,
 						((DamageMultiplier) buff).incomingDamageMultiplier(source, damageTags));
+				// Unavoidable damage retains vulnerability bonuses, but cannot be reduced.
+				multiplier *= DamageTag.of(damageTags).contains(DamageTag.UNAVOIDABLE)
+						? Math.max(1f, incoming) : incoming;
 			}
 		}
 		return Math.round(damage * multiplier);

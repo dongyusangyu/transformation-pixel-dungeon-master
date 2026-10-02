@@ -101,6 +101,12 @@ public enum Icons {
 	STAIRS_SKY_ISLAND,
 	STAIRS_BARREN,
 	STAIRS_CHAOS,
+	STAIRS_RESTAURANT,
+	STAIRS_GREAT_LAKE,
+	STAIRS_TREASURE,
+	STAIRS_THORNS,
+	STAIRS_STATUES,
+	STAIRS_ALCHEMY,
 	WELL_HEALTH,
 	WELL_AWARENESS,
 	SACRIFICE_ALTAR,
@@ -125,6 +131,12 @@ public enum Icons {
 	DEPTH_SKY_ISLAND,
 	DEPTH_BARREN,
 	DEPTH_CHAOS,
+	DEPTH_RESTAURANT,
+	DEPTH_GREAT_LAKE,
+	DEPTH_TREASURE,
+	DEPTH_THORNS,
+	DEPTH_STATUES,
+	DEPTH_ALCHEMY,
 	CHAL_COUNT,
 	REDCHAL_COUNT,
 	COIN_SML,
@@ -348,6 +360,24 @@ public enum Icons {
 			case STAIRS_CHAOS:
 				icon.frame( icon.texture.uvRectBySize( 32, 128, 15, 16 ) );
 				break;
+			case STAIRS_RESTAURANT:
+				icon.frame( icon.texture.uvRectBySize( 96, 128, 15, 16 ) );
+				break;
+			case STAIRS_GREAT_LAKE:
+				icon.frame( icon.texture.uvRectBySize( 80, 128, 15, 16 ) );
+				break;
+			case STAIRS_TREASURE:
+				icon.frame( icon.texture.uvRectBySize( 48, 128, 15, 16 ) );
+				break;
+			case STAIRS_THORNS:
+				icon.frame( icon.texture.uvRectBySize( 128, 128, 15, 16 ) );
+				break;
+			case STAIRS_STATUES:
+				icon.frame( icon.texture.uvRectBySize( 112, 128, 15, 16 ) );
+				break;
+			case STAIRS_ALCHEMY:
+				icon.frame( icon.texture.uvRectBySize( 64, 128, 15, 16 ) );
+				break;
 			case WELL_HEALTH:
 				icon.frame( icon.texture.uvRectBySize( 128, 64, 16, 16 ) );
 				break;
@@ -407,13 +437,31 @@ public enum Icons {
 				icon.frame( icon.texture.uvRectBySize( 88 + runTypeOfsX(), 80 + runTypeOfsY(), 7, 7 ) );
 				break;
 			case DEPTH_SKY_ISLAND:
-				icon.frame( icon.texture.uvRectBySize( runTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
+				icon.frame( icon.texture.uvRectBySize( towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
 				break;
 			case DEPTH_BARREN:
-				icon.frame( icon.texture.uvRectBySize( 8 + runTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
+				icon.frame( icon.texture.uvRectBySize( 8 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
 				break;
 			case DEPTH_CHAOS:
-				icon.frame( icon.texture.uvRectBySize( 16 + runTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
+				icon.frame( icon.texture.uvRectBySize( 16 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
+				break;
+			case DEPTH_RESTAURANT:
+				icon.frame( icon.texture.uvRectBySize( 48 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
+				break;
+			case DEPTH_GREAT_LAKE:
+				icon.frame( icon.texture.uvRectBySize( 40 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
+				break;
+			case DEPTH_TREASURE:
+				icon.frame( icon.texture.uvRectBySize( 24 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
+				break;
+			case DEPTH_THORNS:
+				icon.frame( icon.texture.uvRectBySize( 64 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
+				break;
+			case DEPTH_STATUES:
+				icon.frame( icon.texture.uvRectBySize( 56 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
+				break;
+			case DEPTH_ALCHEMY:
+				icon.frame( icon.texture.uvRectBySize( 32 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
 				break;
 			case CHAL_COUNT:
 				icon.frame( icon.texture.uvRectBySize( 160, 80, 7, 7 ) );
@@ -507,14 +555,15 @@ public enum Icons {
 	}
 
 	static String textureFor(Icons type) {
-		if (type == STAIRS_CHAOS || type == DEPTH_CHAOS) {
-			return "interfaces/icons.png";
-		}
 		return Assets.Interfaces.icons();
 	}
 
 	private static int runTypeOfsX(){
 		return Dungeon.daily ? 64 : 0;
+	}
+
+	private static int towerRunTypeOfsX(){
+		return Dungeon.daily ? 72 : 0;
 	}
 
 
@@ -591,6 +640,18 @@ public enum Icons {
 				return DEPTH_BARREN;
 			case CHAOS:
 				return DEPTH_CHAOS;
+			case RESTAURANT:
+				return DEPTH_RESTAURANT;
+			case GREAT_LAKE:
+				return DEPTH_GREAT_LAKE;
+			case TREASURE:
+				return DEPTH_TREASURE;
+			case THORNS:
+				return DEPTH_THORNS;
+			case STATUES:
+				return DEPTH_STATUES;
+			case ALCHEMY:
+				return DEPTH_ALCHEMY;
 		}
 	}
 
@@ -622,6 +683,18 @@ public enum Icons {
 				return STAIRS_BARREN;
 			case CHAOS:
 				return STAIRS_CHAOS;
+			case RESTAURANT:
+				return STAIRS_RESTAURANT;
+			case GREAT_LAKE:
+				return STAIRS_GREAT_LAKE;
+			case TREASURE:
+				return STAIRS_TREASURE;
+			case THORNS:
+				return STAIRS_THORNS;
+			case STATUES:
+				return STAIRS_STATUES;
+			case ALCHEMY:
+				return STAIRS_ALCHEMY;
 		}
 	}
 }

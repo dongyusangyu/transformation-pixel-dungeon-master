@@ -14,11 +14,15 @@
 package com.shatteredpixel.shatteredpixeldungeon.levels.towers;
 
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.Key;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfExtraction;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.PhantomPiranha;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.EbonyMimic;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
@@ -34,7 +38,7 @@ import com.watabou.utils.Random;
 import java.util.ArrayList;
 import java.util.List;
 
-final class TowerGenerationRules {
+public final class TowerGenerationRules {
 	static final Class<? extends Item> GUARANTEED_SHOP_ITEM = ScrollOfExtraction.class;
 	static final Class<? extends Item> METAMORPHOSIS_ITEM = ScrollOfMetamorphosis.class;
 
@@ -54,42 +58,126 @@ final class TowerGenerationRules {
 	}
 
 	static void ensureLaboratoryRewards(Level level, List<? extends Room> rooms) {
+		int energyQuantity = level != null && level.feeling == Level.Feeling.ALCHEMY ? 10 : 5;
 		for (Room room : rooms) {
 			if (room instanceof LaboratoryRoom) {
-				((LaboratoryRoom) room).ensureTowerRewards(level);
+				((LaboratoryRoom) room).ensureTowerRewards(level, energyQuantity);
 			}
 		}
 	}
 
+	public static int alchemyCost(int baseCost, Level.Feeling feeling) {
+		if (baseCost <= 0 || feeling != Level.Feeling.ALCHEMY) return Math.max(0, baseCost);
+		return Math.max(0, baseCost - 2);
+	}
+
 	static Level.Feeling feelingForRoll(int roll) {
-		if (roll < 0 || roll >= 20) {
-			throw new IllegalArgumentException("Tower feeling roll must be between 0 and 19");
+		if (roll < 0 || roll >= 32) {
+			throw new IllegalArgumentException("Tower feeling roll must be between 0 and 31");
 		}
 		switch (roll) {
 			case 0: return Level.Feeling.CHASM;
 			case 1: return Level.Feeling.SKY_ISLAND;
-
 			case 2: return Level.Feeling.BARREN;
-            case 3: return Level.Feeling.CHAOS;
-			case 9: return Level.Feeling.WATER;
-			case 4: return Level.Feeling.GRASS;
-			case 5: return Level.Feeling.DARK;
-			case 6: return Level.Feeling.LARGE;
-			case 7: return Level.Feeling.TRAPS;
-			case 8: return Level.Feeling.SECRETS;
-
+			case 3: return Level.Feeling.CHAOS;
+			case 4: return Level.Feeling.WATER;
+			case 5: return Level.Feeling.GRASS;
+			case 6: return Level.Feeling.DARK;
+			case 7: return Level.Feeling.LARGE;
+			case 8: return Level.Feeling.TRAPS;
+			case 9: return Level.Feeling.SECRETS;
+			case 10: return Level.Feeling.RESTAURANT;
+			case 11: return Level.Feeling.GREAT_LAKE;
+			case 12: return Level.Feeling.TREASURE;
+			case 13: return Level.Feeling.THORNS;
+			case 14: return Level.Feeling.STATUES;
+			case 15: return Level.Feeling.ALCHEMY;
 			default: return Level.Feeling.NONE;
 		}
 	}
 
+	static boolean treasureNaturalItemBecomesMimic(int roll) {
+		if (roll < 0 || roll >= 3) {
+			throw new IllegalArgumentException("Treasure item roll must be between 0 and 2");
+		}
+		return roll < 2;
+	}
+
 	static float waterFill(Level.Feeling feeling) {
 		if (feeling == Level.Feeling.BARREN) return 0f;
+		if (feeling == Level.Feeling.GREAT_LAKE) return 0.75f;
 		return feeling == Level.Feeling.WATER ? 0.65f : 0.15f;
 	}
 
 	static float grassFill(Level.Feeling feeling) {
 		if (feeling == Level.Feeling.BARREN) return 0f;
 		return feeling == Level.Feeling.GRASS ? 0.55f : 0.12f;
+	}
+
+	static ArrayList<Integer> restaurantItemCells(Level level, List<? extends Room> rooms) {
+		ArrayList<Integer> candidates = new ArrayList<>();
+		for (Room room : rooms) {
+			if (!(room instanceof StandardRoom) || room.isEntrance() || room.isExit()) {
+				continue;
+			}
+			for (Point point : room.itemPlaceablePoints(level)) {
+				int cell = level.pointToCell(point);
+				if (cell < 0 || cell >= level.length()
+						|| !level.passable[cell]
+						|| level.pit[cell]
+						|| level.getTransition(cell) != null
+						|| level.heaps.get(cell) != null
+						|| level.findMob(cell) != null
+						|| level.traps.get(cell) != null
+						|| level.plants.get(cell) != null) {
+					continue;
+				}
+				candidates.add(cell);
+			}
+		}
+		Random.shuffle(candidates);
+		return candidates;
+	}
+
+	static ArrayList<Integer> treasureExtraMimicCells(Level level, List<? extends Room> rooms) {
+		ArrayList<Integer> candidates = new ArrayList<>();
+		for (Room room : rooms) {
+			if (!(room instanceof StandardRoom) || room.isEntrance() || room.isExit()) {
+				continue;
+			}
+			for (Point point : room.charPlaceablePoints(level)) {
+				int cell = level.pointToCell(point);
+				if (cell < 0 || cell >= level.length()
+						|| !level.passable[cell] || level.pit[cell]
+						|| level.getTransition(cell) != null
+						|| level.heaps.get(cell) != null
+						|| level.findMob(cell) != null
+						|| level.traps.get(cell) != null
+						|| level.plants.get(cell) != null) {
+					continue;
+				}
+				candidates.add(cell);
+			}
+		}
+		Random.shuffle(candidates);
+		return candidates;
+	}
+
+	static void placeTreasureExtraMimics(Level level, List<? extends Room> rooms) {
+		if (level == null || level.feeling != Level.Feeling.TREASURE) return;
+		ArrayList<Integer> candidates = treasureExtraMimicCells(level, rooms);
+		for (int i = 0; i < 2 && !candidates.isEmpty(); i++) {
+			int cell = candidates.remove(candidates.size() - 1);
+			level.mobs.add(Mimic.spawnAt(cell, EbonyMimic.class, false));
+		}
+		if (!candidates.isEmpty()) {
+			Item wand = Generator.randomUsingDefaults(Generator.Category.WAND);
+			if (wand != null) {
+				wand.level(1);
+				int cell = candidates.remove(candidates.size() - 1);
+				level.mobs.add(Mimic.spawnAt(cell, wand));
+			}
+		}
 	}
 
 	static void clearBarrenTerrain(Level level) {
@@ -227,6 +315,41 @@ final class TowerGenerationRules {
 			}
 		}
 		return result;
+	}
+
+	static boolean placeGreatLakePhantomPiranha(Level level, Room exitRoom) {
+		if (level == null || exitRoom == null || level.feeling != Level.Feeling.GREAT_LAKE) {
+			return false;
+		}
+		ArrayList<Integer> candidates = new ArrayList<>();
+		ArrayList<Integer> dryCandidates = new ArrayList<>();
+		for (Point point : exitRoom.charPlaceablePoints(level)) {
+			int cell = level.pointToCell(point);
+			if (cell < 0 || cell >= level.length()
+					|| !level.passable[cell] || level.solid[cell] || level.pit[cell]
+					|| level.getTransition(cell) != null
+					|| level.findMob(cell) != null
+					|| level.heaps.get(cell) != null
+					|| level.traps.get(cell) != null || level.plants.get(cell) != null) {
+				continue;
+			}
+			if (level.water[cell]) candidates.add(cell);
+			else if (level.map[cell] == Terrain.EMPTY || level.map[cell] == Terrain.EMPTY_SP
+					|| level.map[cell] == Terrain.GRASS || level.map[cell] == Terrain.HIGH_GRASS
+					|| level.map[cell] == Terrain.FURROWED_GRASS) dryCandidates.add(cell);
+		}
+		if (candidates.isEmpty() && !dryCandidates.isEmpty()) {
+			int cell = Random.element(dryCandidates);
+			Level.set(cell, Terrain.WATER, level);
+			candidates.add(cell);
+		}
+		if (candidates.isEmpty()) {
+			return false;
+		}
+		PhantomPiranha phantom = new PhantomPiranha();
+		phantom.pos = Random.element(candidates);
+		level.mobs.add(phantom);
+		return true;
 	}
 
 	static int secretRoomCount(Level.Feeling feeling) {

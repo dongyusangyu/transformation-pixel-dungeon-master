@@ -81,6 +81,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus;
 import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.AgentMinRewardTracker;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
+import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Pushing;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.FlowParticle;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SacrificialParticle;
@@ -167,7 +168,13 @@ public abstract class Level implements Bundlable {
 		TRAPS,
 		SECRETS,
 		BARREN,
-		CHAOS;
+		CHAOS,
+		RESTAURANT,
+		GREAT_LAKE,
+		TREASURE,
+		THORNS,
+		STATUES,
+		ALCHEMY;
 
 		public String title(){
 			return Messages.get(this, name()+"_title");
@@ -217,6 +224,20 @@ public abstract class Level implements Bundlable {
 	public boolean locked = false;
 	
 	public HashSet<Mob> mobs;
+	public HashSet<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot> sweeperReboots = new HashSet<>();
+
+	public boolean registerSweeperReboot(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot record) {
+		for (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot other : sweeperReboots) {
+			if (other.isPending() && other.sweeper().id() == record.sweeper().id()) return false;
+		}
+		return sweeperReboots.add(record);
+	}
+
+	public void cancelSweeperReboot(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Sweeper sweeper) {
+		for (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot record : sweeperReboots.toArray(new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot[0])) {
+			if (record.sweeper() == sweeper) record.cancel();
+		}
+	}
 	public SparseArray<Heap> heaps;
 	public HashMap<Class<? extends Blob>,Blob> blobs;
 	public SparseArray<Plant> plants;
@@ -255,6 +276,7 @@ public abstract class Level implements Bundlable {
 	private int pestilenceWaterTurns;
 
 	public void create() {
+		TargetedCell.cells.clear();
 
 		Random.pushGenerator(levelSeed());
 
@@ -516,6 +538,13 @@ public abstract class Level implements Bundlable {
 		}
 		
 		collection = bundle.getCollection( BLOBS );
+		sweeperReboots.clear();
+		for (Bundlable b : bundle.getCollection("sweeper_reboots")) {
+			if (b instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot) {
+				com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot record = (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot)b;
+				if (record.isPending()) registerSweeperReboot(record);
+			}
+		}
 		for (Bundlable b : collection) {
 			Blob blob = (Blob)b;
 			blobs.put( blob.getClass(), blob );
@@ -540,6 +569,17 @@ public abstract class Level implements Bundlable {
 			respawner = (MobSpawner) bundle.get("respawner");
 		}
 
+		TargetedCell.cells.clear();
+		if (bundle.contains( "targeted_cells" )){
+			collection = bundle.getCollection( "targeted_cells" );
+			for (Bundlable c : collection) {
+				TargetedCell cell = (TargetedCell)c;
+				if (cell != null) {
+					TargetedCell.cells.put(cell.pos, cell);
+				}
+			}
+		}
+
 		buildFlagMaps();
 		cleanWalls();
 
@@ -561,12 +601,14 @@ public abstract class Level implements Bundlable {
 		bundle.put( CUSTOM_TILES, customTiles );
 		bundle.put( CUSTOM_WALLS, customWalls );
 		bundle.put( MOBS, mobs );
+		bundle.put("sweeper_reboots", sweeperReboots);
 		bundle.put( BLOBS, blobs.values() );
 		bundle.put( FEELING, feeling );
 		bundle.put( PESTILENCE_WATER_CELL, pestilenceWaterCell );
 		bundle.put( PESTILENCE_WATER_TURNS, pestilenceWaterTurns );
 		bundle.put( "mobs_to_spawn", mobsToSpawn.toArray(new Class[0]));
 		bundle.put( "respawner", respawner );
+		bundle.put( "targeted_cells", TargetedCell.cells.valueList() );
 	}
 	
 	public int tunnelTile() {

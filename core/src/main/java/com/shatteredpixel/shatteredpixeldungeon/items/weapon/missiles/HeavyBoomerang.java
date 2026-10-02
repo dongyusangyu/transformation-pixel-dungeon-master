@@ -69,7 +69,7 @@ public class HeavyBoomerang extends MissileWeapon {
 	@Override
 	protected void rangedHit(Char enemy, int cell) {
 		decrementDurability();
-		if (durability > 0){
+		if (durabilityLeft() > 0 || isCrystalExhausted()){
 			Buff.append(Dungeon.hero, CircleBack.class).setup(this, cell, Dungeon.hero.pos, Dungeon.depth, Dungeon.branch);
 		}
 	}
@@ -143,7 +143,7 @@ public class HeavyBoomerang extends MissileWeapon {
 												if (((Hero)target).shoot( returnTarget, boomerang )) {
 													boomerang.decrementDurability();
 												}
-												if (!boomerang.spawnedForEffect && boomerang.durability > 0) {
+												if (!boomerang.spawnedForEffect && (boomerang.durabilityLeft() > 0 || boomerang.isCrystalExhausted())) {
 													Dungeon.level.drop(boomerang, returnPos).sprite.drop();
 												}
 												

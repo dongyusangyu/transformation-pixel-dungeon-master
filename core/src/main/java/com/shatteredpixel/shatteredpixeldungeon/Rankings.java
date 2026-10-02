@@ -794,20 +794,26 @@ public enum Rankings {
 			} else if (cause == null) {
 				return Messages.get(this, "something");
 			} else if(cause == Talent.ENDLESS_MALICE.getClass()){
-				String result = Messages.get(Talent.ENDLESS_MALICE, Talent.ENDLESS_MALICE.name()+".rankings_desc");
-				if (result.contains(Messages.NO_TEXT_FOUND)){
+				String key = Talent.ENDLESS_MALICE.name()+".rankings_desc";
+				if (!hasMessage(cause, key)) {
 					return Messages.get(this, "something");
 				} else {
-					return result;
+					return Messages.get(Talent.ENDLESS_MALICE, key);
 				}
 			}else {
-				String result = Messages.get(cause, "rankings_desc", (Messages.get(cause, "name")));
-				if (result.contains(Messages.NO_TEXT_FOUND)){
+				if (!hasMessage(cause, "rankings_desc")) {
 					return Messages.get(this, "something");
 				} else {
-					return result;
+					return Messages.get(cause, "rankings_desc", (Messages.get(cause, "name")));
 				}
 			}
+		}
+
+		private boolean hasMessage(Class<?> owner, String key) {
+			for (Class<?> current = owner; current != null; current = current.getSuperclass()) {
+				if (Messages.canget(current, key)) return true;
+			}
+			return false;
 		}
 		
 		@Override

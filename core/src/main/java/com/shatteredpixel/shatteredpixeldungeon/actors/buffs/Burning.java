@@ -95,6 +95,13 @@ public class Burning extends Buff implements Hero.Doom {
 		return super.attachTo(target);
 	}
 
+	/** Restores a saved state without invoking Actor.restoreFromBundle. */
+	void setUnadjusted(float duration, boolean acted, int burnIncrement) {
+		left = Math.max(duration, left);
+		this.acted = acted;
+		this.burnIncrement = burnIncrement;
+	}
+
 	@Override
 	public void detach() {
 		super.detach();
@@ -291,7 +298,8 @@ public class Burning extends Buff implements Hero.Doom {
 		
 		Badges.validateDeathFromFire();
 		
-		Dungeon.fail( this );
-		GLog.n( Messages.get(this, "ondeath") );
+		if (Dungeon.fail( this )) {
+			GLog.n( Messages.get(this, "ondeath") );
+		}
 	}
 }

@@ -20,7 +20,7 @@ import com.watabou.utils.Random;
 import java.util.ArrayList;
 
 /** A separate fire debuff: normal Burning immunity and water do not extinguish it. */
-public class CursedBurning extends Buff {
+public class CursedBurning extends Buff implements Hero.Doom {
 
 	public static final float DURATION = 4f;
 	private static final String REMAINING = "remaining";
@@ -57,6 +57,12 @@ public class CursedBurning extends Buff {
 	}
 
 	public float remaining() { return remaining; }
+	int nextHits() { return nextHits; }
+	int itemBurnIn() { return itemBurnIn; }
+	void restoreReplicationState(int nextHits, int itemBurnIn) {
+		this.nextHits = nextHits == 1 ? 1 : 2;
+		this.itemBurnIn = Math.max(1, itemBurnIn);
+	}
 
 	@Override
 	public boolean act() {
@@ -134,6 +140,13 @@ public class CursedBurning extends Buff {
 	@Override public String iconTextDisplay() { return Integer.toString((int)Math.ceil(remaining)); }
 	@Override public float iconFadePercent() { return Math.max(0, (DURATION - remaining)/DURATION); }
 	@Override public String desc() { return Messages.get(this, "desc", dispTurns(remaining)); }
+
+	@Override
+	public void onDeath() {
+		if (Dungeon.fail(this)) {
+			GLog.n(Messages.get(this, "ondeath"));
+		}
+	}
 
 	@Override
 	public void storeInBundle(Bundle bundle) {

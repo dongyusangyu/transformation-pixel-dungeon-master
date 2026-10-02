@@ -22,6 +22,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.items.LiquidMetal;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WeaponSpecialAction;
@@ -273,6 +274,11 @@ public class MercuryBlade extends MeleeWeapon implements WeaponSpecialAction {
 		}
 
 		@Override
+		public Weapon crystalSourceWeapon() {
+			return MercuryBlade.this;
+		}
+
+		@Override
 		public boolean benefitsFromSharpshooting() {
 			return false;
 		}
@@ -289,6 +295,7 @@ public class MercuryBlade extends MeleeWeapon implements WeaponSpecialAction {
 
 		@Override
 		public int proc(Char attacker, Char defender, int damage) {
+			damage = procSharedEnchantment(attacker, defender, damage);
 			int result = MercuryBlade.this.proc(attacker, defender, damage);
 			boolean solidified = attacker.buff(MercurySolidification.class) != null;
 			Buff.affect(defender, SlimeBall.SlimeOoze.class, oozeDuration(solidified));
@@ -306,6 +313,11 @@ public class MercuryBlade extends MeleeWeapon implements WeaponSpecialAction {
 
 		@Override
 		public int STRReq(int lvl) {
+			return MercuryBlade.this.STRReq(lvl);
+		}
+
+		@Override
+		public int STRReq() {
 			return MercuryBlade.this.STRReq();
 		}
 

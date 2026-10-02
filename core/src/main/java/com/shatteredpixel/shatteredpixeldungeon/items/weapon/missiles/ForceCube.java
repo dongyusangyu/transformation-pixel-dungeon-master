@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TenguDartTrap;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
@@ -70,6 +71,11 @@ public class ForceCube extends MissileWeapon {
 	}
 
 	@Override
+	public int max(int lvl) {
+		return 6 * tier + tier * lvl;
+	}
+
+	@Override
 	protected void onThrow(int cell) {
 		if ((Dungeon.level.pit[cell] && Actor.findChar(cell) == null)){
 			super.onThrow(cell);
@@ -78,8 +84,12 @@ public class ForceCube extends MissileWeapon {
 
 		//keep the parent reference for things like IDing
 		MissileWeapon parentTemp = parent;
-		rangedHit( null, cell );
-		parent = parentTemp;
+		Weapon source = crystalSourceWeapon();
+		boolean deferCrystalWear = hasCrystalEnchantment() || (source != null && source.hasCrystalEnchantment());
+		if (!deferCrystalWear) {
+			rangedHit( null, cell );
+			parent = parentTemp;
+		}
 		Dungeon.level.pressCell(cell);
 		
 		ArrayList<Char> targets = new ArrayList<>();
@@ -112,6 +122,8 @@ public class ForceCube extends MissileWeapon {
 				GLog.n(Messages.get(this, "ondeath"));
 			}
 		}
+		//Complete every target of this one throw at its starting upgrade level.
+		if (deferCrystalWear) rangedHit(null, cell);
 
 		//if we're applying sniper's mark, prioritize giving it to the primary target of the attack
 		if (curUser.subClass.is(HeroSubClass.SNIPER) && primaryTarget != null && primaryTarget.isActive()){

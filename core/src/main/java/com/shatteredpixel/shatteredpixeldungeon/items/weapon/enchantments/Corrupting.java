@@ -31,7 +31,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
-import com.watabou.utils.Random;
 
 public class Corrupting extends Weapon.Enchantment {
 	
@@ -40,37 +39,58 @@ public class Corrupting extends Weapon.Enchantment {
 	@Override
 	public int proc(Weapon weapon, Char attacker, Char defender, int damage) {
 		int level = Math.max( 0, weapon.buffedLvl() );
-		
+
 		// lvl 0 - 20%
 		// lvl 1 ~ 23%
 		// lvl 2 ~ 26%
 		float procChance = (level+5f)/(level+25f) * procChanceMultiplier(attacker);
-		if (damage >= defender.HP
-				&& procChance(procChance)
+		if (procChance(procChance)
+				&& attacker.alignment == Char.Alignment.ALLY
 				&& !defender.isImmune(Corruption.class)
 				&& defender.buff(Corruption.class) == null
 				&& defender instanceof Mob
 				&& defender.isAlive()){
-			
-			Mob enemy = (Mob) defender;
-			Hero hero = (attacker instanceof Hero) ? (Hero) attacker : Dungeon.hero;
-
-			if (!AllyBuff.affectAndLoot(enemy, hero, Corruption.class)) {
-				return damage;
-			}
-
-			Corruption.corruptionHeal(enemy);
-
-			float powerMulti = Math.max(1f, procChance);
-			if (powerMulti > 1.1f){
-				//1 turn of adrenaline for each 20% above 100% proc rate
-				Buff.affect(enemy, Adrenaline.class, Math.round(5*(powerMulti-1f)));
-			}
-			
-			return 0;
+			CorruptingTracker tracker = Buff.affect(defender, CorruptingTracker.class);
+			tracker.hero = (attacker instanceof Hero) ? (Hero) attacker : Dungeon.hero;
+			tracker.powerMulti = Math.max(1f, procChance);
 		}
-		
+
 		return damage;
+	}
+
+	public static class CorruptingTracker extends Buff {
+
+		{
+			actPriority = com.shatteredpixel.shatteredpixeldungeon.actors.Actor.VFX_PRIO;
+		}
+
+		private Hero hero;
+		private float powerMulti = 1f;
+
+		public boolean resolveLethalHit() {
+			if (!target.isAlive() || !(target instanceof Mob)) {
+				detach();
+				return false;
+			}
+			Mob enemy = (Mob) target;
+			Hero owner = hero != null ? hero : Dungeon.hero;
+			if (!AllyBuff.affectAndLoot(enemy, owner, Corruption.class)) {
+				detach();
+				return false;
+			}
+			Corruption.corruptionHeal(enemy);
+			if (powerMulti > 1.1f) {
+				Buff.affect(enemy, Adrenaline.class, Math.round(5 * (powerMulti - 1f)));
+			}
+			detach();
+			return true;
+		}
+
+		@Override
+		public boolean act() {
+			detach();
+			return true;
+		}
 	}
 	
 	@Override

@@ -71,6 +71,7 @@ import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.journal.TalentCatalog;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -639,37 +640,16 @@ public class WndJournal extends WndTabbed {
 			}
 
 			for (int i = Statistics.deepestFloor; i > 0; i--){
-
 				ArrayList<Notes.Record> recs = Notes.getRecords(i);
+				recs.removeIf(rec -> rec.branch() == TowerLevel.BRANCH);
+				addFloorRecords(Messages.get(this, "floor_header", i),
+						recs, Dungeon.branch == 0 && i == Dungeon.depth);
+			}
 
-				if (i == Dungeon.depth) {
-					grid.addHeader("_" + Messages.get(this, "floor_header", i) + "_");
-				} else {
-					grid.addHeader(Messages.get(this, "floor_header", i));
-				}
-				for( Notes.Record rec : recs){
-
-					ScrollingGridPane.GridItem gridItem = new ScrollingGridPane.GridItem(rec.icon()){
-						@Override
-						public boolean onClick(float x, float y) {
-							if (inside(x, y)) {
-								GameScene.show(new WndJournalItem(rec.icon(),
-										Messages.titleCase(rec.title()),
-										rec.desc()));
-								return true;
-							} else {
-								return false;
-							}
-						}
-					};
-
-					Visual secondIcon = rec.secondIcon();
-					if (secondIcon != null){
-						gridItem.addSecondIcon( secondIcon );
-					}
-
-					grid.addItem(gridItem);
-				}
+			for (int i = Statistics.deepestTowerFloor; i > 0; i--){
+				addFloorRecords(Dungeon.displayDepthLabel(i, TowerLevel.BRANCH),
+						Notes.getRecords(i, TowerLevel.BRANCH),
+						Dungeon.branch == TowerLevel.BRANCH && i == Dungeon.depth);
 			}
 
 			custom = new CustomNoteButton();
@@ -678,6 +658,29 @@ public class WndJournal extends WndTabbed {
 
 			grid.setRect(x, y, width, height);
 
+		}
+
+		private void addFloorRecords(String header,
+				ArrayList<Notes.Record> records, boolean currentFloor){
+			grid.addHeader(currentFloor ? "_" + header + "_" : header);
+			for (Notes.Record rec : records){
+				ScrollingGridPane.GridItem gridItem = new ScrollingGridPane.GridItem(rec.icon()){
+					@Override
+					public boolean onClick(float x, float y) {
+						if (inside(x, y)) {
+							GameScene.show(new WndJournalItem(rec.icon(),
+									Messages.titleCase(rec.title()), rec.desc()));
+							return true;
+						} else {
+							return false;
+						}
+					}
+				};
+
+				Visual secondIcon = rec.secondIcon();
+				if (secondIcon != null) gridItem.addSecondIcon(secondIcon);
+				grid.addItem(gridItem);
+			}
 		}
 		
 	}

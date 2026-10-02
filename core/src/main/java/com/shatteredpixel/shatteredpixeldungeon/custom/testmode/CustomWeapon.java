@@ -99,6 +99,18 @@ public class CustomWeapon extends MeleeWeapon {
         enchPrio.put(Sacrificial.class, 1);
         enchPrio.put(Wayward.class, 2);
         enchPrio.put(Heavy.class, 1);
+
+        registerMissingEnchants(Weapon.Enchantment.common);
+        registerMissingEnchants(Weapon.Enchantment.uncommon);
+        registerMissingEnchants(Weapon.Enchantment.rare);
+        registerMissingEnchants(Weapon.Enchantment.curses);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void registerMissingEnchants(Class<?>[] registry) {
+        for (Class<?> enchantment : registry) {
+            enchPrio.putIfAbsent((Class<? extends Enchantment>) enchantment, 1);
+        }
     }
 
     @Override

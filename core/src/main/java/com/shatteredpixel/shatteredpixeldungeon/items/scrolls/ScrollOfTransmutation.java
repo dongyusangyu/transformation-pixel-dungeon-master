@@ -274,6 +274,8 @@ public class ScrollOfTransmutation extends InventoryScroll {
 			n.degrade( -level );
 		}
 		
+		// Applying the old upgrade level may refill a thrown set. A transformation cannot add items.
+		n.quantity(Math.min(n.quantity(), w.quantity()));
 		n.enchantment = w.enchantment;
 		n.curseInfusionBonus = w.curseInfusionBonus;
 		n.masteryPotionBonus = w.masteryPotionBonus;
@@ -283,10 +285,11 @@ public class ScrollOfTransmutation extends InventoryScroll {
 		n.augment = w.augment;
 		n.enchantHardened = w.enchantHardened;
 
-		if (w instanceof MissileWeapon && w.isUpgradable()){
+		if (w instanceof MissileWeapon && w.isUpgradable() && !w.hasCrystalEnchantment()){
 			//also extra missile weapon properties
 			((MissileWeapon) n).damage(100 - ((MissileWeapon)w).durabilityLeft());
 		}
+		n.copyCrystalStateFrom(w);
 
 		return n;
 		

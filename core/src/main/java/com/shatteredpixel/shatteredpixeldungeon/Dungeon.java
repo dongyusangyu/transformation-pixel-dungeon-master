@@ -99,6 +99,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.ExtractionRaidLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossDeathAttribution;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerStyleSchedule;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretRoom;
@@ -270,6 +271,7 @@ public class Dungeon {
     public static boolean droneVison;
 	public static boolean newCycle;
 	public static String newCycleSourceGameID;
+	private static boolean deathReportSubmitted;
 
 	//we initialize the seed separately so that things like interlevelscene can access it early
 	public static void initSeed(){
@@ -296,6 +298,7 @@ public class Dungeon {
 		newCycleSourceGameID = null;
 		challenges = SPDSettings.challenges();
 		mobsToChampion = -1;
+		deathReportSubmitted = false;
 
 		Actor.clear();
 		Actor.resetNextID();
@@ -362,6 +365,7 @@ public class Dungeon {
 		newCycleSourceGameID = null;
 		challenges = SPDSettings.challenges();
 		mobsToChampion = -1;
+		deathReportSubmitted = false;
 		Hero heroCopy=hero;
 
 		Actor.clear();
@@ -595,11 +599,11 @@ public class Dungeon {
 					Buff.affect(hero, Awareness.class, Awareness.DURATION);
 				}
 
-				if (Statistics.qualifiedForNoKilling) {
-					Statistics.completedWithNoKilling = true;
-				} else {
-					Statistics.completedWithNoKilling = false;
-				}
+				Statistics.completeNoKillingFloor(branch);
+			}
+			if (depth > Statistics.deepestTowerFloor && branch == TowerLevel.BRANCH) {
+				Statistics.deepestTowerFloor = depth;
+				Statistics.completeNoKillingFloor(branch);
 			}
 		}
 
@@ -608,7 +612,9 @@ public class Dungeon {
 		level.create();
 
 		
-		if (branch == 0) Statistics.qualifiedForNoKilling = !bossLevel();
+		if (branch == 0 || branch == TowerLevel.BRANCH) {
+			Statistics.beginNoKillingFloor(branch, !bossLevel());
+		}
 		Statistics.qualifiedForBossChallengeBadge = false;
 		
 		return level;
@@ -1286,6 +1292,7 @@ public class Dungeon {
 	public static void loadGame( int save, boolean fullLoad ) throws IOException {
 
 		Bundle bundle = SaveManager.loadGame(save);
+		deathReportSubmitted = false;
 
 		//pre-1.3.0 saves
 		if (bundle.contains(INIT_VER)){
@@ -1565,21 +1572,29 @@ public class Dungeon {
 		info.lastPlayed = bundle.getLong( LAST_PLAYED );
 	}
 	
-	public static void fail( Object cause ) {
-		if (WndResurrect.instance == null) {
-			if (hero == null) {
-				return;
-			}
-			updateLevelExplored();
-			Statistics.gameWon = false;
-			if(Dungeon.isChallenged(Challenges.TEST_MODE)){
-                //Rankings.INSTANCE.submit( false, cause );
-			}else{
-				Rankings.INSTANCE.submit( false, cause );
-			}
-			AgentMinRewardTracker.writeEpisodeEndLog(false, Statistics.totalScore);
-
+	public static boolean fail( Object cause ) {
+		if (WndResurrect.instance != null || hero == null || deathReportSubmitted) {
+			return false;
 		}
+
+		deathReportSubmitted = true;
+		String activeBossId = TowerBossDeathAttribution.activeBossId();
+		Class<?> rankingCause = TowerBossDeathAttribution.rankingCause(activeBossId);
+		boolean towerBossDeath = rankingCause != null;
+		if (towerBossDeath) {
+			cause = rankingCause;
+			GLog.n(Messages.get(rankingCause, "hero_death"));
+		}
+
+		updateLevelExplored();
+		Statistics.gameWon = false;
+		if(Dungeon.isChallenged(Challenges.TEST_MODE)){
+                //Rankings.INSTANCE.submit( false, cause );
+		}else{
+			Rankings.INSTANCE.submit( false, cause );
+		}
+		AgentMinRewardTracker.writeEpisodeEndLog(false, Statistics.totalScore);
+		return !towerBossDeath;
 	}
 	
 	public static void win( Object cause ) {

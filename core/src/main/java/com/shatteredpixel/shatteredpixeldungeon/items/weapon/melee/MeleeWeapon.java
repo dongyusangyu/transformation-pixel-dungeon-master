@@ -197,6 +197,16 @@ public class MeleeWeapon extends Weapon {
 		return false;
 	}
 
+	/** Scoped ability strikes may skip evasion without also becoming surprise attacks. */
+	public boolean guaranteesHit(Hero hero, Char target) {
+		return false;
+	}
+
+	/** Most attacks round normally; specialized ability strikes may round differently. */
+	public int roundAttackDamage(float damage) {
+		return Math.round(damage);
+	}
+
 	public static boolean isForcedSurpriseAttack(Char attacker, Char defender) {
 		if (!(attacker instanceof Hero)) return false;
 		KindOfWeapon weapon = ((Hero) attacker).belongings.attackingWeapon();
@@ -400,7 +410,7 @@ public class MeleeWeapon extends Weapon {
 		return baseChargeUse(hero, target);
 	}
 
-	private static boolean canPayAbilityCost(Hero hero, Charger charger, float chargeUse) {
+	protected static boolean canPayAbilityCost(Hero hero, Charger charger, float chargeUse) {
 		int missingCharges = MonkEnergy.missingWeaponCharges(
 				charger.charges, charger.partialCharge, chargeUse);
 		if (missingCharges == 0) return true;
@@ -437,6 +447,7 @@ public class MeleeWeapon extends Weapon {
 	private static boolean evaluatingTwinUpgrades = false;
 	@Override
 	public int buffedLvl() {
+		if (isCrystalEffectExhausted(hero)) return 0;
 		if (!evaluatingTwinUpgrades && hero != null && isEquipped(hero) && hero.hasTalent(Talent.TWIN_UPGRADES)){
 			KindOfWeapon other = null;
 			if (hero.belongings.weapon() != this) other = hero.belongings.weapon();
@@ -450,25 +461,40 @@ public class MeleeWeapon extends Weapon {
 				//weaker weapon needs to be 2/1/0 tiers lower, based on talent level
 				if ((tier + (3 - hero.pointsInTalent(Talent.TWIN_UPGRADES))) <= ((MeleeWeapon) other).tier
 						&& otherLevel > super.buffedLvl()) {
-					return otherLevel;
+					return effectiveWeaponLevel(otherLevel);
 				}
 
 			}
 		}
-		return super.buffedLvl();
+		return effectiveWeaponLevel(super.buffedLvl());
 	}
 
 	@Override
 	public int damageRoll(Char owner) {
-		int damage = augment.damageFactor(super.damageRoll( owner ));
+		int damage = baseDamageRoll(owner);
 
 		if (owner instanceof Hero) {
-			int exStr = ((Hero)owner).STR() - STRReq();
-			if (exStr > 0) {
-				damage += Hero.heroDamageIntRange( 0, exStr );
-			}
+			damage += excessStrengthDamage((Hero) owner);
 		}
 		return damage;
+	}
+
+	/** Also used by talent-specific damage rolls that replace the ordinary base roll. */
+	public int excessStrengthDamage(Hero owner) {
+		int extraStrength = owner.STR() - STRReq();
+		return extraStrength > 0 ? Hero.heroDamageIntRange(0, extraStrength) : 0;
+	}
+
+	/**
+	 * Rolls the weapon's ordinary damage, excluding the standard excess-strength bonus.
+	 * Subclasses with a non-standard excess-strength rule can use this as their base roll.
+	 */
+	protected int baseDamageRoll(Char owner) {
+		return augment.damageFactor(super.damageRoll(owner));
+	}
+
+	protected String excessStrengthInfo(int excessStrength) {
+		return Messages.get(Weapon.class, "excess_str", excessStrength);
 	}
 	
 	@Override
@@ -482,7 +508,7 @@ public class MeleeWeapon extends Weapon {
 				if (STRReq() > hero.STR()) {
 					info += " " + Messages.get(Weapon.class, "too_heavy");
 				} else if (hero.STR() > STRReq()) {
-					info += " " + Messages.get(Weapon.class, "excess_str", hero.STR() - STRReq());
+					info += " " + excessStrengthInfo(hero.STR() - STRReq());
 				}
 			}
 		} else {
@@ -515,7 +541,7 @@ public class MeleeWeapon extends Weapon {
 		} else if (enchantment != null && (cursedKnown || !enchantment.curse())){
 			info += "\n\n" + Messages.capitalize(Messages.get(Weapon.class, "enchanted", enchantment.name()));
 			if (enchantHardened) info += " " + Messages.get(Weapon.class, "enchant_hardened");
-			info += " " + enchantment.desc();
+			info += " " + enchantment.desc(this);
 		} else if (enchantHardened){
 			info += "\n\n" + Messages.get(Weapon.class, "hardened_no_enchant");
 		}
@@ -524,7 +550,7 @@ public class MeleeWeapon extends Weapon {
 		if (enchantment != null && (cursedKnown || !enchantment.curse())){
 			info += "\n\n" + Messages.capitalize(Messages.get(Weapon.class, "enchanted", enchantment.name()));
 			if (enchantHardened) info += " " + Messages.get(Weapon.class, "enchant_hardened");
-			info += " " + enchantment.desc();
+			info += " " + enchantment.desc(this);
 		} else if (enchantHardened){
 			info += "\n\n" + Messages.get(Weapon.class, "hardened_no_enchant");
 		}
@@ -591,6 +617,7 @@ public class MeleeWeapon extends Weapon {
 	public enum UpgradeAbilityStatType {
 		LEGACY(null),
 		DAMAGE("ability_damage"),
+		ATTACK_COUNT("ability_attack_count"),
 		AMBUSH_DAMAGE("ability_ambush_damage"),
 		ATTACK_RANGE("feature_attack_range"),
 		DURATION("ability_duration"),
@@ -606,7 +633,11 @@ public class MeleeWeapon extends Weapon {
 		DRAW_DAMAGE("feature_draw_damage"),
 		DRAW_RANGE("feature_draw_range"),
 		SOUL_TEAR_CHANCE("feature_soul_tear_chance"),
-		RELEASE_DURATION("feature_release_duration");
+		RELEASE_DURATION("feature_release_duration"),
+		DART_DAMAGE("feature_dart_damage"),
+		BULLET_DAMAGE("feature_bullet_damage"),
+		MAGAZINE_CAPACITY("feature_magazine_capacity"),
+		ABILITY_AMMO_CAPACITY("ability_magazine_capacity");
 
 		private final String messageKey;
 

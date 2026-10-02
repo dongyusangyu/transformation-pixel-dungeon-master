@@ -33,6 +33,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.StorageRoom
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.ToxicGasRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.TrapsRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.TreasuryRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretLaboratoryRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -87,6 +89,11 @@ final class TowerSpecialRoomRules {
 
 	static List<Class<? extends SpecialRoom>> roomTypesForFloor(
 			int floor, long runSeed, boolean large) {
+		return roomTypesForFloor(floor, runSeed, large, Level.Feeling.NONE);
+	}
+
+	static List<Class<? extends SpecialRoom>> roomTypesForFloor(
+			int floor, long runSeed, boolean large, Level.Feeling feeling) {
 		if (floor < 1 || floor % TowerBossLevel.FLOORS_PER_BOSS == 0) {
 			return new ArrayList<>();
 		}
@@ -109,6 +116,9 @@ final class TowerSpecialRoomRules {
 			if (!conflictsWithSelectedRoom(type, result)) {
 				result.add(type);
 			}
+		}
+		if (feeling == Level.Feeling.ALCHEMY) {
+			result.add(SecretLaboratoryRoom.class);
 		}
 		return result;
 	}

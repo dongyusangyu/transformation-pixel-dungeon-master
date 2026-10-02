@@ -282,7 +282,11 @@ public class ItemSlot extends Button {
 		int trueLvl = item.visiblyUpgraded();
 		int buffedLvl = item.buffedVisiblyUpgraded();
 
-		if (trueLvl != 0 || buffedLvl != 0) {
+		if (item instanceof Weapon && ((Weapon) item).isCrystalExhausted()) {
+			level.text(Messages.format(TXT_LEVEL, 0));
+			level.measure();
+			level.hardlight(DEGRADED);
+		} else if (trueLvl != 0 || buffedLvl != 0) {
 			level.text( Messages.format( TXT_LEVEL, buffedLvl ) );
 			level.measure();
 			if (trueLvl == buffedLvl || buffedLvl <= 0) {

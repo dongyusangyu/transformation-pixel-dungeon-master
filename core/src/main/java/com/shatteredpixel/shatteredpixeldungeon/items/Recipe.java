@@ -25,6 +25,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Blandfruit;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MeatPie;
@@ -32,6 +33,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.StewedMeat;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfMindVision;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfParalyticGas;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfToxicGas;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfStamina;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.BlizzardBrew;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.CausticBrew;
@@ -76,13 +80,16 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Glaive;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greataxe;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greatsword;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RunicBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.GreatGreatGreatsword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.AuxiliaryCore;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.RadiantGoldHalberd;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.SoulBlade;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.AlchemyCarbine;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.Gungnir;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.EternalPower;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.Trident;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.CorpseDust;
@@ -101,6 +108,26 @@ public abstract class Recipe {
 	public abstract Item brew(ArrayList<Item> ingredients);
 	
 	public abstract Item sampleOutput(ArrayList<Item> ingredients);
+
+	public ArrayList<Item> getIngredients() {
+		return new ArrayList<>();
+	}
+
+	public boolean requiresWholeStackInput(Class<? extends Item> itemClass) {
+		return false;
+	}
+
+	public static ArrayList<Item> ingredientCandidates(Item required, Belongings inventory) {
+		ArrayList<Item> candidates = inventory.getAllSimilar(required);
+		candidates.removeIf(item -> isEquippedWeapon(item)
+				|| (item.getClass() == required.getClass() && !item.isIdentified()));
+		if (required instanceof EternalPower.Recipe.ThrowingHammerMaterial) {
+			// Preserve a Kinetic set for the other ingredient when plain hammers are available.
+			candidates.sort((left, right) -> Boolean.compare(
+					EternalPower.Recipe.isKineticWeapon(left), EternalPower.Recipe.isKineticWeapon(right)));
+		}
+		return candidates;
+	}
 	
 	//subclass for the common situation of a recipe with static inputs and outputs
 	public static abstract class SimpleRecipe extends Recipe {
@@ -125,7 +152,7 @@ public abstract class Recipe {
 			}
 			return result;
 		}
-		
+
 		@Override
 		public boolean testIngredients(ArrayList<Item> ingredients) {
 			if (containsEquippedWeapon(ingredients)) return false;
@@ -238,6 +265,19 @@ public abstract class Recipe {
 				result.add(ingredient);
 			}
 			return result;
+		}
+
+		public Class<? extends Weapon> outputType() {
+			return output;
+		}
+
+		@Override
+		public boolean requiresWholeStackInput(Class<? extends Item> itemClass) {
+			if (itemClass == null) return false;
+			for (int i = 0; i < inputs.length; i++) {
+				if (inputs[i] == itemClass && inQuantity[i] > 1) return true;
+			}
+			return false;
 		}
 
 		boolean acceptsIngredient(Item item) {
@@ -409,6 +449,12 @@ public abstract class Recipe {
 					GreatGreatGreatsword.class,
 					0),
 			new WeaponRecipe(
+					new Class[]{Crossbow.class, PotionOfToxicGas.class, PotionOfParalyticGas.class},
+					new int[]{1, 2, 2},
+					5,
+					AlchemyCarbine.class,
+					0),
+			new WeaponRecipe(
 					new Class[]{Trident.class, PotionOfHealing.class, ScrollOfRetribution.class},
 					new int[]{3, 1, 2},
 					5,
@@ -434,6 +480,10 @@ public abstract class Recipe {
 					0),
 	};
 
+	private static Recipe[] dynamicWeaponRecipes = new Recipe[]{
+			new EternalPower.Recipe()
+	};
+
 	public static ArrayList<WeaponRecipe> weaponRecipes() {
 		ArrayList<WeaponRecipe> result = new ArrayList<>();
 		for (WeaponRecipe recipe : weaponRecipes) {
@@ -442,15 +492,17 @@ public abstract class Recipe {
 		return result;
 	}
 
+	public static ArrayList<Recipe> allWeaponRecipes() {
+		ArrayList<Recipe> result = new ArrayList<>();
+		for (WeaponRecipe recipe : weaponRecipes) result.add(recipe);
+		for (Recipe recipe : dynamicWeaponRecipes) result.add(recipe);
+		return result;
+	}
+
 	public static boolean weaponRecipeRequiresWholeStack(Class<? extends Item> itemClass) {
 		if (itemClass == null) return false;
-
-		for (WeaponRecipe recipe : weaponRecipes) {
-			for (int i = 0; i < recipe.inputs.length; i++) {
-				if (recipe.inputs[i] == itemClass && recipe.inQuantity[i] > 1) {
-					return true;
-				}
-			}
+		for (Recipe recipe : allWeaponRecipes()) {
+			if (recipe.requiresWholeStackInput(itemClass)) return true;
 		}
 		return false;
 	}
@@ -518,6 +570,12 @@ public abstract class Recipe {
 			}
 		}
 
+		for (Recipe recipe : dynamicWeaponRecipes) {
+			if (recipe.testIngredients(ingredients)) {
+				result.add(recipe);
+			}
+		}
+
 		for (Recipe recipe : variableRecipes){
 			if (recipe.testIngredients(ingredients)){
 				result.add(recipe);
@@ -555,6 +613,10 @@ public abstract class Recipe {
 		// single recipe allowed to present it to the alchemy selector.
 		if (item instanceof CorpseDust) return true;
 
+		if (item instanceof Weapon && EternalPower.Recipe.isKineticWeapon(item)) {
+			Weapon weapon = (Weapon) item;
+			return item.isIdentified() && !item.cursed && !weapon.hasCurseEnchant();
+		}
 		if (item instanceof MeleeWeapon && usableInWeaponRecipe(item)) {
 			Weapon weapon = (Weapon) item;
 			return item.isIdentified() && !item.cursed && !weapon.hasCurseEnchant();
@@ -589,6 +651,7 @@ public abstract class Recipe {
 	}
 
 	private static boolean usableInWeaponRecipe(Item item) {
+		if (EternalPower.Recipe.isKineticWeapon(item)) return true;
 		for (WeaponRecipe recipe : weaponRecipes) {
 			if (recipe.acceptsIngredient(item)) {
 				return true;

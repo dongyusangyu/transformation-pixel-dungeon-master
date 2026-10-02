@@ -510,11 +510,9 @@ public class SkeletonKey extends Artifact {
 
 					volume += off[cell];
 
-					l.losBlocking[cell] = off[cell] > 0 || (Terrain.flags[l.map[cell]] & Terrain.LOS_BLOCKING) != 0;
-					l.solid[cell] = off[cell] > 0 || (Terrain.flags[l.map[cell]] & Terrain.SOLID) != 0;
-					l.passable[cell] = off[cell] == 0 && (Terrain.flags[l.map[cell]] & Terrain.PASSABLE) != 0;
-					l.avoid[cell] = off[cell] == 0 && (Terrain.flags[l.map[cell]] & Terrain.AVOID) != 0;
-					l.updateOpenSpace(cell);
+					if (off[cell] == 0 && cur[cell] > 0){
+						updateCellFlags(l, cell, off[cell]);
+					}
 				}
 			}
 
@@ -526,23 +524,14 @@ public class SkeletonKey extends Artifact {
 		@Override
 		public void seed(Level level, int cell, int amount) {
 			super.seed(level, cell, amount);
-			level.losBlocking[cell] = cur[cell] > 0 || (Terrain.flags[level.map[cell]] & Terrain.LOS_BLOCKING) != 0;
-			level.solid[cell] = cur[cell] > 0 || (Terrain.flags[level.map[cell]] & Terrain.SOLID) != 0;
-			level.passable[cell] = cur[cell] == 0 && (Terrain.flags[level.map[cell]] & Terrain.PASSABLE) != 0;
-			level.avoid[cell] = cur[cell] == 0 && (Terrain.flags[level.map[cell]] & Terrain.AVOID) != 0;
-			level.updateOpenSpace(cell);
+			updateCellFlags(level, cell, cur[cell]);
 		}
 
 		@Override
 		public void clear(int cell) {
 			super.clear(cell);
 			if (cur == null) return;
-			Level l = Dungeon.level;
-			l.losBlocking[cell] = cur[cell] > 0 || (Terrain.flags[l.map[cell]] & Terrain.LOS_BLOCKING) != 0;
-			l.solid[cell] = cur[cell] > 0 || (Terrain.flags[l.map[cell]] & Terrain.SOLID) != 0;
-			l.passable[cell] = cur[cell] == 0 && (Terrain.flags[l.map[cell]] & Terrain.PASSABLE) != 0;
-			l.avoid[cell] = cur[cell] == 0 && (Terrain.flags[l.map[cell]] & Terrain.AVOID) != 0;
-			l.updateOpenSpace(cell);
+			updateCellFlags(Dungeon.level, cell, cur[cell]);
 		}
 
 		@Override
@@ -555,19 +544,28 @@ public class SkeletonKey extends Artifact {
 		public void onBuildFlagMaps(Level l) {
 			if (volume > 0){
 				for (int i=0; i < l.length(); i++) {
-					l.losBlocking[i] = l.losBlocking[i] || cur[i] > 0;
-					l.solid[i] = l.solid[i] || cur[i] > 0;
-					l.passable[i] = l.passable[i] && cur[i] == 0;
-					l.avoid[i] = l.avoid[i] && cur[i] == 0;
-					//openSpace will be updated as part of building flap maps
+					if (cur[i] > 0) {
+						l.losBlocking[i] = true;
+						l.solid[i] = true;
+						l.passable[i] = false;
+						l.avoid[i] = false;
+					}
 				}
 			}
+		}
+
+		private void updateCellFlags(Level l, int cell, int amount) {
+			l.losBlocking[cell] = amount > 0 || (Terrain.flags[l.map[cell]] & Terrain.LOS_BLOCKING) != 0;
+			l.solid[cell] = amount > 0 || (Terrain.flags[l.map[cell]] & Terrain.SOLID) != 0;
+			l.passable[cell] = amount == 0 && (Terrain.flags[l.map[cell]] & Terrain.PASSABLE) != 0;
+			l.avoid[cell] = amount == 0 && (Terrain.flags[l.map[cell]] & Terrain.AVOID) != 0;
+			l.updateOpenSpace(cell);
 		}
 
 		@Override
 		public void use(BlobEmitter emitter) {
 			super.use( emitter );
-			emitter.pour(SpectralWallParticle.FACTORY, 0.02f );
+			emitter.pour(SpectralWallParticle.FACTORY, 0.05f );
 		}
 
 		@Override

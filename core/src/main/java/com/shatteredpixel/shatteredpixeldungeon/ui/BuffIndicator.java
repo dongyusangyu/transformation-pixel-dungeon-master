@@ -220,6 +220,7 @@ public class BuffIndicator extends Component {
     public static final int CURSE_BURNING = 157;
 	public static final int PRECISE_LOCK = 158;
 	public static final int AUXILIARY_CORE_BOOST = 159;
+	public static final int NEUROTOXIN = POISON;
 
 
 
@@ -407,7 +408,7 @@ public class BuffIndicator extends Component {
 		private boolean large;
 		private int topOffset = 0;
 
-		public Image grey; //only for small
+		public Image grey;
 		public BitmapText text; //only for large
 
 		public BuffButton( Buff buff, boolean large ){
@@ -431,10 +432,11 @@ public class BuffIndicator extends Component {
 
 		public void updateIcon(){
 			((BuffIcon)icon).refresh(buff);
+			String iconText = large ? buff.iconTextDisplay() : "";
+			text.visible = large && !iconText.isEmpty();
+			grey.visible = !text.visible || buff.showIconFadeWithText();
 			//round up to the nearest pixel if <50% faded, otherwise round down
-			if (!large || buff.iconTextDisplay().isEmpty()) {
-				text.visible = false;
-				grey.visible = true;
+			if (grey.visible) {
 				float fadeHeight = GameMath.gate(0, buff.iconFadePercent(), 1) * icon.height();
 				float zoom = (camera() != null) ? camera().zoom : 1;
 				if (fadeHeight < icon.height() / 2f) {
@@ -442,14 +444,13 @@ public class BuffIndicator extends Component {
 				} else {
 					grey.scale.set(icon.width(), (float) Math.floor(zoom * fadeHeight) / zoom);
 				}
-			} else if (!buff.iconTextDisplay().isEmpty()) {
-				text.visible = true;
-				grey.visible = false;
+			}
+			if (text.visible) {
 				if (buff.type == Buff.buffType.POSITIVE)        text.hardlight(CharSprite.POSITIVE);
 				else if (buff.type == Buff.buffType.NEGATIVE)   text.hardlight(CharSprite.NEGATIVE);
 				text.alpha(0.7f);
 
-				text.text(buff.iconTextDisplay());
+				text.text(iconText);
 				text.measure();
 			}
 		}

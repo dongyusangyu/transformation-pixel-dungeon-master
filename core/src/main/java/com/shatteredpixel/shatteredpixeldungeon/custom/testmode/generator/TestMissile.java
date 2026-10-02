@@ -138,79 +138,33 @@ public class TestMissile extends TestGenerator {
         levelToGen = bundle.getInt("level_to_gen");
         enchant_rarity = bundle.getInt("enchant_rarity");
         enchant_id = bundle.getInt("enchant_id");
+        enchant_rarity = Math.max(0, Math.min(enchant_rarity, 4));
+        enchant_id = clampEnchantSelection(enchant_id, enchant_rarity);
         weapon_id = bundle.contains("weapon_id") ? bundle.getInt("weapon_id") : bundle.getInt("selected");
         weapon_id = Math.max(0, Math.min(weapon_id, maxSlots(tier) - 1));
         bowGenerated = bundle.getBoolean("bow_generated");
         tattekiGenerated = bundle.contains("tatteki_generated") ? bundle.getBoolean("tatteki_generated") : bundle.getBoolean("bow_tatteki");
     }
 
-    private Class<? extends Weapon.Enchantment> generateEnchant(int category, int id) {
-        if (category == 1) switch (id) {
-            case 0:
-                return Blazing.class;
-            case 1:
-                return Shocking.class;
-            case 2:
-                return Chilling.class;
-            case 3:
-                return Kinetic.class;
+    static Class<? extends Weapon.Enchantment>[] enchantmentList(int category) {
+        return TestMelee.enchantmentList(category);
+    }
 
-            default:
-                return null;
+    private Class<? extends Weapon.Enchantment> generateEnchant(int category, int id) {
+        Class<? extends Weapon.Enchantment>[] enchantments = enchantmentList(category);
+        return id >= 0 && id < enchantments.length ? enchantments[id] : null;
+    }
+
+    private static int maxEnchantmentSlots() {
+        int max = 0;
+        for (int category = 1; category <= 4; category++) {
+            max = Math.max(max, enchantmentList(category).length);
         }
-        else if (category == 2) switch (id) {
-            case 0:
-                return Blocking.class;
-            case 1:
-                return Blooming.class;
-            case 2:
-                return Projecting.class;
-            case 3:
-                return Elastic.class;
-            case 4:
-                return Lucky.class;
-            case 5:
-                return Unstable.class;
-            case 6:
-                return CorrosionEnchanted.class;
-            default:
-                return null;
-        }
-        else if (category == 3) switch (id) {
-            case 0:
-                return Corrupting.class;
-            case 1:
-                return Grim.class;
-            case 2:
-                return Vampiric.class;
-            case 3:
-                return Sweeping.class;
-            default:
-                return null;
-        }
-        else if (category == 4) switch (id) {
-            case 0:
-                return Annoying.class;
-            case 1:
-                return Displacing.class;
-            case 2:
-                return Explosive.class;
-            case 3:
-                return Dazzling.class;
-            case 4:
-                return Friendly.class;
-            case 5:
-                return Polarized.class;
-            case 6:
-                return Sacrificial.class;
-            case 7:
-                return Wayward.class;
-            case 8:
-                return Heavy.class;
-            default:
-                return null;
-        }
-        return null;
+        return max;
+    }
+
+    static int clampEnchantSelection(int selection, int category) {
+        return Math.max(0, Math.min(selection, enchantmentList(category).length - 1));
     }
 
     private Class<? extends MissileWeapon>[] missileList(int t) {
@@ -321,16 +275,21 @@ public class TestMissile extends TestGenerator {
                 @Override
                 protected void onChange() {
                     enchant_rarity = getSelectedValue();
+                    enchant_id = clampEnchantSelection(enchant_id, enchant_rarity);
+                    o_enchant_id.setSelectedValue(enchant_id);
                     updateEnchantText();
                 }
             };
             o_enchant_rarity.setSelectedValue(enchant_rarity);
             add(o_enchant_rarity);
 
-            o_enchant_id = new OptionSlider(Messages.get(this, "enchant_id"), "0", "8", 0, 8) {
+            int maxEnchantId = maxEnchantmentSlots() - 1;
+            o_enchant_id = new OptionSlider(Messages.get(this, "enchant_id"), "0",
+                    Integer.toString(maxEnchantId), 0, maxEnchantId) {
                 @Override
                 protected void onChange() {
-                    enchant_id = getSelectedValue();
+                    enchant_id = clampEnchantSelection(getSelectedValue(), enchant_rarity);
+                    o_enchant_id.setSelectedValue(enchant_id);
                     updateEnchantText();
                 }
             };

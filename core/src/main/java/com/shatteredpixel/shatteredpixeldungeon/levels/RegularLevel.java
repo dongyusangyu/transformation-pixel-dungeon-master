@@ -274,6 +274,7 @@ public abstract class RegularLevel extends Level {
 			} while (tries >= 0 && (findMob(mob.pos) != null
 					|| entranceFOV[mob.pos] || PathFinder.distance[mob.pos] != Integer.MAX_VALUE
 					|| !passable[mob.pos]
+					|| !canSpawnCharacterAt(mob, mob.pos)
 					|| solid[mob.pos]
 					|| !roomToSpawn.canPlaceCharacter(cellToPoint(mob.pos), this)
 					|| mob.pos == exit()
@@ -296,6 +297,7 @@ public abstract class RegularLevel extends Level {
 					} while (tries >= 0 && (findMob(mob.pos) != null
 							|| entranceFOV[mob.pos] || PathFinder.distance[mob.pos] != Integer.MAX_VALUE
 							|| !passable[mob.pos]
+							|| !canSpawnCharacterAt(mob, mob.pos)
 							|| solid[mob.pos]
 							|| !roomToSpawn.canPlaceCharacter(cellToPoint(mob.pos), this)
 							|| mob.pos == exit()
@@ -338,6 +340,10 @@ public abstract class RegularLevel extends Level {
 		}
 	}
 
+	protected boolean canSpawnCharacterAt(Char ch, int cell) {
+		return true;
+	}
+
 	@Override
 	public int randomRespawnCell( Char ch ) {
 		int count = 0;
@@ -358,6 +364,7 @@ public abstract class RegularLevel extends Level {
 			if (!heroFOV[cell]
 					&& Actor.findChar( cell ) == null
 					&& passable[cell]
+					&& canSpawnCharacterAt(ch, cell)
 					&& !solid[cell]
 					&& (!Char.hasProp(ch, Char.Property.LARGE) || openSpace[cell])
 					&& room.canPlaceCharacter(cellToPoint(cell), this)
@@ -417,6 +424,15 @@ public abstract class RegularLevel extends Level {
 				losBlocking[cell] = false;
 			}
 
+			NaturalItemMimicDecision naturalItemDecision =
+					naturalItemMimicDecision(toDrop, cell);
+			if (naturalItemDecision == NaturalItemMimicDecision.MIMIC
+					&& findMob(cell) == null) {
+				mobs.add(Mimic.spawnAt(cell, toDrop));
+				continue;
+			}
+			boolean allowBaseMimic = naturalItemDecision == NaturalItemMimicDecision.DEFAULT;
+
 			Heap.Type type = null;
 			switch (Random.Int( 20 )) {
 			case 0:
@@ -428,7 +444,9 @@ public abstract class RegularLevel extends Level {
 			case 4:
 				//base mimic chance is 1/20, regular chest is 4/20
 				// so each +1x mimic spawn rate converts to a 25% chance here
-				if (Random.Float() < (MimicTooth.mimicChanceMultiplier() - 1f)/4f  && findMob(cell) == null){
+				if (allowBaseMimic
+						&& Random.Float() < (MimicTooth.mimicChanceMultiplier() - 1f)/4f
+						&& findMob(cell) == null){
 					mobs.add(Mimic.spawnAt(cell, toDrop));
 					continue;
 				}
@@ -436,7 +454,7 @@ public abstract class RegularLevel extends Level {
 				type = Heap.Type.CHEST;
 				break;
 			case 5:
-				if (Dungeon.depth > 1 && findMob(cell) == null){
+				if (allowBaseMimic && Dungeon.depth > 1 && findMob(cell) == null){
 					mobs.add(Mimic.spawnAt(cell, toDrop));
 					continue;
 				}
@@ -451,7 +469,8 @@ public abstract class RegularLevel extends Level {
 					(toDrop.isUpgradable() && Random.Int(4 - toDrop.level()) == 0)){
 
 				float mimicChance = 1/10f * MimicTooth.mimicChanceMultiplier();
-				if (Dungeon.depth > 1 && Random.Float() < mimicChance && findMob(cell) == null){
+				if (allowBaseMimic && Dungeon.depth > 1
+						&& Random.Float() < mimicChance && findMob(cell) == null){
 					mobs.add(Mimic.spawnAt(cell, GoldenMimic.class, toDrop));
 				} else {
 					Heap dropped = drop(toDrop, cell);
@@ -750,6 +769,16 @@ public abstract class RegularLevel extends Level {
 			map[cell] = Terrain.GRASS;
 			losBlocking[cell] = false;
 		}
+	}
+
+	protected enum NaturalItemMimicDecision {
+		DEFAULT,
+		MIMIC,
+		NORMAL
+	}
+
+	protected NaturalItemMimicDecision naturalItemMimicDecision(Item item, int cell) {
+		return NaturalItemMimicDecision.DEFAULT;
 	}
 
 	protected int lakeSwordScabbardDropCell() {

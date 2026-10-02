@@ -27,7 +27,7 @@ import com.watabou.noosa.Image;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
 
-public class DeathCurse extends Buff {
+public class DeathCurse extends Buff implements Hero.Doom {
 
 	public static final float DURATION = 10f;
 
@@ -120,14 +120,17 @@ public class DeathCurse extends Buff {
 		}
 		if (victim instanceof Hero) {
 			victim.damage(GrimTrap.grimDamage(victim), this, DamageTag.MAGICAL);
-			if (!victim.isAlive()) {
-				Badges.validateDeathFromGrimOrDisintTrap();
-				Dungeon.fail(this);
-				GLog.n(Messages.get(this, "ondeath"));
-			}
 		} else {
 			victim.HP = 0;
 			victim.die(this);
+		}
+	}
+
+	@Override
+	public void onDeath() {
+		Badges.validateDeathFromGrimOrDisintTrap();
+		if (Dungeon.fail(this)) {
+			GLog.n(Messages.get(this, "ondeath"));
 		}
 	}
 

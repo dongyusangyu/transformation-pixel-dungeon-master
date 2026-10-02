@@ -393,6 +393,11 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 		turnTo( ch.pos, cell );
 		play( operate );
 	}
+
+	/** Ends a cosmetic operate pose without replacing a newer action's animation. */
+	public synchronized void finishOperateAnimation() {
+		if (curAnim == operate && (finished || paused)) idle();
+	}
 	
 	public void zap( int cell ) {
 		zap( cell, null );

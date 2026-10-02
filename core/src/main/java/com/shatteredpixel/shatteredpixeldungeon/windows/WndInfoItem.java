@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.windows;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.ScrollOfDebug;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ItemSlot;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
@@ -98,7 +99,9 @@ public class WndInfoItem extends Window {
 	private void fillFields( Item item ) {
 		
 		int color = TITLE_COLOR;
-		if (item.levelKnown && item.level() > 0) {
+		if (item instanceof Weapon && ((Weapon) item).isCrystalExhausted()) {
+			color = ItemSlot.DEGRADED;
+		} else if (item.levelKnown && item.level() > 0) {
 			color = ItemSlot.UPGRADED;
 		} else if (item.levelKnown && item.level() < 0) {
 			color = ItemSlot.DEGRADED;

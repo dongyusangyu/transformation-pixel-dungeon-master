@@ -254,6 +254,8 @@ public class DictSpriteSheet {
                 return new Image(Assets.Sprites.DARK_MECHANICAL_FIST, 0, 0, 24, 17);
             case TOWER_MYRIAD_BLACK_SHADOW:
                 return new Image(Assets.Sprites.MYRIAD_BLACK_SHADOW_OVERLAY, 0, 0, 16, 16);
+            case TOWER_SWEEPER:
+                return new Image(Assets.Sprites.SWEEPER, 0, 0, 16, 16);
             case TOWER_TAPIR_CROCODILE:
                 return new Image(Assets.Sprites.TAPIR_CROCODILE, 0, 0, 16, 16);
             case TOWER_PESTILENCE_KNIGHT:
@@ -412,6 +414,7 @@ public class DictSpriteSheet {
     public static final int TOWER_MYRIAD_BLACK_SHADOW       = 922 + 10000;
     public static final int TOWER_TAPIR_CROCODILE           = 923 + 10000;
     public static final int TOWER_HUNGER_KNIGHT             = 924 + 10000;
+    public static final int TOWER_SWEEPER                   = 925 + 10000;
 
     public static final int SAD_GHOST       = 800 + 10000;
     public static final int WAND_MAKER      = 801 + 10000;

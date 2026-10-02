@@ -82,6 +82,12 @@ public class Dread extends Buff {
 		left += duration;
 	}
 
+	/** Restores a saved state without invoking Actor.restoreFromBundle. */
+	void setUnadjusted(float duration, int sourceId) {
+		left = Math.max(left, Math.round(duration));
+		object = sourceId;
+	}
+
 	private static final String LEFT	= "left";
 	private static final String OBJECT    = "object";
 

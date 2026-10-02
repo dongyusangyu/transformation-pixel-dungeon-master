@@ -136,7 +136,7 @@ public class Gungnir extends MissileWeapon {
 	@Override
 	protected void rangedHit(Char enemy, int cell) {
 		decrementDurability();
-		if (durability > 0) {
+		if (durabilityLeft() > 0 || isCrystalExhausted()) {
 			recoverToHero();
 		}
 		clearBleedingKillTracking();

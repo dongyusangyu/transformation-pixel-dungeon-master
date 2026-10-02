@@ -281,8 +281,9 @@ public class Reason extends Buff implements ActionIndicator.Action {
             target.HP=1;
             target.damage(999999, this, deathDamageTags());
             if (!target.isAlive()) {
-                Dungeon.fail( this );
-                GLog.n( Messages.get(this, "die") );
+				if (Dungeon.fail( this )) {
+					GLog.n( Messages.get(this, "die") );
+				}
                 return true;
             }
         }

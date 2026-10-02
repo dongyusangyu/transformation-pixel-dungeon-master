@@ -6,6 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.EnhancedRings;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -22,6 +23,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportat
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnchantment;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.CrystalState;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
@@ -38,6 +41,7 @@ import com.watabou.noosa.audio.Music;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Callback;
+import com.watabou.utils.Random;
 
 public class RingOfKing extends Ring{
     {
@@ -57,8 +61,14 @@ public class RingOfKing extends Ring{
     public Armor.Glyph glyph;
     public Weapon weapon=new Sword();
     public Armor armor=new ClothArmor();
+    private static final String CRYSTAL_STATE = "crystal_state";
+    private CrystalState crystalState;
 
     public void applyEnchantment(Weapon.Enchantment enchantment) {
+        boolean hadCrystal = hasCrystalEnchantment();
+        boolean gainsCrystal = enchantment instanceof Crystal;
+        if (gainsCrystal && !hadCrystal) crystalState = new CrystalState();
+        else if (!gainsCrystal) crystalState = null;
         this.enchantment = enchantment;
         if (enchantment != null) {
             Catalog.setSeen(enchantment.getClass());
@@ -74,8 +84,23 @@ public class RingOfKing extends Ring{
         }
     }
 
+    Weapon.Enchantment randomEnchantment() {
+        Class<? extends Weapon.Enchantment> existing = enchantment != null ? enchantment.getClass() : null;
+        return Weapon.Enchantment.random(existing);
+    }
+
+    Weapon.Enchantment[] randomEnchantmentChoices() {
+        Class<? extends Weapon.Enchantment> existing = enchantment != null ? enchantment.getClass() : null;
+        Weapon.Enchantment[] choices = new Weapon.Enchantment[3];
+        choices[0] = Weapon.Enchantment.randomCommon(existing);
+        choices[1] = Weapon.Enchantment.randomUncommon(existing);
+        choices[2] = Weapon.Enchantment.random(existing, choices[0].getClass(), choices[1].getClass());
+        return choices;
+    }
+
     @Override
     public int buffedLvl() {
+        if (isCrystalExhausted()) return 0;
         int lvl = super.buffedLvl();
         if(hero!=null && hero.buff(Talent.RoyalMeal.class) != null){
             lvl+=hero.pointsInTalent(Talent.ROYAL_MEAL);
@@ -88,7 +113,79 @@ public class RingOfKing extends Ring{
             weapon=new Sword();
         }
         weapon.level(truelevel());
+        weapon.setCrystalRingOwner(this);
         return weapon;
+    }
+
+    public int procEnchantment(Weapon attackingWeapon, Char attacker, Char defender, int damage) {
+        if (enchantment == null) return damage;
+        Weapon projection = getWeapon();
+        projection.setCrystalRingAttackWeapon(attackingWeapon);
+        try {
+            return enchantment.proc(projection, attacker, defender, damage);
+        } finally {
+            projection.setCrystalRingAttackWeapon(null);
+        }
+    }
+
+    public boolean hasCrystalEnchantment() {
+        return enchantment instanceof Crystal;
+    }
+
+    public float crystalDurability() {
+        if (!hasCrystalEnchantment()) return CrystalState.MAX_DURABILITY;
+        if (crystalState == null) crystalState = new CrystalState();
+        return crystalState.durability();
+    }
+
+    public boolean isCrystalExhausted() {
+        return hasCrystalEnchantment() && crystalState != null && crystalState.exhausted();
+    }
+
+    public CrystalState.Change applyCrystalWear(float amount) {
+        if (!hasCrystalEnchantment()) return CrystalState.Change.NONE;
+        if (crystalState == null) crystalState = new CrystalState();
+        CrystalState.Change change = crystalState.wear(amount);
+        if (change != CrystalState.Change.NONE) Item.updateQuickslot();
+        if (change == CrystalState.Change.FLAWED) {
+            GLog.w(Messages.get(this, "alert_flawed"));
+        } else if (change == CrystalState.Change.CRACKED) {
+            GLog.n(Messages.get(this, "alert_cracked"));
+        } else if (change == CrystalState.Change.EXHAUSTED) {
+            GLog.n(Messages.get(this, "alert_exhausted"));
+        }
+        return change;
+    }
+
+    public CrystalState.Change repairCrystal(float amount) {
+        if (!hasCrystalEnchantment()) return CrystalState.Change.NONE;
+        if (crystalState == null) crystalState = new CrystalState();
+        CrystalState.Change change = crystalState.repair(amount);
+        if (change != CrystalState.Change.NONE) Item.updateQuickslot();
+        if (change == CrystalState.Change.RECOVERED) {
+            GLog.p(Messages.get(this, "alert_recovered"));
+        } else if (change == CrystalState.Change.CRACK_REPAIRED) {
+            GLog.p(Messages.get(this, "alert_nocrack"));
+        } else if (change == CrystalState.Change.FLAW_REPAIRED) {
+            GLog.p(Messages.get(this, "alert_noflaw"));
+        } else if (change == CrystalState.Change.FULL_REPAIR) {
+            GLog.p(Messages.get(this, "alert_fixed"));
+        }
+        return change;
+    }
+
+    public void setCrystalDurability(float amount) {
+        if (!hasCrystalEnchantment()) return;
+        if (crystalState == null) crystalState = new CrystalState();
+        crystalState.resetTo(amount);
+        Item.updateQuickslot();
+    }
+
+    public void consumeCrystalProcWear(Weapon attackingWeapon, Char attacker) {
+        if (!hasCrystalEnchantment() || isCrystalExhausted()) return;
+        Weapon source = attackingWeapon != null ? attackingWeapon : getWeapon();
+        applyCrystalWear(Crystal.wearAmount(
+                truelevel(), source.delayFactor(attacker), Random.Float(0.5f, 1.5f)));
     }
     public Armor getArmor() {
         if(armor==null){
@@ -135,11 +232,7 @@ public class RingOfKing extends Ring{
                 protected void onSelect( int index ) {
                     switch (index) {
                         case 0:
-                            final Weapon.Enchantment enchants[] = new Weapon.Enchantment[3];
-                            Class<? extends Weapon.Enchantment> existing = enchantment != null ? enchantment.getClass() : null;
-                            enchants[0] = Weapon.Enchantment.randomCommon( existing );
-                            enchants[1] = Weapon.Enchantment.randomUncommon( existing );
-                            enchants[2] = Weapon.Enchantment.random( existing, enchants[0].getClass(), enchants[1].getClass());
+                            final Weapon.Enchantment enchants[] = randomEnchantmentChoices();
                             GameScene.show(new WndEnchantSelect(RingOfKing.this, enchants[0], enchants[1], enchants[2]));
                             break;
                         case 1:
@@ -164,15 +257,11 @@ public class RingOfKing extends Ring{
                 protected void onSelect( int index ) {
                     switch (index) {
                         case 0:
-                            Class<? extends Weapon.Enchantment> existing =RingOfKing.this.enchantment != null ? RingOfKing.this.enchantment.getClass() : null;
                             if((item instanceof StoneOfEnchantment || item instanceof RuneString) && hero.hasTalent(Talent.STR_RUNE)){
-                                final Weapon.Enchantment enchants[] = new Weapon.Enchantment[3];
-                                enchants[0] = Weapon.Enchantment.randomCommon( existing );
-                                enchants[1] = Weapon.Enchantment.randomUncommon( existing );
-                                enchants[2] = Weapon.Enchantment.random( existing, enchants[0].getClass(), enchants[1].getClass());
+                                final Weapon.Enchantment enchants[] = randomEnchantmentChoices();
                                 GameScene.show(new WndEnchantSelect1(RingOfKing.this, enchants[0], enchants[1], enchants[2]));
                             }else{
-                                applyEnchantment(Weapon.Enchantment.random(existing));
+                                applyEnchantment(randomEnchantment());
                                 GLog.p(Messages.get(StoneOfEnchantment.class, "ring"));
                                 curUser.sprite.emitter().start( Speck.factory( Speck.LIGHT ), 0.1f, 5 );
                                 Enchanting.show( curUser, RingOfKing.this );
@@ -202,8 +291,10 @@ public class RingOfKing extends Ring{
 
     }
     public String statsInfo() {
+        String durabilityInfo = hasCrystalEnchantment()
+                ? "\n\n" + Messages.get(this, "crystal_durability", Math.round(crystalDurability())) : "";
         if (isIdentified()){
-            String info = Messages.get(this, "desc1", truelevel());
+            String info = Messages.get(this, "desc1", truelevel()) + durabilityInfo;
             if (isEquipped(Dungeon.hero) && !cursed){
                 if(enchantment != null){
                     info += "\n\n" + Messages.get(this, "desc2", enchantment.name());
@@ -222,7 +313,7 @@ public class RingOfKing extends Ring{
             }
             return info;
         } else {
-            return Messages.get(this, "stats");
+            return Messages.get(this, "stats") + durabilityInfo;
         }
     }
 
@@ -252,7 +343,16 @@ public class RingOfKing extends Ring{
         super.resetUpgradeStateForNewCycle();
     }
     public int truelevel() {
-        int level = Dungeon.hero == null ? 0 : Dungeon.hero.lvl*2/5+(buffedLvl()-level())*2;
+        if (isCrystalExhausted()) return 0;
+		return normalCrystalLevel();
+    }
+
+	public int normalCrystalLevel() {
+		int buffedLevel = super.buffedLvl();
+		if (hero != null && hero.buff(Talent.RoyalMeal.class) != null) {
+			buffedLevel += hero.pointsInTalent(Talent.ROYAL_MEAL);
+		}
+        int level = Dungeon.hero == null ? 0 : Dungeon.hero.lvl*2/5+(buffedLevel-level())*2;
         if (curseInfusionBonus) level += 1 + level/6;
         return level;
     }
@@ -262,6 +362,7 @@ public class RingOfKing extends Ring{
         bundle.put( ENCHANT, enchantment );
         bundle.put( GLYPH, glyph );
         bundle.put( CURSE_INFUSION_BONUS, curseInfusionBonus );
+        if (crystalState != null) bundle.put(CRYSTAL_STATE, crystalState);
 
     }
 
@@ -271,6 +372,10 @@ public class RingOfKing extends Ring{
         enchantment = (Weapon.Enchantment) bundle.get(ENCHANT);
         glyph=(Armor.Glyph) bundle.get(GLYPH);
         curseInfusionBonus = bundle.getBoolean( CURSE_INFUSION_BONUS );
+        crystalState = hasCrystalEnchantment() && bundle.contains(CRYSTAL_STATE)
+                ? (CrystalState) bundle.get(CRYSTAL_STATE)
+                : hasCrystalEnchantment() ? new CrystalState() : null;
+        if (crystalState != null) crystalState.normalizeAfterLoad();
     }
     @Override
     protected RingBuff buff( ) {

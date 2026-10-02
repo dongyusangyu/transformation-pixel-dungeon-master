@@ -27,9 +27,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Piranha;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.Blandfruit;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.MeatPie;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.SupplyRation;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
@@ -246,7 +251,7 @@ public class TowerLevel extends RegularLevel {
 
 	@Override
 	protected Feeling randomLevelFeeling() {
-		return withLevelFeelingEffects(TowerGenerationRules.feelingForRoll(Random.Int(16)));
+		return withLevelFeelingEffects(TowerGenerationRules.feelingForRoll(Random.Int(32)));
 	}
 
 	@Override
@@ -281,7 +286,7 @@ public class TowerLevel extends RegularLevel {
 			result.add(new TowerShopRoom(towerFloor()));
 		}
 		for (Class<? extends SpecialRoom> type : TowerSpecialRoomRules.roomTypesForFloor(
-				towerFloor(), Dungeon.seed, feeling == Feeling.LARGE)) {
+				towerFloor(), Dungeon.seed, feeling == Feeling.LARGE, feeling)) {
 			result.add(Reflection.newInstance(type));
 		}
 		for (int i = 0; i < TowerGenerationRules.secretRoomCount(feeling); i++) {
@@ -352,7 +357,8 @@ public class TowerLevel extends RegularLevel {
 
 	@Override
 	protected float[] trapChances() {
-		return new float[]{4, 4, 3, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+		return new float[]{4, 4, 3, feeling == Feeling.STATUES ? 0 : 2,
+				2, 1, 1, 1, 1, 1, 1, 1, 1, 1};
 	}
 
 	@Override
@@ -366,7 +372,17 @@ public class TowerLevel extends RegularLevel {
 
 	@Override
 	public Mob createMob() {
-		return TowerMobRules.createNaturalSpawn(feeling == Feeling.SKY_ISLAND);
+		if (feeling == Feeling.GREAT_LAKE) {
+			return TowerMobRules.createNaturalSpawn(TowerMobRules.NaturalSpawnTheme.GREAT_LAKE);
+		}
+		return TowerMobRules.createNaturalSpawn(feeling == Feeling.SKY_ISLAND
+				? TowerMobRules.NaturalSpawnTheme.FLYING_ONLY
+				: TowerMobRules.NaturalSpawnTheme.DEFAULT);
+	}
+
+	@Override
+	protected boolean canSpawnCharacterAt(Char ch, int cell) {
+		return feeling != Feeling.GREAT_LAKE || !(ch instanceof Piranha) || water[cell];
 	}
 
 	@Override
@@ -375,16 +391,37 @@ public class TowerLevel extends RegularLevel {
 		generationTowerFloor = actualDepth;
 		Dungeon.depth = contentDepthForFloor(actualDepth);
 		try {
+			// Terrain flags are ready here; reset() does not repeat these one-time encounters.
+			TowerGenerationRules.placeGreatLakePhantomPiranha(this, roomExit);
+			TowerStatueRules.populate(this, roomExit, rooms);
 			super.createItems();
 			if (feeling == Feeling.SKY_ISLAND) {
 				for (int cell : TowerGenerationRules.skyIslandPotionCells(this, rooms)) {
 					drop(new PotionOfLevitation(), cell);
 				}
 			}
+			if (feeling == Feeling.RESTAURANT) {
+				Item[] food = {new Food(), new Blandfruit(), new MeatPie()};
+				ArrayList<Integer> cells = TowerGenerationRules.restaurantItemCells(this, rooms);
+				for (int i = 0; i < food.length && i < cells.size(); i++) {
+					drop(food[i], cells.get(i));
+				}
+			}
+			TowerGenerationRules.placeTreasureExtraMimics(this, rooms);
 		} finally {
 			Dungeon.depth = actualDepth;
 			generationTowerFloor = -1;
 		}
+	}
+
+	@Override
+	protected NaturalItemMimicDecision naturalItemMimicDecision(Item item, int cell) {
+		if (feeling != Feeling.TREASURE) {
+			return NaturalItemMimicDecision.DEFAULT;
+		}
+		return TowerGenerationRules.treasureNaturalItemBecomesMimic(Random.Int(3))
+				? NaturalItemMimicDecision.MIMIC
+				: NaturalItemMimicDecision.NORMAL;
 	}
 
 	@Override

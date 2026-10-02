@@ -105,6 +105,9 @@ node_modules/
 /.codex-artifacts/
 /tmp/
 /pw_stage/
+/output/
+/.gradle-local/
+/.gradle-check/
 **/build-codex*/
 /core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/custom/agentMin/training/logs/
 

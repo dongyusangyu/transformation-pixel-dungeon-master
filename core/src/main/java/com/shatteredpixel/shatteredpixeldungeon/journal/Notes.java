@@ -75,11 +75,14 @@ public class Notes {
 	
 	public static abstract class Record implements Comparable<Record>, Bundlable {
 
-		//TODO currently notes can only relate to branch = 0, add branch support here if that changes
 		protected int depth;
 
 		public int depth(){
 			return depth;
+		}
+
+		public int branch(){
+			return 0;
 		}
 
 		public Image icon() { return Icons.STAIRS.get(); }
@@ -142,39 +145,78 @@ public class Notes {
 		TROLL,
 		IMP,
 
-		DEMON_SPAWNER;
+		DEMON_SPAWNER,
+
+		SKY_ISLAND_FLOOR,
+		BARREN_FLOOR,
+		CHAOS_FLOOR,
+		RESTAURANT_FLOOR,
+		GREAT_LAKE_FLOOR,
+		TREASURE_FLOOR,
+		THORNS_FLOOR,
+		STATUES_FLOOR,
+		ALCHEMY_FLOOR;
+
+		public Level.Feeling feeling(){
+			switch (this){
+				case CHASM_FLOOR: return Level.Feeling.CHASM;
+				case WATER_FLOOR: return Level.Feeling.WATER;
+				case GRASS_FLOOR: return Level.Feeling.GRASS;
+				case DARK_FLOOR: return Level.Feeling.DARK;
+				case LARGE_FLOOR: return Level.Feeling.LARGE;
+				case TRAPS_FLOOR: return Level.Feeling.TRAPS;
+				case SECRETS_FLOOR: return Level.Feeling.SECRETS;
+				case SKY_ISLAND_FLOOR: return Level.Feeling.SKY_ISLAND;
+				case BARREN_FLOOR: return Level.Feeling.BARREN;
+				case CHAOS_FLOOR: return Level.Feeling.CHAOS;
+				case RESTAURANT_FLOOR: return Level.Feeling.RESTAURANT;
+				case GREAT_LAKE_FLOOR: return Level.Feeling.GREAT_LAKE;
+				case TREASURE_FLOOR: return Level.Feeling.TREASURE;
+				case THORNS_FLOOR: return Level.Feeling.THORNS;
+				case STATUES_FLOOR: return Level.Feeling.STATUES;
+				case ALCHEMY_FLOOR: return Level.Feeling.ALCHEMY;
+				default: return null;
+			}
+		}
 	}
-	
+
+	public static Landmark landmarkForFeeling(Level.Feeling feeling){
+		if (feeling == null || feeling == Level.Feeling.NONE) return null;
+		for (Landmark landmark : Landmark.values()){
+			if (landmark.feeling() == feeling) return landmark;
+		}
+		return null;
+	}
+
 	public static class LandmarkRecord extends Record {
 		
 		protected Landmark landmark;
+		protected int branch;
 		
 		public LandmarkRecord() {}
 		
 		public LandmarkRecord(Landmark landmark, int depth ) {
+			this(landmark, depth, 0);
+		}
+
+		public LandmarkRecord(Landmark landmark, int depth, int branch ) {
 			this.landmark = landmark;
 			this.depth = depth;
+			this.branch = branch;
+		}
+
+		@Override
+		public int branch(){
+			return branch;
 		}
 
 		public Image icon(){
+			Level.Feeling feeling = landmark.feeling();
+			if (feeling != null) return Icons.getLarge(feeling);
+
 			switch (landmark){
 				default:
 					return Icons.STAIRS.get();
-
-				case CHASM_FLOOR:
-					return Icons.STAIRS_CHASM.get();
-				case WATER_FLOOR:
-					return Icons.STAIRS_WATER.get();
-				case GRASS_FLOOR:
-					return Icons.STAIRS_GRASS.get();
-				case DARK_FLOOR:
-					return Icons.STAIRS_DARK.get();
-				case LARGE_FLOOR:
-					return Icons.STAIRS_LARGE.get();
-				case TRAPS_FLOOR:
-					return Icons.STAIRS_TRAPS.get();
-				case SECRETS_FLOOR:
-					return Icons.STAIRS_SECRETS.get();
 
 				case SHOP:
 					if (depth == 20)    return new Image(new ImpSprite());
@@ -217,15 +259,11 @@ public class Notes {
 
 		@Override
 		public String title() {
+			Level.Feeling feeling = landmark.feeling();
+			if (feeling != null) return feeling.title();
+
 			switch (landmark) {
 				default:            return Messages.get(Landmark.class, landmark.name());
-				case CHASM_FLOOR:   return Messages.get(Level.Feeling.class, "chasm_title");
-				case WATER_FLOOR:   return Messages.get(Level.Feeling.class, "water_title");
-				case GRASS_FLOOR:   return Messages.get(Level.Feeling.class, "grass_title");
-				case DARK_FLOOR:    return Messages.get(Level.Feeling.class, "dark_title");
-				case LARGE_FLOOR:   return Messages.get(Level.Feeling.class, "large_title");
-				case TRAPS_FLOOR:   return Messages.get(Level.Feeling.class, "traps_title");
-				case SECRETS_FLOOR: return Messages.get(Level.Feeling.class, "secrets_title");
 
 				case LOST_PACK:     return Messages.get(LostBackpack.class, "name");
 				case BEACON_LOCATION:return Messages.get(BeaconOfReturning.class, "name");
@@ -234,16 +272,11 @@ public class Notes {
 
 		@Override
 		public String desc() {
+			Level.Feeling feeling = landmark.feeling();
+			if (feeling != null) return feeling.desc();
+
 			switch (landmark) {
 				default:            return "";
-
-				case CHASM_FLOOR:   return Messages.get(Level.Feeling.class, "chasm_desc");
-				case WATER_FLOOR:   return Messages.get(Level.Feeling.class, "water_desc");
-				case GRASS_FLOOR:   return Messages.get(Level.Feeling.class, "grass_desc");
-				case DARK_FLOOR:    return Messages.get(Level.Feeling.class, "dark_desc");
-				case LARGE_FLOOR:   return Messages.get(Level.Feeling.class, "large_desc");
-				case TRAPS_FLOOR:   return Messages.get(Level.Feeling.class, "traps_desc");
-				case SECRETS_FLOOR: return Messages.get(Level.Feeling.class, "secrets_desc");
 
 				case SHOP:
 					if (depth == 20)    return Messages.get(ImpShopkeeper.class, "desc");
@@ -278,21 +311,25 @@ public class Notes {
 		public boolean equals(Object obj) {
 			return (obj instanceof LandmarkRecord)
 					&& landmark == ((LandmarkRecord) obj).landmark
-					&& depth() == ((LandmarkRecord) obj).depth();
+				&& depth() == ((LandmarkRecord) obj).depth()
+				&& branch() == ((LandmarkRecord) obj).branch();
 		}
 		
 		private static final String LANDMARK	= "landmark";
+		private static final String BRANCH = "branch";
 		
 		@Override
 		public void restoreFromBundle(Bundle bundle) {
 			super.restoreFromBundle(bundle);
 			landmark = Landmark.valueOf(bundle.getString(LANDMARK));
+			branch = bundle.contains(BRANCH) ? bundle.getInt(BRANCH) : 0;
 		}
 		
 		@Override
 		public void storeInBundle(Bundle bundle) {
 			super.storeInBundle(bundle);
 			bundle.put( LANDMARK, landmark.name() );
+			if (branch != 0) bundle.put(BRANCH, branch);
 		}
 	}
 	
@@ -341,6 +378,7 @@ public class Notes {
 			return key.getClass();
 		}
 
+		@Override
 		public int branch() {
 			return key.branch;
 		}
@@ -572,11 +610,15 @@ public class Notes {
 	}
 
 	public static boolean add( Landmark landmark ) {
-		return add( landmark, Dungeon.depth );
+		return add( landmark, Dungeon.depth, Dungeon.branch );
 	}
 
 	public static boolean add( Landmark landmark, int depth ) {
-		LandmarkRecord l = new LandmarkRecord( landmark, depth );
+		return add(landmark, depth, Dungeon.branch);
+	}
+
+	public static boolean add( Landmark landmark, int depth, int branch ) {
+		LandmarkRecord l = new LandmarkRecord( landmark, depth, branch );
 		if (!records.contains(l)) {
 			boolean result = records.add(l);
 			Collections.sort(records, comparator);
@@ -590,7 +632,11 @@ public class Notes {
 	}
 
 	public static boolean contains( Landmark landmark, int depth ){
-		return records.contains(new LandmarkRecord( landmark, depth));
+		return contains(landmark, depth, Dungeon.branch);
+	}
+
+	public static boolean contains( Landmark landmark, int depth, int branch ){
+		return records.contains(new LandmarkRecord(landmark, depth, branch));
 	}
 
 	public static boolean remove( Landmark landmark ) {
@@ -598,7 +644,11 @@ public class Notes {
 	}
 
 	public static boolean remove( Landmark landmark, int depth ) {
-		return records.remove( new LandmarkRecord(landmark, depth) );
+		return remove(landmark, depth, Dungeon.branch);
+	}
+
+	public static boolean remove( Landmark landmark, int depth, int branch ) {
+		return records.remove(new LandmarkRecord(landmark, depth, branch));
 	}
 	
 	public static boolean add( Key key ){
@@ -697,6 +747,20 @@ public class Notes {
 		ArrayList<Record> filtered = new ArrayList<>();
 		for (Record rec : records){
 			if (rec.depth() == depth && !(rec instanceof CustomRecord)){
+				filtered.add(rec);
+			}
+		}
+
+		Collections.sort(filtered, comparator);
+
+		return filtered;
+	}
+
+	public static ArrayList<Record> getRecords(int depth, int branch){
+		ArrayList<Record> filtered = new ArrayList<>();
+		for (Record rec : records){
+			if (rec.depth() == depth && rec.branch() == branch
+					&& !(rec instanceof CustomRecord)) {
 				filtered.add(rec);
 			}
 		}

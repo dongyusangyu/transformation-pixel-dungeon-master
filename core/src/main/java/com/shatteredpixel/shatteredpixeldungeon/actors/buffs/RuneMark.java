@@ -8,6 +8,10 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
@@ -34,7 +38,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Bloomi
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.CorrosionEnchanted;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Corrupting;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Elastic;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Eldritch;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Kinetic;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Lucky;
@@ -43,6 +49,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocki
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Sweeping;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Unstable;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vampiric;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Venomous;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vorpal;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -58,7 +66,10 @@ import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.Set;
 
 public class RuneMark extends Buff {
     public HashMap<Class<? extends Weapon.Enchantment>, Weapon.Enchantment> enchantments=new HashMap<Class<? extends Weapon.Enchantment>, Weapon.Enchantment>();
@@ -124,6 +135,7 @@ public class RuneMark extends Buff {
         int s=0;
         ArrayList<Integer> affectedCells = new ArrayList<>();
         ArrayList<Char> affectedChars = new ArrayList<>();
+        ArrayList<Char> eldritchDirectTargets = new ArrayList<>();
 
         if (ShatteredPixelDungeon.scene() instanceof GameScene && Dungeon.level.heroFOV[cell] ) {
             CellEmitter.center(cell).burst(BlastParticle.FACTORY, 30);
@@ -136,7 +148,7 @@ public class RuneMark extends Buff {
         PathFinder.buildDistanceMap( cell, explodable, explosionRange );
         int unable=-1;
         if (enchantments.containsKey(Unstable.class)){
-            unable= Random.Int(14);
+            unable= Random.Int(18);
         }
         for (int i = 0; i < PathFinder.distance.length; i++) {
             if (PathFinder.distance[i] != Integer.MAX_VALUE) {
@@ -145,7 +157,18 @@ public class RuneMark extends Buff {
                 if (ch != null && ch.alignment != Char.Alignment.ALLY) {
                     affectedChars.add(ch);
                 }
+                if (ch != null && ch != hero && ch.isAlive()) {
+                    eldritchDirectTargets.add(ch);
+                }
             }
+        }
+
+        boolean venomous = enchantments.containsKey(Venomous.class) || unable == 14;
+        boolean vorpal = enchantments.containsKey(Vorpal.class) || unable == 15;
+        boolean eldritch = enchantments.containsKey(Eldritch.class) || unable == 16;
+        boolean crystal = enchantments.containsKey(Crystal.class) || unable == 17;
+        if (eldritch) {
+            applyEldritch(eldritchDirectTargets, num);
         }
 
         for (int i : affectedCells){
@@ -182,6 +205,23 @@ public class RuneMark extends Buff {
             }
             if(unable==4 && ch.alignment != Char.Alignment.ALLY ){
                 Buff.affect(ch, Chill.class,10);
+            }
+            if(venomous && ch.alignment == Char.Alignment.ENEMY){
+                Poison poison = ch.buff(Poison.class);
+                if (poison == null){
+                    poison = Buff.affect(ch, Poison.class);
+                    if (poison != null){
+                        poison.delay(3f);
+                        poison = ch.buff(Poison.class);
+                    }
+                }
+                if (poison != null){
+                    poison.extend(4f * num);
+                }
+            }
+            if(vorpal && ch.alignment == Char.Alignment.ENEMY
+                    && !ch.isImmune(Bleeding.class)){
+                Buff.affect(ch, Bleeding.class).set(4f + 2f * num, Vorpal.class);
             }
             if(enchantments.containsKey(Corrupting.class) && ch.alignment != Char.Alignment.ALLY && num>Random.Int(20)){
                 Buff.affect(ch, Doom.class);
@@ -258,11 +298,14 @@ public class RuneMark extends Buff {
             if(unable==8 && ch.alignment != Char.Alignment.ALLY){
                 Buff.affect(ch, Grim.GrimTracker.class).maxChance = (0.5f+0.1f*num);
             }
-            int dmg = num*5;
+            int damage = Dungeon.scalingDepth() / 2 * num;
             if(hero.pointsInTalent(Talent.RUNE_BLAST)>1 && lastWand!=null && wand!=lastWand){
-                dmg += 10;
+                damage += 10;
             }
-            ch.damage(dmg, HolyWeapon.INSTANCE, DamageTag.MAGICAL);
+            if (crystal && ch.alignment == Char.Alignment.ENEMY) {
+                damage = Math.round(damage * 1.33f);
+            }
+            ch.damage(damage, HolyWeapon.INSTANCE, DamageTag.MAGICAL);
 
             if(enchantments.containsKey(Kinetic.class) && !ch.isAlive()){
                 s+=6;
@@ -296,6 +339,69 @@ public class RuneMark extends Buff {
             detach();
         }
 
+    }
+
+    private void applyEldritch(ArrayList<Char> directTargets, int markCount) {
+        Set<Char> directSet = Collections.newSetFromMap(new IdentityHashMap<Char, Boolean>());
+        directSet.addAll(directTargets);
+
+        IdentityHashMap<Char, boolean[]> vision = new IdentityHashMap<>();
+        ArrayList<Char> stunnedTargets = new ArrayList<>();
+        for (Char target : directTargets) {
+            if (!target.isAlive() || target.isImmune(Vertigo.class)) continue;
+            stunnedTargets.add(target);
+            fieldOfView(target, vision);
+        }
+
+        Set<Char> witnesses = Collections.newSetFromMap(new IdentityHashMap<Char, Boolean>());
+        for (Char witness : Actor.chars()) {
+            if (witness == hero || witness.alignment != Char.Alignment.ENEMY
+                    || directSet.contains(witness) || !witness.isAlive()
+                    || witness.isImmune(Terror.class)) {
+                continue;
+            }
+            boolean[] witnessVision = fieldOfView(witness, vision);
+            if (witnessVision == null) continue;
+
+            for (Char source : stunnedTargets) {
+                if (!source.isAlive() || source.invisible > 0
+                        || !canSee(witnessVision, source.pos)) {
+                    continue;
+                }
+                boolean[] sourceVision = fieldOfView(source, vision);
+                if (canSee(sourceVision, witness.pos)) {
+                    witnesses.add(witness);
+                    break;
+                }
+            }
+        }
+
+        for (Char target : stunnedTargets) {
+            if (target.isAlive()) Buff.affect(target, Vertigo.class, 2f + markCount);
+        }
+        for (Char witness : witnesses) {
+            if (!witness.isAlive()) continue;
+            Terror terror = Buff.affect(witness, Terror.class, markCount);
+            if (terror != null && terror.target == witness) {
+                terror.object = hero.id();
+            }
+        }
+    }
+
+    private boolean[] fieldOfView(Char character, IdentityHashMap<Char, boolean[]> cache) {
+        if (cache.containsKey(character)) return cache.get(character);
+        if (character.pos < 0 || character.pos >= Dungeon.level.length()) {
+            cache.put(character, null);
+            return null;
+        }
+        boolean[] visible = new boolean[Dungeon.level.length()];
+        Dungeon.level.updateFieldOfView(character, visible);
+        cache.put(character, visible);
+        return visible;
+    }
+
+    private boolean canSee(boolean[] fieldOfView, int cell) {
+        return fieldOfView != null && cell >= 0 && cell < fieldOfView.length && fieldOfView[cell];
     }
 
     @Override

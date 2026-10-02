@@ -45,7 +45,7 @@ public class VaultSentry extends NPC {
 					Dungeon.hero.sprite.showStatus(CharSprite.NEGATIVE, "!!!");
 				}
 				if (Dungeon.level.heroFOV[cell]) {
-					GameScene.effect(new CheckedCell(cell, pos));
+					GameScene.effect(GameScene.checkedCell(cell, pos));
 				}
 			}
 		}

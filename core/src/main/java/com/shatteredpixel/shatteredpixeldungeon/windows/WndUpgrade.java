@@ -204,12 +204,22 @@ public class WndUpgrade extends Window {
 					bottom);
 		}
 
-		if (toUpgrade instanceof Crossbow){
+		java.util.ArrayList<MeleeWeapon.UpgradeAbilityStat> currentFeatureStats = new java.util.ArrayList<>();
+		java.util.ArrayList<MeleeWeapon.UpgradeAbilityStat> nextFeatureStats = new java.util.ArrayList<>();
+		if (toUpgrade instanceof MeleeWeapon) {
+			MeleeWeapon weapon = (MeleeWeapon) toUpgrade;
+			currentFeatureStats = weapon.upgradeFeatureStats(levelFrom);
+			nextFeatureStats = weapon.upgradeFeatureStats(levelTo);
+		}
+		// A typed dart feature owns this row, including its augment-aware damage.
+		boolean hasTypedDartDamage = matchingAbilityStat(currentFeatureStats,
+				MeleeWeapon.UpgradeAbilityStatType.DART_DAMAGE) != null;
+		if (!hasTypedDartDamage && toUpgrade instanceof Crossbow){
 			bottom = fillFields(Messages.get(this, "dart_damage"),
 					((Crossbow) toUpgrade).dartMin(levelFrom) + "-" + ((Crossbow) toUpgrade).dartMax(levelFrom),
 					((Crossbow) toUpgrade).dartMin(levelTo) + "-" + ((Crossbow) toUpgrade).dartMax(levelTo),
 					bottom);
-		}else if (toUpgrade instanceof Blowpipe){
+		}else if (!hasTypedDartDamage && toUpgrade instanceof Blowpipe){
 			bottom = fillFields(Messages.get(this, "dart_damage"),
 					((Blowpipe) toUpgrade).dartMin(levelFrom) + "-" + ((Blowpipe) toUpgrade).dartMax(levelFrom),
 					((Blowpipe) toUpgrade).dartMin(levelTo) + "-" + ((Blowpipe) toUpgrade).dartMax(levelTo),
@@ -218,13 +228,8 @@ public class WndUpgrade extends Window {
 
 
 		if (toUpgrade instanceof MeleeWeapon) {
-			MeleeWeapon weapon = (MeleeWeapon) toUpgrade;
-			java.util.ArrayList<MeleeWeapon.UpgradeAbilityStat> currentStats =
-					weapon.upgradeFeatureStats(levelFrom);
-			java.util.ArrayList<MeleeWeapon.UpgradeAbilityStat> nextStats =
-					weapon.upgradeFeatureStats(levelTo);
-			for (MeleeWeapon.UpgradeAbilityStat current : currentStats) {
-				MeleeWeapon.UpgradeAbilityStat next = matchingAbilityStat(nextStats, current.type);
+			for (MeleeWeapon.UpgradeAbilityStat current : currentFeatureStats) {
+				MeleeWeapon.UpgradeAbilityStat next = matchingAbilityStat(nextFeatureStats, current.type);
 				String titleKey = current.type.messageKey();
 				String statTitle = Messages.get(this, titleKey);
 				bottom = fillFields(statTitle, current.value,

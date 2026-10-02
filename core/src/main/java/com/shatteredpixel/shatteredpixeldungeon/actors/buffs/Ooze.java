@@ -90,6 +90,12 @@ public class Ooze extends Buff {
 		acted = false;
 	}
 
+	/** Restores a saved state without applying BronzeWatch a second time. */
+	void setUnadjusted(float duration, boolean acted) {
+		left = Math.max(duration, left);
+		this.acted = acted;
+	}
+
 	public void extend( float duration ) {
 		left += BronzeWatch.adjustDuration(target, duration);
 	}
@@ -117,8 +123,9 @@ public class Ooze extends Buff {
 			}
 
 			if (!target.isAlive() && target == Dungeon.hero) {
-				Dungeon.fail( this );
-				GLog.n( Messages.get(this, "ondeath") );
+				if (Dungeon.fail( this )) {
+					GLog.n( Messages.get(this, "ondeath") );
+				}
 			}
 			spend( TICK );
 			left -= TICK;

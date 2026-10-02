@@ -101,8 +101,9 @@ public class Electricity extends Blob {
 						if (cur[cell] % 2 == 1) {
 							ch.damage(Math.round(Random.Float(2 + Dungeon.scalingDepth() / 5f)), this, DamageTag.PHYSICAL, DamageTag.ELECTRIC);
 							if (!ch.isAlive() && ch == hero){
-								Dungeon.fail( this );
-								GLog.n( Messages.get(this, "ondeath") );
+								if (Dungeon.fail( this )) {
+									GLog.n( Messages.get(this, "ondeath") );
+								}
 							}
 						}
 					}

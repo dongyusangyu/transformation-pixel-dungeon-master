@@ -58,6 +58,9 @@ public final class EXItemSpriteSheet {
 	public static final int SACRED_BLADE_BOOMERANG = encode(96, 14, 14);
 	public static final int DEATH_KNIGHT_SLASH_FRAME = 97;
 	public static final int DEATH_KNIGHT_SLASH = encode(DEATH_KNIGHT_SLASH_FRAME, 15, 15);
+	// Green projectile at (48, 96); cells 97-98 are sword trails, not bullets.
+	// Its head and three trail pixels occupy an 8x8 bounding box.
+	public static final int ALCHEMY_CARBINE_BULLET = encode(99, 8, 8);
 
 	// Row 10 (indices 144-159): new tier 6 weapons.
 	public static final int GREAT_GREAT_GREATSWORD = encode(144, 16, 16);
@@ -79,11 +82,16 @@ public final class EXItemSpriteSheet {
 
 	// Rows 11-13 (indices 160-207): tier 6 melee weapon expansion area.
 	public static final int MOUNTAIN_GUARD = encode(160, 16, 15);
+	// Cell 161 contains existing artwork; preserve it when adding new melee weapons.
+	public static final int ALCHEMY_CARBINE = encode(162, 16, 16);
+	public static final int DIVINE_WOOD_STAFF = encode(163, 16, 16);
+	public static final int HEAVY_BLADE = encode(164, 16, 16);
 
 	// Row 14 (indices 208-223): new tier 6 missile weapons.
 	public static final int GUNGNIR = encode(208, 16, 16);
 	public static final int TIER6_MISSILE_WEAPON_PLACEHOLDER = GUNGNIR;
 	public static final int PORTABLE_BLACK_HOLE = encode(209, 16, 13);
+	public static final int ETERNAL_POWER = encode(210, 14, 14);
 
 	// Rows 15-17 (indices 224-271) remain blank for future tier 6 missile weapons.
 	// Row 18 (indices 272-287): artifacts added to the extension sheet.

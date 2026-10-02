@@ -83,6 +83,8 @@ public class Statistics {
 
 	public static boolean qualifiedForNoKilling = false;
 	public static boolean completedWithNoKilling = false;
+	public static boolean qualifiedForTowerNoKilling = false;
+	public static boolean completedWithTowerNoKilling = false;
 	public static boolean qualifiedForBossRemainsBadge = false;
 	public static boolean qualifiedForBossChallengeBadge = false;
 	
@@ -139,6 +141,9 @@ public class Statistics {
 
 		
 		qualifiedForNoKilling = false;
+		completedWithNoKilling = false;
+		qualifiedForTowerNoKilling = false;
+		completedWithTowerNoKilling = false;
 		qualifiedForBossRemainsBadge = false;
 		qualifiedForBossChallengeBadge = false;
 		
@@ -146,6 +151,31 @@ public class Statistics {
 		gameWon = false;
 		ascended = false;
 		
+	}
+
+	public static void beginNoKillingFloor(int branch, boolean eligible) {
+		if (branch == 0) {
+			qualifiedForNoKilling = eligible;
+		} else if (branch == TowerLevel.BRANCH) {
+			qualifiedForTowerNoKilling = eligible;
+		}
+	}
+
+	public static void completeNoKillingFloor(int branch) {
+		if (branch == 0) {
+			completedWithNoKilling = qualifiedForNoKilling;
+		} else if (branch == TowerLevel.BRANCH) {
+			completedWithTowerNoKilling = qualifiedForTowerNoKilling;
+		}
+	}
+
+	public static void invalidateNoKillingForBranch(int branch) {
+		if (branch == TowerLevel.BRANCH) {
+			qualifiedForTowerNoKilling = false;
+		} else {
+			// Ordinary side branches retain the main dungeon's original kill rule.
+			qualifiedForNoKilling = false;
+		}
 	}
 	
 	private static final String GOLD		= "score";
@@ -191,6 +221,7 @@ public class Statistics {
 	private static final String DURATION	= "duration";
 
 	private static final String NO_KILLING_QUALIFIED	= "qualifiedForNoKilling";
+	private static final String TOWER_NO_KILLING_QUALIFIED = "qualifiedForTowerNoKilling";
 	private static final String BOSS_REMAINS_QUALIFIED	= "qualifiedForBossRemainsBadge";
 	private static final String BOSS_CHALLENGE_QUALIFIED= "qualifiedForBossChallengeBadge";
 	
@@ -253,6 +284,7 @@ public class Statistics {
 		bundle.put( DURATION,	duration );
 
 		bundle.put(NO_KILLING_QUALIFIED, qualifiedForNoKilling);
+		bundle.put(TOWER_NO_KILLING_QUALIFIED, qualifiedForTowerNoKilling);
 		bundle.put(BOSS_REMAINS_QUALIFIED, qualifiedForBossRemainsBadge);
 		bundle.put(BOSS_CHALLENGE_QUALIFIED, qualifiedForBossChallengeBadge);
 		
@@ -351,6 +383,10 @@ public class Statistics {
 		duration		= bundle.getFloat( DURATION );
 
 		qualifiedForNoKilling = bundle.getBoolean( NO_KILLING_QUALIFIED );
+		qualifiedForTowerNoKilling = bundle.getBoolean( TOWER_NO_KILLING_QUALIFIED );
+		// Completion belongs to the current level transition, not a previously loaded run.
+		completedWithNoKilling = false;
+		completedWithTowerNoKilling = false;
 		qualifiedForBossRemainsBadge = bundle.getBoolean( BOSS_REMAINS_QUALIFIED );
 		qualifiedForBossChallengeBadge = bundle.getBoolean( BOSS_CHALLENGE_QUALIFIED );
 		

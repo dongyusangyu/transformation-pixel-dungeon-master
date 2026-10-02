@@ -135,15 +135,13 @@ public class TestMelee extends TestGenerator {
     static Class<? extends Weapon.Enchantment>[] enchantmentList(int category) {
         switch (category) {
             case 1:
-                return new Class[]{Blazing.class, Shocking.class, Chilling.class, Kinetic.class};
+                return (Class<? extends Weapon.Enchantment>[]) Weapon.Enchantment.common.clone();
             case 2:
-                return new Class[]{Blocking.class, Blooming.class, Projecting.class, Elastic.class,
-                        Lucky.class, Unstable.class, CorrosionEnchanted.class};
+                return (Class<? extends Weapon.Enchantment>[]) Weapon.Enchantment.uncommon.clone();
             case 3:
-                return new Class[]{Corrupting.class, Grim.class, Vampiric.class, Sweeping.class};
+                return (Class<? extends Weapon.Enchantment>[]) Weapon.Enchantment.rare.clone();
             case 4:
-                return new Class[]{Annoying.class, Displacing.class, Explosive.class, Dazzling.class,
-                        Friendly.class, Polarized.class, Sacrificial.class, Wayward.class, Heavy.class};
+                return (Class<? extends Weapon.Enchantment>[]) Weapon.Enchantment.curses.clone();
             default:
                 return new Class[]{null};
         }

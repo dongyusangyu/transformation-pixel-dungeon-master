@@ -45,7 +45,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CounterBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hex;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -56,8 +58,10 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Warlock;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
+import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShadowParticle;
+import com.shatteredpixel.shatteredpixeldungeon.effects.particles.RainbowParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
@@ -65,7 +69,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfSirensSong;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.CursedWand;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.WondrousResin;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Annoying;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Dazzling;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Displacing;
@@ -73,8 +80,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Friendly;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Heavy;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Polarized;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Pressurized;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Sacrificial;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wayward;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wondrous;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blooming;
@@ -82,6 +91,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilli
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.CorrosionEnchanted;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Corrupting;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Elastic;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Eldritch;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Kinetic;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Lucky;
@@ -90,6 +100,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocki
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Sweeping;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Unstable;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vampiric;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Venomous;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vorpal;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -127,10 +139,16 @@ public class ElementalStrike extends ArmorAbility {
 		effectTypes.put(Projecting.class,   MagicMissile.PURPLE_CONE);
 		effectTypes.put(Unstable.class,     MagicMissile.RAINBOW_CONE);
 		effectTypes.put(Corrupting.class,   MagicMissile.SHADOW_CONE);
+		effectTypes.put(Crystal.class,      MagicMissile.MAGIC_MISS_CONE);
 		effectTypes.put(Grim.class,         MagicMissile.SHADOW_CONE);
 		effectTypes.put(Vampiric.class,     MagicMissile.BLOOD_CONE);
 		effectTypes.put(Sweeping.class,     MagicMissile.MAGIC_MISS_CONE);
         effectTypes.put(CorrosionEnchanted.class,      MagicMissile.CORROSION_CONE);
+		effectTypes.put(Venomous.class,     MagicMissile.SPRAY_TOXIC_CONE);
+		effectTypes.put(Vorpal.class,      MagicMissile.BLOOD_CONE);
+		effectTypes.put(Eldritch.class,    MagicMissile.SHADOW_CONE);
+		effectTypes.put(Pressurized.class, MagicMissile.SHADOW_CONE);
+		effectTypes.put(Wondrous.class,    MagicMissile.SHADOW_CONE);
 
 		effectTypes.put(Annoying.class,     MagicMissile.SHADOW_CONE);
 		effectTypes.put(Displacing.class,   MagicMissile.SHADOW_CONE);
@@ -232,7 +250,7 @@ public class ElementalStrike extends ArmorAbility {
 
 				perCellEffect(cone, finalEnchantment);
 
-				perCharEffect(cone, hero, enemy, finalEnchantment);
+				perCharEffect(cone, hero, enemy, finalEnchantment, w instanceof Weapon ? (Weapon) w : null);
 
 				Invisibility.dispel();
 				if (reactivate) {
@@ -375,13 +393,22 @@ public class ElementalStrike extends ArmorAbility {
 				}
 			}
 			Dungeon.observe();
+
+		//*** Pressurized ***
+		} else if (ench instanceof Pressurized){
+			for (int cell : cone.cells) {
+				if (Random.Float() < powerMulti / 2f && Dungeon.level != null) {
+					Splash.at(cell, 0x5bc1e3, 5);
+					Dungeon.level.setCellToWater(true, cell);
+				}
+			}
 		}
 	}
 
 	private int oldEnemyPos;
 
 	//effects that affect the characters within the cone AOE
-	private void perCharEffect(ConeAOE cone, Hero hero, Char primaryTarget, Weapon.Enchantment ench) {
+	private void perCharEffect(ConeAOE cone, Hero hero, Char primaryTarget, Weapon.Enchantment ench, Weapon sourceWeapon) {
 
 		float powerMulti = 1f + 0.30f * Dungeon.hero.pointsInTalent(Talent.STRIKING_FORCE);
 
@@ -398,6 +425,10 @@ public class ElementalStrike extends ArmorAbility {
 			for (Char ch : affected){
 				ch.damage(Math.round(powerMulti* Hero.heroDamageIntRange(6, 12)), ElementalStrike.this, DamageTag.MAGICAL);
 			}
+
+		//*** Crystal ***
+		} else if (ench instanceof Crystal) {
+			for (Char ch : affected) Crystal.applyElementalStrike(sourceWeapon, ch, primaryTarget, powerMulti);
 
 		//*** Kinetic ***
 		} else if (ench instanceof Kinetic){
@@ -473,6 +504,77 @@ public class ElementalStrike extends ArmorAbility {
 						ench.proc((Weapon) w, hero, ch, w.damageRoll(hero));
 					}
 				}
+			}
+
+		//*** Venomous ***
+		} else if (ench instanceof Venomous){
+			for (Char ch : affected){
+				if (ch != primaryTarget){
+					Poison poison = ch.buff(Poison.class);
+					if (poison == null){
+						poison = Buff.affect(ch, Poison.class);
+						if (poison != null){
+							poison.delay(3f);
+							poison = ch.buff(Poison.class);
+						}
+					}
+					if (poison != null){
+						poison.extend(10f*powerMulti);
+					}
+				}
+			}
+
+		//*** Vorpal ***
+		} else if (ench instanceof Vorpal){
+			for (Char ch : affected){
+				if (ch != primaryTarget && !ch.isImmune(Bleeding.class)){
+					Buff.affect(ch, Bleeding.class).set(10f*powerMulti, Vorpal.class);
+				}
+			}
+
+		//*** Eldritch ***
+		} else if (ench instanceof Eldritch){
+			for (Char ch : affected){
+				Terror terror = Buff.affect(ch, Terror.class, 10f*powerMulti);
+				if (terror != null){
+					terror.object = hero.id();
+				}
+			}
+
+		//*** Wondrous ***
+		} else if (ench instanceof Wondrous){
+			boolean positiveOnly = Random.Float() < WondrousResin.positiveCurseEffectChance();
+			for (Char ch : affected){
+				if (Random.Float() < powerMulti / 2f){
+					Ballistica aim = new Ballistica(hero.pos, ch.pos, Ballistica.STOP_TARGET);
+					if (ch.sprite != null){
+						ch.sprite.emitter().burst(RainbowParticle.BURST, 25);
+					}
+					CursedWand.CursedEffect effect = CursedWand.randomValidEffect(null, hero, aim, positiveOnly);
+					if (effect != null){
+						effect.effect(null, hero, aim, positiveOnly);
+					}
+				}
+			}
+
+		//*** Pressurized ***
+		} else if (ench instanceof Pressurized){
+			Collections.sort(affected, new Comparator<Char>() {
+				@Override
+				public int compare(Char a, Char b) {
+					return Dungeon.level.distance(hero.pos, a.pos) - Dungeon.level.distance(hero.pos, b.pos);
+				}
+			});
+			for (Char ch : affected){
+				if (ch == primaryTarget && oldEnemyPos != primaryTarget.pos) continue;
+				Ballistica aim = new Ballistica(hero.pos, ch.pos, Ballistica.WONT_STOP);
+				int knockback = Math.round(2f*powerMulti);
+				WandOfBlastWave.throwChar(ch,
+						new Ballistica(ch.pos, aim.collisionPos, Ballistica.MAGIC_BOLT),
+						knockback,
+						true,
+						true,
+						ElementalStrike.this);
 			}
 
 		//*** Corrupting ***

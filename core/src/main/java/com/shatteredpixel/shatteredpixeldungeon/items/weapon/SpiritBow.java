@@ -185,7 +185,7 @@ public class SpiritBow extends Weapon {
 		if (enchantment != null && (cursedKnown || !enchantment.curse())){
 			info += "\n\n" + Messages.capitalize(Messages.get(Weapon.class, "enchanted", enchantment.name()));
 			if (enchantHardened) info += " " + Messages.get(Weapon.class, "enchant_hardened");
-			info += " " + enchantment.desc();
+			info += " " + enchantment.desc(this);
 		} else if (enchantHardened){
 			info += "\n\n" + Messages.get(Weapon.class, "hardened_no_enchant");
 		}
@@ -210,17 +210,17 @@ public class SpiritBow extends Weapon {
 	
 	@Override
 	public int min(int lvl) {
-		int dmg = 1 + Dungeon.hero.lvl/5
+		int dmg = 1 + (isCrystalExhausted() ? 0 : Dungeon.hero.lvl/5)
 				+ RingOfSharpshooting.levelDamageBonus(Dungeon.hero)
-				+ (curseInfusionBonus ? 1 + Dungeon.hero.lvl/30 : 0);
+				+ (!isCrystalExhausted() && curseInfusionBonus ? 1 + Dungeon.hero.lvl/30 : 0);
 		return Math.max(0, dmg);
 	}
 	
 	@Override
 	public int max(int lvl) {
-		int dmg = 6 + (int)(Dungeon.hero.lvl/2.5f)
+		int dmg = 6 + (isCrystalExhausted() ? 0 : (int)(Dungeon.hero.lvl/2.5f))
 				+ 2*RingOfSharpshooting.levelDamageBonus(Dungeon.hero)
-				+ (curseInfusionBonus ? 2 + Dungeon.hero.lvl/15 : 0);
+				+ (!isCrystalExhausted() && curseInfusionBonus ? 2 + Dungeon.hero.lvl/15 : 0);
 		return Math.max(0, dmg);
 	}
 
@@ -304,7 +304,7 @@ public class SpiritBow extends Weapon {
 	@Override
 	public int buffedLvl() {
 		//level isn't affected by buffs/debuffs
-		return level();
+		return effectiveWeaponLevel(level());
 	}
 	
 	@Override
@@ -317,6 +317,10 @@ public class SpiritBow extends Weapon {
 	}
 	
 	public class SpiritArrow extends MissileWeapon implements MissileWeapon.QianfaRepeatProjectile {
+
+		public SpiritBow sourceBow() {
+			return SpiritBow.this;
+		}
 		
 		{
 			image = ItemSpriteSheet.SPIRIT_ARROW;
@@ -341,17 +345,17 @@ public class SpiritBow extends Weapon {
 		}
 		@Override
 		public int min(int lvl) {
-			int dmg = 1 + Dungeon.hero.lvl/5
+			int dmg = 1 + (SpiritBow.this.isCrystalExhausted() ? 0 : Dungeon.hero.lvl/5)
 					+ RingOfSharpshooting.levelDamageBonus(Dungeon.hero)
-					+ (curseInfusionBonus ? 1 + Dungeon.hero.lvl/30 : 0);
+					+ (!SpiritBow.this.isCrystalExhausted() && curseInfusionBonus ? 1 + Dungeon.hero.lvl/30 : 0);
 			return Math.max(0, dmg);
 		}
 
 		@Override
 		public int max(int lvl) {
-			int dmg = 6 + (int)(Dungeon.hero.lvl/2.5f)
+			int dmg = 6 + (SpiritBow.this.isCrystalExhausted() ? 0 : (int)(Dungeon.hero.lvl/2.5f))
 					+ 2*RingOfSharpshooting.levelDamageBonus(Dungeon.hero)
-					+ (curseInfusionBonus ? 2 + Dungeon.hero.lvl/15 : 0);
+					+ (!SpiritBow.this.isCrystalExhausted() && curseInfusionBonus ? 2 + Dungeon.hero.lvl/15 : 0);
 			return Math.max(0, dmg);
 		}
 
@@ -415,6 +419,7 @@ public class SpiritBow extends Weapon {
 
 		@Override
 		protected void onThrow( int cell ) {
+			com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal.AttackWear crystalWear = prepareCrystalSourceUse();
 			Char enemy = Actor.findChar( cell );
 			if (enemy == null || enemy == curUser) {
 				parent = null;
@@ -423,6 +428,7 @@ public class SpiritBow extends Weapon {
 				if (!curUser.shoot( enemy, this )) {
 					Splash.at(cell, 0xCC99FFFF, 1);
 				} else {
+					consumeCrystalSource(crystalWear);
 					onSuccessfulThrow(enemy);
 				}
 				if (!phantomProjectile && sniperSpecial && SpiritBow.this.augment != Augment.SPEED) sniperSpecial = false;

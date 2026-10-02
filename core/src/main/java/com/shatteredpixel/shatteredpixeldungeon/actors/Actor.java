@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Panic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 import com.watabou.noosa.Game;
 import com.watabou.utils.Bundlable;
@@ -197,6 +198,7 @@ public abstract class Actor implements Bundlable {
 		for (Actor a : all) {
 			a.time -= min;
 		}
+		TargetedCell.fixTime(min);
 		rebasedTime += min;
 
 		if (Dungeon.hero != null && all.contains( Dungeon.hero ) && !(Dungeon.level instanceof VaultLevel)) {
@@ -217,6 +219,9 @@ public abstract class Actor implements Bundlable {
 		//mobs need to remember their targets after every actor is added
 		for (Mob mob : Dungeon.level.mobs) {
 			mob.restoreEnemy();
+		}
+		for (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot record : Dungeon.level.sweeperReboots) {
+			if (record.isPending()) add(record);
 		}
 		
 		for (Blob blob : Dungeon.level.blobs.values()) {

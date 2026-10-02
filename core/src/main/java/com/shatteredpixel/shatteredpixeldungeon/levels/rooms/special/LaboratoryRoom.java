@@ -125,21 +125,25 @@ public class LaboratoryRoom extends SpecialRoom {
 	}
 
 	public void ensureTowerRewards(Level level) {
-		boolean hasEnergyCrystals = false;
+		ensureTowerRewards(level, 5);
+	}
+
+	public void ensureTowerRewards(Level level, int requiredEnergy) {
+		int energyQuantity = 0;
 		boolean hasNonStrengthPotion = false;
 		for (Heap heap : level.heaps.valueList()) {
 			if (!inside(level.cellToPoint(heap.pos))) continue;
 			for (Item item : heap.items) {
 				if (item instanceof EnergyCrystal) {
-					hasEnergyCrystals = true;
+					energyQuantity += item.quantity();
 				} else if (item instanceof Potion && !(item instanceof PotionOfStrength)) {
 					hasNonStrengthPotion = true;
 				}
 			}
 		}
 
-		if (!hasEnergyCrystals) {
-			dropReward(level, new EnergyCrystal().quantity(5));
+		if (energyQuantity < requiredEnergy) {
+			dropReward(level, new EnergyCrystal().quantity(requiredEnergy - energyQuantity));
 		}
 		if (!hasNonStrengthPotion) {
 			Item potion;

@@ -124,6 +124,11 @@ public abstract class Wand extends Item {
 	public float partialCharge = 0f;
 	
 	protected Charger charger;
+	private transient MagesStaff staffOwner;
+
+	public void setStaffOwner(MagesStaff staff) {
+		staffOwner = staff;
+	}
 	
 	public boolean curChargeKnown = false;
 	
@@ -695,11 +700,12 @@ public abstract class Wand extends Item {
 
 			WandOfMagicMissile.MagicCharge buff = charger.target.buff(WandOfMagicMissile.MagicCharge.class);
 			if (buff != null && buff.level() > lvl){
-				return buff.level();
+				lvl = buff.level();
 			}
 
 		}
-		return lvl;
+		return staffOwner != null && staffOwner.wand() == this
+				&& staffOwner.isCrystalEffectExhausted(charger == null ? hero : charger.target) ? 0 : lvl;
 	}
 
 	public void updateLevel() {

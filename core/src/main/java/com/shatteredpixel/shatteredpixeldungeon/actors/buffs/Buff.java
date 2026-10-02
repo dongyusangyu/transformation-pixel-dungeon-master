@@ -117,6 +117,11 @@ public class Buff extends Actor {
 		return "";
 	}
 
+	// Opt in to showing the fade mask alongside text on large buff icons.
+	public boolean showIconFadeWithText(){
+		return false;
+	}
+
 	//visual effect usually attached to the sprite of the character the buff is attacked to
 	public void fx(boolean on) {
 		//do nothing by default
@@ -192,6 +197,18 @@ public class Buff extends Actor {
 		duration = BronzeWatch.adjustDuration(target, duration);
 		T buff = affect( target, buffClass );
 		buff.spend( duration * target.resist(buffClass) );
+		return buff;
+	}
+
+	// Applies a duration without the Bronze Watch adjustment. This is used by
+	// effects that already store a final duration value, such as Eternal Power.
+	public static<T extends FlavourBuff> T affectUnadjusted( Char target, Class<T> buffClass, float duration ) {
+		T buff = affect( target, buffClass );
+		float effectiveDuration = Math.max(0, duration) * target.resist(buffClass);
+		if (buff.cooldown() < effectiveDuration) {
+			buff.timeToNow();
+			buff.spend(effectiveDuration);
+		}
 		return buff;
 	}
 

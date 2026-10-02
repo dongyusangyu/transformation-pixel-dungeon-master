@@ -96,7 +96,7 @@ public class PortableBlackHole extends MissileWeapon {
 		// decrementDurability clears parent as part of its source-stack handling.
 		parent = null;
 		triggerSeerShot(cell);
-		if (durability > 0 && !spawnedForEffect) {
+		if ((durabilityLeft() > 0 || isCrystalExhausted()) && !spawnedForEffect) {
 			dropTriggerAt(cell);
 		}
 	}

@@ -238,6 +238,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossDeathAttribution;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.mobs.DeferredScorpio;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.WeakFloorRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
@@ -895,6 +896,21 @@ public class Hero extends Char {
 	}
 
 	@Override
+	protected boolean attackAlwaysHits(Char enemy, DamageTag... damageTags) {
+		KindOfWeapon weapon = belongings.attackingWeapon();
+		return weapon instanceof MeleeWeapon && ((MeleeWeapon) weapon).guaranteesHit(this, enemy)
+				|| super.attackAlwaysHits(enemy, damageTags);
+	}
+
+	@Override
+	protected int roundAttackDamage(float damage) {
+		KindOfWeapon weapon = belongings.attackingWeapon();
+		return weapon instanceof MeleeWeapon
+				? ((MeleeWeapon) weapon).roundAttackDamage(damage)
+				: super.roundAttackDamage(damage);
+	}
+
+	@Override
 	public int attackSkill( Char target ) {
 		KindOfWeapon wep = belongings.attackingWeapon();
 		
@@ -1345,7 +1361,9 @@ public class Hero extends Char {
 						wep.max()));
 				int exStr = hero.STR() - ((Weapon)belongings.attackingWeapon()).STRReq();
 				if (exStr > 0) {
-					damage += heroDamageIntRange(0, exStr);
+					damage += wep instanceof MeleeWeapon
+							? ((MeleeWeapon) wep).excessStrengthDamage(this)
+							: heroDamageIntRange(0, exStr);
 				}
 				int ringdmg=0;
 				if (hero.buff(RingOfForce.BrawlersStance.class) != null
@@ -2444,7 +2462,7 @@ public class Hero extends Char {
             RingOfKing ring = hero.belongings.getItem(RingOfKing.class);
             if (ring != null && ring.isEquipped(hero) && ring.enchantment != null && !ring.cursed){
                 ringEnchant = ring.enchantment;
-                damage = ringEnchant.proc(ring.getWeapon(), this, enemy, damage);
+                damage = ring.procEnchantment(wep instanceof Weapon ? (Weapon) wep : null, this, enemy, damage);
             }
             if (hero.subClass.is(HeroSubClass.RUNEMAGE) && enemy!=this){
                 RuneMark runeMark = enemy.buff(RuneMark.class);
@@ -2473,7 +2491,10 @@ public class Hero extends Char {
 			if (!wasEnemy || enemy.alignment == Alignment.ENEMY) {
 				if (buff(HolyWeapon.HolyWepBuff.class) != null) {
 					int dmg = (subClass.is(HeroSubClass.PALADIN)) ? 6 : 2;
-					enemy.damage(Math.round(dmg * Weapon.Enchantment.genericProcChanceMultiplier(this)), HolyWeapon.INSTANCE, DamageTag.MAGICAL);
+					Weapon effectWeapon = wep instanceof Weapon ? (Weapon) wep : new WornShortsword();
+					if (!effectWeapon.isCrystalEffectExhausted(this)) {
+						enemy.damage(Math.round(dmg * Weapon.Enchantment.genericProcChanceMultiplier(this)), HolyWeapon.INSTANCE, DamageTag.MAGICAL);
+					}
 				}
 				if (buff(Smite.SmiteTracker.class) != null) {
 					enemy.damage(Smite.bonusDmg(this, enemy), Smite.INSTANCE, DamageTag.MAGICAL);
@@ -3478,6 +3499,9 @@ public class Hero extends Char {
 			}
 		});
 
+		if (TowerBossDeathAttribution.activeBossId() != null) {
+			Dungeon.fail(cause);
+		}
 		if (cause instanceof Hero.Doom) {
 			((Hero.Doom)cause).onDeath();
 		}
@@ -3787,9 +3811,9 @@ public class Hero extends Char {
 				if ((foresight || fieldOfView[curr]) && curr != pos) {
 
 					if ((foresight && (!Dungeon.level.mapped[curr] || foresightScan))){
-						GameScene.effectOverFog(new CheckedCell(curr, foresightScan ? pos : curr));
+						GameScene.effectOverFog(GameScene.checkedCell(curr, foresightScan ? pos : curr));
 					} else if (intentional) {
-						GameScene.effectOverFog(new CheckedCell(curr, pos));
+						GameScene.effectOverFog(GameScene.checkedCell(curr, pos));
 					}
 
 					if (foresight){
