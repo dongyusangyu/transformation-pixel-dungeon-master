@@ -74,7 +74,7 @@ public class SeniorMonkH extends MonkH {
                 KindOfWeapon wep = hero.belongings.weapon;
                 if (wep != null && !wep.cursed && !(wep instanceof Gloves || wep instanceof Gauntlet)) {
                     Dungeon.level.drop(wep, hero.pos).sprite.drop();
-                    hero.belongings.weapon = null;
+                    hero.belongings.disarmWeapon();
                     Dungeon.quickslot.convertToPlaceholder(wep);
                     Item.updateQuickslot();
                 }

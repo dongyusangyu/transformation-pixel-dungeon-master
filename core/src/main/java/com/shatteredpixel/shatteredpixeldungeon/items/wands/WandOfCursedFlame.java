@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedFlameDamage;
@@ -125,7 +126,7 @@ public class WandOfCursedFlame extends DamageWand {
         float remaining = burning.remaining();
         burning.detach();
         int level = Math.max(0, buffedLvl());
-        int extra = Math.round((1f + remaining) * Random.IntRange(1 + level/3, 5 + level/3)
+        int extra = Math.round((1f + remaining) * Hero.heroDamageUniformIntRange(1 + level/3, 5 + level/3)
                 * procChanceMultiplier(attacker));
         CursedFlameDamage.apply(defender, extra, this);
         if (defender.isAlive()) CursedBurning.apply(defender, CursedBurning.DURATION);

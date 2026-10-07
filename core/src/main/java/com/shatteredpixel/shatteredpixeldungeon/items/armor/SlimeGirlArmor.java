@@ -16,10 +16,6 @@ public class SlimeGirlArmor extends ClassArmor {
         //image = ItemSpriteSheet.ARMOR_CLOTH;
         unique = true;
     }
-    @Override
-    public boolean doUnequip(Hero hero, boolean collect, boolean single) {
-        return false;
-    }
     public int level() {
         if(hero != null){
             return super.level() + Math.min((hero.lvl+3)/6,5);

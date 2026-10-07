@@ -40,10 +40,10 @@ public class Corrupting extends Weapon.Enchantment {
 	public int proc(Weapon weapon, Char attacker, Char defender, int damage) {
 		int level = Math.max( 0, weapon.buffedLvl() );
 
-		// lvl 0 - 20%
-		// lvl 1 ~ 23%
-		// lvl 2 ~ 26%
-		float procChance = (level+5f)/(level+25f) * procChanceMultiplier(attacker);
+		// lvl 0 - 25%
+		// lvl 1 ~ 29%
+		// lvl 2 ~ 32%
+		float procChance = baseProcChance(level) * procChanceMultiplier(attacker);
 		if (procChance(procChance)
 				&& attacker.alignment == Char.Alignment.ALLY
 				&& !defender.isImmune(Corruption.class)
@@ -56,6 +56,11 @@ public class Corrupting extends Weapon.Enchantment {
 		}
 
 		return damage;
+	}
+
+	public static float baseProcChance(int level) {
+		level = Math.max(0, level);
+		return (level + 5f) / (level + 20f);
 	}
 
 	public static class CorruptingTracker extends Buff {

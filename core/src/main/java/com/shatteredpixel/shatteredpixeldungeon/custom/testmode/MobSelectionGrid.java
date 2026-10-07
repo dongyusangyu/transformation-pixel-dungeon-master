@@ -142,7 +142,7 @@ final class MobSelectionGrid extends Component {
         try {
             Mob mob = Reflection.newInstance(type);
             CharSprite sprite;
-            if (mob instanceof ArmoredStatue) {
+            if (mob instanceof ArmoredStatue && mob.spriteClass == StatueSprite.class) {
                 sprite = new StatueSprite();
                 ((StatueSprite) sprite).setArmor(1);
             } else {

@@ -45,6 +45,7 @@ import com.watabou.gltextures.TextureCache;
 import com.watabou.input.GameAction;
 import com.watabou.noosa.BitmapText;
 import com.watabou.noosa.Camera;
+import com.watabou.noosa.ColorBlock;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.NinePatch;
@@ -69,6 +70,7 @@ public class StatusPane extends Component {
 
 	private Image shieldHP;
 	private Image hp;
+	private ColorBlock hpDOT;
 	private BitmapText hpText;
 	private Button heroInfoOnBar;
 
@@ -168,6 +170,9 @@ public class StatusPane extends Component {
 		if (large)  hp = new Image(asset, 0, 103, 128, 9);
 		else        hp = new Image(asset, 0, 40, 50, 4);
 		add( hp );
+		hpDOT = new ColorBlock(1, 1, 0x80000000);
+		hpDOT.visible = false;
+		add(hpDOT);
         if(hunger_bar != null){
             if (large)  hungerbg = new Image(hunger_bar, 27, 0, 9, 81);
             else        hungerbg = new Image(hunger_bar, 9, 0, 9, 81);
@@ -380,6 +385,17 @@ public class StatusPane extends Component {
 		hp.scale.x = healthPercent;
 		shieldHP.scale.x = healthPercent + shieldPercent;
 
+		float displayedMax = Math.max(health + shield, max);
+		float dotPercent = displayedMax <= 0 ? 0
+				: HealthBar.clampDamageFraction(healthPercent,
+						hero.estimatedTotalDOTDamage() / displayedMax);
+		float hpWidth = hp.width * healthPercent;
+		float dotWidth = hp.width * dotPercent;
+		hpDOT.size(dotWidth, hp.height);
+		hpDOT.x = hp.x + hpWidth - dotWidth;
+		hpDOT.y = hp.y;
+		hpDOT.visible = dotWidth > 0;
+
 		if (oldHP != health || oldShield != shield || oldMax != max){
 			if (shield <= 0) {
 				hpText.text(health + "/" + max);
@@ -462,6 +478,7 @@ public class StatusPane extends Component {
 		avatar.alpha(value);
 		shieldHP.alpha(value);
 		hp.alpha(value);
+		hpDOT.alpha(value);
 		hpText.alpha(0.6f*value);
 		exp.alpha(value);
 		if (expText != null) expText.alpha(0.6f*value);

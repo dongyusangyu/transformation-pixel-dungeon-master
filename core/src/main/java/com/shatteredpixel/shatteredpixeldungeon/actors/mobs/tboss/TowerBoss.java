@@ -14,10 +14,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedBurning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
@@ -25,10 +27,12 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.watabou.utils.Bundle;
 
 /** Common marker and lifecycle surface for bosses selected by a tower boss level. */
-public abstract class TowerBoss extends Mob {
+public abstract class TowerBoss extends Mob implements Char.DamagePreviewModifier {
 
+    static final int BASE_ACCURACY = 80;
     static final Class<ScrollOfMetamorphosis> GUARANTEED_TOWER_REWARD = ScrollOfMetamorphosis.class;
     private boolean towerDeathNotified;
+    private boolean standaloneEncounter;
     private final TowerBossHitLimit hitLimit = new TowerBossHitLimit();
     private transient boolean resolvingMechanismDamage;
     private transient boolean resolvingMarkedAttackSequence;
@@ -39,17 +43,42 @@ public abstract class TowerBoss extends Mob {
 
     public abstract String towerBossId();
 
+    @Override
+    public int attackSkill(Char target) {
+        return BASE_ACCURACY;
+    }
+
     public static boolean towerRulesActive() {
-        return Dungeon.branch == TowerLevel.BRANCH && Dungeon.depth >= 1;
+        if (Dungeon.branch == TowerLevel.BRANCH && Dungeon.depth >= 1) return true;
+        if (Dungeon.level == null || Dungeon.level.mobs == null) return false;
+        for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
+            if (mob instanceof TowerBoss && ((TowerBoss) mob).standaloneEncounter) return true;
+        }
+        return false;
+    }
+
+    /** Allies are ALLY characters, excluding the hero, who is handled separately. */
+    public static boolean isPlayerAlly(Char character) {
+        return character != null && !(character instanceof Hero)
+                && character.alignment == Char.Alignment.ALLY;
+    }
+
+    public static boolean isPlayerSideTarget(Char character) {
+        return character != null && (character == Dungeon.hero || isPlayerAlly(character));
     }
 
     /** Initializes a boss placed by the standalone test tool. */
     public void prepareForStandalonePlacement(Char initialTarget) {
+        standaloneEncounter = true;
         if (initialTarget != null) {
             enemy = initialTarget;
             target = initialTarget.pos;
         }
         state = HUNTING;
+    }
+
+    protected final boolean standaloneEncounter() {
+        return standaloneEncounter;
     }
 
     public boolean prepareArena(TowerBossLevel level, int spawnCell) {
@@ -101,6 +130,18 @@ public abstract class TowerBoss extends Mob {
     }
 
     @Override
+    public float previewPreShieldDamage(float damage, Object source, DamageTag... tags) {
+        if (!towerRulesActive()) return damage;
+        // damageCap implementations are read-only; do not invoke damage() or phase hooks here.
+        return Math.min(Math.max(0f, damage), Math.max(0, damageCap(source, tags)));
+    }
+
+    @Override
+    public float previewFinalDamage(float damage, Object source, DamageTag... tags) {
+        return damage;
+    }
+
+    @Override
     protected int modifyPreShieldDamage(int damage, Object source, DamageTag... tags) {
         return resolvingMechanismDamage || !towerRulesActive()
                 ? damage : Math.min(damage, Math.max(0, damageCap(source, tags)));
@@ -149,11 +190,24 @@ public abstract class TowerBoss extends Mob {
     }
 
     static boolean isPeriodicDamageSource(Object source) {
-        return source instanceof Blob || source instanceof Burning
-                || source instanceof Corrosion || source instanceof Ooze
-                || source instanceof Poison || source instanceof Bleeding
-                || source instanceof Corruption || source instanceof Hunger
-                || source instanceof AscensionChallenge;
+        return isDamageSource(source, Buff.class)
+                || isDamageSource(source, Blob.class)
+                || isDamageSource(source, Burning.class)
+                || isDamageSource(source, CursedBurning.class)
+                || isDamageSource(source, Corrosion.class)
+                || isDamageSource(source, Ooze.class)
+                || isDamageSource(source, Poison.class)
+                || isDamageSource(source, Bleeding.class)
+                || isDamageSource(source, Corruption.class)
+                || isDamageSource(source, Hunger.class)
+                || isDamageSource(source, AscensionChallenge.class);
+    }
+
+    private static boolean isDamageSource(Object source, Class<?> sourceType) {
+        if (source instanceof Class<?>) {
+            return sourceType.isAssignableFrom((Class<?>) source);
+        }
+        return sourceType.isInstance(source);
     }
 
     @Override
@@ -181,12 +235,14 @@ public abstract class TowerBoss extends Mob {
     @Override
     public void storeInBundle(Bundle bundle) {
         super.storeInBundle(bundle);
+        bundle.put("standalone_encounter", standaloneEncounter);
         hitLimit.store(bundle, Statistics.duration + Actor.now());
     }
 
     @Override
     public void restoreFromBundle(Bundle bundle) {
         super.restoreFromBundle(bundle);
+        standaloneEncounter = bundle.getBoolean("standalone_encounter");
         hitLimit.restore(bundle);
     }
 

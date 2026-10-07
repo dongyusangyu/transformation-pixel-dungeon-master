@@ -31,6 +31,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
@@ -50,15 +51,16 @@ public class Fadeleaf extends Plant {
 			
 			((Hero)ch).curAction = null;
 			int returnDepth = Math.max(1, Dungeon.depth - 1);
+			int returnBranch = wardenReturnBranch(Dungeon.branch);
 			
 			if (((Hero) ch).subClass.is(HeroSubClass.WARDEN)
 					&& Dungeon.returnTeleportAllowed()
-					&& Dungeon.returnTeleportLocationAllowed(returnDepth, 0)){
+					&& Dungeon.returnTeleportLocationAllowed(returnDepth, returnBranch)){
 
 				Level.beforeTransition();
 				InterlevelScene.mode = InterlevelScene.Mode.RETURN;
 				InterlevelScene.returnDepth = returnDepth;
-				InterlevelScene.returnBranch = 0;
+				InterlevelScene.returnBranch = returnBranch;
 				InterlevelScene.returnPos = -2;
 				Game.switchScene( InterlevelScene.class );
 				
@@ -76,6 +78,10 @@ public class Fadeleaf extends Plant {
 		if (Dungeon.level.heroFOV[pos]) {
 			CellEmitter.get( pos ).start( Speck.factory( Speck.LIGHT ), 0.2f, 3 );
 		}
+	}
+
+	static int wardenReturnBranch(int branch) {
+		return branch == TowerLevel.BRANCH ? TowerLevel.BRANCH : 0;
 	}
 	
 	public static class Seed extends Plant.Seed {

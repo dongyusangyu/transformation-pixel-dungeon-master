@@ -9,9 +9,11 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.Drunkenness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.Exhilaration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.GentlemanElf;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.GentlemanElfIllusion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.ElfWineCup;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.TowerBoss;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
@@ -42,21 +44,27 @@ public class GentlemanElfArena extends Actor implements ElfWineCup.Listener {
 	private static final String BOSS = "gentleman_boss_id";
 	private static final String ILLUSIONS = "gentleman_illusion_ids";
 	private static final String DRUNK_TICKS = "gentleman_drunk_ticks";
+	private static final String FINAL_ILLUSION_ENTRY = "gentleman_final_illusion_entry";
+	private static final String CLOCK = "gentleman_arena_clock";
 	private static final int MIN_BANQUET_COOLDOWN = 5;
 	private static final int MAX_BANQUET_COOLDOWN = 20;
 	private static final int BANQUET_DAMAGE = 5;
-	private int banquetTurns;
+	private static final int FINAL_ILLUSION_INTERVAL = 30;
+	private float banquetTurns;
 	private int banquetCooldown = MAX_BANQUET_COOLDOWN;
 	private boolean active = true;
 	private int cupId = -1;
-	private int cupRespawnTurns = -1;
+	private float cupRespawnTurns = -1;
 	private int bossId = -1;
 	private int[] illusionIds = new int[0];
-	private int drunkTicks;
+	private float drunkTicks;
+	private float clockTime = Actor.absoluteTime();
+	private boolean finalIllusionEntryHandled;
 	private transient Host host;
 	private transient boolean recoverMissingIllusions;
+	private transient boolean missingFinalIllusionEntryState;
 
-	public GentlemanElfArena() { actPriority = -25; }
+	public GentlemanElfArena() { actPriority = -25; spend(TICK); }
 	public GentlemanElfArena(Host host) {
 		this();
 		banquetCooldown = rollBanquetCooldown();
@@ -65,13 +73,56 @@ public class GentlemanElfArena extends Actor implements ElfWineCup.Listener {
 	public void bind(Host value) {
 		host = value;
 		bossId = value == null || value.boss() == null ? bossId : value.boss().id();
+		if (missingFinalIllusionEntryState && value != null && value.boss() != null
+				&& isFinalPhase(value.boss().phase())) finalIllusionEntryHandled = true;
+		missingFinalIllusionEntryState = false;
 		rebindDerivedEntities();
 	}
-	public int banquetTurns() { return banquetTurns; }
+	public static int illusionIntervalForPhase(GentlemanElf.Phase phase) {
+		if (phase == GentlemanElf.Phase.FINAL_DUEL || phase == GentlemanElf.Phase.BERSERK)
+			return FINAL_ILLUSION_INTERVAL;
+		if (phase == GentlemanElf.Phase.TOAST_GAME || phase == GentlemanElf.Phase.CUP_CONTEST) return 10;
+		return 0;
+	}
+	public static boolean shouldSpawnOnDrunkennessGain(GentlemanElf.Phase phase) {
+		return phase == GentlemanElf.Phase.TOAST_GAME || phase == GentlemanElf.Phase.CUP_CONTEST
+				|| isFinalPhase(phase);
+	}
+	private static boolean isFinalPhase(GentlemanElf.Phase phase) {
+		return phase == GentlemanElf.Phase.FINAL_DUEL || phase == GentlemanElf.Phase.BERSERK;
+	}
+	public void onHeroDrunkennessGained(Hero hero) {
+		if (!active || host == null || host.boss() == null || hero == null || !hero.isAlive()) return;
+		advanceClock(false);
+		GentlemanElf.Phase phase = host.boss().phase();
+		if (isFinalPhase(phase)) {
+			if (!finalIllusionEntryHandled) onFinalPhaseEntered();
+			else {
+				drunkTicks = 0;
+				spawnIllusionIfAllowed();
+			}
+		} else if (shouldSpawnOnDrunkennessGain(phase)) {
+			drunkTicks = 0;
+			spawnIllusionIfAllowed();
+		}
+	}
+	public void onFinalPhaseEntered() {
+		if (!active || finalIllusionEntryHandled) return;
+		advanceClock(false);
+		finalIllusionEntryHandled = true;
+		drunkTicks = 0;
+		spawnIllusionIfAllowed();
+	}
+	private void spawnIllusionIfAllowed() {
+		if (livingIllusionCount() < 3) spawnPeriodicIllusion();
+	}
+	public int drunkTicksForTest() { return (int) drunkTicks; }
+	public int banquetTurns() { return (int) banquetTurns; }
 	/** True once the global banquet timer is charged; the boss owns release timing. */
 	public boolean banquetReady() { return banquetTurns >= banquetCooldown; }
 	/** Called only after the boss has completed the banquet skill. */
 	public void banquetResolved() {
+		advanceClock();
 		banquetTurns = 0;
 		banquetCooldown = rollBanquetCooldown();
 	}
@@ -79,12 +130,11 @@ public class GentlemanElfArena extends Actor implements ElfWineCup.Listener {
 	public void resolveBanquetNow() {
 		if (host == null || !banquetReady()) return;
 		LinkedHashSet<Char> targets = new LinkedHashSet<>();
-		GentlemanElf boss = host.boss();
 		for (Char ch : host.characters()) {
 			if (ch != null && ch.isAlive() && ch != host.boss()
 					&& !(ch instanceof GentlemanElfIllusion)
 					&& !(ch instanceof ElfWineCup)
-					&& (boss == null || ch.alignment != boss.alignment)) targets.add(ch);
+					&& TowerBoss.isPlayerSideTarget(ch)) targets.add(ch);
 		}
 		for (Char target : targets) {
 			target.damage(BANQUET_DAMAGE, this, DamageTag.MAGICAL);
@@ -100,7 +150,7 @@ public class GentlemanElfArena extends Actor implements ElfWineCup.Listener {
 				? (ElfWineCup) actor : null;
 	}
 	public void cupId(int id) { cupId = id; if (id >= 0) cupRespawnTurns = -1; }
-	public int cupRespawnTurns() { return cupRespawnTurns; }
+	public int cupRespawnTurns() { return (int) Math.ceil(cupRespawnTurns); }
 	public int bossId() { return bossId; }
 	public int[] illusionIds() { return illusionIds.clone(); }
 	public void illusionIds(int[] ids) { illusionIds = ids == null ? new int[0] : ids.clone(); }
@@ -126,23 +176,18 @@ public class GentlemanElfArena extends Actor implements ElfWineCup.Listener {
 		if (cupId < 0 && host != null) cupRespawnTurns = host.respawnCup() ? -1 : 0;
 	}
 	public void spawnIllusionsNow() { if (host != null) host.spawnIllusions(); }
-	public void stop() { active = false; }
+	public void stop() {
+		com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell.clear(this);
+		active = false;
+	}
 	public boolean active() { return active; }
 	@Override protected boolean act() {
 		if (!active) { diactivate(); return true; }
 		if (host == null || host.boss() == null) { active = false; diactivate(); return true; }
 		if (!host.boss().isAlive()) { cleanup(); diactivate(); return true; }
-		host.boss().tickEncounterClock(TICK);
-		GentlemanElf.Phase phase = host.boss().phase();
-		if (phase == GentlemanElf.Phase.TOAST_GAME || phase == GentlemanElf.Phase.CUP_CONTEST) {
-			if (host.heroIsEncounterDrunk() && ++drunkTicks >= 20) {
-				drunkTicks = 0;
-				if (livingIllusionCount() < 3) spawnPeriodicIllusion();
-			}
-		} else drunkTicks = 0;
-		if (banquetTurns < banquetCooldown) banquetTurns++;
+		advanceClock();
+		host.boss().updateEncounterClock();
 		if (host.boss().phase() == GentlemanElf.Phase.MIRROR_TEST) host.showTrueBodyHint();
-		if (cupRespawnTurns > 0) cupRespawnTurns--;
 		if (cupRespawnTurns == 0 && cupId < 0 && host.respawnCup()) cupRespawnTurns = -1;
 		if (recoverMissingIllusions) {
 			host.spawnIllusions();
@@ -151,6 +196,26 @@ public class GentlemanElfArena extends Actor implements ElfWineCup.Listener {
 		}
 		spend(TICK);
 		return true;
+	}
+	private void advanceClock() {
+		advanceClock(true);
+	}
+	private void advanceClock(boolean countDrunkenness) {
+		float now = Actor.absoluteTime();
+		float elapsed = Math.max(0, now - clockTime);
+		clockTime = now;
+		if (elapsed == 0 || !active || host == null || host.boss() == null) return;
+		GentlemanElf.Phase phase = host.boss().phase();
+		int illusionInterval = illusionIntervalForPhase(phase);
+		if (countDrunkenness && illusionInterval > 0 && host.heroIsEncounterDrunk()) {
+			drunkTicks += elapsed;
+			if (drunkTicks >= illusionInterval) {
+				drunkTicks %= illusionInterval;
+				spawnIllusionIfAllowed();
+			}
+		} else drunkTicks = 0;
+		banquetTurns = Math.min(banquetCooldown, banquetTurns + elapsed);
+		if (cupRespawnTurns > 0) cupRespawnTurns = Math.max(0, cupRespawnTurns - elapsed);
 	}
 	private void spawnPeriodicIllusion() {
 		if (host.spawnIllusion() || Dungeon.level == null) return;
@@ -174,6 +239,7 @@ public class GentlemanElfArena extends Actor implements ElfWineCup.Listener {
 	@Override public void onCupDestroyed(ElfWineCup cup, Char lastHit) {
 		if (cupRespawnTurns >= 0) return;
 		if (cupId >= 0 && (cup == null || cup.id() != cupId)) return;
+		advanceClock();
 		cupId = -1;
 		cupRespawnTurns = 20;
 		if (host != null) host.onCupDestroyed(lastHit);
@@ -199,7 +265,6 @@ public class GentlemanElfArena extends Actor implements ElfWineCup.Listener {
 		Actor cupActor = actorById(cupId);
 		if (cupActor instanceof ElfWineCup) {
 			((ElfWineCup) cupActor).listener(this);
-			((ElfWineCup) cupActor).rebindLastHit(actorById(((ElfWineCup) cupActor).lastHitId()));
 		}
 		else {
 			if (cupId >= 0) cupId = -1;
@@ -237,6 +302,8 @@ public class GentlemanElfArena extends Actor implements ElfWineCup.Listener {
 		bundle.put(BOSS, bossId);
 		bundle.put(ILLUSIONS, illusionIds);
 		bundle.put(DRUNK_TICKS, drunkTicks);
+		bundle.put(FINAL_ILLUSION_ENTRY, finalIllusionEntryHandled);
+		bundle.put(CLOCK, clockTime);
 	}
 	@Override public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
@@ -244,14 +311,18 @@ public class GentlemanElfArena extends Actor implements ElfWineCup.Listener {
 				? Math.max(MIN_BANQUET_COOLDOWN,
 						Math.min(MAX_BANQUET_COOLDOWN, bundle.getInt(BANQUET_COOLDOWN)))
 				: MAX_BANQUET_COOLDOWN;
-		banquetTurns = Math.max(0, Math.min(banquetCooldown, bundle.getInt(BANQUET)));
+		banquetTurns = Math.max(0, Math.min(banquetCooldown, bundle.getFloat(BANQUET)));
 		active = !bundle.contains(ACTIVE) || bundle.getBoolean(ACTIVE);
 		cupId = bundle.contains(CUP) ? bundle.getInt(CUP) : -1;
-		cupRespawnTurns = bundle.contains(CUP_RESPAWN) ? Math.max(-1, Math.min(20, bundle.getInt(CUP_RESPAWN))) : -1;
+		cupRespawnTurns = bundle.contains(CUP_RESPAWN) ? Math.max(-1, Math.min(20, bundle.getFloat(CUP_RESPAWN))) : -1;
 		bossId = bundle.contains(BOSS) ? bundle.getInt(BOSS) : -1;
 		illusionIds = bundle.getIntArray(ILLUSIONS);
 		if (illusionIds == null) illusionIds = new int[0];
-		drunkTicks = Math.max(0, Math.min(19, bundle.getInt(DRUNK_TICKS)));
+		drunkTicks = Math.max(0, Math.min(FINAL_ILLUSION_INTERVAL - 1, bundle.getFloat(DRUNK_TICKS)));
+		clockTime = bundle.contains(CLOCK) ? bundle.getFloat(CLOCK) : Actor.absoluteTime();
+		missingFinalIllusionEntryState = !bundle.contains(FINAL_ILLUSION_ENTRY);
+		finalIllusionEntryHandled = !missingFinalIllusionEntryState
+				&& bundle.getBoolean(FINAL_ILLUSION_ENTRY);
 	}
 
 	private static int rollBanquetCooldown() {

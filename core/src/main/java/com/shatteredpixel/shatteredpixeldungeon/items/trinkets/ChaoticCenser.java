@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items.trinkets;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas;
@@ -40,6 +41,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
+import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
@@ -218,11 +220,9 @@ public class ChaoticCenser extends Trinket {
 		if (!candidateCells.isEmpty()) {
 			Integer targetCell = Random.chances(candidateCells);
 			if (targetCell != null) {
-				Buff.affect(Dungeon.hero, GasSpewer.class, Dungeon.hero.cooldown()).set(targetCell, gasToSpawn, (int)gasQuantity);
+				GasSpewer spewer = Buff.affect(Dungeon.hero, GasSpewer.class, Dungeon.hero.cooldown());
+				spewer.set(targetCell, gasToSpawn, (int)gasQuantity);
 				GLog.w(Messages.get(ChaoticCenser.class, "spew", Messages.titleCase(Messages.get(gasToSpawn, "name")) ));
-				if (target.sprite != null && target.sprite.parent != null) {
-					GameScene.targetedCell(targetCell, Dungeon.hero.cooldown());
-				}
 				return true;
 			}
 		}
@@ -234,14 +234,18 @@ public class ChaoticCenser extends Trinket {
 	public static class GasSpewer extends FlavourBuff {
 
 		private int targetCell;
+		private transient TargetedCell warning;
 
 		private int depth;
 		private int branch;
 
 		private Class<?extends Blob> gasType;
 		private int gasQuantity;
+		private transient boolean restoreWarningBeforeNextTurn;
+		private transient float restoredNextActDelay;
 
 		public void set( int targetCell, Class<?extends Blob> gasType, int gasQuantity){
+			clearWarning();
 			this.targetCell = targetCell;
 
 			depth = Dungeon.depth;
@@ -249,10 +253,40 @@ public class ChaoticCenser extends Trinket {
 
 			this.gasType = gasType;
 			this.gasQuantity = gasQuantity;
+			refreshWarning();
+		}
+
+		private void refreshWarning() {
+			if (gasType == null || depth != Dungeon.depth || branch != Dungeon.branch) return;
+clearWarning();
+			warning = GameScene.targetedCell(this, targetCell, 0xFF0000, Math.max(TICK, cooldown()));
+		}
+
+		private void clearWarning() {
+			TargetedCell.clear(this);
+			if (warning != null) {
+				synchronized (TargetedCell.cells) {
+					if (TargetedCell.cells.get(targetCell) == warning) warning.kill();
+				}
+				warning = null;
+			}
+		}
+
+		@Override
+		public void fx(boolean on) {
+			if (on) refreshWarning();
+			else clearWarning();
+			super.fx(on);
 		}
 
 		@Override
 		public boolean act() {
+			if (restoreWarningBeforeNextTurn) {
+				restoreWarningBeforeNextTurn = false;
+				refreshWarning();
+				spend(restoredNextActDelay);
+				return true;
+			}
 
 			if (depth == Dungeon.depth && branch == Dungeon.branch){
 				GameScene.add(Blob.seed(targetCell, gasQuantity, gasType));
@@ -294,6 +328,9 @@ public class ChaoticCenser extends Trinket {
 			branch = bundle.getInt(BRANCH);
 			gasType = bundle.getClass(GAS_TYPE);
 			gasQuantity = bundle.getInt(GAS_QUANTITY);
+			restoredNextActDelay = Math.max(0f, cooldown());
+			restoreWarningBeforeNextTurn = gasType != null && restoredNextActDelay > 0f;
+			if (restoreWarningBeforeNextTurn) timeToNow();
 		}
 	}
 

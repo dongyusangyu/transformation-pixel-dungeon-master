@@ -85,6 +85,12 @@ abstract public class ClassArmor extends Armor {
 	}
 
 	@Override
+	public void suspendForVault(Hero owner) {
+		super.suspendForVault(owner);
+		if (charger != null) { charger.detach(); charger = null; }
+	}
+
+	@Override
 	public boolean doUnequip( Hero hero, boolean collect, boolean single ) {
 		if (super.doUnequip( hero, collect, single )) {
 			if (charger != null){
@@ -159,6 +165,7 @@ abstract public class ClassArmor extends Armor {
 		classArmor.cursed = armor.cursed;
 		classArmor.curseInfusionBonus = armor.curseInfusionBonus;
 		classArmor.masteryPotionBonus = armor.masteryPotionBonus;
+		if (armor.isPermanentlyBound()) classArmor.bindPermanently();
 		if (armor.levelKnown && armor.cursedKnown) {
 			classArmor.identify();
 		} else {
@@ -266,12 +273,13 @@ abstract public class ClassArmor extends Armor {
 
 							@Override
 							public boolean itemSelectable(Item item) {
-								return item instanceof Armor;
+								return item instanceof Armor && !((Armor)item).isPermanentlyBound();
 							}
 
 							@Override
 							public void onSelect(Item item) {
-								if (item == null || item == ClassArmor.this) return;
+								if (item == null || item == ClassArmor.this
+										|| !(item instanceof Armor) || ((Armor)item).isPermanentlyBound()) return;
 
 								Armor armor = (Armor)item;
 								armor.detach(hero.belongings.backpack);

@@ -635,7 +635,7 @@ public class Combo extends Buff implements ActionIndicator.Action {
 				}
 				furyHitsLeft--;
 				//fury attacks as many times as you have combo count
-				if (furyHitsLeft > 0 && enemy.isAlive() && hero.canAttack(enemy) &&
+				if (furyHitsLeft > 0 && enemy.isAlive() && hero.canAttackWithAbility(enemy) &&
 						(wasAlly || enemy.alignment != target.alignment)){
 					target.sprite.attack(enemy.pos, new Callback() {
 						@Override
@@ -690,7 +690,7 @@ public class Combo extends Buff implements ActionIndicator.Action {
 					|| target.isCharmedBy( enemy )) {
 				GLog.w(Messages.get(Combo.class, "bad_target"));
 
-			} else if (!((Hero)target).canAttack(enemy)){
+			} else if (!((Hero)target).canAttackWithAbility(enemy)){
 				if (((Hero) target).pointsInTalent(Talent.ENHANCED_COMBO) < 3
 					|| Dungeon.level.distance(target.pos, enemy.pos) > 1 + target.buff(Combo.class).count/3){
 					GLog.w(Messages.get(Combo.class, "bad_target"));

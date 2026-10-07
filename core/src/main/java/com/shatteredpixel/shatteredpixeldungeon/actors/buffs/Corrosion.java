@@ -34,7 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.Image;
 import com.watabou.utils.Bundle;
 
-public class Corrosion extends Buff implements Hero.Doom {
+public class Corrosion extends Buff implements Hero.Doom, Buff.TotalDamage {
 
 	private float damage = 1;
 	protected float left;
@@ -128,6 +128,27 @@ public class Corrosion extends Buff implements Hero.Doom {
 		}
 
 		return true;
+	}
+
+	@Override
+	public Buff.DamageEvent[] totalDamage() {
+		if (nextTurnDamage().length == 0) return new Buff.DamageEvent[0];
+		java.util.ArrayList<Buff.DamageEvent> events = new java.util.ArrayList<>();
+		float current = damage;
+		for (float duration = left; duration > 0; duration -= TICK) {
+			events.add(new Buff.DamageEvent((int)current, this, DamageTag.PHYSICAL, DamageTag.CORROSION));
+			current += current < Dungeon.scalingDepth()/2 + 2 ? 1f : 0.5f;
+		}
+		return events.toArray(new Buff.DamageEvent[0]);
+	}
+
+	@Override
+	public Buff.DamageEvent[] nextTurnDamage() {
+		if (target == null || !target.isAlive() || left <= 0 || damage <= 0) {
+			return new Buff.DamageEvent[0];
+		}
+		return new Buff.DamageEvent[]{new Buff.DamageEvent(
+				(int)damage, this, DamageTag.PHYSICAL, DamageTag.CORROSION)};
 	}
 	
 	@Override

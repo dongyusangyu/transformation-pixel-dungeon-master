@@ -21,13 +21,16 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.tiles;
 
+import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 
 public class RaisedTerrainTilemap extends DungeonTilemap {
 	
 	public RaisedTerrainTilemap() {
-		super(Dungeon.level.tilesTex());
+		super(EnvironmentVisualProfile.usesSpdRaisedTerrain(Dungeon.level.tilesTex())
+				? Assets.Environment.RAISED_TERRAIN
+				: Dungeon.level.tilesTex());
 		map( Dungeon.level.map, Dungeon.level.width() );
 	}
 	
@@ -37,6 +40,21 @@ public class RaisedTerrainTilemap extends DungeonTilemap {
 		if (flat) return -1;
 
 		if (DungeonWallsTilemap.skipCells.contains(pos)){
+			return -1;
+		}
+
+		if (EnvironmentVisualProfile.usesSpdRaisedTerrain(Dungeon.level.tilesTex())) {
+			int region = Math.max(0, Math.min((Dungeon.depth - 1) / 5, 4));
+			int regionOffset = region * 4;
+			if (tile == Terrain.HIGH_GRASS) {
+				return regionOffset + (DungeonTileSheet.getVisualWithAlts(
+						DungeonTileSheet.RAISED_HIGH_GRASS, pos)
+						== DungeonTileSheet.RAISED_HIGH_GRASS_ALT ? 2 : 0);
+			} else if (tile == Terrain.FURROWED_GRASS) {
+				return regionOffset + 1 + (DungeonTileSheet.getVisualWithAlts(
+						DungeonTileSheet.RAISED_FURROWED_GRASS, pos)
+						== DungeonTileSheet.RAISED_FURROWED_ALT ? 2 : 0);
+			}
 			return -1;
 		}
 

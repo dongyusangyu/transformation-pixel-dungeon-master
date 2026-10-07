@@ -83,23 +83,30 @@ public final class GentlemanElfTelegraph {
 	}
 
 	public static int[] corridor(Grid grid, int from, int to, int width) {
-		if (grid == null || width <= 0) return new int[0];
-		int[] axis = line(grid, from, to);
+		if (grid == null || width <= 0 || from < 0 || to < 0
+				|| from >= grid.width() * grid.height() || to >= grid.width() * grid.height()) return new int[0];
+		int[] axis = geometricLine(grid, from, to);
 		java.util.LinkedHashSet<Integer> cells = new java.util.LinkedHashSet<>();
 		int half = width / 2;
-		for (int cell : axis) {
-			int x = cell % grid.width(), y = cell / grid.width();
-			boolean horizontal = Math.abs((to % grid.width()) - (from % grid.width()))
-					>= Math.abs((to / grid.width()) - (from / grid.width()));
-			for (int i = -half; i <= half; i++) {
-				int nx = horizontal ? x : x + i, ny = horizontal ? y + i : y;
-				if (nx >= 0 && ny >= 0 && nx < grid.width() && ny < grid.height()) {
-					int target = ny * grid.width() + nx;
-					if (grid.passable(target)) cells.add(target);
+		boolean horizontal = Math.abs((to % grid.width()) - (from % grid.width()))
+				>= Math.abs((to / grid.width()) - (from / grid.width()));
+		for (int offset = -half; offset <= half; offset++) {
+			for (int cell : axis) {
+				int x = cell % grid.width() + (horizontal ? 0 : offset);
+				int y = cell / grid.width() + (horizontal ? offset : 0);
+				if (x < 0 || y < 0 || x >= grid.width() || y >= grid.height()) break;
+				int target = y * grid.width() + x;
+				if (!grid.passable(target)) {
+					break;
 				}
+				cells.add(target);
 			}
 		}
 		return cells.stream().mapToInt(Integer::intValue).toArray();
+	}
+
+	public static int[] threeLaneCorridor(Grid grid, int from, int to) {
+		return corridor(grid, from, to, 3);
 	}
 
 	public static Plan plan(Grid grid, int origin, int target, int width) {

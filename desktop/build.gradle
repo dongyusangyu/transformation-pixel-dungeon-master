@@ -5,6 +5,11 @@ plugins {
 [compileJava, compileTestJava]*.options*.encoding = 'UTF-8'
 sourceCompatibility = targetCompatibility = appJavaCompatibility
 
+tasks.named('test') {
+    // Each graphics fixture owns a context; Noosa's static GL caches cannot cross contexts.
+    forkEvery = 1
+}
+
 ext.appMainClass = "com.shatteredpixel.shatteredpixeldungeon.desktop.DesktopLauncher"
 processResources {
     from new File(project(':core').projectDir, "/src/main/assets")

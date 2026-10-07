@@ -37,7 +37,7 @@ import com.watabou.utils.Bundle;
 import com.watabou.utils.PointF;
 import com.watabou.utils.Random;
 
-public class Bleeding extends Buff {
+public class Bleeding extends Buff implements Buff.TotalDamage {
 
 	{
 		type = buffType.NEGATIVE;
@@ -137,6 +137,21 @@ public class Bleeding extends Buff {
 		}
 		
 		return true;
+	}
+
+	@Override
+	public Buff.DamageEvent[] totalDamage() {
+		// This branch reduces bleeding before each hit, so its remaining expectation is 3*level.
+		return nextTurnDamage().length == 0 ? new Buff.DamageEvent[0]
+				: new Buff.DamageEvent[]{new Buff.DamageEvent(level * 3f, this, DamageTag.PHYSICAL, DamageTag.BLEEDING)};
+	}
+
+	@Override
+	public Buff.DamageEvent[] nextTurnDamage() {
+		if (target == null || !target.isAlive() || level <= 0) return new Buff.DamageEvent[0];
+		// The next hit rolls uniformly around level/2..level; display its expectation without RNG.
+		return new Buff.DamageEvent[]{new Buff.DamageEvent(
+				Math.max(0f, level * 0.75f), this, DamageTag.PHYSICAL, DamageTag.BLEEDING)};
 	}
 
 	@Override

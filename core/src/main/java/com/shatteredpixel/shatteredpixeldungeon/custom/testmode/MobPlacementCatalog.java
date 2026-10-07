@@ -21,6 +21,7 @@ import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.testboss.TestRog
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.testboss.TestTengu;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.testboss.TestWarriorBoss;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.testboss.TestYogDzewa;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.quest.vault.VaultBossElemental;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
 
 import java.util.ArrayList;
@@ -156,8 +157,20 @@ final class MobPlacementCatalog {
     private static Page bestiaryPage(String key, Bestiary bestiary, SpawnMode mode) {
         ArrayList<Class<? extends Mob>> mobs = new ArrayList<>();
         for (Class<?> entity : bestiary.entities()) {
+            if (bestiary == Bestiary.QUEST && (entity == com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.vault.VaultSentry.class
+                    || entity == com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.vault.VaultLaser.class)) {
+                continue;
+            }
             if (Mob.class.isAssignableFrom(entity)) {
-                mobs.add(entity.asSubclass(Mob.class));
+                Class<? extends Mob> mob = entity.asSubclass(Mob.class);
+                if (bestiary == Bestiary.QUEST && mob == VaultBossElemental.class) {
+                    continue;
+                }
+                if (bestiary == Bestiary.QUEST
+                        && mob == com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.mobs.VaultArmoredStatue.class) {
+                    mobs.add(VaultBossElemental.class);
+                }
+                mobs.add(mob);
             }
         }
         return new Page(key, mode, mobs);

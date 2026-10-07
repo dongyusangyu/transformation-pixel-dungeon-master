@@ -470,7 +470,7 @@ public class Heap implements Bundlable {
 		type = Type.valueOf( bundle.getString( TYPE ) );
 		
 		items = new LinkedList<>((Collection<Item>) ((Collection<?>) bundle.getCollection(ITEMS)));
-		items.removeAll(Collections.singleton(null));
+		items.removeIf(item -> item == null || item.quantity() <= 0);
 		
 		//remove any document pages that either don't exist anymore or that the player already has
 		for (Item item : items.toArray(new Item[0])){

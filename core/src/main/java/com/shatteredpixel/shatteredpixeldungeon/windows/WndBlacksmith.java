@@ -155,6 +155,7 @@ public class WndBlacksmith extends Window {
 						if (index == 0){
 							Blacksmith.Quest.favor -= 2000;
 							Blacksmith.Quest.smiths++;
+							Blacksmith.Quest.prepareSmithReward();
 							WndBlacksmith.this.hide();
 							GameScene.show(new WndSmith(troll, hero));
 						}

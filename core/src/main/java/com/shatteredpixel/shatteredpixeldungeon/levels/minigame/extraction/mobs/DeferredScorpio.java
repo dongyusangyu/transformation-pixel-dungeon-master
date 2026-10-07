@@ -17,6 +17,7 @@ public class DeferredScorpio extends Scorpio {
 
 	{
 		spriteClass = RaidDroneSprites.Gunner.class;
+		viewDistance = 8;
 		properties.add(Property.MINIBOSS);
 		properties.add(Property.INORGANIC);
 		properties.remove(Property.DEMONIC);

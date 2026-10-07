@@ -1186,7 +1186,7 @@ public class ScrollOfDebug extends TestItem {
     public static ClassLoader loader = ScrollOfDebug.class.getClassLoader();
     public static volatile PackageTrie trie = null; // loaded when needed.
 
-    private static PackageTrie getTrie() {
+    static PackageTrie getTrie() {
         if (trie == null) {
             synchronized (ScrollOfDebug.class) {
                 if (trie == null) {

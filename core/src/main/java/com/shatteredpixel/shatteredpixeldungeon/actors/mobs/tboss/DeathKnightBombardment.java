@@ -160,8 +160,9 @@ public final class DeathKnightBombardment {
         for (int cell = 0; cell < grid.length(); cell++) {
             int rx = grid.x(cell) - ox;
             int ry = grid.y(cell) - oy;
-            double distance = Math.sqrt(rx * rx + ry * ry);
-            if (distance < EPSILON) continue;
+            int distanceSquared = rx * rx + ry * ry;
+            if (distanceSquared == 0 || distanceSquared > radius * radius) continue;
+            double distance = Math.sqrt(distanceSquared);
             double cosine = (rx * ux + ry * uy) / distance;
             if (cosine + EPSILON >= threshold && visible(grid, origin, cell)) {
                 cells.add(cell);
@@ -253,11 +254,33 @@ public final class DeathKnightBombardment {
                             landingCell(grid, origin, aimedCell));
                     break;
             }
+            if (!candidate.contains(hero)) continue;
             for (int step : steps) {
                 if (!candidate.contains(step)) return candidate;
             }
         }
         return null;
+    }
+
+    public static Plan[] safeRingPlans(Grid grid, int origin, int hero, int radius) {
+        requireCell(grid, origin);
+        requireCell(grid, hero);
+        int[] steps = reachableStepCells(grid, hero);
+        ArrayList<Plan> plans = new ArrayList<>();
+        int[] rotations = {0, -45, 45, -90, 90, 180, -135, 135};
+        for (int rotation : rotations) {
+            int aim = rotation == 0 ? hero
+                    : rotatedAimCell(grid, origin, hero, rotation, Math.max(1, radius));
+            Plan candidate = ring(grid, origin, aim, 2, radius);
+            if (!candidate.contains(hero)) continue;
+            for (int step : steps) {
+                if (grid.arena[step] && !candidate.contains(step)) {
+                    plans.add(candidate);
+                    break;
+                }
+            }
+        }
+        return plans.toArray(new Plan[0]);
     }
 
     public static int[] reachableStepCells(Grid grid, int hero) {

@@ -31,6 +31,8 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BossHealthBar;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap;
 import com.watabou.noosa.Group;
+import com.watabou.noosa.Image;
+import com.watabou.noosa.TextureFilm;
 import com.watabou.noosa.Tilemap;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.audio.Music;
@@ -39,6 +41,7 @@ import com.watabou.utils.Callback;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 import com.watabou.utils.Rect;
+import com.watabou.utils.RectF;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -69,7 +72,7 @@ public class HuntressBossLevel extends Level {
 	private static final Rect ARENA = new Rect(3, 2, 28, 24);
 	private static final String STATE = "huntress_boss_state";
 	private static final String CITY_APPROACH_VERSION = "huntress_city_approach_version";
-	private static final int CURRENT_CITY_APPROACH_VERSION = 1;
+	private static final int CURRENT_CITY_APPROACH_VERSION = 3;
 	private static final String COVER_CLUSTER_CELLS = "cover_cluster_cells";
 	private static final String COVER_CLUSTER_SIZES = "cover_cluster_sizes";
 	static final int COVER_CLUSTER_COUNT = 8;
@@ -500,8 +503,8 @@ public class HuntressBossLevel extends Level {
 		Painter.fill(this, 13, 3, 5, 10, Terrain.EMPTY);
 		Painter.fill(this, 14, 2, 3, 3, Terrain.EMPTY_SP);
 		for (int y : new int[]{5, 7, 9}) {
-			Painter.set(this, 14, y, Terrain.STATUE);
-			Painter.set(this, 16, y, Terrain.STATUE);
+			Painter.set(this, 14, y, Terrain.CUSTOM_DECO);
+			Painter.set(this, 16, y, Terrain.CUSTOM_DECO);
 		}
 		Painter.fill(this, 15, 5, 1, 6, Terrain.EMPTY_SP);
 		Painter.fill(this, 14, 0, 3, 3, Terrain.EXIT);
@@ -509,12 +512,18 @@ public class HuntressBossLevel extends Level {
 	}
 
 	private void addCityApproachTiles() {
-		CustomTilemap road = new CavesBossLevel.CityEntrance();
+		CustomTilemap road = new HuntressCityEntrance();
 		road.setRect(0, 0, width(), 11);
 		customTiles.add(road);
-		CustomTilemap overhang = new CavesBossLevel.EntranceOverhang();
+		CustomTilemap overhang = new HuntressEntranceOverhang();
 		overhang.setRect(0, 0, width(), 11);
 		customWalls.add(overhang);
+		CustomTilemap statues = new HuntressCityStatues();
+		statues.setRect(0, 0, width(), height());
+		customTiles.add(statues);
+		CustomTilemap statueOverhang = new HuntressCityStatueOverhang();
+		statueOverhang.setRect(0, 0, width(), height());
+		customWalls.add(statueOverhang);
 		CityFence fence = new CityFence();
 		fence.setRect(13, 12, 5, 1);
 		customTiles.add(fence);
@@ -544,6 +553,184 @@ public class HuntressBossLevel extends Level {
 		super.addVisuals();
 		CavesLevel.addCavesVisuals(this, visuals);
 		return visuals;
+	}
+
+	static boolean isDwarfStatueLowerCell(int x, int y) {
+		return (x == 14 || x == 16) && (y == 5 || y == 7 || y == 9);
+	}
+
+	static boolean isDwarfStatueUpperCell(int x, int y) {
+		return (x == 14 || x == 16) && (y == 4 || y == 6 || y == 8);
+	}
+
+	static int dwarfStatueLowerTile(boolean rightSide) {
+		return rightSide ? 15 * 8 + 4 : 128;
+	}
+
+	static int dwarfStatueLowerTile() {
+		return dwarfStatueLowerTile(true);
+	}
+
+	static int dwarfStatueUpperTile(boolean rightSide) {
+		return rightSide ? 14 * 8 + 4 : 129;
+	}
+
+	static int dwarfStatueUpperTile() {
+		return dwarfStatueUpperTile(true);
+	}
+
+	private static boolean isDwarfStatueCell(int x, int y) {
+		return isDwarfStatueLowerCell(x, y) || isDwarfStatueUpperCell(x, y);
+	}
+
+	private static int approachCell(int x, int y) {
+		return Dungeon.level == null ? -1 : x + y * Dungeon.level.width();
+	}
+
+	private static String approachName(int x, int y) {
+		if (isDwarfStatueCell(x, y)) return Messages.get(CityLevel.class, "statue_name");
+		int cell = approachCell(x, y);
+		return cell < 0 || cell >= Dungeon.level.length() ? null : Dungeon.level.tileName(Dungeon.level.map[cell]);
+	}
+
+	private static String approachDesc(int x, int y) {
+		if (isDwarfStatueCell(x, y)) return Messages.get(CityLevel.class, "statue_desc");
+		int cell = approachCell(x, y);
+		if (cell < 0 || cell >= Dungeon.level.length()) return null;
+		int terrain = Dungeon.level.map[cell];
+		if (terrain == Terrain.CUSTOM_DECO_EMPTY || terrain == Terrain.EMPTY_SP) {
+			return Messages.get(CityLevel.class, "sp_desc");
+		}
+		return Dungeon.level.tileDesc(terrain);
+	}
+
+	public abstract static class HuntressDwarfStatueTilemap extends CustomTilemap {
+		@Override
+		protected TextureFilm createTextureFilm() {
+			TextureFilm film = super.createTextureFilm();
+			// Column 5 contains skull piles, not a second dwarf direction.
+			for (boolean upper : new boolean[]{false, true}) {
+				int source = upper ? dwarfStatueUpperTile(true) : dwarfStatueLowerTile(true);
+				int mirrored = upper ? dwarfStatueUpperTile(false) : dwarfStatueLowerTile(false);
+				RectF frame = film.get(source);
+				film.add(mirrored, new RectF(frame.right, frame.top, frame.left, frame.bottom));
+			}
+			return film;
+		}
+
+		@Override
+		public Image image(int tileX, int tileY) {
+			Image icon = super.image(tileX, tileY);
+			if (icon != null && icon.width < 0) {
+				RectF frame = icon.frame();
+				icon.flipHorizontal = true;
+				icon.frame(new RectF(frame.right, frame.top, frame.left, frame.bottom));
+			}
+			return icon;
+		}
+	}
+
+	/** Replaces the cave statues with inward-facing, two-layer city statues. */
+	public static class HuntressCityStatues extends HuntressDwarfStatueTilemap {
+		{
+			texture = Assets.Environment.CITY_BOSS_SPD40;
+			tileW = WIDTH;
+			tileH = HEIGHT;
+		}
+
+		@Override
+		public Tilemap create() {
+			Tilemap result = super.create();
+			int[] data = new int[tileW * tileH];
+			java.util.Arrays.fill(data, -1);
+			for (int y : new int[]{5, 7, 9}) {
+				data[14 + y * tileW] = dwarfStatueLowerTile(false);
+				data[16 + y * tileW] = dwarfStatueLowerTile(true);
+			}
+			result.map(data, tileW);
+			return result;
+		}
+
+		@Override
+		public String name(int tileX, int tileY) {
+			return isDwarfStatueCell(this.tileX + tileX, this.tileY + tileY)
+					? Messages.get(CityLevel.class, "statue_name") : null;
+		}
+
+		@Override
+		public String desc(int tileX, int tileY) {
+			return isDwarfStatueCell(this.tileX + tileX, this.tileY + tileY)
+					? Messages.get(CityLevel.class, "statue_desc") : null;
+		}
+	}
+
+	public static class HuntressCityStatueOverhang extends HuntressDwarfStatueTilemap {
+		{
+			texture = Assets.Environment.CITY_BOSS_SPD40;
+			tileW = WIDTH;
+			tileH = HEIGHT;
+		}
+
+		@Override
+		public Tilemap create() {
+			Tilemap result = super.create();
+			int[] data = new int[tileW * tileH];
+			java.util.Arrays.fill(data, -1);
+			for (int y : new int[]{5, 7, 9}) {
+				data[14 + (y - 1) * tileW] = dwarfStatueUpperTile(false);
+				data[16 + (y - 1) * tileW] = dwarfStatueUpperTile(true);
+			}
+			result.map(data, tileW);
+			return result;
+		}
+
+		@Override
+		public String name(int tileX, int tileY) {
+			return isDwarfStatueCell(this.tileX + tileX, this.tileY + tileY)
+					? Messages.get(CityLevel.class, "statue_name") : null;
+		}
+
+		@Override
+		public String desc(int tileX, int tileY) {
+			return isDwarfStatueCell(this.tileX + tileX, this.tileY + tileY)
+					? Messages.get(CityLevel.class, "statue_desc") : null;
+		}
+	}
+
+	public static class HuntressCityEntrance extends CavesBossLevel.CityEntrance {
+		@Override
+		protected int tileVisual(int x, int y, int visual) {
+			// Replace the rat bodies with plain city floor, not a hole revealing cave tiles.
+			if ((x == 14 || x == 16) && y >= 4 && y <= 9) return x == 14 ? 16 : 20;
+			return visual;
+		}
+
+		@Override
+		public String name(int tileX, int tileY) {
+			return approachName(this.tileX + tileX, this.tileY + tileY);
+		}
+
+		@Override
+		public String desc(int tileX, int tileY) {
+			return approachDesc(this.tileX + tileX, this.tileY + tileY);
+		}
+	}
+
+	public static class HuntressEntranceOverhang extends CavesBossLevel.EntranceOverhang {
+		@Override
+		protected boolean hideTile(int x, int y) {
+			return (x == 14 || x == 16) && y >= 4 && y <= 9;
+		}
+
+		@Override
+		public String name(int tileX, int tileY) {
+			return approachName(this.tileX + tileX, this.tileY + tileY);
+		}
+
+		@Override
+		public String desc(int tileX, int tileY) {
+			return approachDesc(this.tileX + tileX, this.tileY + tileY);
+		}
 	}
 
 	public static class CityFence extends CustomTilemap {
@@ -687,8 +874,10 @@ public class HuntressBossLevel extends Level {
 
 	private void restoreCityApproach() {
 		paintCityApproach(state == State.WON);
-		customTiles.removeIf(tile -> tile instanceof CavesBossLevel.CityEntrance || tile instanceof CityFence);
-		customWalls.removeIf(tile -> tile instanceof CavesBossLevel.EntranceOverhang);
+		customTiles.removeIf(tile -> tile instanceof CavesBossLevel.CityEntrance || tile instanceof CityFence
+				|| tile instanceof HuntressCityStatues);
+		customWalls.removeIf(tile -> tile instanceof CavesBossLevel.EntranceOverhang
+				|| tile instanceof HuntressCityStatueOverhang);
 		addCityApproachTiles();
 		LevelTransition exit = getTransition(LevelTransition.Type.REGULAR_EXIT);
 		if (exit != null) exit.set(EXIT_X - 2, 0, EXIT_X + 2, EXIT_Y);

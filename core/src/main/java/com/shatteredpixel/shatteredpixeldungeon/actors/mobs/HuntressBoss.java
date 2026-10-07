@@ -188,6 +188,7 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 	private int escapeCooldown;
 	private transient boolean escapeCooldownStartedThisAction;
 	private int markedPlantCell = -1;
+	private transient TargetedCell markedPlantWarning;
 	private int plantHuntTurns;
 	private int plantGraceTurns = PLANT_HUNT_GRACE;
 	private boolean restoredPlantValidationPending;
@@ -538,6 +539,7 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 	}
 
 	private void clearGaleRhythm(GaleState nextState) {
+		TargetedCell.clear(this, "gale");
 		galeState = nextState;
 		galeAimDx = 0;
 		galeAimDy = 0;
@@ -1118,6 +1120,7 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 		if (plantHuntState == PlantHuntState.LOST_TRACK) {
 			return;
 		}
+		clearMarkedPlantWarning();
 		markedPlantCell = -1;
 		plantHuntTurns = 0;
 		plantHuntState = PlantHuntState.LOST_TRACK;
@@ -1125,6 +1128,7 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 	}
 
 	private void beginPlantGrace() {
+		clearMarkedPlantWarning();
 		markedPlantCell = -1;
 		plantHuntTurns = 0;
 		plantGraceTurns = PLANT_HUNT_GRACE;
@@ -1132,10 +1136,18 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 	}
 
 	protected void announcePlantMarked(int cell) {
+		clearMarkedPlantWarning();
 		if (sprite != null && sprite.parent != null) {
-			sprite.parent.addToBack(new TargetedCell(cell, 0x00CC44));
+			markedPlantWarning = new TargetedCell(cell, 0x00CC44, PLANT_HUNT_DURATION * TICK).ownedBy(this, "plant");
+			sprite.parent.addToBack(markedPlantWarning);
 		}
 		yell(Messages.get(this, "plant_marked"));
+	}
+
+	private void clearMarkedPlantWarning() {
+		TargetedCell.clear(this, "plant");
+		if (markedPlantWarning != null) markedPlantWarning.killAndErase();
+		markedPlantWarning = null;
 	}
 
 	protected void announceNatureHunt() {
@@ -1163,6 +1175,7 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 		if (phase != Phase.WARDEN || boon == null) {
 			return;
 		}
+		clearMarkedPlantWarning();
 		markedPlantCell = -1;
 		plantHuntTurns = 0;
 		claimedPlantThisAction = true;
@@ -1580,7 +1593,7 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 		Ballistica aim = new Ballistica(pos, endpoint, Ballistica.STOP_SOLID);
 		if (sprite != null && sprite.parent != null) {
 			for (int cell : aim.subPath(1, aim.dist)) {
-				sprite.parent.addToBack(new TargetedCell(cell, 0xFF0000));
+				sprite.parent.addToBack(new TargetedCell(cell, 0xFF0000).ownedBy(this, "gale"));
 			}
 		}
 		announceGaleAim();

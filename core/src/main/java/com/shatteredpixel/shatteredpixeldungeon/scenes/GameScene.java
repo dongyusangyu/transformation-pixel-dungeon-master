@@ -106,9 +106,11 @@ import com.shatteredpixel.shatteredpixeldungeon.tiles.FogOfWar;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.GridTileMap;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.RaisedTerrainTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.TerrainFeaturesTilemap;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.WallOcclusionTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.WallBlockingTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator1;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ActionTargeting;
 import com.shatteredpixel.shatteredpixeldungeon.ui.AttackIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Banner;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BossHealthBar;
@@ -206,6 +208,7 @@ public class GameScene extends PixelScene {
 	private GridTileMap visualGrid;
 	private TerrainFeaturesTilemap terrainFeatures;
 	private RaisedTerrainTilemap raisedTerrain;
+	private WallOcclusionTilemap occlusion;
 	private DungeonWallsTilemap walls;
 	private WallBlockingTilemap wallBlocking;
 	private FogOfWar fog;
@@ -223,6 +226,7 @@ public class GameScene extends PixelScene {
 
 	private Group terrain;
 	private Group customTiles;
+	private Group customTerrain;
 	private Group levelVisuals;
 	private Group levelWallVisuals;
 	private Group customWalls;
@@ -341,8 +345,14 @@ public class GameScene extends PixelScene {
 		visualGrid = new GridTileMap();
 		terrain.add( visualGrid );
 
+		occlusion = new WallOcclusionTilemap();
+		terrain.add( occlusion );
+
 		terrainFeatures = new TerrainFeaturesTilemap(level.plants, level.traps);
 		terrain.add(terrainFeatures);
+
+		customTerrain = new Group();
+		terrain.add(customTerrain);
 
 		levelVisuals = level.addVisuals();
 		add(levelVisuals);
@@ -388,6 +398,10 @@ public class GameScene extends PixelScene {
 		customWalls = new Group();
 		add(customWalls);
 
+		for( CustomTilemap visual : level.customTerrain){
+			addCustomTerrain(visual);
+		}
+
 		for( CustomTilemap visual : level.customWalls){
 			addCustomWall(visual);
 		}
@@ -423,8 +437,8 @@ public class GameScene extends PixelScene {
 
 		targetedCells = new Group();
 		add(targetedCells);
-		for (TargetedCell cell : TargetedCell.cells.valueList()) {
-			cell.reset(cell.pos, cell.time);
+		for (TargetedCell cell : TargetedCell.all()) {
+			cell.restoreVisuals();
 			targetedCells.add(cell);
 		}
 
@@ -1179,6 +1193,10 @@ public class GameScene extends PixelScene {
 		customTiles.add( visual.create() );
 	}
 
+	public void addCustomTerrain( CustomTilemap visual){
+		customTerrain.add( visual.create() );
+	}
+
 	public void addCustomWall( CustomTilemap visual){
 		customWalls.add( visual.create() );
 	}
@@ -1213,7 +1231,7 @@ public class GameScene extends PixelScene {
 
 	private synchronized void addMobSprite( Mob mob ) {
 		CharSprite sprite = mob.sprite();
-		sprite.visible = level.heroFOV[mob.pos];
+		sprite.visible = level.heroFOV[mob.pos] || (sprite.visibleOutOfFFOV && level.visited[mob.pos]);
 		mobs.add( sprite );
 		sprite.link( mob );
 		sortMobSprites();
@@ -1388,7 +1406,18 @@ public class GameScene extends PixelScene {
 	}
 
 	public static TargetedCell targetedCell( int pos, int color, float delay ) {
-		return targetedCell(pos, delay);
+		TargetedCell cell = targetedCell(pos, delay);
+		return cell == null ? null : cell.warningColor(color);
+	}
+
+	public static TargetedCell targetedCell(Actor owner, int pos, int color, float delay) {
+		if (scene == null) return null;
+		TargetedCell cell = new TargetedCell(pos, color, delay).ownedBy(owner);
+		synchronized (TargetedCell.cells) {
+			if (!TargetedCell.cells.containsKey(pos)) TargetedCell.cells.put(pos, cell);
+		}
+		scene.targetedCells.add(cell);
+		return cell;
 	}
 
 	public static TargetedCell targetedCell( int pos, float delay ) {
@@ -1528,6 +1557,7 @@ public class GameScene extends PixelScene {
 		if (scene != null) {
 			scene.tiles.map(level.map, level.width() );
 			scene.visualGrid.map(level.map, level.width() );
+			scene.occlusion.map(level.map, level.width() );
 			scene.terrainFeatures.map(level.map, level.width() );
 			scene.raisedTerrain.map(level.map, level.width() );
 			scene.walls.map(level.map, level.width() );
@@ -1540,6 +1570,7 @@ public class GameScene extends PixelScene {
 		if (scene != null) {
 			scene.tiles.updateMap();
 			scene.visualGrid.updateMap();
+			scene.occlusion.updateMap();
 			scene.terrainFeatures.updateMap();
 			scene.raisedTerrain.updateMap();
 			scene.walls.updateMap();
@@ -1551,6 +1582,7 @@ public class GameScene extends PixelScene {
 		if (scene != null) {
 			scene.tiles.updateMapCell( cell );
 			scene.visualGrid.updateMapCell( cell );
+			scene.occlusion.updateMapCell( cell );
 			scene.terrainFeatures.updateMapCell( cell );
 			scene.raisedTerrain.updateMapCell( cell );
 			scene.walls.updateMapCell( cell );
@@ -1708,7 +1740,7 @@ public class GameScene extends PixelScene {
 						//mimics stay visible in fog of war after being first seen
 						mob.sprite.visible = true;
 					} else {
-						mob.sprite.visible = level.heroFOV[mob.pos];
+						mob.sprite.visible = level.heroFOV[mob.pos] || (mob.sprite.visibleOutOfFFOV && level.visited[mob.pos]);
 					}
 				}
 				if (mob instanceof Ghoul){
@@ -2191,6 +2223,7 @@ public class GameScene extends PixelScene {
 	public static void ready() {
 		selectCell( defaultCellListener );
 		QuickSlotButton.cancel();
+		ActionTargeting.clearAll();
 		InventoryPane.cancelTargeting();
 		if (scene != null && scene.toolbar != null) scene.toolbar.examining = false;
 		if (tagDisappeared) {

@@ -10,6 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator1;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ActionTargeting;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
 
 import java.util.ArrayList;
@@ -173,6 +174,10 @@ public class AgentMinActionSpaceBuilder {
 	private static int preferredMonitorCell(AgentMinState state) {
 		if (state == null) {
 			return -1;
+		}
+		int actionTarget = ActionTargeting.preferredCell();
+		if (actionTarget >= 0) {
+			return actionTarget;
 		}
 		int bestCell = state.level.heroPos;
 		float bestPriority = 0.18f;

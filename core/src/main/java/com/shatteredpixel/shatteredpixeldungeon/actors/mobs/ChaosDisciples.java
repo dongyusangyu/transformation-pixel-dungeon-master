@@ -55,6 +55,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
+import com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAggression;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -172,6 +174,10 @@ public abstract class ChaosDisciples extends Mob{
                 if (!candidates.isEmpty()) {
                     ScrollOfTeleportation.appear(
                             this, candidates.get(Random.Int(candidates.size())));
+                    if (!targetedCells.isEmpty()) {
+                        refreshLaserWarnings();
+                        postpone(TICK);
+                    }
                 }
             }
             super.damage(dmg, src, damageTags);
@@ -262,11 +268,28 @@ public abstract class ChaosDisciples extends Mob{
 
         private ArrayList<Integer> targetedCells = new ArrayList<>();
 
+        private int warningOrigin = -1;
+
+        private void refreshLaserWarnings() {
+            TargetedCell.clear(this);
+            warningOrigin = pos;
+            if (sprite == null || sprite.parent == null || Dungeon.level == null) return;
+            HashSet<Integer> cells = new HashSet<>();
+            for (int endpoint : targetedCells) cells.addAll(new Ballistica(pos, endpoint, Ballistica.WONT_STOP).path);
+            for (int cell : cells) sprite.parent.add(new TargetedCell(cell, 0xFF0000).ownedBy(this));
+        }
+
         @Override
         protected boolean act() {
             boolean terrainAffected = false;
             HashSet<Char> affected = new HashSet<>();
+            if (!targetedCells.isEmpty() && warningOrigin != pos) {
+                refreshLaserWarnings();
+                spend(TICK);
+                return true;
+            }
             if (!Dungeon.hero.rooted) {
+                TargetedCell.clear(this);
                 for (int i : targetedCells) {
                     Ballistica b = new Ballistica(pos, i, Ballistica.WONT_STOP);
                     //shoot beams
@@ -327,15 +350,10 @@ public abstract class ChaosDisciples extends Mob{
                 if (allAdjTargeted){
                     targetedCells.remove(targetedCells.size()-1);
                 }
-                for (int i : targetedCells){
-                    Ballistica b = new Ballistica(pos, i, Ballistica.WONT_STOP);
-                    for (int p : b.path){
-                        sprite.parent.add(new TargetedCell(p, 0xFF0000));
-                        affectedCells.add(p);
-                    }
-                }
+                float warningDelay = GameMath.gate(TICK, (int)Math.ceil(Dungeon.hero.cooldown()), 3*TICK);
+                refreshLaserWarnings();
                 //don't want to overly punish players with slow move or attack speed
-                spend(GameMath.gate(TICK, (int)Math.ceil(Dungeon.hero.cooldown()), 3*TICK));
+                spend(warningDelay);
                 Dungeon.hero.interrupt();
                 abilityCooldown += Random.NormalFloat(MIN_ABILITY_CD, MAX_ABILITY_CD);
                 abilityCooldown -= 1;
@@ -356,12 +374,19 @@ public abstract class ChaosDisciples extends Mob{
         public void storeInBundle(Bundle bundle) {
             super.storeInBundle(bundle);
             bundle.put(ABILITY_CD, abilityCooldown);
+            int[] endpoints = new int[targetedCells.size()];
+            for (int i = 0; i < endpoints.length; i++) endpoints[i] = targetedCells.get(i);
+            bundle.put("laser_targets", endpoints);
+            bundle.put("laser_origin", warningOrigin);
         }
 
         @Override
         public void restoreFromBundle(Bundle bundle) {
             super.restoreFromBundle(bundle);
             abilityCooldown = bundle.getFloat(ABILITY_CD);
+            targetedCells.clear();
+            for (int endpoint : bundle.getIntArray("laser_targets")) targetedCells.add(endpoint);
+            warningOrigin = bundle.contains("laser_origin") ? bundle.getInt("laser_origin") : -1;
         }
     }
 
@@ -394,7 +419,8 @@ public abstract class ChaosDisciples extends Mob{
             for (Buff b : buffs(ChampionEnemy.class)){
                 desc += "\n\n_" + Messages.titleCase(b.name()) + "_\n" + b.desc();
             }
-            desc +="\n\n_"+ Messages.get(this, "combo",combo)+Messages.get(this, "combotime",combotime);
+            desc += "\n\n" + Messages.get(this, "combo_status", combo,
+                    Messages.decimalFormat("#.##", Math.max(0f, combotime)));
 
             return desc;
         }
@@ -564,6 +590,12 @@ public abstract class ChaosDisciples extends Mob{
         Game.runOnRenderThread(new Callback() {
             @Override
             public void call() {
+                // Resolve the installed floor, not the null floor during restoration.
+                Level level = Dungeon.level;
+                if (level == null || level.mobs == null
+                        || !level.mobs.contains(ChaosDisciples.this) || !isAlive()) return;
+                // GameScene restores Halls music once, after the whole floor is ready.
+                if (level instanceof HallsBossLevel) return;
                 Music.INSTANCE.play(Assets.Music.BACKS1_1, true);
             }
         });

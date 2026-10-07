@@ -61,7 +61,7 @@ public class AlternatingWeapons extends FlavourBuff {
 			return;
 		}
 		AttackTracker tracker = Buff.affect(hero, AttackTracker.class);
-		tracker.expiresAt = Actor.now() + Math.max(0f, hero.attackDelay());
+		tracker.expiresAt = Actor.now() + Math.max(0f, hero.peekAttackDelay());
 	}
 
 	public static boolean consumePrimaryAttack(Hero hero) {

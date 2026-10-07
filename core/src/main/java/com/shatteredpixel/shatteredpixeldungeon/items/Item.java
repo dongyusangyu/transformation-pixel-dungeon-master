@@ -499,6 +499,11 @@ public class Item implements Bundlable {
 
 	protected void onDetach(){}
 
+	/** Ends inventory-owned effects before a vault snapshot replaces the inventory. */
+	public void suspendForVault(Hero owner) {
+		onDetach();
+	}
+
 	//returns the true level of the item, ignoring all modifiers aside from upgrades
 	public final int trueLevel(){
 		return level;
@@ -795,6 +800,11 @@ public class Item implements Bundlable {
 	public void throwSound(){
 		Sample.INSTANCE.play(Assets.Sounds.MISS, 0.6f, 0.6f, 1.5f);
 	}
+
+	/** Plays projectile-specific audio when its existing flight animation completes. */
+	protected void projectileImpactSound() {
+		// Most thrown items have no separate impact sound.
+	}
 	
 	public void cast( final Hero user, final int dst ) {
 		AgentMinDatasetRecorder.onItemCast(this, user, dst);
@@ -819,6 +829,7 @@ public class Item implements Bundlable {
 							new Callback() {
 						@Override
 						public void call() {
+							projectileImpactSound();
 							curUser = user;
 							Item i = Item.this.detach(user.belongings.backpack);
 							if (i != null) i.onThrow(cell);
@@ -848,6 +859,7 @@ public class Item implements Bundlable {
 							new Callback() {
 						@Override
 						public void call() {
+							projectileImpactSound();
 							curUser = user;
 							Item i = Item.this.detach(user.belongings.backpack);
 							user.spend(delay);

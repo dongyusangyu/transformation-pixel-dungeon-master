@@ -101,4 +101,34 @@ public class DM200Sprite extends MobSprite {
 		return 0xFFFFFF88;
 	}
 
+
+	public static class Vault extends DM200Sprite {
+		public Vault() {
+		super();
+
+		texture( Assets.Sprites.VAULT_DM200 );
+
+		TextureFilm frames = new TextureFilm( texture, 21, 18 );
+
+		int c = 24;
+
+		idle = new Animation( 10, true );
+		idle.frames( frames, c+0, c+1 );
+
+		run = new Animation( 10, true );
+		run.frames( frames, c+2, c+3 );
+
+		attack = new Animation( 15, false );
+		attack.frames( frames, c+4, c+5, c+6 );
+
+		zap = new Animation( 15, false );
+		zap.frames( frames, c+7, c+8, c+8, c+7 );
+
+		die = new Animation( 8, false );
+		die.frames( frames, c+9, c+10, c+11 );
+
+		play( idle );
+
+		}
+	}
 }

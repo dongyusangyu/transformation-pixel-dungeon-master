@@ -118,8 +118,18 @@ public abstract class Recipe {
 	}
 
 	public static ArrayList<Item> ingredientCandidates(Item required, Belongings inventory) {
-		ArrayList<Item> candidates = inventory.getAllSimilar(required);
+		ArrayList<Item> candidates;
+		if (required instanceof Trident) {
+			// Missile set IDs distinguish owned stacks, but a recipe consumes any valid stack.
+			candidates = new ArrayList<>(inventory.getAllItems(Trident.class));
+			// One complete set must fit alongside the potion and scroll in three slots.
+			candidates.removeIf(item -> item.getClass() != required.getClass()
+					|| item.quantity() < required.quantity());
+		} else {
+			candidates = inventory.getAllSimilar(required);
+		}
 		candidates.removeIf(item -> isEquippedWeapon(item)
+				|| (item instanceof Weapon && (item.cursed || ((Weapon)item).hasCurseEnchant()))
 				|| (item.getClass() == required.getClass() && !item.isIdentified()));
 		if (required instanceof EternalPower.Recipe.ThrowingHammerMaterial) {
 			// Preserve a Kinetic set for the other ingredient when plain hammers are available.

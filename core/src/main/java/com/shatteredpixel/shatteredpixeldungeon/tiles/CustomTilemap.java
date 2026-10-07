@@ -30,6 +30,8 @@ import com.watabou.noosa.Tilemap;
 import com.watabou.utils.Bundlable;
 import com.watabou.utils.Bundle;
 
+import java.util.HashSet;
+
 public abstract class CustomTilemap implements Bundlable {
 
 	protected static final int SIZE = DungeonTilemap.SIZE;
@@ -39,6 +41,43 @@ public abstract class CustomTilemap implements Bundlable {
 	
 	protected Object texture;
 	protected Tilemap vis = null;
+	private final HashSet<Integer> terrainEdits = new HashSet<>();
+	private int[] renderedData;
+
+	/** Debug terrain replacements erase only the affected part of a saved decoration. */
+	public void onTerrainEdited(Level level, int cell) {
+		eraseCell(level, cell);
+	}
+
+	protected final void eraseCell(Level level, int cell) {
+		if (cell < 0 || cell >= level.length()) return;
+		int x = cell % level.width() - tileX;
+		int y = cell / level.width() - tileY;
+		if (x < 0 || y < 0 || x >= tileW || y >= tileH) return;
+		int index = x + y * tileW;
+		terrainEdits.add(index);
+		if (renderedData != null && index < renderedData.length) {
+			renderedData[index] = -1;
+			if (vis != null) vis.updateMapCell(index);
+		}
+	}
+
+	public final boolean isTileErased(int x, int y) {
+		return terrainEdits.contains(x + y * tileW);
+	}
+
+	protected final int[] applyTerrainEdits(int[] data) {
+		for (int index : terrainEdits) {
+			if (index >= 0 && index < data.length) data[index] = -1;
+		}
+		return data;
+	}
+
+	/** Derived visuals can rebuild from the terrain instead of retaining erase masks. */
+	protected final void refreshDerivedTiles(int[] data) {
+		terrainEdits.clear();
+		if (vis != null) vis.map(data, tileW);
+	}
 
 	public void pos(int pos) {
 		pos( pos, Dungeon.level );
@@ -86,9 +125,18 @@ public abstract class CustomTilemap implements Bundlable {
 		return data;
 	}
 	
+	protected TextureFilm createTextureFilm() {
+		return new TextureFilm(texture, SIZE, SIZE);
+	}
+
 	public Tilemap create(){
 		if (vis != null && vis.alive) vis.killAndErase();
-		vis = new Tilemap(texture, new TextureFilm( texture, SIZE, SIZE )){
+		vis = new Tilemap(texture, createTextureFilm()){
+			@Override
+			public void map(int[] data, int cols) {
+				renderedData = applyTerrainEdits(data);
+				super.map(renderedData, cols);
+			}
 			@Override
 			protected NoosaScript script() {
 				//allow lighting for custom tilemaps
@@ -102,7 +150,7 @@ public abstract class CustomTilemap implements Bundlable {
 
 	//x and y here are the coordinates tapped within the tile visual
 	public Image image(int tileX, int tileY){
-		if (vis == null){
+		if (vis == null || isTileErased(tileX, tileY)){
 			return null;
 		} else {
 			return vis.image(tileX, tileY);
@@ -115,6 +163,14 @@ public abstract class CustomTilemap implements Bundlable {
 
 	public String desc(int tileX, int tileY){
 		return null;
+	}
+
+	/**
+	 * Whether water may replace the terrain under this custom visual.
+	 * Transparent cells keep the old behavior; visible cells are protected.
+	 */
+	public boolean allowWater(int tileX, int tileY){
+		return image(tileX, tileY) == null;
 	}
 
 	private static final String TILE_X  = "tileX";
@@ -130,6 +186,12 @@ public abstract class CustomTilemap implements Bundlable {
 
 		tileW = bundle.getInt(TILE_W);
 		tileH = bundle.getInt(TILE_H);
+		terrainEdits.clear();
+		if (bundle.contains("terrain_edits")) {
+			for (int index : bundle.getIntArray("terrain_edits")) {
+				if (index >= 0 && index < tileW * tileH) terrainEdits.add(index);
+			}
+		}
 	}
 
 	@Override
@@ -139,5 +201,10 @@ public abstract class CustomTilemap implements Bundlable {
 
 		bundle.put(TILE_W, tileW);
 		bundle.put(TILE_H, tileH);
+		int[] edits = new int[terrainEdits.size()];
+		int index = 0;
+		for (int cell : terrainEdits) edits[index++] = cell;
+		java.util.Arrays.sort(edits);
+		bundle.put("terrain_edits", edits);
 	}
 }

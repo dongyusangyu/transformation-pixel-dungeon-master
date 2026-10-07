@@ -230,7 +230,7 @@ public class ElementalStrike extends ArmorAbility {
 						enemy = null;
 					} else if (enemy.alignment == hero.alignment) {
 						enemy = null;
-					} else if (!hero.canAttack(enemy)) {
+					} else if (!hero.canAttackWithAbility(enemy)) {
 						enemy = null;
 					}
 				}

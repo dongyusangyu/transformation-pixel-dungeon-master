@@ -75,7 +75,7 @@ public class Judgement extends ClericSpell {
 
 				for (Char ch : Actor.chars()){
 					if (ch.alignment != hero.alignment && Dungeon.level.heroFOV[ch.pos]){
-						ch.damage( Random.NormalIntRange(damageBase, 2*damageBase), Judgement.this, DamageTag.MAGICAL);
+						ch.damage( Hero.heroDamageIntRange(damageBase, 2*damageBase), Judgement.this, DamageTag.MAGICAL);
 						if (hero.subClass.is(HeroSubClass.PRIEST)){
 							Buff.affect(ch, GuidingLight.Illuminated.class);
 						}

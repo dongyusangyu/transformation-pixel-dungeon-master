@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.windows;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap;
@@ -39,6 +40,28 @@ public class WndInfoCell extends Window {
 	
 	private static final int WIDTH = 120;
 
+	/** The last painted floor decoration wins; middle-layer art is the fallback. */
+	public static CustomTilemap customTileAt(Level level, int cell) {
+		CustomTilemap result = null;
+		int x = cell % level.width(), y = cell / level.width();
+		for (CustomTilemap tile : level.customTiles) {
+			if (covers(tile, x, y) && !tile.isTileErased(x - tile.tileX, y - tile.tileY)
+					&& tile.image(x - tile.tileX, y - tile.tileY) != null) result = tile;
+		}
+		if (result == null) {
+			for (CustomTilemap tile : level.customTerrain) {
+				if (covers(tile, x, y) && !tile.isTileErased(x - tile.tileX, y - tile.tileY)
+						&& tile.image(x - tile.tileX, y - tile.tileY) != null) result = tile;
+			}
+		}
+		return result;
+	}
+
+	private static boolean covers(CustomTilemap tile, int x, int y) {
+		return x >= tile.tileX && x < tile.tileX + tile.tileW
+				&& y >= tile.tileY && y < tile.tileY + tile.tileH;
+	}
+
 	public static Image cellImage( int cell ){
 		int tile = Dungeon.level.map[cell];
 		if (Dungeon.level.water[cell]) {
@@ -50,14 +73,8 @@ public class WndInfoCell extends Window {
 		Image customImage = null;
 		int x = cell % Dungeon.level.width();
 		int y = cell / Dungeon.level.width();
-		for (CustomTilemap i : Dungeon.level.customTiles){
-			if ((x >= i.tileX && x < i.tileX+i.tileW) &&
-					(y >= i.tileY && y < i.tileY+i.tileH)){
-				if ((customImage = i.image(x - i.tileX, y - i.tileY)) != null) {
-					break;
-				}
-			}
-		}
+		CustomTilemap visual = customTileAt(Dungeon.level, cell);
+		if (visual != null) customImage = visual.image(x - visual.tileX, y - visual.tileY);
 
 		if (customImage != null){
 			return customImage;
@@ -78,16 +95,10 @@ public class WndInfoCell extends Window {
 		CustomTilemap customTile = null;
 		int x = cell % Dungeon.level.width();
 		int y = cell / Dungeon.level.width();
-		for (CustomTilemap i : Dungeon.level.customTiles){
-			if ((x >= i.tileX && x < i.tileX+i.tileW) &&
-					(y >= i.tileY && y < i.tileY+i.tileH)){
-				if (i.image(x - i.tileX, y - i.tileY) != null) {
-					x -= i.tileX;
-					y -= i.tileY;
-					customTile = i;
-					break;
-				}
-			}
+		customTile = customTileAt(Dungeon.level, cell);
+		if (customTile != null) {
+			x -= customTile.tileX;
+			y -= customTile.tileY;
 		}
 
 		if (customTile != null && customTile.name(x, y) != null){
@@ -104,16 +115,10 @@ public class WndInfoCell extends Window {
 		CustomTilemap customTile = null;
 		int x = cell % Dungeon.level.width();
 		int y = cell / Dungeon.level.width();
-		for (CustomTilemap i : Dungeon.level.customTiles){
-			if ((x >= i.tileX && x < i.tileX+i.tileW) &&
-					(y >= i.tileY && y < i.tileY+i.tileH)){
-				if (i.image(x - i.tileX, y - i.tileY) != null) {
-					x -= i.tileX;
-					y -= i.tileY;
-					customTile = i;
-					break;
-				}
-			}
+		customTile = customTileAt(Dungeon.level, cell);
+		if (customTile != null) {
+			x -= customTile.tileX;
+			y -= customTile.tileY;
 		}
 
 

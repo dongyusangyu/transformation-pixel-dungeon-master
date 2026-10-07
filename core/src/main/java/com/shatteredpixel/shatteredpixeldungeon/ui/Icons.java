@@ -401,16 +401,16 @@ public enum Icons {
 				icon.frame( icon.texture.uvRectBySize( 0, 88, 7, 5 ) );
 				break;
 			case SLEEP:
-				icon.frame( icon.texture.uvRectBySize( 16, 80, 9, 8 ) );
+				icon.frame( icon.texture.uvRectBySize( 7, 88, 9, 8 ) );
 				break;
 			case ALERT:
-				icon.frame( icon.texture.uvRectBySize( 16, 88, 8, 8 ) );
+				icon.frame( icon.texture.uvRectBySize( 16, 80, 8, 8 ) );
 				break;
 			case LOST:
-				icon.frame( icon.texture.uvRectBySize( 24, 88, 8, 8 ) );
+				icon.frame( icon.texture.uvRectBySize( 24, 80, 8, 8 ) );
 				break;
 			case INVESTIGATE:
-				icon.frame( icon.texture.uvRectBySize( 24, 88, 8, 8 ) );
+				icon.frame( icon.texture.uvRectBySize( 16, 88, 8, 8 ) );
 				break;
 			case DEPTH:
 				icon.frame( icon.texture.uvRectBySize( 32 + runTypeOfsX(), 80 + runTypeOfsY(), 6, 7 ) );
@@ -535,7 +535,9 @@ public enum Icons {
 				icon.frame( icon.texture.uvRectBySize( 153, 0, 16, 16 ) );
 				break;
 			case RED_ENVELOPE:
-				icon.frame( icon.texture.uvRectBySize( 25, 80, 7, 7 ) );
+				// Small challenge badges share 8x8 slots on row 112, starting at x=192.
+				// Slots x=208..255 remain free for future badges in both icon atlases.
+				icon.frame( icon.texture.uvRectBySize( 200, 112, 7, 7 ) );
 				break;
 			case TEST_MODE:
 				icon.frame( icon.texture.uvRectBySize( 17, 112, 7, 7 ) );
@@ -547,7 +549,7 @@ public enum Icons {
                 icon.frame( icon.texture.uvRectBySize( 183, 0, 14, 12 ) );
                 break;
             case SHUFFLE_LITTLE:
-                icon.frame( icon.texture.uvRectBySize( 8, 88, 5, 6 ) );
+                icon.frame( icon.texture.uvRectBySize( 192, 112, 5, 6 ) );
                 break;
 
 		}

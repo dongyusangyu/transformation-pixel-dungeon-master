@@ -115,6 +115,7 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
     private transient boolean restoringFromBundle;
     private transient Boolean forcedTenacityRoll;
     private transient int plagueFlaskVisualIndex;
+    private transient ArrayList<TargetedCell> telegraphMarkers = new ArrayList<>();
 
     public PestilenceKnight() {
         this(Dungeon.depth);
@@ -158,7 +159,7 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
 
     @Override
     public int attackSkill(Char target) {
-        return 50;
+        return BASE_ACCURACY;
     }
 
     @Override
@@ -173,6 +174,23 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
                 && target.invisible <= 0
                 && Dungeon.level.distance(pos, target.pos) <= viewDistance
                 && MagicalRangedAttack.super.canRangedAttack(target);
+    }
+
+    @Override
+    public boolean canMeleeAttack(Char target) {
+        return !towerRulesActive();
+    }
+
+    @Override
+    protected boolean doAttack(Char target) {
+        if (towerRulesActive()) {
+            if (!soulMarkBlocksRangedAttack(target) && canRangedAttack(target)) {
+                return doRangedAttack(target);
+            }
+            spend(TICK);
+            return true;
+        }
+        return super.doAttack(target);
     }
 
     @Override
@@ -231,6 +249,7 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
     @Override
     public int attackProc(Char target, int damage, DamageTag... damageTags) {
         damage = super.attackProc(target, damage, damageTags);
+        if (towerRulesActive()) return damage;
         if (target != null && Dungeon.level != null
                 && Dungeon.level.adjacent(pos, target.pos)) Infection.addStacks(target, 1);
         if (target != null && Dungeon.level != null && Dungeon.level.adjacent(pos, target.pos)) {
@@ -248,11 +267,26 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
         int hpBefore = HP;
         super.damage(damage, source, damageTags);
         if (HP >= hpBefore || HP <= 0 || !TowerBoss.towerRulesActive()
-                || !(Dungeon.level instanceof TowerBossLevel)
+                || Dungeon.level == null
                 || isMechanismDamage() || isPeriodicDamageSource(source)) return;
 
         Class<? extends Blob> miasma = miasmaForPhase(phase);
-        if (miasma != null) seedCells(new int[]{pos}, 20, miasma, false);
+        if (miasma != null) {
+            Level level = Dungeon.level;
+            ArrayList<Integer> cells = new ArrayList<>();
+            int x = pos % level.width();
+            int y = pos / level.width();
+            for (int row = Math.max(0, y - 1); row <= Math.min(level.height() - 1, y + 1); row++) {
+                for (int col = Math.max(0, x - 1); col <= Math.min(level.width() - 1, x + 1); col++) {
+                    int cell = col + row * level.width();
+                    if (!(level instanceof TowerBossLevel)
+                            || ((TowerBossLevel) level).isBossArenaCell(cell)) {
+                        if (validEffectCell(cell)) cells.add(cell);
+                    }
+                }
+            }
+            seedCells(toArray(cells), 20, miasma, false);
+        }
     }
 
     static Class<? extends Blob> miasmaForPhase(Phase phase) {
@@ -298,13 +332,21 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
     }
 
     @Override
+    public float previewFinalDamage(float damage, Object source, DamageTag... tags) {
+        if (harvest != HarvestState.NONE) return 0f;
+        float capped = Math.min(damageCap(source, tags), Math.max(0f, damage));
+        int lock = nextUnfinishedLockHP();
+        return lock < 0 ? capped : Math.min(capped, Math.max(0, HP - lock));
+    }
+
+    @Override
     public boolean isInvulnerable(Class effect) {
         return harvest != HarvestState.NONE || super.isInvulnerable(effect);
     }
 
     @Override
     protected boolean act() {
-        if (TowerBoss.towerRulesActive()) PestilenceAnomaly.acquire(Dungeon.hero, id());
+        if (TowerBoss.towerRulesActive()) PestilenceAnomaly.acquirePlayerSide(id());
         ensurePhaseGuards();
         if (state == FLEEING && !pendingSkill.isEmpty()) cancelPendingSkillForFleeing();
         if (harvest != HarvestState.NONE && paralysed <= 0 && state != SLEEPING) {
@@ -315,6 +357,11 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
         }
         if (paralysed <= 0 && state != SLEEPING) {
             if (shouldUsePhaseAI(!pendingSkill.isEmpty(), canUsePhaseSkills())) return actPhaseAI();
+            if (towerRulesActive() && state == HUNTING && Dungeon.level != null) {
+                return maintainRangeOrMelee(phase == Phase.INCUBATION ? 4
+                        : phase == Phase.OUTBREAK ? 3 : 2,
+                        phase == Phase.INCUBATION ? 6 : phase == Phase.OUTBREAK ? 5 : 4);
+            }
             resetDiagnosisStreak();
         }
         boolean completed = super.act();
@@ -352,6 +399,7 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
     }
 
     private void cancelPendingSkillForFleeing() {
+        clearTelegraphMarkers();
         pendingSkill = "";
         pendingTurns = 0;
         pendingProjectileTarget = -1;
@@ -403,6 +451,28 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
     }
 
     private boolean maintainRangeOrMelee(int min, int max) {
+        if (towerRulesActive()) {
+            if (fieldOfView == null || fieldOfView.length != Dungeon.level.length()) {
+                fieldOfView = new boolean[Dungeon.level.length()];
+            }
+            Dungeon.level.updateFieldOfView(this, fieldOfView);
+            enemy = chooseEnemy();
+            if (enemy != null && enemy.isAlive()) {
+                int distance = Dungeon.level.distance(pos, enemy.pos);
+                int oldPos = pos;
+                boolean moved = distance < min ? getFurther(enemy.pos)
+                        : distance > max && getCloser(enemy.pos);
+                if (moved) {
+                    spend(1f / speed());
+                    moveSprite(oldPos, pos);
+                    finishBossAction();
+                    return true;
+                }
+            }
+            spend(TICK);
+            finishBossAction();
+            return true;
+        }
         Hero hero = Dungeon.hero;
         enemy = hero;
         int distance = Dungeon.level.distance(pos, hero.pos);
@@ -456,7 +526,7 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
 
     @Override
     protected boolean getCloser(int target) {
-        if (state == WANDERING) {
+        if (!towerRulesActive() && state == WANDERING) {
             target = preferredMovementTarget(target, purifierGuardCell());
         }
         return super.getCloser(target);
@@ -468,7 +538,7 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
 
     @Override
     protected boolean getFurther(int target) {
-        if (state == FLEEING) return moveTowardPurifierOrFurther(target);
+        if (!towerRulesActive() && state == FLEEING) return moveTowardPurifierOrFurther(target);
         return super.getFurther(target);
     }
 
@@ -610,6 +680,7 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
     }
 
     private boolean resolvePendingSkill(boolean diagnosedBeforeAction) {
+        clearTelegraphMarkers();
         String skill = pendingSkill;
         int[] cells = pendingCells;
         int projectileTarget = pendingProjectileTarget;
@@ -619,7 +690,7 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
         pendingCells = new int[0];
         if (PLAGUE_FLASK.equals(skill)) {
             launchMiasmaProjectile(skill, projectileTarget);
-            hitHeroInCells(cells, 12, 20, diagnosedBeforeAction);
+            hitPlayerSideInCells(cells, 12, 20, diagnosedBeforeAction);
             seedCells(cells, miasmaAmountForSkill(skill), IncubatingMiasma.class, false);
             cooldowns[FLASK_CD] = plagueFlaskCooldown(
                     Dungeon.hero == null ? 1f : Dungeon.hero.speed());
@@ -629,8 +700,8 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
             cooldowns[QUARANTINE_CD] = 7;
         } else if (PALE_CHARGE.equals(skill)) {
             launchMiasmaProjectile(skill, projectileTarget);
-            hitHeroInCells(cells, 30, 45, false);
-            knockHeroIfInCells(cells, 2);
+            hitPlayerSideInCells(cells, 30, 45, false);
+            knockPlayerSideTargetsIfInCells(cells, 2);
             seedCells(cells, miasmaAmountForSkill(skill), PaleMiasma.class, true);
             cooldowns[PALE_CHARGE_CD] = 5;
         } else if (DOOM_PROCESSION.equals(skill)) {
@@ -768,27 +839,44 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
                 Math.round(max * activeDamageMultiplier())), this);
     }
 
-    private void hitHeroInCells(int[] cells, int min, int max, boolean extraInfection) {
-        if (Dungeon.hero == null || !contains(cells, Dungeon.hero.pos)) return;
-        Dungeon.hero.damage(Random.NormalIntRange(
-                Math.round(min * activeDamageMultiplier()),
-                Math.round(max * activeDamageMultiplier())), this);
-        if (Dungeon.hero.isAlive()) markSkillHit(Dungeon.hero);
-        Infection.addStacks(Dungeon.hero, extraInfection ? 2 : 1);
+    static ArrayList<Char> playerSideTargetsInCells(int[] cells) {
+        ArrayList<Char> targets = new ArrayList<>();
+        if (!TowerBoss.towerRulesActive()) return targets;
+        if (Dungeon.hero != null && Dungeon.hero.isAlive() && contains(cells, Dungeon.hero.pos)) {
+            targets.add(Dungeon.hero);
+        }
+        for (Char character : new ArrayList<>(Actor.chars())) {
+            if (TowerBoss.isPlayerAlly(character) && character.isAlive()
+                    && contains(cells, character.pos)) {
+                targets.add(character);
+            }
+        }
+        return targets;
     }
 
-    private void knockHeroIfInCells(int[] cells, int distance) {
-        if (Dungeon.hero == null || !contains(cells, Dungeon.hero.pos)) return;
-        Ballistica trajectory = new Ballistica(pos, Dungeon.hero.pos, Ballistica.MAGIC_BOLT);
-        // The first path aims at the hero; knockback must continue along the
-        // portion of that path beyond the hero, otherwise throwChar() moves the
-        // hero back toward the boss along the incoming trajectory.
-        if (trajectory.collisionPos == null || trajectory.collisionPos != Dungeon.hero.pos
+    private void hitPlayerSideInCells(int[] cells, int min, int max, boolean extraInfection) {
+        for (Char target : playerSideTargetsInCells(cells)) {
+            target.damage(Random.NormalIntRange(
+                    Math.round(min * activeDamageMultiplier()),
+                    Math.round(max * activeDamageMultiplier())), this);
+            if (target.isAlive()) markSkillHit(target);
+            Infection.addStacks(target, target == Dungeon.hero && extraInfection ? 2 : 1);
+        }
+    }
+
+    private void knockPlayerSideTargetsIfInCells(int[] cells, int distance) {
+        for (Char target : playerSideTargetsInCells(cells)) knockTargetAway(target, distance);
+    }
+
+    private void knockTargetAway(Char target, int distance) {
+        Ballistica trajectory = new Ballistica(pos, target.pos, Ballistica.MAGIC_BOLT);
+        // Continue along the portion beyond the target so throwChar moves it away from the boss.
+        if (trajectory.collisionPos == null || trajectory.collisionPos != target.pos
                 || trajectory.path.size() <= trajectory.dist + 1) return;
         trajectory = new Ballistica(trajectory.collisionPos,
                 trajectory.path.get(trajectory.path.size() - 1), Ballistica.PROJECTILE);
-        WandOfBlastWave.throwChar(Dungeon.hero, trajectory, distance, false, false, this);
-        Dungeon.hero.interrupt();
+        WandOfBlastWave.throwChar(target, trajectory, distance, false, false, this);
+        if (target instanceof Hero) ((Hero) target).interrupt();
     }
 
     private static boolean contains(int[] cells, int cell) {
@@ -891,11 +979,27 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
     }
 
     private void showTelegraph(int[] cells, int color) {
+        clearTelegraphMarkers();
         if (sprite == null || sprite.parent == null) return;
         for (int cell : cells) {
             if (Dungeon.level != null && cell >= 0 && cell < Dungeon.level.length()) {
-                sprite.parent.addToBack(new TargetedCell(cell, color));
+                TargetedCell marker = new TargetedCell(cell, color).ownedBy(this);
+                telegraphMarkers.add(marker);
+                sprite.parent.addToBack(marker);
             }
+        }
+    }
+
+    private void clearTelegraphMarkers() {
+        TargetedCell.clear(this);
+        if (telegraphMarkers == null) telegraphMarkers = new ArrayList<>();
+        for (TargetedCell marker : telegraphMarkers) marker.killAndErase();
+        telegraphMarkers.clear();
+    }
+
+    public void restorePendingTelegraph() {
+        if (!pendingSkill.isEmpty() && pendingCells.length > 0 && sprite != null && sprite.parent != null) {
+            showTelegraph(pendingCells, telegraphColor(pendingSkill));
         }
     }
 
@@ -934,7 +1038,9 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
         }
         int readyBrazier(int origin) {
             com.shatteredpixel.shatteredpixeldungeon.levels.towers.PestilenceArenaController c = controller();
-            return c == null ? -1 : c.nearestReadyBrazier(origin);
+            if (c != null) return c.nearestReadyBrazier(origin);
+            return standaloneEncounter() && Dungeon.level != null
+                    && pos >= 0 && pos < Dungeon.level.length() ? pos : -1;
         }
         int brazier() {
             com.shatteredpixel.shatteredpixeldungeon.levels.towers.PestilenceArenaController c = controller();
@@ -1039,6 +1145,7 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
 
     @Override
     public void cleanupArena(TowerBossLevel level) {
+        super.cleanupArena(level);
         cleanupPestilenceEncounter(false);
     }
 
@@ -1052,6 +1159,7 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
     }
 
     private void cleanupPestilenceEncounter(boolean defeated) {
+        clearTelegraphMarkers();
         harvest = HarvestState.NONE;
         pendingSkill = "";
         pendingCells = new int[0];
@@ -1063,18 +1171,24 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
             clearBlob(PurifyingIncense.class);
             clearBlob(Sewage.class);
             for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
-                if (mob instanceof PlagueGuard) {
+                if (mob instanceof PlagueGuard && ((PlagueGuard) mob).ownerId() == id()) {
                     ((PlagueGuard) mob).dismissAfterEncounter();
                 }
             }
         }
-        if (Dungeon.hero != null) {
-            PestilenceAnomaly.release(Dungeon.hero, id());
-            Buff.detach(Dungeon.hero, PlagueFrailty.class);
-            int stacks = Infection.stacks(Dungeon.hero);
+        ArrayList<Char> affected = new ArrayList<>(Actor.chars());
+        if (Dungeon.hero != null && !affected.contains(Dungeon.hero)) affected.add(Dungeon.hero);
+        for (Char character : affected) {
+            if (character != Dungeon.hero && !TowerBoss.towerRulesActive()) continue;
+            if (!TowerBoss.isPlayerSideTarget(character)) continue;
+            PestilenceAnomaly.release(character, id());
+            Buff.detach(character, PlagueFrailty.class);
+            int stacks = Infection.stacks(character);
             if (stacks > 0) {
-                if (defeated) Buff.prolong(Dungeon.hero, PostPlagueFatigue.class, stacks * 10f);
-                Infection.clear(Dungeon.hero);
+                if (defeated && character == Dungeon.hero) {
+                    Buff.prolong(character, PostPlagueFatigue.class, stacks * 10f);
+                }
+                Infection.clear(character);
             }
         }
         if (Dungeon.level instanceof TowerBossLevel) {
@@ -1098,9 +1212,12 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
     }
 
     private void ensurePhaseGuards() {
-        if (!(Dungeon.level instanceof TowerBossLevel)) return;
+        if (!towerRulesActive() || Dungeon.level == null) return;
+        bindLegacyGuards(Dungeon.level);
         int existing = 0;
-        for (Mob mob : Dungeon.level.mobs) if (mob instanceof PlagueGuard) existing++;
+        for (Mob mob : Dungeon.level.mobs) {
+            if (mob instanceof PlagueGuard && ((PlagueGuard) mob).ownerId() == id()) existing++;
+        }
         guardsSpawned = Math.max(guardsSpawned, existing);
         int required = guardsForPhase(phase);
         while (guardsSpawned < required) {
@@ -1111,9 +1228,26 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
         }
     }
 
+    public static void bindLegacyGuards(Level level) {
+        if (!towerRulesActive() || !(level instanceof TowerBossLevel)) return;
+        PestilenceKnight owner = null;
+        for (Mob mob : level.mobs) {
+            if (mob instanceof PestilenceKnight && mob.isAlive()) {
+                if (owner != null) return;
+                owner = (PestilenceKnight) mob;
+            }
+        }
+        if (owner == null) return;
+        for (Mob mob : level.mobs) {
+            if (mob instanceof PlagueGuard && ((PlagueGuard) mob).ownerId() < 0) {
+                ((PlagueGuard) mob).ownerId(owner.id());
+            }
+        }
+    }
+
     private PlagueGuard createPlagueGuard() {
-        if (!(Dungeon.level instanceof TowerBossLevel)
-                || !((TowerBossLevel) Dungeon.level).isBossArenaCell(pos)) return null;
+        if (Dungeon.level == null || (Dungeon.level instanceof TowerBossLevel
+                && !((TowerBossLevel) Dungeon.level).isBossArenaCell(pos))) return null;
         int width = Dungeon.level.width();
         int bossX = pos % width;
         int bossY = pos / width;
@@ -1124,14 +1258,19 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
                      x <= Math.min(width - 2, bossX + radius); x++) {
                     if (Math.max(Math.abs(x - bossX), Math.abs(y - bossY)) != radius) continue;
                     int cell = x + y * width;
-                    if (!((TowerBossLevel) Dungeon.level).isBossArenaCell(cell) || Dungeon.level.solid[cell]
+                    if ((Dungeon.level instanceof TowerBossLevel
+                            && !((TowerBossLevel) Dungeon.level).isBossArenaCell(cell))
+                            || Dungeon.level.solid[cell]
                             || !Dungeon.level.passable[cell] || Dungeon.level.getTransition(cell) != null
                             || Actor.findChar(cell) != null || arenaRef().isBrazier(cell)) continue;
                     PlagueGuard guard = new PlagueGuard();
+                    guard.ownerId(id());
                     guard.pos = cell;
                     guard.state = HUNTING;
-                    if (Dungeon.hero != null) {
-                        guard.aggro(Dungeon.hero);
+                    Char guardTarget = standaloneEncounter() && enemy != null && enemy.isAlive()
+                            ? enemy : Dungeon.hero;
+                    if (guardTarget != null) {
+                        guard.aggro(guardTarget);
                     }
                     return guard;
                 }
@@ -1187,6 +1326,7 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
         return true;
     }
     void resolveSkillForTest(float heroSpeed) {
+        clearTelegraphMarkers();
         if (PLAGUE_FLASK.equals(pendingSkill)) {
             cooldowns[FLASK_CD] = plagueFlaskCooldown(heroSpeed);
         }

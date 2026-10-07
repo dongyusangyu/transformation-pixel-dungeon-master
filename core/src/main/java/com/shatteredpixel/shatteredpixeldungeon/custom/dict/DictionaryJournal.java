@@ -145,6 +145,7 @@ public enum DictionaryJournal {
         MOBS.d.put("mob_caustic_slime",     DictSpriteSheet.CAUSTIC_SLIME);
         MOBS.d.put("ch1_div",               ItemSpriteSheet.RAT_SKULL);
         MOBS.d.put("mob_goo",               DictSpriteSheet.BOSS_CHAPTER1);
+        MOBS.d.put("mob_warriorboss",        DictSpriteSheet.BOSS_WARRIOR);
 
         //ch2
         MOBS.d.put("ch2",                   DictSpriteSheet.AREA_PRISON);
@@ -160,6 +161,7 @@ public enum DictionaryJournal {
         MOBS.d.put("mob_new_ele_fire",      DictSpriteSheet.NEW_FIRE_ELE);
         MOBS.d.put("ch2_div",               ItemSpriteSheet.RAT_SKULL);
         MOBS.d.put("mob_tengu",             DictSpriteSheet.BOSS_CHAPTER2);
+        MOBS.d.put("mob_rogueboss",          DictSpriteSheet.BOSS_ROGUE);
 
         //ch3
         MOBS.d.put("ch3",                   DictSpriteSheet.AREA_CAVE);
@@ -173,6 +175,7 @@ public enum DictionaryJournal {
         MOBS.d.put("ch3_div",               ItemSpriteSheet.RAT_SKULL);
         MOBS.d.put("mob_pylon",             DictSpriteSheet.PYLON);
         MOBS.d.put("mob_dm300",             DictSpriteSheet.BOSS_CHAPTER3);
+        MOBS.d.put("mob_huntressboss",       DictSpriteSheet.BOSS_HUNTRESS);
 
         //ch4
         MOBS.d.put("ch4",                   DictSpriteSheet.AREA_CITY);
@@ -232,6 +235,13 @@ public enum DictionaryJournal {
         MOBS.d.put("mob_gnoll_geomancer",   DictSpriteSheet.GNOLL_GEOMANCER);
         MOBS.d.put("mob_gnoll_guard",       DictSpriteSheet.GNOLL_GUARD);
         MOBS.d.put("mob_gnoll_sapper",      DictSpriteSheet.GNOLL_SAPPER);
+        MOBS.d.put("vault_boss",            DictSpriteSheet.VAULT_BOSS);
+        MOBS.d.put("vault_skeleton",        DictSpriteSheet.VAULT_SKELETON);
+        MOBS.d.put("vault_dm100",           DictSpriteSheet.VAULT_DM100);
+        MOBS.d.put("vault_shaman",          DictSpriteSheet.VAULT_SHAMAN);
+        MOBS.d.put("vault_dm200",           DictSpriteSheet.VAULT_DM200);
+        MOBS.d.put("vault_sentry",          DictSpriteSheet.VAULT_SENTRY);
+        MOBS.d.put("vault_laser",           DictSpriteSheet.VAULT_LASER);
 
         //tower
         MOBS.d.put("tower_chapter",                    DictSpriteSheet.AREA_TOWER);
@@ -257,10 +267,14 @@ public enum DictionaryJournal {
         MOBS.d.put("tower_myriad_black_shadow",        DictSpriteSheet.TOWER_MYRIAD_BLACK_SHADOW);
         MOBS.d.put("tower_tapir_crocodile",            DictSpriteSheet.TOWER_TAPIR_CROCODILE);
         MOBS.d.put("tower_sweeper",                    DictSpriteSheet.TOWER_SWEEPER);
+        MOBS.d.put("tower_sweeper_tyrant",             DictSpriteSheet.TOWER_SWEEPER_TYRANT);
         MOBS.d.put("tower_pestilence_knight",          DictSpriteSheet.TOWER_PESTILENCE_KNIGHT);
         MOBS.d.put("tower_death_knight",               DictSpriteSheet.TOWER_DEATH_KNIGHT);
         MOBS.d.put("tower_gentleman_elf",              DictSpriteSheet.TOWER_GENTLEMAN_ELF);
+        MOBS.d.put("tower_elf_wine_cup",               DictSpriteSheet.TOWER_GENTLEMAN_ELF);
+        MOBS.d.put("tower_gentleman_elf_illusion",      DictSpriteSheet.TOWER_GENTLEMAN_ELF);
         MOBS.d.put("tower_hunger_knight",              DictSpriteSheet.TOWER_HUNGER_KNIGHT);
+        MOBS.d.put("tower_plague_guard",               DictSpriteSheet.TOWER_PESTILENCE_KNIGHT);
 
 
         //ring
@@ -445,9 +459,9 @@ public enum DictionaryJournal {
 //        DOCUMENTS.d.put("quest_windmaker",  DictSpriteSheet.WAND_MAKER);
         DOCUMENTS.d.put("quest_blacksmith", DictSpriteSheet.BLACKSMITH);
         DOCUMENTS.d.put("quest_blacksmith1", DictSpriteSheet.CRYSTAL_SPIRE);
+        DOCUMENTS.d.put("quest_imp",        DictSpriteSheet.IMP);
         DOCUMENTS.d.put("misc_random_mode",   DictSpriteSheet.RANDOM_MODE);
         DOCUMENTS.d.put("info_tower",       DictSpriteSheet.AREA_TOWER);
-//        DOCUMENTS.d.put("quest_imp",        DictSpriteSheet.IMP);
 
         //unclassified
         //buffs
@@ -466,6 +480,10 @@ public enum DictionaryJournal {
         UNCLASSIFIED.d.put("misc_gold",  ItemSpriteSheet.GOLD);
         UNCLASSIFIED.d.put("misc_dust",  ItemSpriteSheet.DUST);
         UNCLASSIFIED.d.put("misc_ore",  ItemSpriteSheet.ORE);
+        UNCLASSIFIED.d.put("vault_crystal", ItemSpriteSheet.ESCAPE);
+        UNCLASSIFIED.d.put("vault_beacon", ItemSpriteSheet.RETURN_BEACON);
+        UNCLASSIFIED.d.put("vault_statue", ItemSpriteSheet.STATUE);
+        UNCLASSIFIED.d.put("vault_dwarf_token", ItemSpriteSheet.TOKEN);
         UNCLASSIFIED.d.put("misc_soon",  ItemSpriteSheet.SOMETHING);
     }
 

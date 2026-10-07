@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.CorpseDust;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.Trinket;
@@ -203,6 +204,15 @@ public enum Rankings {
 		CloudSyncService.uploadLocalData(SILENT_CLOUD_CALLBACK);
 	}
 
+	private static Iterable<Item> scoringItems(Hero hero) {
+		EscapeCrystal crystal = hero.belongings.getItem(EscapeCrystal.class);
+		if (crystal != null && crystal.storedItems != null
+				&& crystal.storedItems.contains(EscapeCrystal.BELONGINGS)) {
+			return Belongings.itemsFromBundle(crystal.storedItems.getBundle(EscapeCrystal.BELONGINGS));
+		}
+		return hero.belongings;
+	}
+
 	private double score( boolean win ) {
 		return (Statistics.goldCollected
 				+ (double) hero.lvl * (win ? 26 : Dungeon.depth) * 100d)
@@ -219,7 +229,7 @@ public enum Rankings {
 			Statistics.progressScore = towerProgressScore(towerDepth);
 
 			if (Statistics.heldItemValue == 0) {
-				for (Item i : hero.belongings) {
+				for (Item i : scoringItems(hero)) {
 					Statistics.heldItemValue += i.value();
 				}
 			}
@@ -254,7 +264,7 @@ public enum Rankings {
 					Statistics.progressScore, 50_000d, Dungeon.newCycle);
 
 			if (Statistics.heldItemValue == 0) {
-				for (Item i : hero.belongings) {
+				for (Item i : scoringItems(hero)) {
 					Statistics.heldItemValue += i.value();
 					if (i instanceof CorpseDust && Statistics.deepestFloor >= 10){
 						// in case player kept the corpse dust, for a necromancer run

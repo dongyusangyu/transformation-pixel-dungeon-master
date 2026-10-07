@@ -21,7 +21,6 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.tiles;
 
-import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.LastShopLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -32,12 +31,25 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.watabou.noosa.Image;
+import com.watabou.noosa.TextureFilm;
 import com.watabou.noosa.tweeners.ScaleTweener;
 import com.watabou.utils.PointF;
 import com.watabou.utils.RectF;
 import com.watabou.utils.SparseArray;
 
 public class TerrainFeaturesTilemap extends DungeonTilemap {
+	/** A representative feature layer for the terrain editor's composite preview. */
+	public static Image preview(int tile) {
+		if (Dungeon.level == null) return null;
+		String texture = EnvironmentVisualProfile.terrainFeaturesTexture(Dungeon.level.tilesTex());
+		int visual = regionalVegetationVisual(tile, vegetationStage(Dungeon.level, Dungeon.depth), 0,
+				Dungeon.branch == TowerLevel.BRANCH,
+				EnvironmentVisualProfile.usesSpdTerrainPalette(Dungeon.level.tilesTex()));
+		if (visual < 0) return null;
+		Image image = new Image(texture);
+		image.frame(new TextureFilm(texture, SIZE, SIZE).get(visual));
+		return image;
+	}
 
 	private static TerrainFeaturesTilemap instance;
 
@@ -45,7 +57,8 @@ public class TerrainFeaturesTilemap extends DungeonTilemap {
 	private SparseArray<Trap> traps;
 
 	public TerrainFeaturesTilemap(SparseArray<Plant> plants, SparseArray<Trap> traps) {
-		super(Assets.Environment.TERRAIN_FEATURES);
+		super(EnvironmentVisualProfile.terrainFeaturesTexture(
+				Dungeon.level == null ? null : Dungeon.level.tilesTex()));
 
 		this.plants = plants;
 		this.traps = traps;
@@ -75,7 +88,8 @@ public class TerrainFeaturesTilemap extends DungeonTilemap {
 				tile,
 				stage,
 				DungeonTileSheet.tileVariance[pos],
-				Dungeon.branch == TowerLevel.BRANCH);
+				Dungeon.branch == TowerLevel.BRANCH,
+				Dungeon.level != null && EnvironmentVisualProfile.usesSpdTerrainPalette(Dungeon.level.tilesTex()));
 	}
 
 	static int vegetationStage(Level level, int depth) {
@@ -89,11 +103,42 @@ public class TerrainFeaturesTilemap extends DungeonTilemap {
 	}
 
 	static int regionalVegetationVisual(int tile, int stage, int variance, boolean towerTheme) {
+		return regionalVegetationVisual(tile, stage, variance, towerTheme, false);
+	}
+
+	static int regionalVegetationVisual(int tile, int stage, int variance,
+			boolean towerTheme, boolean spdPalette) {
 		if (towerTheme && (tile == Terrain.GRASS
 				|| tile == Terrain.HIGH_GRASS
 				|| tile == Terrain.FURROWED_GRASS
 				|| tile == Terrain.EMBERS)) {
 			return -1;
+		}
+
+		if (spdPalette) {
+			if (tile == Terrain.HIGH_GRASS) {
+				return 128 + 16 * stage + (variance >= 50 ? 1 : 0);
+			} else if (tile == Terrain.FURROWED_GRASS) {
+				return 130 + 16 * stage + (variance >= 50 ? 1 : 0);
+			} else if (tile == Terrain.GRASS) {
+				return 132 + 16 * stage + (variance >= 50 ? 1 : 0);
+			} else if (tile == Terrain.BARRICADE) {
+				return 134 + 16 * stage;
+			} else if (tile == Terrain.ALCHEMY) {
+				return 135 + 16 * stage;
+			} else if (tile == Terrain.STATUE || tile == Terrain.STATUE_SP) {
+				return 136 + 16 * stage;
+			} else if (tile == Terrain.REGION_DECO) {
+				return 137 + 16 * stage;
+			} else if (tile == Terrain.REGION_DECO_ALT) {
+				return 138 + 16 * stage;
+			} else if (tile == Terrain.EMBERS) {
+				return 208 + (variance >= 50 ? 1 : 0);
+			} else if (tile == Terrain.MINE_CRYSTAL) {
+				return 210 + EnvironmentVisualProfile.crystalVariant(variance);
+			} else if (tile == Terrain.MINE_BOULDER) {
+				return 216 + EnvironmentVisualProfile.mineVariant(variance);
+			}
 		}
 
 		if (tile == Terrain.HIGH_GRASS){

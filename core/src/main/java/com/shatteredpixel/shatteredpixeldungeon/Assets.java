@@ -36,9 +36,12 @@ public class Assets {
 
 	public static class Environment {
 		public static final String TERRAIN_FEATURES = "environment/terrain_features.png";
+		public static final String TERRAIN_FEATURES_LEGACY = "environment/terrain_features_legacy.png";
+		public static final String RAISED_TERRAIN = "environment/raised_terrain.png";
 
 		public static final String VISUAL_GRID  = "environment/visual_grid.png";
 		public static final String WALL_BLOCKING= "environment/wall_blocking.png";
+		public static final String OCCLUSION_SHADOWS = "environment/occlusion_shadows.png";
 
 		public static final String TILES_SEWERS = "environment/tiles_sewers.png";
 		public static final String TILES_PRISON = "environment/tiles_prison.png";
@@ -76,11 +79,21 @@ public class Assets {
 		public static final String WEAK_FLOOR       = "environment/custom_tiles/weak_floor.png";
 		public static final String SEWER_BOSS       = "environment/custom_tiles/sewer_boss.png";
 		public static final String PRISON_QUEST     = "environment/custom_tiles/prison_quest.png";
+		/** New ritual art, isolated so old grave overlays keep their original atlas. */
+		public static final String PRISON_QUEST_SPD40 = "environment/custom_tiles/prison_quest_spd40.png";
 		public static final String PRISON_EXIT      = "environment/custom_tiles/prison_exit.png";
 		public static final String CAVES_QUEST      = "environment/custom_tiles/caves_quest.png";
+		/** SPD 4.0 mine entrance art; kept separate from the project's mining overlays. */
+		public static final String CAVES_QUEST_SPD40 = "environment/custom_tiles/caves_quest_spd40.png";
 		public static final String CAVES_BOSS       = "environment/custom_tiles/caves_boss.png";
+		public static final String CAVES_BOSS_SPD40  = "environment/custom_tiles/caves_boss_spd40.png";
+		public static final String VAULT_QUEST = "environment/custom_tiles/vault_quest.png";
 		public static final String CITY_QUEST        = "environment/custom_tiles/city_quest.png";
 		public static final String CITY_BOSS        = "environment/custom_tiles/city_boss.png";
+		public static final String CITY_BOSS_SPD40  = "environment/custom_tiles/city_boss_spd40.png";
+		public static final String PRISON_EXIT_SPD40 = "environment/custom_tiles/prison_exit_spd40.png";
+		public static final String CARPET           = "environment/custom_tiles/carpet.png";
+		public static final String RAT_KING_ROOM    = "environment/custom_tiles/rat_king_room.png";
 		public static final String HALLS_SP         = "environment/custom_tiles/halls_special.png";
 	}
 	
@@ -225,6 +238,7 @@ public class Assets {
 		public static final String HIT_STRONG       = "sounds/hit_strong.mp3";
 		public static final String HIT_PARRY        = "sounds/hit_parry.mp3";
 		public static final String HIT_ARROW        = "sounds/hit_arrow.mp3";
+		public static final String ATK_BULLET        = "sounds/atk_bullet.ogg";
 		public static final String ATK_SPIRITBOW    = "sounds/atk_spiritbow.mp3";
 		public static final String ATK_CROSSBOW     = "sounds/atk_crossbow.mp3";
 		public static final String HEALTH_WARN      = "sounds/health_warn.mp3";
@@ -298,7 +312,7 @@ public class Assets {
 				OPEN, UNLOCK, ITEM, DEWDROP, STEP, WATER, GRASS, TRAMPLE, STURDY,
 
 				HIT, MISS, HIT_SLASH, HIT_STAB, HIT_CRUSH, HIT_MAGIC, HIT_STRONG, HIT_PARRY,
-				HIT_ARROW, ATK_SPIRITBOW, ATK_CROSSBOW, HEALTH_WARN, HEALTH_CRITICAL,
+				HIT_ARROW, ATK_BULLET, ATK_SPIRITBOW, ATK_CROSSBOW, HEALTH_WARN, HEALTH_CRITICAL,
 
 				DESCEND, EAT, READ, LULLABY, DRINK, SHATTER, ZAP, LIGHTNING, LEVELUP, DEATH,
 				CHALLENGE, CURSED, TRAP, EVOKE, TOMB, ALERT, MELD, BOSS, BLAST, PLANT, RAY, BEACON,
@@ -339,6 +353,14 @@ public class Assets {
 	}
 
 	public static class Sprites {
+		public static final String SENTRY = "sprites/sentry.png";
+		public static final String VAULT_BOSS_ELEMENTAL = "sprites/vault_boss_elemental.png";
+		public static final String VAULT_MIRROR = "sprites/vault_mirror.png";
+		public static final String VAULT_TOKENS_DOOR = "sprites/vault_tokens_door.png";
+		public static final String VAULT_SKELETON = "sprites/quest/vault/skeleton.png";
+		public static final String VAULT_DM100 = "sprites/quest/vault/dm100.png";
+		public static final String VAULT_DM200 = "sprites/quest/vault/dm200.png";
+		public static final String VAULT_SHAMAN = "sprites/quest/vault/shaman.png";
 		public static final String ITEMS        = "sprites/items.png";
 		public static final String EX_ITEMS     = "sprites/ex_items.png";
 		public static final String ITEM_ICONS   = "sprites/item_icons.png";
@@ -476,7 +498,8 @@ public class Assets {
         public static final String SLIMEMUCUS4    = "sprites/slimemucus4.png";
 		public static final String DECOY    = "sprites/decoy.png";
 		public static final String DRONES    = "sprites/drones.png";
-		public static final String SWEEPER = "sprites/tmobs/sweeper.png";
+		public static final String SWEEPER = "sprites/sweeper.png";
+		public static final String SWEEPER_TYRANT = "sprites/sweeper_tyrant.png";
 		public static final String UES_DRONES = "sprites/UES_drones.png";
         public static final String DRONES1    = "sprites/drones1.png";
         public static final String DRONES2    = "sprites/drones2.png";

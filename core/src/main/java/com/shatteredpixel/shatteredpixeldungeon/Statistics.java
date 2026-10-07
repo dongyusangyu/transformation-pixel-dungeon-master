@@ -25,9 +25,21 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.SpecialPackage;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
+import com.shatteredpixel.shatteredpixeldungeon.items.SpecialPackageChoice;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.SparseArray;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 
@@ -91,8 +103,18 @@ public class Statistics {
 	public static boolean amuletObtained = false;
 	public static boolean gameWon = false;
 	public static boolean ascended = false;
+	public static int specialPackageChoice = SpecialPackageChoice.NONE.code();
+	private static boolean specialPackageChoiceRecorded;
+
+	/** Only an actual package record may preselect the vault mirror's gift. */
+	public static int vaultMirrorPackageChoice() {
+		return specialPackageChoiceRecorded ? specialPackageChoice : SpecialPackageChoice.NONE.code();
+	}
 	
+	public static boolean vaultInjureWarned;
+
 	public static void reset() {
+		vaultInjureWarned = false;
 		
 		goldCollected	= 0;
 		deepestFloor	= 0;
@@ -150,6 +172,8 @@ public class Statistics {
 		amuletObtained = false;
 		gameWon = false;
 		ascended = false;
+		specialPackageChoice = SpecialPackageChoice.NONE.code();
+		specialPackageChoiceRecorded = false;
 		
 	}
 
@@ -228,12 +252,15 @@ public class Statistics {
 	private static final String AMULET          = "amuletObtained";
 	private static final String WON		        = "won";
 	private static final String ASCENDED		= "ascended";
+	private static final String SPECIAL_PACKAGE_CHOICE = "special_package_choice";
+	private static final String SPECIAL_PACKAGE_CHOICE_RECORDED = "special_package_choice_recorded";
 
 
 	private static final String SUBLIMATION	= "sublimation";
 	private static final String NEGATIVETALENTS	= "negativetalents";
 	
 	public static void storeInBundle( Bundle bundle ) {
+		bundle.put("vault_injure_warned", vaultInjureWarned);
 		bundle.put( GOLD,		goldCollected );
 		bundle.put( DEEPEST,	deepestFloor );
 		bundle.put( DEEPEST_TOWER, deepestTowerFloor );
@@ -291,6 +318,8 @@ public class Statistics {
 		bundle.put( AMULET,		amuletObtained );
 		bundle.put( WON,        gameWon );
 		bundle.put( ASCENDED,   ascended );
+		bundle.put( SPECIAL_PACKAGE_CHOICE, specialPackageChoice );
+		bundle.put( SPECIAL_PACKAGE_CHOICE_RECORDED, specialPackageChoiceRecorded );
 		bundle.put( ITEM_TYPES_DISCOVERED, itemTypesDiscovered.toArray(new Class<?>[0]) );
 		bundle.put( SUBLIMATION,  subLimation );
 		bundle.put( NEGATIVETALENTS,  negativetalents );
@@ -298,6 +327,7 @@ public class Statistics {
 	}
 	
 	public static void restoreFromBundle( Bundle bundle ) {
+		vaultInjureWarned = bundle.getBoolean("vault_injure_warned");
 		goldCollected	= bundle.getLong( GOLD );
 		deepestFloor	= bundle.getInt( DEEPEST );
 		deepestTowerFloor = bundle.getInt( DEEPEST_TOWER );
@@ -393,6 +423,25 @@ public class Statistics {
 		amuletObtained	= bundle.getBoolean( AMULET );
 		gameWon         = bundle.getBoolean( WON );
 		ascended        = bundle.getBoolean( ASCENDED );
+		if (bundle.contains(SPECIAL_PACKAGE_CHOICE)) {
+			specialPackageChoice = SpecialPackageChoice.fromCode(
+					bundle.getInt(SPECIAL_PACKAGE_CHOICE)).code();
+			// Before this marker existed, an explicitly saved valid choice was a real selection.
+			specialPackageChoiceRecorded = specialPackageChoice != SpecialPackageChoice.NONE.code()
+					&& (!bundle.contains(SPECIAL_PACKAGE_CHOICE_RECORDED)
+						|| bundle.getBoolean(SPECIAL_PACKAGE_CHOICE_RECORDED));
+		} else {
+			// Backfill the field for old saves so later systems can safely read it
+			// from the loaded run bundle. A unique reward is recoverable from a
+			// gentleman's inventory; ambiguous later loot is deliberately ignored.
+			SpecialPackageChoice inferredChoice = inferLegacySpecialPackageChoice(hero);
+			specialPackageChoice = inferredChoice.code();
+			// An inferred code supports later tasks, but cannot prove the player
+			// made the original choice for one-time rewards.
+			specialPackageChoiceRecorded = false;
+			bundle.put(SPECIAL_PACKAGE_CHOICE, specialPackageChoice);
+			bundle.put(SPECIAL_PACKAGE_CHOICE_RECORDED, specialPackageChoiceRecorded);
+		}
 		if (bundle.contains( ITEM_TYPES_DISCOVERED )) {
 			itemTypesDiscovered = new HashSet<>(Arrays.asList(bundle.getClassArray(ITEM_TYPES_DISCOVERED)));
 		} else {
@@ -414,6 +463,70 @@ public class Statistics {
 				negativetalents[t] = true;
 			}
 		}
+	}
+
+	public static boolean recordSpecialPackageChoice(int choiceCode) {
+		SpecialPackageChoice choice = SpecialPackageChoice.fromCode(choiceCode);
+		if (choice == SpecialPackageChoice.NONE || specialPackageChoice != SpecialPackageChoice.NONE.code()) {
+			return false;
+		}
+		specialPackageChoice = choice.code();
+		specialPackageChoiceRecorded = true;
+		return true;
+	}
+
+	/**
+	 * Infers the package choice for an old gentleman save that predates the
+	 * per-run choice code. Only one unambiguous starting reward is accepted;
+	 * otherwise the result remains NONE rather than guessing from later loot.
+	 */
+	public static SpecialPackageChoice inferLegacySpecialPackageChoice(Hero loadedHero) {
+		if (loadedHero == null || loadedHero.heroClass != HeroClass.FREEMAN
+				|| loadedHero.belongings == null) {
+			return SpecialPackageChoice.NONE;
+		}
+
+		for (Item item : loadedHero.belongings) {
+			if (item instanceof SpecialPackage) return SpecialPackageChoice.NONE;
+		}
+
+		boolean hasBrokenSeal = false;
+		boolean hasMagesStaff = false;
+		boolean hasCloakOfShadows = false;
+		boolean hasSpiritBow = false;
+		boolean hasHolyTome = false;
+		for (Item item : loadedHero.belongings) {
+			if (item instanceof BrokenSeal) hasBrokenSeal = true;
+			if (item instanceof Armor && ((Armor) item).checkSeal() != null) hasBrokenSeal = true;
+			if (item instanceof MagesStaff) hasMagesStaff = true;
+			if (item instanceof CloakOfShadows) hasCloakOfShadows = true;
+			if (item instanceof SpiritBow) hasSpiritBow = true;
+			if (item instanceof HolyTome) hasHolyTome = true;
+		}
+		return inferLegacySpecialPackageChoice(true, false, hasBrokenSeal, hasMagesStaff,
+				hasCloakOfShadows, hasSpiritBow, loadedHero.hasMartialMastery(), hasHolyTome);
+	}
+
+	/** Pure compatibility decision used after an old inventory has been inspected. */
+	public static SpecialPackageChoice inferLegacySpecialPackageChoice(boolean gentleman,
+			boolean packagePresent, boolean brokenSeal, boolean magesStaff, boolean cloakOfShadows,
+			boolean spiritBow, boolean martialMastery, boolean holyTome) {
+		if (!gentleman || packagePresent) return SpecialPackageChoice.NONE;
+
+		ArrayList<SpecialPackageChoice> matches = new ArrayList<>();
+		if (brokenSeal) addLegacyChoice(matches, SpecialPackageChoice.BROKEN_SEAL);
+		if (magesStaff) addLegacyChoice(matches, SpecialPackageChoice.MAGES_STAFF);
+		if (cloakOfShadows) addLegacyChoice(matches, SpecialPackageChoice.CLOAK_OF_SHADOWS);
+		if (spiritBow) addLegacyChoice(matches, SpecialPackageChoice.SPIRIT_BOW);
+		if (martialMastery) addLegacyChoice(matches, SpecialPackageChoice.MARTIAL_MASTERY);
+		if (holyTome) addLegacyChoice(matches, SpecialPackageChoice.HOLY_TOME);
+
+		return matches.size() == 1 ? matches.get(0) : SpecialPackageChoice.NONE;
+	}
+
+	private static void addLegacyChoice(ArrayList<SpecialPackageChoice> matches,
+			SpecialPackageChoice choice) {
+		if (!matches.contains(choice)) matches.add(choice);
 	}
 
 	public static boolean observeDepth(int depth, int branch) {

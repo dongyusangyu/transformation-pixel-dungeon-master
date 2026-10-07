@@ -5,16 +5,31 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.tboss.ElfWineCupSprite;
-import com.watabou.utils.Bundle;
 
 /** Neutral, one-hit objective used by the second phase. */
 public class ElfWineCup extends Mob {
 	public interface Listener { void onCupDestroyed(ElfWineCup cup, Char lastHit); }
-	private static final String LAST_HIT = "elf_wine_cup_last_hit";
 	private Char lastHit;
-	private int lastHitId = -1;
+	private transient Char pendingDirectAttacker;
 	private transient Listener listener;
+
+	static int directDamageAtDistance(int damage, int distance) {
+		float multiplier = distance <= 1 ? 0.7f : distance == 2 ? 0.4f
+				: distance == 3 ? 0.1f : 0f;
+		return Math.max(0, (int) (damage * multiplier));
+	}
+	static Char directAttacker(Object source, Hero hero) {
+		if (source instanceof Char) return (Char) source;
+		if ((source instanceof Weapon || source instanceof Wand)
+				&& source instanceof Item && hero != null && hero.belongings.contains((Item) source)) return hero;
+		return null;
+	}
+
 	public ElfWineCup() {
 		HT = HP = 30; defenseSkill = 0; EXP = 0; maxLvl = 0;
 		loot = null; lootChance = 0f; spriteClass = ElfWineCupSprite.class;
@@ -29,14 +44,20 @@ public class ElfWineCup extends Mob {
 	@Override public int damageRoll() { return 0; }
 	@Override public int drRoll() { return 0; }
 	@Override public void damage(int damage, Object source, DamageTag... tags) {
-		if (damage > 0 && source instanceof Char) {
-			lastHit = (Char) source;
-			lastHitId = lastHit.id();
-		}
+		Char attacker = directAttacker(source, Dungeon.hero);
+		if (attacker == null) lastHit = null;
+		if (attacker != null && damage > 0 && Dungeon.level != null)
+			damage = directDamageAtDistance(damage, Dungeon.level.distance(pos, attacker.pos));
+		if (damage <= 0) return;
+		int previousHP = HP;
+		pendingDirectAttacker = attacker;
 		super.damage(damage, source, tags);
+		pendingDirectAttacker = null;
+		if (HP < previousHP && attacker != null) lastHit = attacker;
 	}
 	@Override public boolean heroShouldInteract() { return false; }
 	@Override public void die(Object cause) {
+		if (pendingDirectAttacker != null) lastHit = pendingDirectAttacker;
 		super.die(cause);
 		if (listener != null) listener.onCupDestroyed(this, lastHit);
 	}
@@ -50,17 +71,5 @@ public class ElfWineCup extends Mob {
 		if (sprite != null) sprite.die();
 	}
 	public Char lastHit() { return lastHit; }
-	public int lastHitId() { return lastHitId; }
-	public void rebindLastHit(Actor actor) { lastHit = actor instanceof Char ? (Char) actor : null; }
 	public void listener(Listener value) { listener = value; }
-	@Override public void storeInBundle(Bundle bundle) {
-		super.storeInBundle(bundle);
-		bundle.put(LAST_HIT, lastHitId);
-	}
-	@Override public void restoreFromBundle(Bundle bundle) {
-		super.restoreFromBundle(bundle);
-		lastHitId = bundle.contains(LAST_HIT) ? bundle.getInt(LAST_HIT) : -1;
-		Actor actor = Actor.findById(lastHitId);
-		lastHit = actor instanceof Char ? (Char) actor : null;
-	}
 }

@@ -77,6 +77,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.MetalShard;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.EternalPower;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.AlchemyCarbine;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -103,7 +104,7 @@ public class QuickRecipe extends Component {
 	private boolean quickAlchemyEnabled = true;
 
 	static boolean enablesQuickAlchemyForWeaponRecipe(Item sampleOutput) {
-		return sampleOutput instanceof AlchemyCarbine;
+		return sampleOutput instanceof Weapon;
 	}
 	
 	private ArrayList<ItemSlot> inputs;

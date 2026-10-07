@@ -52,7 +52,7 @@ public class Blooming extends Weapon.Enchantment {
 
 			float powerMulti = Math.max(1f, procChance);
 
-			float plants = (1f + 0.1f*level) * powerMulti;
+			float plants = averagePlants(level) * powerMulti;
 			if (Random.Float() < plants%1){
 				plants = (float)Math.ceil(plants);
 			} else {
@@ -91,6 +91,10 @@ public class Blooming extends Weapon.Enchantment {
 		}
 		
 		return damage;
+	}
+
+	public static float averagePlants(int level) {
+		return 1.5f + 0.1f * Math.max(0, level);
 	}
 	
 	private boolean plantGrass(int cell){

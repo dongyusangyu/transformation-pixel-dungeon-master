@@ -41,6 +41,9 @@ import java.util.regex.Pattern;
 
 public class SPDSettings extends GameSettings {
 	
+	public static int vaultInjureWarns() { return getInt("vault_injure_warns", 0, 0, 3); }
+	public static void vaultInjureWarns(int value) { put("vault_injure_warns", Math.max(0, Math.min(3, value))); }
+
 	//Version info
 	
 	public static final String KEY_VERSION      = "version";

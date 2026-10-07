@@ -62,4 +62,31 @@ public class SkeletonSprite extends MobSprite {
 	public int blood() {
 		return 0xFFcccccc;
 	}
+
+	public static class Vault extends SkeletonSprite {
+		public Vault() {
+		super();
+
+		texture( Assets.Sprites.VAULT_SKELETON );
+
+		TextureFilm frames = new TextureFilm( texture, 12, 16 );
+
+		int c = 21;
+
+		idle = new Animation( 12, true );
+		idle.frames( frames, 0+c, 0+c, 0+c, 0+c, 0+c, 0+c, 0+c, 0+c, 0+c, 0+c, 0+c, 0+c, 0+c, 1+c, 2+c, 3+c );
+
+		run = new Animation( 15, true );
+		run.frames( frames, 4+c, 5+c, 6+c, 7+c, 8+c, 9+c );
+
+		attack = new Animation( 15, false );
+		attack.frames( frames, 14+c, 15+c, 16+c );
+
+		die = new Animation( 12, false );
+		die.frames( frames, 10+c, 11+c, 12+c, 13+c );
+
+		play( idle );
+
+		}
+	}
 }

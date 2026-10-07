@@ -6,46 +6,26 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Annoying;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Dazzling;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Displacing;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Friendly;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Heavy;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Polarized;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Sacrificial;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wayward;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blooming;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.CorrosionEnchanted;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Corrupting;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Elastic;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Kinetic;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Lucky;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Projecting;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Sweeping;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Unstable;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vampiric;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.CheckBox;
-import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.OptionSlider;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.Image;
+import com.watabou.noosa.NinePatch;
+import com.watabou.noosa.ui.Component;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Reflection;
+import com.watabou.utils.RectF;
 
 import java.util.ArrayList;
 
@@ -104,7 +84,7 @@ public class TestMissile extends TestGenerator {
     }
 
     private void createMissiles(){
-        MissileWeapon m = Reflection.newInstance(missileList(tier)[weapon_id]);
+        MissileWeapon m = Reflection.newInstance(missileListForTier(tier)[weapon_id]);
         m = modifyWeapon(m);
         m.quantity(item_quantity);
         m.identify();
@@ -132,10 +112,11 @@ public class TestMissile extends TestGenerator {
     @Override
     public void restoreFromBundle(Bundle bundle) {
         super.restoreFromBundle(bundle);
-        tier = bundle.contains("tier") ? bundle.getInt("tier") : 1;
+        tier = bundle.contains("tier") ? Math.max(1, Math.min(bundle.getInt("tier"), 6)) : 1;
         cursed = bundle.getBoolean("is_cursed");
-        item_quantity = bundle.contains("item_quantity") ? bundle.getInt("item_quantity") : 1;
-        levelToGen = bundle.getInt("level_to_gen");
+        item_quantity = bundle.contains("item_quantity")
+                ? Math.max(1, Math.min(bundle.getInt("item_quantity"), 10)) : 1;
+        levelToGen = Math.max(0, Math.min(bundle.getInt("level_to_gen"), 12));
         enchant_rarity = bundle.getInt("enchant_rarity");
         enchant_id = bundle.getInt("enchant_id");
         enchant_rarity = Math.max(0, Math.min(enchant_rarity, 4));
@@ -155,34 +136,18 @@ public class TestMissile extends TestGenerator {
         return id >= 0 && id < enchantments.length ? enchantments[id] : null;
     }
 
-    private static int maxEnchantmentSlots() {
-        int max = 0;
-        for (int category = 1; category <= 4; category++) {
-            max = Math.max(max, enchantmentList(category).length);
-        }
-        return max;
-    }
-
     static int clampEnchantSelection(int selection, int category) {
         return Math.max(0, Math.min(selection, enchantmentList(category).length - 1));
     }
 
-    private Class<? extends MissileWeapon>[] missileList(int t) {
-        switch (t) {
-            case 1:
-            default:
-                return (Class<? extends MissileWeapon>[]) Generator.Category.MIS_T1.classes.clone();
-            case 2:
-                return (Class<? extends MissileWeapon>[]) Generator.Category.MIS_T2.classes.clone();
-            case 3:
-                return (Class<? extends MissileWeapon>[]) Generator.Category.MIS_T3.classes.clone();
-            case 4:
-                return (Class<? extends MissileWeapon>[]) Generator.Category.MIS_T4.classes.clone();
-            case 5:
-                return (Class<? extends MissileWeapon>[]) Generator.Category.MIS_T5.classes.clone();
-            case 6:
-                return (Class<? extends MissileWeapon>[]) Generator.Category.MIS_T6.classes.clone();
-        }
+    @SuppressWarnings("unchecked")
+    static Class<? extends MissileWeapon>[] missileListForTier(int tier) {
+        int index = Math.max(0, Math.min(tier - 1, Generator.misTiers.length - 1));
+        return (Class<? extends MissileWeapon>[]) Generator.misTiers[index].classes.clone();
+    }
+
+    static int clampWeaponSelection(int selection, int itemCount) {
+        return itemCount <= 0 ? 0 : Math.max(0, Math.min(selection, itemCount - 1));
     }
 
     private String currentEnchName(Class<? extends Weapon.Enchantment> ench) {
@@ -197,28 +162,37 @@ public class TestMissile extends TestGenerator {
     }
 
     private int maxSlots(int t){
-        return missileList(t).length;
+        return missileListForTier(t).length;
     }
 
     private class SettingsWindow extends Window {
         private static final int WIDTH = 120;
         private static final int BTN_SIZE = 16;
         private static final int GAP = 2;
+        private static final int WEAPON_COLUMNS = 7;
+        private static final int ENCHANT_COLUMNS = 2;
+        private static final int ENCHANT_CELL_HEIGHT = 16;
         private OptionSlider o_tier;
         private OptionSlider o_level;
         private OptionSlider o_quantity;
         private OptionSlider o_enchant_rarity;
-        private OptionSlider o_enchant_id;
         private CheckBox c_curse;
         private RenderedTextBlock t_selectedMissile;
-        private RenderedTextBlock t_infoEnchant;
+        private Component weaponContent;
+        private Component enchantContent;
+        private ScrollPane weaponPane;
+        private ScrollPane enchantPane;
         private Class<? extends MissileWeapon>[] all;
-        private ArrayList<IconButton> iconButtons = new ArrayList<IconButton>();
+        private Class<? extends Weapon.Enchantment>[] enchantments;
+        private final ArrayList<SelectionCell> weaponCells = new ArrayList<>();
+        private final ArrayList<SelectionCell> enchantCells = new ArrayList<>();
         private RedButton b_create;
+        private int weaponPaneHeight;
+        private int enchantPaneHeight;
 
         private void createMissileArray() {
-            all = missileList(tier);
-            weapon_id = Math.max(0, Math.min(weapon_id, all.length - 1));
+            all = missileListForTier(tier);
+            weapon_id = clampWeaponSelection(weapon_id, all.length);
         }
 
         public SettingsWindow() {
@@ -228,24 +202,33 @@ public class TestMissile extends TestGenerator {
                 @Override
                 protected void onChange() {
                     tier = getSelectedValue();
-                    for(IconButton ib : iconButtons.toArray(new IconButton[0])){
-                        ib.destroy();
-                    }
-                    iconButtons.clear();
                     createMissileArray();
-                    createMissileImage(all);
-                    if (t_selectedMissile != null) {
-                        updateSelectedMissileText();
-                    }
+                    rebuildWeaponCells(true);
+                    updateSelectedMissileText();
                 }
             };
             o_tier.setSelectedValue(tier);
             add(o_tier);
             o_tier.setRect(0, GAP, WIDTH, 24);
-            createMissileImage(all);
+
+            weaponContent = new Component();
+            weaponPane = new ScrollPane(weaponContent) {
+                @Override
+                public void onClick(float x, float y) {
+                    int index = TestMelee.gridIndexAt(x - weaponGridLeft(), y, all.length,
+                            WEAPON_COLUMNS, BTN_SIZE, BTN_SIZE);
+                    if (index >= 0) {
+                        weapon_id = index;
+                        refreshWeaponSelection();
+                        updateSelectedMissileText();
+                    }
+                }
+            };
+            add(weaponPane);
+            rebuildWeaponCells(false);
 
             t_selectedMissile = PixelScene.renderTextBlock("", 6);
-            t_selectedMissile.text(Messages.get(TestMissile.class, "select", Messages.get(all[Math.min(weapon_id, all.length-1)], "name")));
+            t_selectedMissile.text(selectedMissileText());
             t_selectedMissile.maxWidth(WIDTH);
             add(t_selectedMissile);
 
@@ -267,34 +250,32 @@ public class TestMissile extends TestGenerator {
             o_quantity.setSelectedValue(item_quantity);
             add(o_quantity);
 
-            t_infoEnchant = PixelScene.renderTextBlock("", 6);
-            t_infoEnchant.text(enchantDesc());
-            add(t_infoEnchant);
-
             o_enchant_rarity = new OptionSlider(Messages.get(this, "enchant_rarity"), "0", "4", 0, 4) {
                 @Override
                 protected void onChange() {
                     enchant_rarity = getSelectedValue();
                     enchant_id = clampEnchantSelection(enchant_id, enchant_rarity);
-                    o_enchant_id.setSelectedValue(enchant_id);
-                    updateEnchantText();
+                    rebuildEnchantCells(true);
                 }
             };
             o_enchant_rarity.setSelectedValue(enchant_rarity);
             add(o_enchant_rarity);
 
-            int maxEnchantId = maxEnchantmentSlots() - 1;
-            o_enchant_id = new OptionSlider(Messages.get(this, "enchant_id"), "0",
-                    Integer.toString(maxEnchantId), 0, maxEnchantId) {
+            enchantContent = new Component();
+            enchantPane = new ScrollPane(enchantContent) {
                 @Override
-                protected void onChange() {
-                    enchant_id = clampEnchantSelection(getSelectedValue(), enchant_rarity);
-                    o_enchant_id.setSelectedValue(enchant_id);
-                    updateEnchantText();
+                public void onClick(float x, float y) {
+                    int index = TestMelee.gridIndexAt(x, y, enchantments.length,
+                            ENCHANT_COLUMNS, WIDTH / (float) ENCHANT_COLUMNS,
+                            ENCHANT_CELL_HEIGHT);
+                    if (index >= 0) {
+                        enchant_id = index;
+                        refreshEnchantSelection();
+                    }
                 }
             };
-            o_enchant_id.setSelectedValue(enchant_id);
-            add(o_enchant_id);
+            add(enchantPane);
+            rebuildEnchantCells(false);
 
             c_curse = new CheckBox(Messages.get(this, "curse")) {
                 @Override
@@ -317,67 +298,181 @@ public class TestMissile extends TestGenerator {
             layout();
         }
 
-        private void createMissileImage(Class<? extends MissileWeapon>[] all) {
-            float left;
-            float top = o_tier.bottom() + GAP;
-            int placed = 0;
-            int length = all.length;
-            int perRow = 7;
-            left = (WIDTH - BTN_SIZE * Math.min(length, perRow)) / 2f;
-            for (int i = 0; i < length; ++i) {
-                final int j = i;
-                IconButton btn = new IconButton() {
-                    @Override
-                    protected void onClick() {
-                        weapon_id = Math.min(maxSlots(tier)-1, j);
-                        updateSelectedMissileText();
-                        super.onClick();
-                    }
-                };
-                Image im = new ItemSprite(Reflection.newInstance(all[i]));
-                im.scale.set(1f);
-                btn.icon(im);
-                btn.setRect(left + Math.floorMod(placed, perRow) * BTN_SIZE, top+(int)(placed/perRow)*BTN_SIZE, BTN_SIZE, BTN_SIZE);
-                add(btn);
-                placed++;
-                if (placed % perRow == 0) {
-                    left = (WIDTH - BTN_SIZE * Math.min(length - placed, perRow)) / 2f;
-                }
-                iconButtons.add(btn);
+        private float weaponGridLeft() {
+            return (WIDTH - WEAPON_COLUMNS * BTN_SIZE) / 2f;
+        }
+
+        private void rebuildWeaponCells(boolean resetScroll) {
+            for (SelectionCell cell : weaponCells) cell.destroy();
+            weaponContent.clear();
+            weaponCells.clear();
+            for (int i = 0; i < all.length; i++) {
+                Image icon = new ItemSprite(Reflection.newInstance(all[i]));
+                icon.scale.set(1f);
+                SelectionCell cell = new SelectionCell(icon, null);
+                cell.setRect(weaponGridLeft() + (i % WEAPON_COLUMNS) * BTN_SIZE,
+                        (i / WEAPON_COLUMNS) * BTN_SIZE, BTN_SIZE, BTN_SIZE);
+                weaponContent.add(cell);
+                weaponCells.add(cell);
+            }
+            weaponContent.setRect(0, 0, WIDTH,
+                    Math.max(BTN_SIZE, TestMelee.gridContentHeight(all.length, WEAPON_COLUMNS, BTN_SIZE)));
+            refreshWeaponSelection();
+            if (resetScroll) weaponPane.scrollTo(0, 0);
+        }
+
+        private void rebuildEnchantCells(boolean resetScroll) {
+            enchantments = enchantmentList(enchant_rarity);
+            enchant_id = clampEnchantSelection(enchant_id, enchant_rarity);
+            for (SelectionCell cell : enchantCells) cell.destroy();
+            enchantContent.clear();
+            enchantCells.clear();
+            float cellWidth = WIDTH / (float) ENCHANT_COLUMNS;
+            for (int i = 0; i < enchantments.length; i++) {
+                Class<? extends Weapon.Enchantment> enchantment = enchantments[i];
+                String name = enchantment == null
+                        ? Messages.get(TestMelee.class, "null_enchant")
+                        : currentEnchName(enchantment);
+                SelectionCell cell = new SelectionCell(null, name);
+                cell.setRect((i % ENCHANT_COLUMNS) * cellWidth,
+                        (i / ENCHANT_COLUMNS) * ENCHANT_CELL_HEIGHT,
+                        cellWidth, ENCHANT_CELL_HEIGHT);
+                enchantContent.add(cell);
+                enchantCells.add(cell);
+            }
+            enchantContent.setRect(0, 0, WIDTH,
+                    Math.max(ENCHANT_CELL_HEIGHT, TestMelee.gridContentHeight(
+                            enchantments.length, ENCHANT_COLUMNS, ENCHANT_CELL_HEIGHT)));
+            refreshEnchantSelection();
+            if (resetScroll) {
+                enchantPane.setSize(enchantPane.width(), enchantPane.height());
+                enchantPane.scrollTo(0, 0);
             }
         }
 
-        private float iconGridBottom() {
-            return iconButtons.isEmpty() ? o_tier.bottom() : iconButtons.get(iconButtons.size() - 1).bottom();
-        }
-
         private void layout() {
+            float availableHeight = PixelScene.uiCamera.height - chrome.marginVer() - 2 * GAP;
+            weaponPaneHeight = 2 * BTN_SIZE;
+            enchantPaneHeight = PixelScene.uiCamera.height < 230 ? 2 * ENCHANT_CELL_HEIGHT
+                    : 3 * ENCHANT_CELL_HEIGHT;
+            float normalControlsHeight = 4 * 24 + 16 + t_selectedMissile.height() + 8 * GAP;
+            while (enchantPaneHeight > ENCHANT_CELL_HEIGHT
+                    && normalControlsHeight + weaponPaneHeight + enchantPaneHeight > availableHeight) {
+                enchantPaneHeight -= ENCHANT_CELL_HEIGHT;
+            }
+            boolean compact = normalControlsHeight + weaponPaneHeight + enchantPaneHeight > availableHeight;
+            if (compact) {
+                weaponPaneHeight = BTN_SIZE;
+                enchantPaneHeight = ENCHANT_CELL_HEIGHT;
+            }
+
             o_tier.setRect(0, GAP, WIDTH, 24);
-            t_selectedMissile.setPos(0, GAP + iconGridBottom());
-            o_level.setRect(0, t_selectedMissile.bottom() + GAP, WIDTH, 24);
-            o_quantity.setRect(0, o_level.bottom() + GAP, WIDTH, 24);
-            t_infoEnchant.setPos(0, GAP + o_quantity.bottom());
-            o_enchant_rarity.setRect(0, GAP + t_infoEnchant.bottom(), WIDTH, 24);
-            o_enchant_id.setRect(0, GAP + o_enchant_rarity.bottom(), WIDTH, 24);
-            c_curse.setRect(0, GAP + o_enchant_id.bottom(), WIDTH/2f - GAP/2f, 16);
+            float weaponPaneTop = o_tier.bottom() + GAP;
+            float selectedTop = weaponPaneTop + weaponPaneHeight + GAP;
+            // Keep the selected name unless even the compact layout cannot fit it.
+            t_selectedMissile.visible = !compact || 3 * 24 + 16 + t_selectedMissile.height()
+                    + 8 * GAP + weaponPaneHeight + enchantPaneHeight <= availableHeight;
+            t_selectedMissile.setPos(0, selectedTop);
+            if (compact) {
+                float controlsTop = t_selectedMissile.visible ? t_selectedMissile.bottom() + GAP : selectedTop;
+                o_level.setRect(0, controlsTop, WIDTH / 2f - GAP / 2f, 24);
+                o_quantity.setRect(WIDTH / 2f + GAP / 2f, controlsTop,
+                        WIDTH / 2f - GAP / 2f, 24);
+                o_enchant_rarity.setRect(0, o_level.bottom() + GAP, WIDTH, 24);
+            } else {
+                o_level.setRect(0, t_selectedMissile.bottom() + GAP, WIDTH, 24);
+                o_quantity.setRect(0, o_level.bottom() + GAP, WIDTH, 24);
+                o_enchant_rarity.setRect(0, o_quantity.bottom() + GAP, WIDTH, 24);
+            }
+            float enchantPaneTop = o_enchant_rarity.bottom() + GAP;
+            float actionsTop = enchantPaneTop + enchantPaneHeight + GAP;
+            c_curse.setRect(0, actionsTop, WIDTH/2f - GAP/2f, 16);
             b_create.setRect(WIDTH/2f+GAP/2f, c_curse.top(), WIDTH/2f - GAP/2f, 16);
-            resize(WIDTH, (int) (c_curse.bottom() + GAP));
+
+            resize(WIDTH, (int) Math.ceil(c_curse.bottom() + GAP));
+            weaponPane.setRect(0, weaponPaneTop, WIDTH, weaponPaneHeight);
+            enchantPane.setRect(0, enchantPaneTop, WIDTH, enchantPaneHeight);
         }
 
         private void updateSelectedMissileText() {
-            t_selectedMissile.text(Messages.get(TestMissile.class, "select", Messages.get(all[Math.min(weapon_id, all.length-1)], "name")));
+            t_selectedMissile.text(selectedMissileText());
+            refreshWeaponSelection();
             layout();
         }
 
-        private void updateEnchantText() {
-            t_infoEnchant.text(enchantDesc());
-            layout();
+        private String selectedMissileText() {
+            return Messages.get(TestMissile.class, "select",
+                    Messages.get(all[clampWeaponSelection(weapon_id, all.length)], "name"));
         }
 
-        private String enchantDesc() {
-            String key = "enchant_id_e" + enchant_rarity;
-            Class<? extends Weapon.Enchantment> ench = generateEnchant(enchant_rarity, enchant_id);
-            return Messages.get(TestMelee.class, key, (ench == null ? Messages.get(TestMelee.class, "null_enchant") : currentEnchName(ench)));
+        private void refreshWeaponSelection() {
+            for (int i = 0; i < weaponCells.size(); i++) {
+                weaponCells.get(i).selected(i == weapon_id);
+            }
+        }
+
+        private void refreshEnchantSelection() {
+            for (int i = 0; i < enchantCells.size(); i++) {
+                enchantCells.get(i).selected(i == enchant_id);
+            }
+        }
+
+        @Override
+        public void offset(int xOffset, int yOffset) {
+            super.offset(xOffset, yOffset);
+            refreshPanePositions();
+        }
+
+        @Override
+        public void onSafeInsetsChanged(RectF insets) {
+            super.onSafeInsetsChanged(insets);
+            refreshPanePositions();
+        }
+
+        private void refreshPanePositions() {
+            weaponPane.setPos(weaponPane.left(), weaponPane.top());
+            enchantPane.setPos(enchantPane.left(), enchantPane.top());
+        }
+
+        private class SelectionCell extends Component {
+            private final NinePatch background = Chrome.get(Chrome.Type.RED_BUTTON);
+            private final Image icon;
+            private final RenderedTextBlock label;
+
+            private SelectionCell(Image icon, String text) {
+                this.icon = icon;
+                label = text == null ? null : PixelScene.renderTextBlock(text, 6);
+                add(background);
+                if (icon != null) add(icon);
+                if (label != null) add(label);
+            }
+
+            private void selected(boolean value) {
+                background.resetColor();
+                background.alpha(value ? 1f : 0.45f);
+                if (label != null) {
+                    if (value) label.hardlight(Window.TITLE_COLOR);
+                    else label.resetColor();
+                }
+            }
+
+            @Override
+            protected void layout() {
+                background.x = x;
+                background.y = y;
+                background.size(width, height);
+                if (icon != null) {
+                    icon.x = x + (width - icon.width()) / 2f;
+                    icon.y = y + (height - icon.height()) / 2f;
+                    PixelScene.align(icon);
+                }
+                if (label != null) {
+                    label.maxWidth((int) width - 4);
+                    label.setPos(x + (width - label.width()) / 2f,
+                            y + (height - label.height()) / 2f);
+                    PixelScene.align(label);
+                }
+            }
         }
     }
 }

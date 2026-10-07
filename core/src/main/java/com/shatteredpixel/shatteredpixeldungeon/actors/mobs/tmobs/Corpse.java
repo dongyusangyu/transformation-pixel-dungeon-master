@@ -17,11 +17,16 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.TowerBoss;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.tmobs.CorpseSprite;
+import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
 public class Corpse extends Mob {
+	private static final String TOWER_ATTACKS = "tower_corpse_attacks";
+	static final int TOWER_ATTACK_LIFETIME = 50;
+	private int towerAttacks;
 	private boolean deathRecorded;
 
 	private enum HealingDamage {
@@ -79,6 +84,49 @@ public class Corpse extends Mob {
 			deathRecorded = true;
 			Badges.validateCorpseSlain();
 		}
+	}
+
+	@Override
+    protected void completePhysicalAttack(Char target, boolean hit) {
+        super.completePhysicalAttack(target, hit);
+        if (TowerBoss.towerRulesActive() && target != null && isAlive()) {
+            towerAttacks = Math.min(TOWER_ATTACK_LIFETIME, towerAttacks + 1);
+		}
+	}
+
+    @Override
+    protected boolean doAttack(Char target) {
+        boolean completed = super.doAttack(target);
+        if (completed) finishTowerAttack();
+        return completed;
+    }
+
+    @Override
+    public void onAttackComplete() {
+        super.onAttackComplete();
+        finishTowerAttack();
+    }
+
+    private void finishTowerAttack() {
+        if (TowerBoss.towerRulesActive() && isAlive()
+                && attacksUntilTowerExpiry(towerAttacks) == 0) die(null);
+    }
+
+	static int attacksUntilTowerExpiry(int attacks) {
+		return Math.max(0, TOWER_ATTACK_LIFETIME - attacks);
+	}
+
+	@Override
+	public void storeInBundle(Bundle bundle) {
+		super.storeInBundle(bundle);
+		bundle.put(TOWER_ATTACKS, towerAttacks);
+	}
+
+	@Override
+	public void restoreFromBundle(Bundle bundle) {
+		super.restoreFromBundle(bundle);
+		towerAttacks = Math.max(0, Math.min(TOWER_ATTACK_LIFETIME,
+				bundle.getInt(TOWER_ATTACKS)));
 	}
 
 }

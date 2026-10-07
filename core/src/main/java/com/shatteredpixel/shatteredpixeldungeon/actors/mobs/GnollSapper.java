@@ -130,6 +130,7 @@ public class GnollSapper extends Mob {
 	@Override
 	protected boolean act() {
 		if (throwingRockFromPos != -1){
+			TargetedCell.clear(this);
 
 			boolean attacked = Dungeon.level.map[throwingRockFromPos] == Terrain.MINE_BOULDER;
 
@@ -199,13 +200,14 @@ public class GnollSapper extends Mob {
 						throwingRockToPos = aim.collisionPos;
 
 						Ballistica warnPath = new Ballistica(aim.sourcePos, aim.collisionPos, Ballistica.STOP_SOLID);
+						float warningDelay = GameMath.gate(TICK, (int)Math.ceil(enemy.cooldown()), 3*TICK);
 						for (int i : warnPath.subPath(0, warnPath.dist)){
-							sprite.parent.add(new TargetedCell(i, 0xFF0000));
+							sprite.parent.add(new TargetedCell(i, 0xFF0000, warningDelay).ownedBy(GnollSapper.this));
 						}
 
 						Dungeon.hero.interrupt();
 						abilityCooldown = Random.NormalIntRange(4, 6);
-						spend(GameMath.gate(TICK, (int)Math.ceil(enemy.cooldown()), 3*TICK));
+						spend(warningDelay);
 						return true;
 					} else if (GnollGeomancer.prepRockFallAttack(enemy, GnollSapper.this, 2, true)) {
 						lastAbilityWasRockfall = true;

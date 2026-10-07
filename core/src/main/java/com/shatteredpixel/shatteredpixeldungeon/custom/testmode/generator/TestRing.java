@@ -66,6 +66,10 @@ public class TestRing extends TestGenerator {
     private static final int WAND_CAT = 1;
     private static final String AC_SETTING = "setting";
 
+    private static int previewIconForWand(Class<? extends Wand> wandClass) {
+        return Wand.randomModeIconForClass(wandClass);
+    }
+
     @Override
     public void execute(Hero hero, String action) {
         super.execute(hero, action);
@@ -249,8 +253,10 @@ public class TestRing extends TestGenerator {
                     category = getSelectedValue();
                     selected = 0;
                     for (IconButton ib : iconButtonsList.toArray(new IconButton[0])) {
+                        remove(ib);
                         ib.destroy();
                     }
+                    iconButtonsList.clear();
                     createImage();
                     layout();
                 }
@@ -324,7 +330,7 @@ public class TestRing extends TestGenerator {
             int firstRow = (length % 2 == 0 ? length / 2 : (length / 2 + 1));
             for (int i = 0; i < length; ++i) {
                 final int j = i;
-                IconButton btn = new IconButton() {
+                PreviewButton btn = new PreviewButton() {
                     @Override
                     protected void onClick() {
                         selected = Math.min(j,total(category)-1);
@@ -333,15 +339,15 @@ public class TestRing extends TestGenerator {
                     }
                 };
                 if (category == RING_CAT) {
-                    Image im = new Image(Assets.Sprites.ITEM_ICONS);
-                    im.frame(ItemSpriteSheet.Icons.film.get(Objects.requireNonNull(Reflection.newInstance(ringList.get(i))).icon));
-                    im.scale.set(1.6f);
+                    Ring ring = Objects.requireNonNull(Reflection.newInstance(ringList.get(i)));
+                    ItemSprite im = new ItemSprite(ring);
                     btn.icon(im);
+                    btn.typeIcon(ring.icon);
                 } else if (category == WAND_CAT) {
                     ItemSprite im = new ItemSprite(Objects.requireNonNull(
                             Reflection.newInstance(wandList.get(i))));
-                    im.scale.set(0.9f);
                     btn.icon(im);
+                    btn.typeIcon(previewIconForWand(wandList.get(i)));
                 }
 
                 if (i < firstRow) {
@@ -354,6 +360,27 @@ public class TestRing extends TestGenerator {
                 add(btn);
                 placed++;
                 iconButtonsList.add(btn);
+            }
+        }
+
+        private class PreviewButton extends IconButton {
+            private Image typeIcon;
+
+            void typeIcon(int frame) {
+                typeIcon = new Image(Assets.Sprites.ITEM_ICONS);
+                typeIcon.frame(ItemSpriteSheet.Icons.film.get(frame));
+                add(typeIcon);
+                layout();
+            }
+
+            @Override
+            protected void layout() {
+                super.layout();
+                if (typeIcon != null) {
+                    typeIcon.x = x + width - typeIcon.width();
+                    typeIcon.y = y + height - typeIcon.height();
+                    PixelScene.align(typeIcon);
+                }
             }
         }
 

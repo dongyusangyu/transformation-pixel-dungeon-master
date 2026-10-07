@@ -375,7 +375,7 @@ public class CursedWand {
 		public boolean valid(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 			//we have this limit atm because some wands are coded to depend on their fx logic
 			// and chaos elementals trigger the effect directly, with no FX first
-			return super.valid(origin, user, bolt, positiveOnly) && user instanceof Hero;
+			return super.valid(origin, user, bolt, positiveOnly) && origin instanceof Wand;
 		}
 
 		@Override
@@ -388,6 +388,7 @@ public class CursedWand {
 
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
+			if (!(origin instanceof Wand)) return false;
 			if (wand == null){
 				wand = (Wand)Generator.randomUsingDefaults(Generator.Category.WAND);
 			}
@@ -905,9 +906,10 @@ public class CursedWand {
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 
 			ArrayList<Char> affectedChars = new ArrayList<>();
-			if (cone == null && Actor.findChar(bolt.collisionPos) != null){
+			if (cone == null){
 				//cone may be null in cases like chaos elemental melee
-				affectedChars.add(Actor.findChar(bolt.collisionPos));
+				Char target = Actor.findChar(bolt.collisionPos);
+				if (target != null) affectedChars.add(target);
 			} else {
 				for (Integer cell : cone.cells){
 					if (cell == user.pos) {
@@ -1172,11 +1174,24 @@ public class CursedWand {
 
 	public static class RandomTransmogrify extends CursedEffect {
 
+		private static boolean protectedOrigin(Item origin) {
+			return origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow
+					|| origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun
+					|| origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki
+					|| origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff
+					|| origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger
+					|| origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing
+					|| origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon
+					|| origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon
+						&& ((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon) origin).crystalRingOwner() != null;
+		}
+
 		@Override
 		public boolean valid(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 			if (positiveOnly){
 				return true;
-			} else if (origin == null || user != Dungeon.hero || !Dungeon.hero.belongings.contains(origin)){
+			} else if (origin == null || protectedOrigin(origin) || user != Dungeon.hero
+					|| Dungeon.hero == null || !Dungeon.hero.belongings.contains(origin)){
 				return false;
 			} else {
 				return true;
@@ -1192,10 +1207,17 @@ public class CursedWand {
 			}
 
 			//skips this effect if there is no item to transmogrify
-			if (origin == null || user != Dungeon.hero || !Dungeon.hero.belongings.contains(origin)){
+			if (origin == null || protectedOrigin(origin) || user != Dungeon.hero
+					|| Dungeon.hero == null || !Dungeon.hero.belongings.contains(origin)){
 				return false;
 			}
-			origin.detach(Dungeon.hero.belongings.backpack);
+			if (origin.isEquipped(Dungeon.hero) && origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem) {
+				boolean removed = ((com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem) origin)
+						.doUnequipForTransformation(Dungeon.hero);
+				if (!removed) return false;
+			} else if (origin.detachAll(Dungeon.hero.belongings.backpack) == null) {
+				return false;
+			}
 			Item result;
 			do {
 				result = Generator.randomUsingDefaults(Random.oneOf(Generator.Category.WEAPON, Generator.Category.ARMOR,
@@ -1238,9 +1260,9 @@ public class CursedWand {
 	public static class SuperNova extends CursedEffect {
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
-			SuperNovaTracker nova = Buff.append(Dungeon.hero, SuperNovaTracker.class);
-			nova.pos = bolt.collisionPos;
-			nova.harmsAllies = !positiveOnly;
+			SuperNovaTracker nova = new SuperNovaTracker();
+			nova.arm(bolt.collisionPos, !positiveOnly);
+			nova.attachTo(Dungeon.hero);
 			if (positiveOnly){
 				GLog.p(Messages.get(CursedWand.class, "supernova_positive"));
 			} else {
@@ -1256,7 +1278,7 @@ public class CursedWand {
 		@Override
 		public boolean valid(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 			//can't happen on floors where chasms aren't allowed
-			if( Dungeon.bossLevel() || Dungeon.depth > 25 || Dungeon.branch != 0){
+			if( Dungeon.bossLevel() || Dungeon.depth <= 0 || Dungeon.depth > 25 || Dungeon.branch != 0){
 				return false;
 			}
 			return true;

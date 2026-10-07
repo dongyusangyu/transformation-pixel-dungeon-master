@@ -95,6 +95,7 @@ public final class ShadowCaster {
 		} else {
 			roundingAtDist = rounding[distance];
 		}
+		int mapHeight = fov.length / w;
 		
 		//calculations are offset by 0.5 because FOV is coming from the center of the source cell
 		
@@ -112,13 +113,6 @@ public final class ShadowCaster {
 			else                end = Math.min( roundingAtDist[row],
 			                                    (int)Math.ceil((row + 0.5) * rSlope - 0.499));
 			
-			//coordinates of source
-			int cell = x + y*w;
-			
-			//plus coordinates of current cell (including mirroring in x, y, and x=y)
-			if (mXY)    cell += mX*start*w + mY*row;
-			else        cell += mX*start + mY*row*w;
-			
 			//for each column in this row, which
 			for (col = start; col <= end; col++){
 
@@ -129,9 +123,15 @@ public final class ShadowCaster {
 					break;
 				}
 				
-				fov[cell] = true;
-				
-				if (blocking[cell]){
+				int cellX = mXY ? x + mY * row : x + mX * col;
+				int cellY = mXY ? y + mX * col : y + mY * row;
+				boolean onMap = cellX >= 0 && cellX < w && cellY >= 0 && cellY < mapHeight;
+				int cell = onMap ? cellX + cellY * w : -1;
+				boolean isBlocking = !onMap || cellX == 0 || cellX == w - 1
+						|| cellY == 0 || cellY == mapHeight - 1 || blocking[cell];
+				if (onMap) fov[cell] = true;
+
+				if (isBlocking){
 					if (!inBlocking){
 						inBlocking = true;
 						
@@ -154,9 +154,6 @@ public final class ShadowCaster {
 						lSlope = (col - 0.5) / (row - 0.5);
 					}
 				}
-				
-				if (!mXY)   cell += mX;
-				else        cell += mX*w;
 				
 			}
 			

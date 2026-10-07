@@ -24,22 +24,15 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Web;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.custom.messages.M;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
-import com.shatteredpixel.shatteredpixeldungeon.effects.particles.FlameParticle;
-import com.shatteredpixel.shatteredpixeldungeon.effects.particles.LeafParticle;
-import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SacrificialParticle;
-import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShaftParticle;
-import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SnowParticle;
-import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SparkParticle;
-import com.shatteredpixel.shatteredpixeldungeon.effects.particles.WebParticle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
-import com.shatteredpixel.shatteredpixeldungeon.sprites.GooSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.watabou.noosa.Image;
+import com.watabou.noosa.ColorBlock;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -62,30 +55,59 @@ public class BlobsEmitter extends TestItem {
 //            new Speck().image(Speck.HEALING)
 //    ));
 
+    private static int previewColor(Class<? extends Blob> blobClass) {
+        if (blobClass == Electricity.class) return 0xB8EAFF;
+        if (blobClass == Fire.class) return 0xEE7722;
+        if (blobClass == Foliage.class) return 0xD9F6B1;
+        if (blobClass == Freezing.class) return 0xBBE8FF;
+        if (blobClass == GooWarn.class) return 0xCF6750;
+        if (blobClass == Regrowth.class) return 0x72D676;
+        if (blobClass == SacrificialFire.class) return 0x4488EE;
+        if (blobClass == Web.class) return 0xCCCCCC;
+        if (blobClass == ToxicGas.class) return 0x50FF60;
+        if (blobClass == CorrosiveGas.class) return 0xAAAAAA;
+        if (blobClass == ConfusionGas.class) return 0x8900FF;
+        if (blobClass == ParalyticGas.class) return 0xFFFF66;
+        if (blobClass == StenchGas.class) return 0x003300;
+        if (blobClass == StormCloud.class) return 0x8AD8D8;
+        if (blobClass == Inferno.class) return 0xEE7722;
+        if (blobClass == Blizzard.class) return 0xFFFFFF;
+        if (blobClass == SmokeScreen.class) return 0x000000;
+        return -1;
+    }
+
     private static Image blobImage(int blobIndex) {
+        Image image;
         switch (blobIndex) {
-            case 0: return new Speck().image(Speck.BUBBLE);
-            case 1: return new Speck().image(Speck.BLIZZARD);
-            case 2: return new Speck().image(Speck.CONFUSION);
-            case 3: return new Speck().image(Speck.CORROSION);
-            case 4: return new SparkParticle();
-            case 5: return new FlameParticle();
-            case 6: return new ShaftParticle();
-            case 7: return new SnowParticle();
-            case 8: return new GooSprite.GooParticle();
-            case 9: return new Speck().image(Speck.INFERNO);
-            case 10: return new Speck().image(Speck.PARALYSIS);
-            case 11: return new LeafParticle();
-            case 12: return new SacrificialParticle();
-            case 13: return new Speck().image(Speck.SMOKE);
-            case 14: return new Speck().image(Speck.STENCH);
-            case 15: return new Speck().image(Speck.STORM);
-            case 16: return new Speck().image(Speck.TOXIC);
-            case 17: return new Speck().image(Speck.QUESTION);
-            case 18: return new Speck().image(Speck.HEALING);
-            case 19: return new WebParticle();
-            default: return new Speck().image(Speck.BUBBLE);
+            case 0: image = new Speck().image(Speck.BUBBLE); break;
+            case 1: image = new Speck().image(Speck.BLIZZARD); break;
+            case 2: image = new Speck().image(Speck.CONFUSION); break;
+            case 3: image = new Speck().image(Speck.CORROSION); break;
+            case 4: image = new Speck().image(Speck.LIGHT); break;
+            case 5: image = new Speck().image(Speck.JET); break;
+            case 6: image = new Speck().image(Speck.LIGHT); break;
+            case 7: image = new Speck().image(Speck.STAR); break;
+            case 8: image = new Speck().image(Speck.BUBBLE); break;
+            case 9: image = new Speck().image(Speck.INFERNO); break;
+            case 10: image = new Speck().image(Speck.PARALYSIS); break;
+            case 11: image = new Speck().image(Speck.STAR); break;
+            case 12: image = new Speck().image(Speck.JET); break;
+            case 13: image = new Speck().image(Speck.SMOKE); break;
+            case 14: image = new Speck().image(Speck.STENCH); break;
+            case 15: image = new Speck().image(Speck.STORM); break;
+            case 16: image = new Speck().image(Speck.TOXIC); break;
+            case 17: image = new Speck().image(Speck.QUESTION); break;
+            case 18: image = new Speck().image(Speck.HEALING); break;
+            case 19: image = new Speck().image(Speck.WOOL); break;
+            default: image = new Speck().image(Speck.BUBBLE); break;
         }
+        restorePreviewColor(image, blobIndex);
+        return image;
+    }
+
+    private static void restorePreviewColor(Image image, int blobIndex) {
+        int color = previewColor(blobs.get(blobIndex));
+        if (color >= 0) image.hardlight(color);
     }
 
     private static int index = 0;
@@ -156,10 +178,29 @@ public class BlobsEmitter extends TestItem {
         private class BlobButton extends IconButton {
 
             private int blobIndex;
+            private ColorBlock backdrop;
 
             public BlobButton(int blobIndex) {
                 this.blobIndex = blobIndex;
                 icon(blobImage(blobIndex));
+                backdrop = new ColorBlock(16, 16, blobs.get(blobIndex) == SmokeScreen.class
+                        ? 0xFFB8B8B8 : 0xFF303238);
+                addToBack(backdrop);
+            }
+
+            @Override
+            protected void layout() {
+                super.layout();
+                if (backdrop != null) {
+                    backdrop.x = x + (width - 16) / 2f;
+                    backdrop.y = y + (height - 16) / 2f;
+                }
+            }
+
+            @Override
+            protected void onPointerUp() {
+                super.onPointerUp();
+                restorePreviewColor(icon, blobIndex);
             }
 
             @Override

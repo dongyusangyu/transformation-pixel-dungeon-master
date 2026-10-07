@@ -16,8 +16,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Rankings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
-import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ExitButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
@@ -58,8 +59,8 @@ public class HeroHallScene extends PixelScene {
 		float width = screenWidth - insets.left - insets.right;
 		float height = screenHeight - insets.top - insets.bottom;
 
-		ItemSprite crown = new ItemSprite(ItemSpriteSheet.CROWN, null);
-		IconTitle title = new IconTitle(crown, Messages.get(this, "title"));
+		ItemSprite hallIcon = new ItemSprite(EXItemSpriteSheet.HERO_HALL);
+		IconTitle title = new IconTitle(hallIcon, Messages.get(this, "title"));
 		title.setSize(200, 0);
 		title.setPos(
 				insets.left + (width - title.reqWidth()) / 2f,
@@ -75,7 +76,7 @@ public class HeroHallScene extends PixelScene {
 				ShatteredPixelDungeon.switchNoFade(RankingsScene.class);
 			}
 		};
-		normalRankings.icon(new ItemSprite(ItemSpriteSheet.CROWN, null));
+		normalRankings.icon(Icons.get(Icons.RANKINGS));
 		float buttonHeight = NAV_BUTTON_HEIGHT;
 		float buttonWidth = normalRankings.reqWidth() + 6;
 		normalRankings.setRect(

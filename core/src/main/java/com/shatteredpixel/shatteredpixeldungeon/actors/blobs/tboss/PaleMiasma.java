@@ -8,6 +8,7 @@ import com.watabou.utils.Bundle;
 public class PaleMiasma extends PlagueMiasma {
     private static final String DECAY_PARITY = "decay_parity";
     private boolean decayParity;
+    private transient boolean suppressExternalClearNotification;
 
     @Override
     protected int particleColor() {
@@ -29,14 +30,23 @@ public class PaleMiasma extends PlagueMiasma {
     public void clear(int cell) {
         int removed = cur != null && cell >= 0 && cell < cur.length ? cur[cell] : 0;
         super.clear(cell);
-        notifyExplicitClear(removed);
+        if (!suppressExternalClearNotification) notifyExplicitClear(removed);
     }
 
     @Override
     public void fullyClear() {
         int removed = volume;
         super.fullyClear();
-        notifyExplicitClear(removed);
+        if (!suppressExternalClearNotification) notifyExplicitClear(removed);
+    }
+
+    public void clearForPreludeMigration() {
+        suppressExternalClearNotification = true;
+        try {
+            fullyClear();
+        } finally {
+            suppressExternalClearNotification = false;
+        }
     }
 
     private static void notifyExplicitClear(int removedVolume) {

@@ -36,9 +36,11 @@ public class HealthBar extends Component {
 	private ColorBlock Bg;
 	private ColorBlock Shld;
 	private ColorBlock Hp;
+	private ColorBlock Dot;
 	
 	private float health;
 	private float shield;
+	protected float incomingDOT;
 	
 	@Override
 	protected void createChildren() {
@@ -50,6 +52,9 @@ public class HealthBar extends Component {
 		
 		Hp = new ColorBlock( 1, 1, COLOR_HP );
 		add( Hp );
+
+		Dot = new ColorBlock(1, 1, 0x80000000);
+		add(Dot);
 		
 		height = HEIGHT;
 	}
@@ -57,25 +62,37 @@ public class HealthBar extends Component {
 	@Override
 	protected void layout() {
 		
-		Bg.x = Shld.x = Hp.x = x;
-		Bg.y = Shld.y = Hp.y = y;
+		Bg.x = Shld.x = Hp.x = Dot.x = x;
+		Bg.y = Shld.y = Hp.y = Dot.y = y;
 		
 		Bg.size( width, height );
 		
 		//logic here rounds up to the nearest pixel
 		float pixelWidth = width;
 		if (camera() != null) pixelWidth *= camera().zoom;
+		if (pixelWidth <= 0) pixelWidth = 1;
 		Shld.size( width * (float)Math.ceil(shield * pixelWidth)/pixelWidth, height );
 		Hp.size( width * (float)Math.ceil(health * pixelWidth)/pixelWidth, height );
+		float dotFraction = clampDamageFraction(health, incomingDOT);
+		float dotWidth = width * (float)Math.ceil(dotFraction * pixelWidth) / pixelWidth;
+		dotWidth = Math.min(Hp.width(), dotWidth);
+		Dot.size(dotWidth, height);
+		Dot.x = x + Hp.width() - dotWidth;
+		Dot.visible = dotWidth > 0;
 	}
 	
 	public void level( float value ) {
-		level( value, 0f );
+		level( value, 0f, 0f );
 	}
 
 	public void level( float health, float shield ){
+		level(health, shield, 0f);
+	}
+
+	public void level( float health, float shield, float incomingDOT ){
 		this.health = health;
 		this.shield = shield;
+		this.incomingDOT = Math.max(0f, incomingDOT);
 		layout();
 	}
 
@@ -83,7 +100,15 @@ public class HealthBar extends Component {
 		float health = c.HP;
 		float shield = c.shielding();
 		float max = Math.max(health+shield, c.HT);
+		if (max <= 0) {
+			level(0, 0, 0);
+		} else {
+			level(health/max, (health+shield)/max,
+					c.estimatedTotalDOTDamage()/max);
+		}
+	}
 
-		level(health/max, (health+shield)/max);
+	static float clampDamageFraction(float healthFraction, float damageFraction) {
+		return Math.max(0f, Math.min(Math.max(0f, healthFraction), damageFraction));
 	}
 }

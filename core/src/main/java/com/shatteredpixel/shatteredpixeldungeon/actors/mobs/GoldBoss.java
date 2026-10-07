@@ -385,17 +385,19 @@ public abstract class GoldBoss extends Mob {
                 if(curseUp==0){
                     yell(Messages.get(this, "curse"));
                 }
+                TargetedCell.clear(this);
                 curseUp++;
                 PathFinder.buildDistanceMap(pos, BArray.not( Dungeon.level.solid, null ), 2 );
                 for (int i = 0; i < PathFinder.distance.length; i++) {
                     if (PathFinder.distance[i] < Integer.MAX_VALUE) {
-                        sprite.parent.addToBack(new TargetedCell(i, 0xFF0000));
+                        sprite.parent.addToBack(new TargetedCell(i, 0xFF0000).ownedBy(this));
                     }
                 }
                 spend( 1f );
                 return true;
             }
             if(curseUp==2){
+                TargetedCell.clear(this);
                 Buff.affect(this, SheepCurseCooldown.class,20);
                 curseUp=0;
                 yell(Messages.get(this, "cursedo"));

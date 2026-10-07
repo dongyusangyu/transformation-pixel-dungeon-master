@@ -69,6 +69,10 @@ public class ScrollOfTeleportation extends Scroll {
 	}
 	
 	public static boolean teleportToLocation(Char ch, int pos){
+		if (!Dungeon.level.insideMap(pos) || (Dungeon.level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel
+				&& !((com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel) Dungeon.level).allowsTeleportCell(ch, pos))) {
+			return false;
+		}
 		PathFinder.buildDistanceMap(pos, BArray.or(Dungeon.level.passable, Dungeon.level.avoid, null));
 		if (PathFinder.distance[ch.pos] == Integer.MAX_VALUE
 				|| (!Dungeon.level.passable[pos] && !Dungeon.level.avoid[pos])
@@ -138,6 +142,9 @@ public class ScrollOfTeleportation extends Scroll {
 	}
 	
 	public static boolean teleportPreferringUnseen( Hero hero ){
+		if (Dungeon.level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel) {
+			return teleportChar(hero);
+		}
 		
 		if (!(Dungeon.level instanceof RegularLevel)){
 			return teleportInNonRegularLevel( hero, true );

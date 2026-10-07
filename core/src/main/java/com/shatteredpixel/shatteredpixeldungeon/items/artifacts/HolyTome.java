@@ -405,6 +405,17 @@ public class HolyTome extends Artifact {
 		}
 
 		@Override
+		public Char actionTarget() {
+			return isActionInProgress() ? QuickSlotButton.lastTarget : null;
+		}
+
+		@Override
+		public int actionTargetCell() {
+			Char target = actionTarget();
+			return target == null ? -1 : QuickSlotButton.autoAim(target, HolyTome.this);
+		}
+
+		@Override
 		public boolean canHandleClickWhileInProgress() {
 			return true;
 		}

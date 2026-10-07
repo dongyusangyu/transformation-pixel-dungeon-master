@@ -11,14 +11,20 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightEquipmentSeal;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightConsumedProtection;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightDegradeLease;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightMagicLease;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightOverburden;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightPotionPressure;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightPressure;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightTalentSeal;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.MailArmor;
@@ -27,7 +33,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.ScaleArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Brimstone;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing;
 import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
@@ -43,10 +51,12 @@ import com.watabou.utils.Random;
 import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.function.IntPredicate;
 
 /**
  * The tower's famine rider. Its combat panel is driven by a private random
@@ -56,13 +66,15 @@ public class HungerKnight extends TowerBoss {
 
     public enum Phase { AWAKENING, DEPLETION, EXHAUSTION }
     public enum Adaptation { NONE, ATTACK, MAGIC, EFFECT, RESOURCE, SPELL, ASSIST, OTHER }
-    enum Skill { NONE, HEAVY, THRUST, QUAKE, COMBO }
+    enum Skill { NONE, HEAVY, THRUST, QUAKE, COMBO, PULL }
     private enum Transition { NONE, ARMED }
 
     public static final int FINAL_DAMAGE_CAP = 150;
     public static final int FIRST_LOCK_HP = 1000;
     public static final int SECOND_LOCK_HP = 500;
-    private static final int[] EQUIPMENT_LEVEL_WEIGHTS = {5, 10, 15, 20, 25, 25};
+    private static final int[] EQUIPMENT_LEVEL_WEIGHTS = {0, 0, 15, 20, 25};
+    private static final int EQUIPMENT_LEVEL_WEIGHT_TOTAL = 60;
+    private static final int LEGACY_MAX_EQUIPMENT_LEVEL = 5;
 
     private static final long EQUIPMENT_SALT = 0x48554E4745524B4EL;
     private static final String WEAPON = "weapon";
@@ -101,6 +113,10 @@ public class HungerKnight extends TowerBoss {
     private static final String THROWN_RESISTANCE_HITS = "thrown_resistance_hits";
     private static final String RED_HUNGER_REMAINDER = "red_hunger_remainder";
     private static final String SKILL_MARKED_TARGETS = "skill_marked_targets";
+    private static final String PENDING_THRUST_ATTACK_COUNT = "pending_thrust_attack_count";
+    private static final String PENDING_PULL_CELL = "pending_pull_cell";
+    private static final String PULL_COOLDOWN_UNTIL = "pull_cooldown_until";
+    private static final String THIRD_PHASE_CLEANUP_DONE = "third_phase_cleanup_done";
 
     private Weapon weapon;
     private Armor armor;
@@ -123,10 +139,15 @@ public class HungerKnight extends TowerBoss {
     private boolean noticeAnnounced;
     private Skill pendingSkill = Skill.NONE;
     private int[] pendingCells = new int[0];
+    private transient ArrayList<TargetedCell> pendingWarnings = new ArrayList<>();
     private int pendingTargetId = -1;
     private int pendingTargetCell = -1;
     private int pendingTurns;
     private boolean pendingPaused;
+    private int pendingThrustAttackCount = 2;
+    private int pendingPullCell = -1;
+    private float pullCooldownUntil;
+    private boolean thirdPhaseCleanupDone;
     private int heavyCooldown;
     private int thrustCooldown;
     private int quakeCooldown;
@@ -184,6 +205,7 @@ public class HungerKnight extends TowerBoss {
     private void enterPhase(Phase entered) {
         Hero hero = Dungeon.hero;
         if (hero == null) return;
+        HungerKnightPotionPressure.release(hero, id());
         HungerKnightPressure.acquire(hero, id());
         if (entered == Phase.AWAKENING) {
             HungerKnightEquipmentSeal.attach(hero, id());
@@ -191,7 +213,11 @@ public class HungerKnight extends TowerBoss {
             HungerKnightEquipmentSeal.release(hero, id());
             HungerKnightOverburden.attach(hero, id());
         }
-        if (entered == Phase.EXHAUSTION) HungerKnightMagicLease.acquire(hero, id());
+        if (entered != Phase.AWAKENING) acquirePlayerSideMagicLeases();
+        if (entered == Phase.EXHAUSTION) {
+            HungerKnightDegradeLease.acquire(hero, id());
+            clearArenaMobsOnce();
+        }
         selectPhaseTalents(entered.ordinal() + 1);
         adaptationActions = 0;
         applyAdaptationOpening();
@@ -212,7 +238,9 @@ public class HungerKnight extends TowerBoss {
             HungerKnightEquipmentSeal.release(hero, id());
             HungerKnightOverburden.attach(hero, id());
         }
-        if (phase == Phase.EXHAUSTION) HungerKnightMagicLease.acquire(hero, id());
+        if (phase != Phase.AWAKENING) acquirePlayerSideMagicLeases();
+        if (phase == Phase.EXHAUSTION) HungerKnightDegradeLease.acquire(hero, id());
+        if (phase == Phase.EXHAUSTION) clearArenaMobsOnce();
     }
 
     private void selectPhaseTalents(int tier) {
@@ -242,6 +270,11 @@ public class HungerKnight extends TowerBoss {
             seal.add(normal);
             sealedTalentNames.add(normal.name());
             adaptation = adaptationFor(normal.type());
+            if (adaptation == Adaptation.SPELL) {
+                long rollSeed = mix64(Dungeon.seed ^ ((long) Dungeon.depth << 32)
+                        ^ id() ^ ((long) tier << 48) ^ 0x5350454C4CL);
+                adaptation = spellAdaptationForRoll((int) Math.floorMod(rollSeed, 6));
+            }
         } else {
             adaptation = Adaptation.NONE;
         }
@@ -304,18 +337,14 @@ public class HungerKnight extends TowerBoss {
         return seal.attachTo(hero) ? seal : null;
     }
 
-    private static Adaptation adaptationFor(Talent.TalentType type) {
+    static Adaptation adaptationFor(Talent.TalentType type) {
         if (type == null) return Adaptation.NONE;
         try { return Adaptation.valueOf(type.name()); }
         catch (IllegalArgumentException ignored) { return Adaptation.OTHER; }
     }
 
     private void applyAdaptationOpening() {
-        if (adaptation == Adaptation.EFFECT) {
-            Buff.affect(this, Barrier.class).setShield(30);
-        } else if (adaptation == Adaptation.OTHER) {
-            Buff.affect(this, Bless.class, 5f);
-        }
+        ensureEquipment();
     }
 
     private void finishBossAction() {
@@ -324,16 +353,6 @@ public class HungerKnight extends TowerBoss {
         if (heavyCooldown > 0) heavyCooldown--;
         if (thrustCooldown > 0) thrustCooldown--;
         if (quakeCooldown > 0) quakeCooldown--;
-        if (adaptation == Adaptation.EFFECT && adaptationActions % 30 == 0) {
-            Buff.affect(this, Barrier.class).setShield(30);
-        } else if (adaptation == Adaptation.SPELL && adaptationActions % 20 == 0) {
-            Buff.affect(this, Adrenaline.class, 5f);
-        } else if (adaptation == Adaptation.ASSIST && adaptationActions % 40 == 0) {
-            int ceiling = phase == Phase.AWAKENING ? HT
-                    : phase == Phase.DEPLETION ? FIRST_LOCK_HP : SECOND_LOCK_HP;
-            int missing = Math.max(0, ceiling - HP);
-            HP = Math.min(ceiling, HP + Math.min(100, Math.max(1, Math.round(missing * 0.1f))));
-        }
     }
 
     @SuppressWarnings("unchecked")
@@ -359,24 +378,29 @@ public class HungerKnight extends TowerBoss {
     }
 
     private void ensureEquipment() {
-        if (weapon != null && armor != null) return;
         if (weaponClass == null || armorClass == null
                 || weaponEnchantClass == null || armorGlyphClass == null) {
             rollEquipmentBlueprint();
         }
-        weapon = Reflection.newInstance(weaponClass);
-        weapon.level(weaponLevel);
-        weapon.cursed = false;
-        weapon.enchant(Reflection.newInstance(weaponEnchantClass));
-
-        armor = Reflection.newInstance(armorClass);
-        armor.level(armorLevel);
-        armor.cursed = false;
-        armor.inscribe(Reflection.newInstance(armorGlyphClass));
+        if (weapon == null) {
+            weapon = Reflection.newInstance(weaponClass);
+            weapon.cursed = false;
+            weapon.enchant(Reflection.newInstance(weaponEnchantClass));
+        }
+        boolean towerAdapted = TowerBoss.towerRulesActive();
+        weapon.level(effectiveEquipmentLevel(weaponLevel,
+                towerAdapted && adaptation == Adaptation.ATTACK));
+        if (armor == null) {
+            armor = Reflection.newInstance(armorClass);
+            armor.cursed = false;
+            armor.inscribe(Reflection.newInstance(armorGlyphClass));
+        }
+        armor.level(effectiveEquipmentLevel(armorLevel,
+                towerAdapted && adaptation == Adaptation.ASSIST));
     }
 
     private static int weightedEquipmentLevel() {
-        return equipmentLevelForRoll(Random.Int(100));
+        return equipmentLevelForRoll(Random.Int(EQUIPMENT_LEVEL_WEIGHT_TOTAL));
     }
 
     private static int equipmentLevelForRoll(int roll) {
@@ -386,6 +410,61 @@ public class HungerKnight extends TowerBoss {
             if (roll < cumulative) return level;
         }
         return EQUIPMENT_LEVEL_WEIGHTS.length - 1;
+    }
+
+    static int effectiveEquipmentLevel(int baseLevel, boolean adapted) {
+        return Math.max(0, baseLevel) + (adapted ? 3 : 0);
+    }
+
+    static Adaptation spellAdaptationForRoll(int roll) {
+        Adaptation[] choices = {Adaptation.ATTACK, Adaptation.MAGIC, Adaptation.EFFECT,
+                Adaptation.RESOURCE, Adaptation.ASSIST, Adaptation.OTHER};
+        return choices[Math.floorMod(roll, choices.length)];
+    }
+
+    static int thrustAttackCount(boolean initiallyAdjacent) {
+        return initiallyAdjacent ? 1 : 2;
+    }
+
+    static int pullCooldownForTarget(boolean heroTarget) {
+        return heroTarget ? 30 : 5;
+    }
+
+    static int pullHealingForTarget(boolean heroTarget, int lifeLost) {
+        int actual = Math.max(0, lifeLost);
+        return heroTarget ? actual : actual / 2;
+    }
+
+    static int combineDamageCap(int cap, boolean consumedProtection) {
+        return consumedProtection ? Math.min(Math.max(0, cap), 1) : Math.max(0, cap);
+    }
+
+    static boolean resetsThrownResistance(Object source, boolean melee, boolean physical,
+                                          boolean effectiveDamage) {
+        if (!effectiveDamage) return false;
+        return source instanceof Wand || (source instanceof Class<?>
+                && Wand.class.isAssignableFrom((Class<?>) source))
+                || source instanceof Char && melee && physical;
+    }
+
+    static int[] heavyWarningCandidates(int width, int height, int center, int reach,
+                                        IntPredicate canReach) {
+        if (width <= 0 || height <= 0 || center < 0 || center >= width * height) {
+            return new int[0];
+        }
+        int cx = center % width;
+        int cy = center / width;
+        int radius = Math.max(1, reach);
+        ArrayList<Integer> cells = new ArrayList<>();
+        for (int y = Math.max(0, cy - radius); y <= Math.min(height - 1, cy + radius); y++) {
+            for (int x = Math.max(0, cx - radius); x <= Math.min(width - 1, cx + radius); x++) {
+                int cell = x + y * width;
+                if (cell == center || canReach.test(cell)) cells.add(cell);
+            }
+        }
+        int[] result = new int[cells.size()];
+        for (int i = 0; i < result.length; i++) result[i] = cells.get(i);
+        return result;
     }
 
     private static long equipmentSeed() {
@@ -409,7 +488,7 @@ public class HungerKnight extends TowerBoss {
     @Override
     public int attackSkill(Char target) {
         ensureEquipment();
-        return Math.round(50f * weapon.accuracyFactor(this, target));
+        return Math.round(BASE_ACCURACY * weapon.accuracyFactor(this, target));
     }
 
     @Override
@@ -427,6 +506,21 @@ public class HungerKnight extends TowerBoss {
     }
 
     @Override
+    protected boolean attackAlwaysHits(Char enemy, DamageTag... damageTags) {
+        return alwaysHitsForSkill(resolvingSkill) || super.attackAlwaysHits(enemy, damageTags);
+    }
+
+    static boolean alwaysHitsForSkill(Skill skill) {
+        return skill == Skill.PULL;
+    }
+
+    @Override
+    protected int phaseClawReachBonus() {
+        return super.phaseClawReachBonus()
+                + (TowerBoss.towerRulesActive() && adaptation == Adaptation.MAGIC ? 1 : 0);
+    }
+
+    @Override
     protected boolean isSkillAttack() {
         return resolvingSkill != Skill.NONE;
     }
@@ -436,8 +530,12 @@ public class HungerKnight extends TowerBoss {
         ensureEquipment();
         damage = super.attackProc(enemy, damage, damageTags);
         damage = weapon.proc(this, enemy, damage);
-        if (adaptation == Adaptation.ATTACK && containsTag(damageTags, DamageTag.PHYSICAL)) {
-            damage = Math.round(damage * 1.1f);
+        if (enemy != null && enemy.isAlive() && TowerBoss.towerRulesActive()
+                && adaptation == Adaptation.EFFECT && resolvingSkill == Skill.NONE
+                && containsTag(damageTags, DamageTag.PHYSICAL)
+                && containsTag(damageTags, DamageTag.MELEE)) {
+            Hunger hunger = enemy.buff(Hunger.class);
+            enemy.damage(10, hunger == null ? Hunger.class : hunger, DamageTag.HUNGER);
         }
         return damage;
     }
@@ -490,7 +588,7 @@ public class HungerKnight extends TowerBoss {
     @Override
     public int drRoll() {
         ensureEquipment();
-        return Random.NormalIntRange(armor.DRMin(), armor.DRMax());
+        return Random.NormalIntRange(armor.replicaDRMin(), armor.replicaDRMax());
     }
 
     @Override
@@ -534,17 +632,19 @@ public class HungerKnight extends TowerBoss {
     @Override
     public int defenseSkill(Char enemy) {
         ensureEquipment();
-        return Math.round(armor.evasionFactor(this, 25));
+        return Math.round(armor.evasionFactor(this, super.defenseSkill(enemy)));
     }
 
     @Override
     protected int damageCap(Object source, DamageTag... tags) {
-        int cap = Math.max(0, FINAL_DAMAGE_CAP - (adaptation == Adaptation.OTHER ? 30 : 0));
+        int cap = Math.max(0, FINAL_DAMAGE_CAP
+                - (TowerBoss.towerRulesActive() && adaptation == Adaptation.OTHER ? 30 : 0));
         if (Dungeon.hero != null && Dungeon.hero.belongings != null
                 && Dungeon.hero.belongings.thrownWeapon != null) {
-            return thrownDamageCap(cap, thrownResistanceHits);
+            cap = thrownDamageCap(cap, thrownResistanceHits);
         }
-        return cap;
+        return combineDamageCap(cap, buff(HungerKnightConsumedProtection.class) != null
+                && TowerBoss.towerRulesActive());
     }
 
     static int thrownDamageCap(int baseCap, int hits) {
@@ -562,9 +662,9 @@ public class HungerKnight extends TowerBoss {
         int hpBefore = HP;
         int shieldBefore = shielding();
         super.damage(damage, source, tags);
-        if (source instanceof Char && containsTag(tags, DamageTag.MELEE)
-                && containsTag(tags, DamageTag.PHYSICAL)
-                && (HP < hpBefore || shielding() < shieldBefore)) {
+        boolean effectiveDamage = HP < hpBefore || shielding() < shieldBefore;
+        if (resetsThrownResistance(source, containsTag(tags, DamageTag.MELEE),
+                containsTag(tags, DamageTag.PHYSICAL), effectiveDamage)) {
             thrownResistanceHits = 0;
         }
     }
@@ -573,10 +673,8 @@ public class HungerKnight extends TowerBoss {
     protected int modifyFinalDamage(int damage, Object source, DamageTag... tags) {
         if (transition != Transition.NONE) return 0;
         int result = Math.max(0, super.modifyFinalDamage(damage, source, tags));
-        if (adaptation == Adaptation.MAGIC && containsTag(tags, DamageTag.MAGICAL)) {
-            result = Math.round(result * 0.8f);
-        }
-        int capped = Math.min(damageCap(source, tags), result);
+        if (TowerBoss.towerRulesActive()) result = Math.min(damageCap(source, tags), result);
+        int capped = result;
         int lock = nextUnfinishedLockHP();
         if (lock < 0) return capped;
         int untilLock = Math.max(0, HP - lock);
@@ -585,6 +683,15 @@ public class HungerKnight extends TowerBoss {
             return untilLock;
         }
         return capped;
+    }
+
+    @Override
+    public float previewFinalDamage(float damage, Object source, DamageTag... tags) {
+        if (transition != Transition.NONE) return 0f;
+        float result = Math.max(0f, damage);
+        if (TowerBoss.towerRulesActive()) result = Math.min(damageCap(source, tags), result);
+        int lock = nextUnfinishedLockHP();
+        return lock < 0 ? result : Math.min(result, Math.max(0, HP - lock));
     }
 
     @Override
@@ -645,9 +752,19 @@ public class HungerKnight extends TowerBoss {
             comboTriggerBits |= comboTrigger;
             return telegraph(Skill.COMBO, target, warningLine(target, 3));
         }
+        if (pullCooldownReady()) {
+            Char pullTarget = pullTarget(target);
+            int pullCell = pullTarget == null ? -1 : pullCellFor(pullTarget);
+            if (pullCell != -1) {
+                pendingPullCell = pullCell;
+                if (telegraph(Skill.PULL, pullTarget,
+                        new int[]{pullTarget.pos, pullCell})) return true;
+                pendingPullCell = -1;
+            }
+        }
         if (quakeCooldown <= 0 && canQuake()) return performQuake();
         if (heavyCooldown <= 0 && validTarget(target) && canAttack(target)) {
-            return telegraph(Skill.HEAVY, target, new int[]{target.pos});
+            return telegraph(Skill.HEAVY, target, heavyWarningCells());
         }
         if (thrustCooldown <= 0 && canThrust(target)) {
             return telegraph(Skill.THRUST, target, thrustLine(target));
@@ -664,9 +781,124 @@ public class HungerKnight extends TowerBoss {
     }
 
     private boolean validTarget(Char target) {
-        return target != null && target != this && target.isAlive()
-                && target.alignment != alignment && Dungeon.level != null
+        return TowerBoss.isPlayerSideTarget(target) && target != this && target.isAlive()
+                && Dungeon.level != null
                 && target.pos >= 0 && target.pos < Dungeon.level.length();
+    }
+
+    private boolean pullCooldownReady() {
+        return !TowerBoss.towerRulesActive() || Actor.absoluteTime() >= pullCooldownUntil;
+    }
+
+    private Char pullTarget(Char preferred) {
+        if (!TowerBoss.towerRulesActive() || Dungeon.level == null
+                || !prepareFieldOfViewForPathfinding()) return null;
+        if (validPullTarget(preferred)) return preferred;
+        ArrayList<Char> candidates = new ArrayList<>();
+        for (Char candidate : Actor.chars()) {
+            if (validPullTarget(candidate)) candidates.add(candidate);
+        }
+        candidates.sort(Comparator.comparingInt(ch -> Dungeon.level.distance(pos, ch.pos)));
+        return candidates.isEmpty() ? null : candidates.get(0);
+    }
+
+    private boolean validPullTarget(Char candidate) {
+        return validTarget(candidate) && isPullTargetAllowed(candidate,
+                fieldOfView != null && candidate.pos < fieldOfView.length
+                        && fieldOfView[candidate.pos]);
+    }
+
+    static boolean isPullTargetAllowed(Char candidate, boolean visible) {
+        return candidate != null && candidate.isAlive() && visible
+                && candidate.alignment != null
+                && candidate.alignment != Char.Alignment.NEUTRAL
+                && !(candidate instanceof TowerBoss);
+    }
+
+    private int pullCellFor(Char target) {
+        if (Dungeon.level == null || target == null) return -1;
+        ArrayList<Integer> candidates = new ArrayList<>();
+        int width = Dungeon.level.width();
+        for (int offset : PathFinder.NEIGHBOURS8) {
+            int cell = pos + offset;
+            if (cell < 0 || cell >= Dungeon.level.length()) continue;
+            int dx = Math.abs(cell % width - pos % width);
+            int dy = Math.abs(cell / width - pos / width);
+            if (dx > 1 || dy > 1 || (dx == 0 && dy == 0)
+                    || !Dungeon.level.passable[cell] || Dungeon.level.solid[cell]
+                    || Dungeon.level.pit[cell] || Actor.findChar(cell) != null) continue;
+            candidates.add(cell);
+        }
+        candidates.sort(Comparator.comparingInt((Integer cell) -> Dungeon.level.distance(target.pos, cell))
+                .thenComparingInt(Integer::intValue));
+        return candidates.isEmpty() ? -1 : candidates.get(0);
+    }
+
+    private void resolvePull() {
+        if (!TowerBoss.towerRulesActive() || Dungeon.level == null) return;
+        Char target = Actor.findCharById(pendingTargetId);
+        int destination = pendingPullCell;
+        if (!validPullTarget(target) || destination < 0 || destination >= Dungeon.level.length()
+                || !Dungeon.level.passable[destination] || Dungeon.level.solid[destination]
+                || Dungeon.level.pit[destination] || Actor.findChar(destination) != null
+                || !Dungeon.level.adjacent(pos, destination)) return;
+
+        int oldPos = target.pos;
+        target.move(destination, false);
+        if (target.sprite != null) target.sprite.move(oldPos, destination);
+        if (target == Dungeon.hero) Dungeon.observe();
+
+        int healing;
+        if (target == Dungeon.hero) {
+            int hpBefore = target.HP;
+            skillAttack(target, 1f, Skill.PULL);
+            healing = pullHealingForTarget(true, Math.max(0, hpBefore - target.HP));
+        } else {
+            int remainingHP = Math.max(0, target.HP);
+            Buff.detach(target, ChampionEnemy.class);
+            target.dieWithoutRewards(this);
+            healing = pullHealingForTarget(false, remainingHP);
+            PotionOfCleansing.cleanse(this, 5f, false);
+            Buff.affect(this, HungerKnightConsumedProtection.class, 5f).setOwnerId(id());
+        }
+
+        int ceiling = phase == Phase.AWAKENING ? HT
+                : phase == Phase.DEPLETION ? FIRST_LOCK_HP : SECOND_LOCK_HP;
+        HP = Math.min(ceiling, HP + healing);
+        Buff.affect(this, Adrenaline.class, 10f);
+        pullCooldownUntil = Actor.absoluteTime() + pullCooldownForTarget(target == Dungeon.hero);
+    }
+
+    public static void onPotionDrank(Hero hero, boolean challengeAlreadyPoisoned) {
+        if (hero == null || !TowerBoss.towerRulesActive() || Dungeon.level == null) return;
+        for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
+            if (mob instanceof HungerKnight && mob.isAlive()
+                    && ((HungerKnight) mob).adaptation == Adaptation.RESOURCE) {
+                HungerKnightPotionPressure.onPotionDrank(hero, mob.id(), challengeAlreadyPoisoned);
+                return;
+            }
+        }
+    }
+
+    public static boolean hasResourceAdaptationOwner(int ownerId) {
+        if (!TowerBoss.towerRulesActive() || Dungeon.level == null) return false;
+        for (Mob mob : Dungeon.level.mobs) {
+            if (mob instanceof HungerKnight && mob.id() == ownerId && mob.isAlive()) {
+                return ((HungerKnight) mob).adaptation == Adaptation.RESOURCE;
+            }
+        }
+        return false;
+    }
+
+    private void clearArenaMobsOnce() {
+        if (thirdPhaseCleanupDone || !TowerBoss.towerRulesActive()
+                || !(Dungeon.level instanceof TowerBossLevel)) return;
+        thirdPhaseCleanupDone = true;
+        for (Char character : Actor.chars().toArray(new Char[0])) {
+            if (character == Dungeon.hero || character == this || !character.isAlive()
+                    || Char.hasProp(character, Property.BOSS)) continue;
+            character.dieWithoutRewards(this);
+        }
     }
 
     private int nextComboTrigger() {
@@ -685,6 +917,9 @@ public class HungerKnight extends TowerBoss {
         pendingCells = cells.clone();
         pendingTargetId = target.id();
         pendingTargetCell = target.pos;
+        if (skill == Skill.THRUST) {
+            pendingThrustAttackCount = thrustAttackCount(Dungeon.level.adjacent(pos, target.pos));
+        }
         pendingTurns = 1;
         pendingPaused = false;
         comboStrikeIndex = 0;
@@ -713,6 +948,9 @@ public class HungerKnight extends TowerBoss {
                 break;
             case COMBO:
                 resolveCombo();
+                break;
+            case PULL:
+                resolvePull();
                 break;
             default:
                 break;
@@ -755,9 +993,13 @@ public class HungerKnight extends TowerBoss {
 
     private boolean beginThrustResolution() {
         if (Dungeon.level == null || pendingCells.length == 0) return false;
-        Char mainTarget = Actor.findCharById(pendingTargetId);
-        boolean mainTargetOnPath = false;
+        clearPendingWarnings();
+        HashSet<Integer> red = thrustWarningCells(false);
+        HashSet<Integer> orange = thrustWarningCells(true);
         ArrayList<Char> victims = new ArrayList<>();
+        for (Char target : Actor.chars()) {
+            if (validTarget(target) && (red.contains(target.pos) || orange.contains(target.pos))) victims.add(target);
+        }
         int destination = pos;
         int steps = 0;
         for (int cell : pendingCells) {
@@ -765,17 +1007,10 @@ public class HungerKnight extends TowerBoss {
                     || Dungeon.level.solid[cell] || !Dungeon.level.passable[cell]) break;
             Char occupant = Actor.findChar(cell);
             if (occupant != null) {
-                if (validTarget(occupant) && !victims.contains(occupant)) {
-                    victims.add(occupant);
-                    if (occupant == mainTarget) mainTargetOnPath = true;
-                }
                 break;
             }
             destination = cell;
             steps++;
-        }
-        for (Char target : victims) {
-            skillAttack(target, 1f, Skill.THRUST);
         }
         boolean moving = false;
         if (destination != pos) {
@@ -786,16 +1021,34 @@ public class HungerKnight extends TowerBoss {
         // Start the attack after moveSprite selects its run animation so the
         // visible thrust remains active during the position tween.
         if (sprite instanceof HungerKnightSprite) ((HungerKnightSprite) sprite).thrust();
-        if (validTarget(mainTarget) && mainTarget.pos == pendingTargetCell
-                && Dungeon.level.adjacent(pos, pendingTargetCell)) {
-            if (!mainTargetOnPath) skillAttack(mainTarget, 1f, Skill.THRUST);
-            if (validTarget(mainTarget)) skillAttack(mainTarget, 0.5f, Skill.THRUST);
+        for (Char target : victims) {
+            boolean twice = red.contains(target.pos);
+            skillAttack(target, 1f, Skill.THRUST);
+            if (twice && validTarget(target)) skillAttack(target, 0.5f, Skill.THRUST);
         }
         if (moving) {
             thrustResolving = true;
             return true;
         }
         return false;
+    }
+
+    private HashSet<Integer> thrustWarningCells(boolean adjacent) {
+        HashSet<Integer> red = new HashSet<>();
+        if (Dungeon.level == null) return red;
+        for (int cell : pendingCells) {
+            if (cell < 0 || cell >= Dungeon.level.length() || Dungeon.level.solid[cell]) break;
+            red.add(cell);
+        }
+        if (!adjacent) return red;
+        HashSet<Integer> orange = new HashSet<>();
+        for (int cell : red) for (int offset : PathFinder.NEIGHBOURS8) {
+            int neighbor = cell + offset;
+            if (neighbor >= 0 && neighbor < Dungeon.level.length()
+                    && Dungeon.level.adjacent(cell, neighbor) && !Dungeon.level.solid[neighbor]
+                    && !red.contains(neighbor)) orange.add(neighbor);
+        }
+        return orange;
     }
 
     private boolean canQuake() {
@@ -993,7 +1246,17 @@ public class HungerKnight extends TowerBoss {
         return cells;
     }
 
+    private int[] heavyWarningCells() {
+        if (Dungeon.level == null) return new int[0];
+        ensureEquipment();
+        int reach = Math.max(1, weapon.reachFactor(this) + phaseClawReachBonus());
+        return heavyWarningCandidates(Dungeon.level.width(), Dungeon.level.height(), pos, reach,
+                cell -> Dungeon.level.adjacent(pos, cell)
+                        || weapon.canReach(this, cell, phaseClawReachBonus()));
+    }
+
     private void clearPendingSkill() {
+        clearPendingWarnings();
         skillMarkedTargets.clear();
         pendingSkill = Skill.NONE;
         pendingCells = new int[0];
@@ -1003,6 +1266,8 @@ public class HungerKnight extends TowerBoss {
         pendingPaused = false;
         restoreGrace = false;
         comboStrikeIndex = 0;
+        pendingThrustAttackCount = 2;
+        pendingPullCell = -1;
     }
 
     private boolean rearmPending() {
@@ -1033,14 +1298,35 @@ public class HungerKnight extends TowerBoss {
     }
 
     private void showPendingTelegraph() {
+        clearPendingWarnings();
         if (sprite == null || sprite.parent == null || Dungeon.level == null) return;
+        if (pendingSkill == Skill.THRUST) {
+            for (int cell : thrustWarningCells(true)) addThrustWarning(cell, 0xD98232);
+            for (int cell : thrustWarningCells(false)) addThrustWarning(cell, 0xFF0000);
+            return;
+        }
         int color = pendingSkill == Skill.COMBO ? 0xE8C84A
                 : pendingSkill == Skill.THRUST ? 0xD98232 : 0xD34B3F;
         for (int cell : pendingCells) {
             if (cell >= 0 && cell < Dungeon.level.length()) {
-                sprite.parent.addToBack(new TargetedCell(cell, color));
+                TargetedCell warning = new TargetedCell(cell, color).ownedBy(this);
+                sprite.parent.addToBack(warning);
+                pendingWarnings.add(warning);
             }
         }
+    }
+
+    private void addThrustWarning(int cell, int color) {
+        TargetedCell warning = new TargetedCell(cell, color).ownedBy(this);
+        sprite.parent.addToBack(warning);
+        pendingWarnings.add(warning);
+    }
+
+    private void clearPendingWarnings() {
+        TargetedCell.clear(this);
+        if (pendingWarnings == null) pendingWarnings = new ArrayList<>();
+        for (TargetedCell warning : pendingWarnings) warning.killAndErase();
+        pendingWarnings.clear();
     }
 
     private int heavyCooldownLength() { return phase == Phase.AWAKENING ? 8 : 7; }
@@ -1084,16 +1370,21 @@ public class HungerKnight extends TowerBoss {
     }
 
     private void cleanupEncounterEffects() {
+        clearPendingSkill();
         comboResolving = false;
         comboCompletionHandled = true;
         if (sprite instanceof HungerKnightSprite) {
             ((HungerKnightSprite) sprite).cancelSpecialCallback();
         }
+        Buff.detach(this, HungerKnightConsumedProtection.class);
         Hero hero = Dungeon.hero;
+        boolean releasedMagicLease = releasePlayerSideMagicLeases();
         if (hero == null) return;
         HungerKnightEquipmentSeal.release(hero, id());
         HungerKnightOverburden.release(hero, id());
-        if (!HungerKnightMagicLease.release(hero, id())) {
+        HungerKnightDegradeLease.release(hero, id());
+        HungerKnightPotionPressure.release(hero, id());
+        if (!releasedMagicLease) {
             HungerKnightMagicLease.releaseAll(hero);
         }
         if (phase == Phase.EXHAUSTION) {
@@ -1102,6 +1393,25 @@ public class HungerKnight extends TowerBoss {
         HungerKnightTalentSeal.release(hero, id());
         HungerKnightPressure.release(hero, id());
         refreshHeroDerivedState(hero);
+    }
+
+    private void acquirePlayerSideMagicLeases() {
+        if (!TowerBoss.towerRulesActive()) return;
+        if (Dungeon.hero != null) HungerKnightMagicLease.acquire(Dungeon.hero, id());
+        for (Char character : Actor.chars()) {
+            if (TowerBoss.isPlayerAlly(character)) HungerKnightMagicLease.acquire(character, id());
+        }
+    }
+
+    private boolean releasePlayerSideMagicLeases() {
+        boolean released = false;
+        for (Char character : Actor.chars().toArray(new Char[0])) {
+            released |= HungerKnightMagicLease.release(character, id());
+        }
+        if (Dungeon.hero != null) {
+            released |= HungerKnightMagicLease.release(Dungeon.hero, id());
+        }
+        return released;
     }
 
     private static void refreshHeroDerivedState(Hero hero) {
@@ -1126,13 +1436,29 @@ public class HungerKnight extends TowerBoss {
         for (HungerKnightMagicLease buff : hero.buffs(HungerKnightMagicLease.class)) {
             owners.add(buff.ownerId());
         }
+        for (Char character : Actor.chars()) {
+            for (HungerKnightMagicLease buff : character.buffs(HungerKnightMagicLease.class)) {
+                owners.add(buff.ownerId());
+            }
+        }
+        for (HungerKnightDegradeLease buff : hero.buffs(HungerKnightDegradeLease.class)) {
+            owners.add(buff.ownerId());
+        }
+        for (HungerKnightPotionPressure buff : hero.buffs(HungerKnightPotionPressure.class)) {
+            owners.add(buff.ownerId());
+        }
         for (HungerKnightPressure buff : hero.buffs(HungerKnightPressure.class)) {
             owners.add(buff.ownerId());
         }
         for (int owner : owners) {
             HungerKnightEquipmentSeal.release(hero, owner);
             HungerKnightOverburden.release(hero, owner);
+            for (Char character : Actor.chars().toArray(new Char[0])) {
+                HungerKnightMagicLease.release(character, owner);
+            }
             HungerKnightMagicLease.release(hero, owner);
+            HungerKnightDegradeLease.release(hero, owner);
+            HungerKnightPotionPressure.release(hero, owner);
             HungerKnightPressure.release(hero, owner);
             HungerKnightTalentSeal.release(hero, owner);
         }
@@ -1219,6 +1545,17 @@ public class HungerKnight extends TowerBoss {
     int[] cooldownsForTest() { return new int[]{heavyCooldown, thrustCooldown, quakeCooldown}; }
     void forceAdaptationForTest(Adaptation value) { adaptation = value; }
     void setResolvingSkillForTest(Skill value) { resolvingSkill = value; skillMarkedTargets.clear(); }
+    void setPendingPullForTest(int pullCell, int targetCell, float cooldownUntil) {
+        pendingSkill = Skill.PULL;
+        pendingCells = new int[]{pos, targetCell, pullCell};
+        pendingTargetId = 12345;
+        pendingTargetCell = targetCell;
+        pendingPullCell = pullCell;
+        pullCooldownUntil = cooldownUntil;
+    }
+    boolean pendingPullForTest() { return pendingSkill == Skill.PULL; }
+    int pendingPullCellForTest() { return pendingPullCell; }
+    float pullCooldownUntilForTest() { return pullCooldownUntil; }
     int meleeHungerForTest(Skill skill) { return meleeHungerFor(skill); }
     void setComboStrikeIndexForTest(int value) { comboStrikeIndex = value; }
     int comboStrikeIndexForTest() { return comboStrikeIndex; }
@@ -1234,7 +1571,7 @@ public class HungerKnight extends TowerBoss {
     void setThrustResolvingForTest(boolean value) { thrustResolving = value; }
     boolean thrustResolvingForTest() { return thrustResolving; }
 
-    int baseAccuracyForTest() { return 50; }
+    int baseAccuracyForTest() { return BASE_ACCURACY; }
     int baseEvasionForTest() { return 25; }
     Class<? extends MeleeWeapon> weaponClassForTest() { return weaponClass; }
     int weaponLevelForTest() { return weaponLevel; }
@@ -1270,6 +1607,10 @@ public class HungerKnight extends TowerBoss {
         bundle.put(PENDING_TARGET_ID, pendingTargetId);
         bundle.put(PENDING_TARGET_CELL, pendingTargetCell);
         bundle.put(PENDING_TURNS, pendingTurns);
+        bundle.put(PENDING_THRUST_ATTACK_COUNT, pendingThrustAttackCount);
+        bundle.put(PENDING_PULL_CELL, pendingPullCell);
+        bundle.put(PULL_COOLDOWN_UNTIL, pullCooldownUntil);
+        bundle.put(THIRD_PHASE_CLEANUP_DONE, thirdPhaseCleanupDone);
         bundle.put(PENDING_PAUSED, pendingPaused);
         bundle.put(HEAVY_COOLDOWN, heavyCooldown);
         bundle.put(THRUST_COOLDOWN, thrustCooldown);
@@ -1288,6 +1629,7 @@ public class HungerKnight extends TowerBoss {
 
     @Override
     public void restoreFromBundle(Bundle bundle) {
+        clearPendingWarnings();
         super.restoreFromBundle(bundle);
         Weapon restoredWeapon = bundle.contains(WEAPON) ? (Weapon) bundle.get(WEAPON) : null;
         Armor restoredArmor = bundle.contains(ARMOR) ? (Armor) bundle.get(ARMOR) : null;
@@ -1335,6 +1677,12 @@ public class HungerKnight extends TowerBoss {
                 ? bundle.getInt(PENDING_TARGET_CELL) : -1;
         pendingTurns = pendingSkill == Skill.NONE ? 0
                 : Math.max(1, bundle.getInt(PENDING_TURNS));
+        pendingThrustAttackCount = bundle.contains(PENDING_THRUST_ATTACK_COUNT)
+                ? (bundle.getInt(PENDING_THRUST_ATTACK_COUNT) == 1 ? 1 : 2) : 2;
+        pendingPullCell = bundle.contains(PENDING_PULL_CELL) ? bundle.getInt(PENDING_PULL_CELL) : -1;
+        pullCooldownUntil = bundle.contains(PULL_COOLDOWN_UNTIL)
+                ? Math.max(0f, bundle.getFloat(PULL_COOLDOWN_UNTIL)) : 0f;
+        thirdPhaseCleanupDone = bundle.getBoolean(THIRD_PHASE_CLEANUP_DONE);
         pendingPaused = bundle.getBoolean(PENDING_PAUSED);
         heavyCooldown = Math.max(0, bundle.getInt(HEAVY_COOLDOWN));
         thrustCooldown = Math.max(0, bundle.getInt(THRUST_COOLDOWN));
@@ -1355,7 +1703,7 @@ public class HungerKnight extends TowerBoss {
     }
 
     private static int clampLevel(int level) {
-        return Math.max(0, Math.min(EQUIPMENT_LEVEL_WEIGHTS.length - 1, level));
+        return Math.max(0, Math.min(LEGACY_MAX_EQUIPMENT_LEVEL, level));
     }
 
     private static boolean containsTag(DamageTag[] tags, DamageTag wanted) {

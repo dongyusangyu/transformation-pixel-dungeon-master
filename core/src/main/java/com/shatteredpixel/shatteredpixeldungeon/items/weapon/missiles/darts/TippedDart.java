@@ -224,7 +224,7 @@ public abstract class TippedDart extends Dart {
 	@Override
 	public int value() {
 		//value of regular dart plus half of the seed
-		return Math.round(7.5f * quantity);
+		return enchantmentValueBonus(Math.round(7.5d * quantity));
 	}
 	
 	public static final LinkedHashMap<Class<?extends Plant.Seed>, Class<?extends TippedDart>> types = new LinkedHashMap<>();

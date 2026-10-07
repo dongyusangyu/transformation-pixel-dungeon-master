@@ -62,6 +62,7 @@ public class Terrain {
 	public static final int ALCHEMY			= 28;
 
 	public static final int CUSTOM_DECO_EMPTY = 32; //regular empty tile that can't be overridden, used for custom visuals mainly
+	public static final int CUSTOM_DECO_WTR = 39; //solid decoration that allows a custom visual to pass through water
 	//solid environment decorations
 	public static final int CUSTOM_DECO	    = 23; //invisible decoration that will also be a custom visual, re-uses the old terrain ID for signs
 	public static final int STATUE			= 25;
@@ -120,6 +121,7 @@ public class Terrain {
 		flags[ALCHEMY]		= SOLID;
 
 		flags[CUSTOM_DECO_EMPTY] = flags[EMPTY];
+		flags[CUSTOM_DECO_WTR] = SOLID;
 		flags[CUSTOM_DECO] = SOLID;
 		flags[STATUE] = SOLID;
 		flags[STATUE_SP] = flags[STATUE];

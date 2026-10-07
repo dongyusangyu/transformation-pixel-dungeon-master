@@ -93,6 +93,7 @@ public class TestYogDzewa extends Mob {
 
         if (!TestBossUtil.hasVisibleAttackableEnemy(this)) {
             clearEnemy();
+            TargetedCell.clear(this);
             targetedCells.clear();
             spend(TICK);
             return true;
@@ -148,13 +149,14 @@ public class TestYogDzewa extends Mob {
             for (int cell : targetedCells) {
                 Ballistica b = new Ballistica(pos, cell, Ballistica.WONT_STOP);
                 for (int p : b.path) {
-                    sprite.parent.add(new TargetedCell(p, 0xFF0000));
+                    sprite.parent.add(new TargetedCell(p, 0xFF0000).ownedBy(this));
                 }
             }
         }
     }
 
     private void fireDeathRays() {
+        TargetedCell.clear(this);
         boolean terrainAffected = false;
         HashSet<Char> affected = new HashSet<>();
 

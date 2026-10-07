@@ -826,6 +826,14 @@ class TalentCloudStore:
         if "documents" in incoming or "documents" in merged:
             merged["documents"] = cls._merge_documents(existing.get("documents"), incoming.get("documents"))
 
+        package_stat_keys = (
+            "special_package_choice_schema",
+            "special_package_choice_codes",
+            "special_package_choice_counts",
+        )
+        if any(key in incoming or key in merged for key in package_stat_keys):
+            merged.update(cls._merge_special_package_stats(existing, incoming))
+
         merged["talent_counts"] = cls._build_talent_value_map(merged_talent_stats, "selected", existing, incoming, "talent_counts")
         merged["talent_metamorph_appearances"] = cls._build_talent_value_map(merged_talent_stats, "appeared", existing, incoming, "talent_metamorph_appearances")
         merged["transform_spell_talent_counts"] = cls._build_talent_value_map(merged_talent_stats, "targeted", existing, incoming, "transform_spell_talent_counts")
@@ -838,6 +846,44 @@ class TalentCloudStore:
         )
 
         return merged
+
+    @classmethod
+    def _merge_special_package_stats(cls, existing, incoming):
+        counts = {}
+        for source in (existing, incoming):
+            if not isinstance(source, dict):
+                continue
+            codes = cls._as_list(source.get("special_package_choice_codes"))
+            values = cls._as_list(source.get("special_package_choice_counts"))
+            for code_value, count_value in zip(codes, values):
+                code = cls._safe_int(code_value, 0)
+                count = min(2147483647, max(0, cls._safe_int(count_value, 0)))
+                if code > 0 and count > 0:
+                    counts[code] = max(counts.get(code, 0), count)
+
+        if not counts:
+            return {
+                "special_package_choice_schema": max(
+                    cls._safe_int(existing.get("special_package_choice_schema", 1), 1)
+                    if isinstance(existing, dict) else 1,
+                    cls._safe_int(incoming.get("special_package_choice_schema", 1), 1)
+                    if isinstance(incoming, dict) else 1,
+                ),
+                "special_package_choice_codes": [],
+                "special_package_choice_counts": [],
+            }
+
+        ordered_codes = sorted(counts)
+        return {
+            "special_package_choice_schema": max(
+                cls._safe_int(existing.get("special_package_choice_schema", 1), 1)
+                if isinstance(existing, dict) else 1,
+                cls._safe_int(incoming.get("special_package_choice_schema", 1), 1)
+                if isinstance(incoming, dict) else 1,
+            ),
+            "special_package_choice_codes": ordered_codes,
+            "special_package_choice_counts": [counts[code] for code in ordered_codes],
+        }
 
     @classmethod
     def _build_talent_value_map(cls, merged_talent_stats, stat_key, existing, incoming, journal_key):

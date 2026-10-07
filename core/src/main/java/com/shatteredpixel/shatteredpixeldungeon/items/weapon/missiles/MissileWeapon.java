@@ -99,6 +99,18 @@ abstract public class MissileWeapon extends Weapon {
 	}
 
 	public static final long UNASSIGNED_SET_ID = Long.MIN_VALUE;
+	public static final float CRYSTAL_MAX_DURABILITY = 50f;
+
+	public float crystalDurabilityCapacity() {
+		float cost = durabilityPerUse(trueLevel());
+		return cost <= 0f ? CRYSTAL_MAX_DURABILITY
+				: Math.min(CRYSTAL_MAX_DURABILITY, Math.max(1f, (float) Math.ceil(MAX_DURABILITY / cost)));
+	}
+
+	@Override
+	protected float crystalMaxDurability() {
+		return crystalDurabilityCapacity();
+	}
 	private static final SecureRandom SET_ID_RANDOM = new SecureRandom();
 
 	public long setID = newSetID();
@@ -354,7 +366,6 @@ abstract public class MissileWeapon extends Weapon {
 		if (!bundleRestoring) {
 			ensureSetIDAssigned();
 			durability = MAX_DURABILITY;
-			if (hasCrystalEnchantment()) setCrystalDurability(MAX_DURABILITY);
 			extraThrownLeft = false;
 			quantity = defaultQuantity();
 			UpgradedSetTracker.setCanonicalLevel(Dungeon.hero, this, trueLevel()+1);
@@ -362,6 +373,7 @@ abstract public class MissileWeapon extends Weapon {
 		//thrown weapons don't get curse weakened
 		boolean wasCursed = cursed;
 		super.upgrade( enchant );
+		if (hasCrystalEnchantment()) setCrystalDurability(crystalDurabilityCapacity());
 		if (wasCursed && hasCurseEnchant()){
 			cursed = wasCursed;
 		}
@@ -375,12 +387,13 @@ abstract public class MissileWeapon extends Weapon {
 		if (!bundleRestoring) {
 			ensureSetIDAssigned();
 			durability = MAX_DURABILITY;
-			if (hasCrystalEnchantment()) setCrystalDurability(MAX_DURABILITY);
 			extraThrownLeft = false;
 			quantity = defaultQuantity();
 			UpgradedSetTracker.setCanonicalLevel(Dungeon.hero, this, trueLevel()+1);
 		}
-		return super.upgrade();
+		Item upgraded = super.upgrade();
+		if (hasCrystalEnchantment()) setCrystalDurability(crystalDurabilityCapacity());
+		return upgraded;
 	}
 
 	@Override
@@ -562,6 +575,7 @@ abstract public class MissileWeapon extends Weapon {
 							MissileWeapon projectile = qianfaVolleyMode() == QianfaVolleyMode.STACK
 									? detachVolleyProjectile(user)
 									: MissileWeapon.this;
+							(projectile == null ? MissileWeapon.this : projectile).projectileImpactSound();
 							if (projectile != null) {
 								projectile.onThrow(shotCell);
 								MissileWeapon.this.clearSharedEnchantment();
@@ -738,6 +752,8 @@ abstract public class MissileWeapon extends Weapon {
 			final MissileWeapon phantom) {
 		if (userSpriteUnavailable(user, enemy)) {
 			curUser = user;
+			phantom.throwSound();
+			phantom.projectileImpactSound();
 			phantom.prepareSharedEnchantment(user);
 			phantom.onThrow(enemy.pos);
 			return;
@@ -760,6 +776,8 @@ abstract public class MissileWeapon extends Weapon {
 				}
 				if (userSpriteUnavailable(user, enemy)) {
 					curUser = user;
+					phantom.throwSound();
+					phantom.projectileImpactSound();
 					phantom.prepareSharedEnchantment(user);
 					phantom.onThrow(enemy.pos);
 					Actor.remove(this);
@@ -773,6 +791,7 @@ abstract public class MissileWeapon extends Weapon {
 							@Override
 							public void call() {
 								curUser = user;
+								phantom.projectileImpactSound();
 								if (enemy.isAlive() && Actor.findChar(enemy.pos) == enemy) {
 									phantom.prepareSharedEnchantment(user);
 									phantom.onThrow(enemy.pos);
@@ -958,9 +977,9 @@ abstract public class MissileWeapon extends Weapon {
 
 	protected void rangedHit( Char enemy, int cell ){
 		decrementDurability();
-		if ((durabilityLeft() > 0 || isCrystalExhausted()) && !spawnedForEffect){
+		if (durabilityLeft() > 0 && !spawnedForEffect){
 			//attempt to stick the missile weapon to the enemy, just drop it if we can't.
-			if (sticky && enemy != null && enemy.isActive() && enemy.alignment != Char.Alignment.ALLY){
+			if ((sticky || enemy instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.quest.vault.VaultBossElemental) && enemy != null && enemy.isActive() && enemy.alignment != Char.Alignment.ALLY){
 				PinCushion p = Buff.affect(enemy, PinCushion.class);
 				if (p.target == enemy){
 					p.stick(this);
@@ -1007,8 +1026,9 @@ abstract public class MissileWeapon extends Weapon {
 	}
 
 	public float crystalStartingDurability() {
-		if (averagedDurability || quantity <= 1) return durability;
-		return ((quantity - 1) * MAX_DURABILITY + durability) / quantity;
+		float normalDurability = averagedDurability || quantity <= 1 ? durability
+				: ((quantity - 1) * MAX_DURABILITY + durability) / quantity;
+		return normalDurability * crystalDurabilityCapacity() / MAX_DURABILITY;
 	}
 
 	@Override
@@ -1026,6 +1046,12 @@ abstract public class MissileWeapon extends Weapon {
 	public void inheritCrystalDurability(float value) {
 		averagedDurability = true;
 		setNormalDurability(durabilityPerUse(level()) <= 0f ? MAX_DURABILITY : value);
+	}
+
+	public void restoreOrdinaryDurability(float value) {
+		averagedDurability = false;
+		extraThrownLeft = false;
+		setNormalDurability(value);
 	}
 
 	public void repair( float amount ){
@@ -1047,17 +1073,7 @@ abstract public class MissileWeapon extends Weapon {
 	}
 
 	public final float durabilityPerUse(){
-		float ordinaryCost = durabilityPerUse(level());
-		return adjustedCrystalDurabilityCost(ordinaryCost);
-	}
-
-	private float adjustedCrystalDurabilityCost(float ordinaryCost) {
-		if (!hasCrystalEnchantment()) return ordinaryCost;
-		float ordinaryUses = ordinaryCost <= 0f
-				? Float.POSITIVE_INFINITY : MAX_DURABILITY / ordinaryCost;
-		float crystalUses = Math.min(ordinaryUses / 2f, 50f);
-		return crystalUses <= 0f || Float.isInfinite(crystalUses)
-				? MAX_DURABILITY / 50f : MAX_DURABILITY / crystalUses;
+		return hasCrystalEnchantment() ? 1f : durabilityPerUse(level());
 	}
 
 	//classes that add steps onto durabilityPerUse can turn rounding off, to do their own rounding after more logic
@@ -1102,13 +1118,31 @@ abstract public class MissileWeapon extends Weapon {
 		if (!crystalSourceWearHandled) consumeCrystalSource();
 
 		if (hasCrystalEnchantment()) {
-			float cost = durabilityPerUse();
-			// A split projectile owns a copied state. Charging both it and its
-			// source stack would double-consume one real throw.
-			CrystalState.Change change = applyCrystalWear(cost);
-			com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal
-				.showWearMessage(change, curUser);
-			parent = null;
+			if (parent != null) {
+				MissileWeapon source = parent;
+				if (source.crystalDurability() <= 1f) {
+					setCrystalDurability(0f);
+					quantity(0);
+					source.setCrystalDurability(source.crystalDurabilityCapacity());
+					source.extraThrownLeft = false;
+					Crystal.showWearMessage(CrystalState.Change.EXHAUSTED, curUser, this);
+				} else {
+					CrystalState.Change change = source.applyCrystalWear(1f);
+					Crystal.showWearMessage(change, curUser, source);
+					setCrystalDurability(crystalDurabilityCapacity());
+				}
+				parent = null;
+			} else {
+				CrystalState.Change change = applyCrystalWear(1f);
+				if (crystalDurability() <= 0f) {
+					if (quantity > 0) Crystal.showWearMessage(CrystalState.Change.EXHAUSTED, curUser, this);
+					quantity(0);
+					updateQuickslot();
+				} else {
+					Crystal.showWearMessage(change, curUser, this);
+				}
+				parent = null;
+			}
 			return;
 		}
 		if (averagedDurability) {
@@ -1235,10 +1269,11 @@ abstract public class MissileWeapon extends Weapon {
 		boolean canMerge = source != null && hasSameExtractionRaidOrigin(other) && isSimilar(other);
 		boolean averageMerge = canMerge && (hasCrystalEnchantment() || averagedDurability
 				|| source.hasCrystalEnchantment() || source.averagedDurability);
-		boolean wasExhausted = isCrystalExhausted() || (source != null && source.isCrystalExhausted());
 		int totalQuantity = source == null ? quantity : quantity + source.quantity;
 		float totalDurability = averageMerge
 				? durabilityResource(this) + durabilityResource(source) : 0f;
+		float crystalResource = averageMerge && source != null
+				? crystalDurabilityResource(this) + crystalDurabilityResource(source) : 0f;
 		super.merge(other);
 		if (hasSameExtractionRaidOrigin(other) && isSimilar(other)) {
 			extraThrownLeft = false;
@@ -1315,16 +1350,43 @@ abstract public class MissileWeapon extends Weapon {
 			masteryPotionBonus = masteryPotionBonus || ((MissileWeapon) other).masteryPotionBonus;
 		}
 		if (averageMerge && totalQuantity > 0) {
-			float average = totalDurability / totalQuantity;
-			if (hasCrystalEnchantment()) setCrystalDurability(average, wasExhausted);
-			else inheritCrystalDurability(average);
+			if (hasCrystalEnchantment()) {
+				float capacity = crystalDurabilityCapacity();
+				int mergedQuantity = crystalResource <= 0f ? 0
+						: Math.min(defaultQuantity(), (int)Math.ceil(
+								crystalResource - 1e-6f));
+				float mergedDurability = mergedQuantity == 0 ? 0f
+						: (crystalResource - (mergedQuantity - 1)) * capacity;
+				if (mergedQuantity == defaultQuantity()
+						&& crystalResource > mergedQuantity) {
+					mergedDurability = capacity;
+				}
+				quantity(mergedQuantity);
+				setCrystalDurability(mergedDurability, false);
+			} else {
+				inheritCrystalDurability(totalDurability / totalQuantity);
+			}
 		}
 		return this;
 	}
 
+	private static float crystalDurabilityResource(MissileWeapon weapon) {
+		if (weapon == null || weapon.quantity <= 0) return 0f;
+		if (weapon.hasCrystalEnchantment()) {
+			return (weapon.quantity - 1) + weapon.crystalDurability() / weapon.crystalDurabilityCapacity();
+		}
+		float ordinary = weapon.averagedDurability
+				? weapon.quantity * weapon.durability
+				: (weapon.quantity - 1) * MAX_DURABILITY + weapon.durability;
+		return ordinary / MAX_DURABILITY;
+	}
+
 	private static float durabilityResource(MissileWeapon weapon) {
 		if (weapon.quantity <= 0) return 0f;
-		if (weapon.hasCrystalEnchantment()) return weapon.quantity * weapon.crystalDurability();
+		if (weapon.hasCrystalEnchantment()) {
+		return weapon.quantity * weapon.crystalDurability()
+					* MAX_DURABILITY / weapon.crystalDurabilityCapacity();
+		}
 		if (weapon.averagedDurability) return weapon.quantity * weapon.durability;
 		return (weapon.quantity - 1) * MAX_DURABILITY + weapon.durability;
 	}
@@ -1340,7 +1402,8 @@ abstract public class MissileWeapon extends Weapon {
 		if (split != null){
 			MissileWeapon m = (MissileWeapon)split;
 			m.sharedEnchantmentSnapshot = sharedEnchantmentSnapshot;
-			if (!m.hasCrystalEnchantment() && !m.averagedDurability) m.durability = MAX_DURABILITY;
+			if (m.hasCrystalEnchantment()) m.setCrystalDurability(m.crystalDurabilityCapacity());
+			else if (!m.averagedDurability) m.durability = MAX_DURABILITY;
 			m.parent = this;
 			extraThrownLeft = m.extraThrownLeft = true;
 		}
@@ -1428,16 +1491,18 @@ abstract public class MissileWeapon extends Weapon {
 
 		if (levelKnown) {
 			if (durabilityPerUse() > 0) {
+				float maxDurability = hasCrystalEnchantment() ? crystalDurabilityCapacity() : MAX_DURABILITY;
 				info += "\n\n" + Messages.get(this, "uses_left",
 						(int) Math.ceil(durabilityLeft() / durabilityPerUse()),
-						(int) Math.ceil(MAX_DURABILITY / durabilityPerUse()));
+						(int) Math.ceil(maxDurability / durabilityPerUse()));
 			} else {
 				info += "\n\n" + Messages.get(this, "unlimited_uses");
 			}
 		}  else {
-			float typicalCost = adjustedCrystalDurabilityCost(durabilityPerUse(0));
+			float typicalCost = hasCrystalEnchantment() ? 1f : durabilityPerUse(0);
 			if (typicalCost > 0) {
-				info += "\n\n" + Messages.get(this, "unknown_uses", (int) Math.ceil(MAX_DURABILITY / typicalCost));
+				float maxDurability = hasCrystalEnchantment() ? crystalDurabilityCapacity() : MAX_DURABILITY;
+				info += "\n\n" + Messages.get(this, "unknown_uses", (int) Math.ceil(maxDurability / typicalCost));
 			} else {
 				info += "\n\n" + Messages.get(this, "unlimited_uses");
 			}
@@ -1449,15 +1514,18 @@ abstract public class MissileWeapon extends Weapon {
 	
 	@Override
 	public int value() {
-		int price = 5 * tier * quantity;
-		if (hasGoodEnchant()) {
-			price *= 1.5;
-		}
+		return enchantmentValueBonus(valueWithoutEnchantmentBonus());
+	}
+
+	protected long valueWithoutEnchantmentBonus() {
+		if (quantity <= 0) return 0;
+		long price = 5L * tier * quantity;
 		if (cursedKnown && (cursed || hasCurseEnchant())) {
 			price /= 2;
 		}
 		if (levelKnown && level() > 0) {
-			price *= (level() + 1);
+			long multiplier = level() + 1L;
+			price = price > Long.MAX_VALUE / multiplier ? Long.MAX_VALUE : price * multiplier;
 		}
 		if (price < 1) {
 			price = 1;
@@ -1509,6 +1577,15 @@ abstract public class MissileWeapon extends Weapon {
 		if (hasCrystalEnchantment() && crystalState != null
 				&& !bundle.contains("crystal_state")) {
 			setCrystalDurability(crystalStartingDurability());
+		}
+		// The effect can stay exhausted below 10% even after a partial repair.
+		if (hasCrystalEnchantment() && crystalDurability() <= 0f) {
+			if (quantity > 1) {
+				quantity(quantity - 1);
+				setCrystalDurability(crystalDurabilityCapacity());
+			} else {
+				quantity(0);
+			}
 		}
 		extraThrownLeft = bundle.getBoolean(EXTRA_LEFT);
 		ensureSetIDAssigned();

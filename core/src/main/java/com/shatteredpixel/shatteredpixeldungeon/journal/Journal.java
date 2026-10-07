@@ -32,6 +32,11 @@ public class Journal {
 	public static final String JOURNAL_FILE = "journal.dat";
 	
 	private static boolean loaded = false;
+	private static final SpecialPackageStats specialPackageStats = new SpecialPackageStats();
+
+	public static SpecialPackageStats specialPackageStats(){
+		return specialPackageStats;
+	}
 	
 	public static void loadGlobal(){
 		if (loaded){
@@ -50,6 +55,7 @@ public class Journal {
 		Bestiary.restore( bundle );
 		Document.restore( bundle );
 		TalentCatalog.restore( bundle );
+		specialPackageStats.restore( bundle );
 		
 		loaded = true;
 	}
@@ -77,6 +83,7 @@ public class Journal {
 		Bestiary.store(bundle);
 		Document.store(bundle);
 		TalentCatalog.store( bundle );
+		specialPackageStats.store( bundle );
 		
 		try {
 			FileUtils.bundleToFile( JOURNAL_FILE, bundle );

@@ -660,16 +660,31 @@ public abstract class Wand extends Item {
 	@Override
 	public int buffedLvl() {
 		int lvl = super.buffedLvl();
+		boolean sharedStaffLevel = staffOwner != null && staffOwner.wand() == this;
+		boolean sharedLevelAlreadyDegraded = sharedStaffLevel
+				&& hero != null
+				&& (staffOwner.isEquipped(hero) || hero.belongings.contains(staffOwner));
+		if (sharedStaffLevel) {
+			if (sharedLevelAlreadyDegraded && hero.buff(MostDegrade.class) != null) {
+				lvl = 0;
+			} else if (sharedLevelAlreadyDegraded && hero.buff(Degrade.class) != null) {
+				lvl = Math.max(Degrade.reduceLevel(lvl), staffOwner.buffedLvl());
+			} else {
+				lvl = Math.max(lvl, staffOwner.buffedLvl());
+			}
+		}
 
 		if (charger != null && charger.target != null) {
 
 			//inside staff, still need to apply degradation
 			if (charger.target == hero
 					&& !hero.belongings.contains(this)
+					&& !sharedLevelAlreadyDegraded
 					&& hero.buff( MostDegrade.class ) != null){
 				lvl = 0;
 			}else if (charger.target == hero
 					&& !hero.belongings.contains(this)
+					&& !sharedLevelAlreadyDegraded
 					&& hero.buff( Degrade.class ) != null){
 				lvl = Degrade.reduceLevel(lvl);
 			}
@@ -704,7 +719,7 @@ public abstract class Wand extends Item {
 			}
 
 		}
-		return staffOwner != null && staffOwner.wand() == this
+		return sharedStaffLevel
 				&& staffOwner.isCrystalEffectExhausted(charger == null ? hero : charger.target) ? 0 : lvl;
 	}
 

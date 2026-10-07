@@ -36,6 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RoastLambWarlo
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SoulCollector;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Sweeper;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperTyrant;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.TapirCrocodile;
 import com.watabou.utils.Random;
 
@@ -46,6 +47,7 @@ public final class TowerMobRules {
 	static final float BASE_DARK_MECHANICAL_FIST_CHANCE = 0.025f;
 	static final float BASE_MYRIAD_BLACK_SHADOW_CHANCE = 0.025f;
 	static final float BASE_TAPIR_CROCODILE_CHANCE = 0.025f;
+	static final float BASE_SWEEPER_TYRANT_CHANCE = 0.025f;
 
 	private TowerMobRules() {
 	}
@@ -128,6 +130,24 @@ public final class TowerMobRules {
 		return createMimicCrocodile(Random.Float(), RatSkull.exoticChanceMultiplier());
 	}
 
+	static float sweeperTyrantChance(float exoticMultiplier) {
+		return Math.min(1f, BASE_SWEEPER_TYRANT_CHANCE * exoticMultiplier);
+	}
+
+	static boolean shouldSpawnSweeperTyrant(float roll, float exoticMultiplier) {
+		return roll < sweeperTyrantChance(exoticMultiplier);
+	}
+
+	static Mob createSweeper(float roll, float exoticMultiplier) {
+		return shouldSpawnSweeperTyrant(roll, exoticMultiplier)
+				? new SweeperTyrant()
+				: new Sweeper();
+	}
+
+	private static Mob createSweeper() {
+		return createSweeper(Random.Float(), RatSkull.exoticChanceMultiplier());
+	}
+
 	/** Creates one deterministic, non-recursive one-HP tower echo for a Myriad Black Shadow. */
 	public static Mob createMyriadEcho() {
 		return createMyriadEcho(Random.Float());
@@ -207,7 +227,7 @@ public final class TowerMobRules {
 				mob = new DeathButterfly();
 				break;
 			case SWEEPER:
-				mob = new Sweeper();
+				mob = createSweeper();
 				break;
 			default:
 				throw new IllegalStateException("Unknown tower mob selection");

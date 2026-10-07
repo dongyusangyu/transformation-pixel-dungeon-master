@@ -36,7 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.Image;
 import com.watabou.utils.Bundle;
 
-public class Poison extends Buff implements Hero.Doom {
+public class Poison extends Buff implements Hero.Doom, Buff.TotalDamage {
 	
 	protected float left;
 	
@@ -125,6 +125,23 @@ public class Poison extends Buff implements Hero.Doom {
 		}
 		
 		return true;
+	}
+
+	@Override
+	public Buff.DamageEvent[] totalDamage() {
+		if (nextTurnDamage().length == 0) return new Buff.DamageEvent[0];
+		java.util.ArrayList<Buff.DamageEvent> events = new java.util.ArrayList<>();
+		for (float duration = left; duration > 0; duration -= TICK) {
+			events.add(new Buff.DamageEvent((int)(duration / 3) + 1, this, DamageTag.PHYSICAL, DamageTag.POISON));
+		}
+		return events.toArray(new Buff.DamageEvent[0]);
+	}
+
+	@Override
+	public Buff.DamageEvent[] nextTurnDamage() {
+		if (target == null || !target.isAlive() || left <= 0) return new Buff.DamageEvent[0];
+		return new Buff.DamageEvent[]{new Buff.DamageEvent(
+				(int)(left / 3) + 1, this, DamageTag.PHYSICAL, DamageTag.POISON)};
 	}
 
 	@Override

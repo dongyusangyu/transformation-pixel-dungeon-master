@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.HeavyBoome
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.Shuriken;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.DiedTenguSprite;
@@ -97,6 +98,37 @@ public class PrisonNewBossLevel extends Level{
     public String waterTex() {
         return Assets.Environment.WATER_PRISON;
     }
+
+    @Override
+    public String tileName(int tile) {
+        switch (tile) {
+            case Terrain.WATER:
+                return Messages.get(PrisonLevel.class, "water_name");
+            case Terrain.REGION_DECO:
+                return Messages.get(PrisonLevel.class, "region_deco_name");
+            case Terrain.REGION_DECO_ALT:
+                return Messages.get(PrisonLevel.class, "region_deco_alt_name");
+            default:
+                return super.tileName(tile);
+        }
+    }
+
+    @Override
+    public String tileDesc(int tile) {
+        switch (tile) {
+            case Terrain.EMPTY_DECO:
+                return Messages.get(PrisonLevel.class, "empty_deco_desc");
+            case Terrain.BOOKSHELF:
+                return Messages.get(PrisonLevel.class, "bookshelf_desc");
+            case Terrain.REGION_DECO:
+                return Messages.get(PrisonLevel.class, "region_deco_desc");
+            case Terrain.REGION_DECO_ALT:
+                return Messages.get(PrisonLevel.class, "region_deco_alt_desc");
+            default:
+                return super.tileDesc(tile);
+        }
+    }
+
     private static final String STATE	        = "state";
     private static final String ROGUE	        = "rogue";
     private static final String TENGU	        = "tengu";

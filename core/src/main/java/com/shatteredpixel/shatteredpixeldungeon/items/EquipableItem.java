@@ -133,6 +133,21 @@ public abstract class EquipableItem extends Item {
 
 	public abstract boolean doEquip( Hero hero );
 
+	private boolean transforming;
+
+	public final boolean doUnequipForTransformation(Hero hero) {
+		boolean wasCursed = cursed;
+		boolean wasTransforming = transforming;
+		cursed = false;
+		transforming = true;
+		try {
+			return doUnequip(hero, false, false);
+		} finally {
+			cursed = wasCursed;
+			transforming = wasTransforming;
+		}
+	}
+
 	public boolean doUnequip( Hero hero, boolean collect, boolean single ) {
 
 		if (cursed
@@ -142,10 +157,12 @@ public abstract class EquipableItem extends Item {
 			return false;
 		}
 
-		if (single) {
-			hero.spendAndNext( timeToEquip( hero ) );
-		} else {
-			hero.spend( timeToEquip( hero ) );
+		if (!transforming) {
+			if (single) {
+				hero.spendAndNext( timeToEquip( hero ) );
+			} else {
+				hero.spend( timeToEquip( hero ) );
+			}
 		}
 
 		slotOfUnequipped = Dungeon.quickslot.getSlot(this);

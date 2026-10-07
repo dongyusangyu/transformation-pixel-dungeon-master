@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.BronzeWatch;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -253,5 +254,38 @@ public class Buff extends Actor {
 		for ( Buff b : target.buffs( cl )){
 			b.detach();
 		}
+	}
+
+	/** Read-only damage events expected to resolve during the next game turn. */
+	public interface NextTurnDamage {
+		DamageEvent[] nextTurnDamage();
+	}
+
+	public interface TotalDamage extends NextTurnDamage {
+		DamageEvent[] totalDamage();
+	}
+
+	public static DamageEvent[] repeatDamage(DamageEvent[] tick, int count) {
+		if (tick.length == 0 || count <= 0) return new DamageEvent[0];
+		DamageEvent[] result = new DamageEvent[tick.length * count];
+		for (int i = 0; i < count; i++) System.arraycopy(tick, 0, result, i * tick.length, tick.length);
+		return result;
+	}
+
+	/** One expected damage hit before target resistance and shield handling. */
+	public static final class DamageEvent {
+		private final float damage;
+		private final Object source;
+		private final DamageTag[] tags;
+
+		public DamageEvent(float damage, Object source, DamageTag... tags) {
+			this.damage = Math.max(0f, damage);
+			this.source = source;
+			this.tags = tags == null ? new DamageTag[0] : tags.clone();
+		}
+
+		public float damage() { return damage; }
+		public Object source() { return source; }
+		public DamageTag[] tags() { return tags.clone(); }
 	}
 }

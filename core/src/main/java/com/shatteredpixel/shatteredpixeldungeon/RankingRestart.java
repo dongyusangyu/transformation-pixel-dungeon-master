@@ -16,6 +16,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.WarpBeacon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
@@ -24,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.HikingBackpack;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
@@ -36,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnchantment;
+import com.shatteredpixel.shatteredpixeldungeon.items.spells.BeaconOfReturning;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.MagicalInfusion;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
@@ -188,6 +191,7 @@ public final class RankingRestart {
 		if (hero == null) {
 			throw new IllegalArgumentException("hero must not be null");
 		}
+		clearTeleportMarkersForNewCycle(hero);
 
 		Preparation preparation = prepareInventory(
 				hero.belongings.backpack,
@@ -203,6 +207,18 @@ public final class RankingRestart {
 		clearNegativeTalents(hero);
 		clearRandomMode(hero);
 		return preparation;
+	}
+
+	static void clearTeleportMarkersForNewCycle(Hero hero) {
+		if (hero == null || hero.belongings == null) return;
+		for (Item item : hero.belongings) {
+			if (item instanceof LloydsBeacon) {
+				((LloydsBeacon) item).clearReturnMarkerForNewCycle();
+			} else if (item instanceof BeaconOfReturning) {
+				((BeaconOfReturning) item).clearReturnMarkerForNewCycle();
+			}
+		}
+		WarpBeacon.clearForNewCycle(hero);
 	}
 
 	static void sanitizeLegacyInventory(Hero hero) {

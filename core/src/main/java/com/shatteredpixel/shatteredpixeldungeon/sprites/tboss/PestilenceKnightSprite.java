@@ -49,6 +49,9 @@ public class PestilenceKnightSprite extends MobSprite {
     public void link(Char ch) {
         super.link(ch);
         syncPhaseFx();
+        if (ch instanceof PestilenceKnight) {
+            ((PestilenceKnight) ch).restorePendingTelegraph();
+        }
     }
 
     @Override

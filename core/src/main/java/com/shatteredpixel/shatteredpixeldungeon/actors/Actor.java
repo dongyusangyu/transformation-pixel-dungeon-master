@@ -421,6 +421,7 @@ public abstract class Actor implements Bundlable {
 	private static void remove( Actor actor, boolean releaseCurrent ) {
 		
 		if (actor != null) {
+			TargetedCell.clear(actor);
 			// An actor can be removed asynchronously while its action is waiting on
 			// an animation callback. Do not leave the scheduler pointing at it.
 			if (releaseCurrent && current == actor) current = null;

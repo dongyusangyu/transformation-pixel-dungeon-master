@@ -146,15 +146,15 @@ public class MenuPane extends Component {
 				}
 			};
 			add(challengeButton);
-			redEnvelopeIcon=Icons.get(Icons.RED_ENVELOPE);
 			if(Dungeon.isChallenged(Challenges.RED_ENVELOPE)){
+				redEnvelopeIcon=Icons.get(Icons.RED_ENVELOPE);
 				add(redEnvelopeIcon);
 			}
 
 
 		}
-        ShuffleIcon=Icons.get(Icons.SHUFFLE_LITTLE);
         if(Dungeon.hero.randomMode){
+            ShuffleIcon=Icons.get(Icons.SHUFFLE_LITTLE);
             add(ShuffleIcon);
         }
 
@@ -204,47 +204,36 @@ public class MenuPane extends Component {
 
 		btnJournal.setPos( btnMenu.left() - btnJournal.width() + 2, y );
 
-		depthIcon.x = btnJournal.left() - 7 + (7 - depthIcon.width())/2f - 0.1f;
-		depthIcon.y = y+8;
-		PixelScene.align(depthIcon);
-
 		depthText.scale.set(PixelScene.align(0.67f));
-		depthText.x = depthIcon.x + (depthIcon.width() - depthText.width())/2f;
-		depthText.y = depthIcon.y + depthIcon.height();
-		PixelScene.align(depthText);
+		if (challengeText != null) challengeText.scale.set(PixelScene.align(0.67f));
 
-		depthButton.setRect(depthIcon.x, depthIcon.y, depthIcon.width(), depthIcon.height() + depthText.height());
+		float depthWidth = badgeWidth(depthIcon, depthText);
+		float challengeWidth = badgeWidth(challengeIcon, challengeText);
+		float shuffleWidth = badgeWidth(ShuffleIcon, null);
+		float redEnvelopeWidth = badgeWidth(redEnvelopeIcon, null);
+		float[] badgeLefts = badgeLeftEdges(btnJournal.left(), 1f,
+				new float[]{depthWidth, challengeWidth, shuffleWidth, redEnvelopeWidth});
+		float badgeTop = y + 8;
 
-		if (challengeIcon != null){
-			challengeIcon.x = btnJournal.left() - 14 + (7 - challengeIcon.width())/2f - 0.1f;
-			challengeIcon.y = depthIcon.y;
-			PixelScene.align(challengeIcon);
-
-			challengeText.scale.set(PixelScene.align(0.67f));
-			challengeText.x = challengeIcon.x + (challengeIcon.width() - challengeText.width())/2f;
-			challengeText.y = challengeIcon.y + challengeIcon.height();
-			PixelScene.align(challengeText);
-
-			challengeButton.setRect(challengeIcon.x, challengeIcon.y, challengeIcon.width(), challengeIcon.height() + challengeText.height());
+		placeCounterBadge(depthIcon, depthText, depthButton, badgeLefts[0], badgeTop, depthWidth);
+		if (challengeIcon != null) {
+			placeCounterBadge(challengeIcon, challengeText, challengeButton,
+					badgeLefts[1], badgeTop, challengeWidth);
 		}
-
-        float challengeLeft = challengeIcon != null ? challengeIcon.x : depthIcon.x;
-        float challengeTop = challengeIcon != null ? challengeIcon.y : depthIcon.y;
-
-        if (ShuffleIcon != null){
-            ShuffleIcon.x = challengeLeft - ShuffleIcon.width() ;
-            ShuffleIcon.y = challengeTop;
-            if (SPDSettings.interfaceSize() == 0) ShuffleIcon.y++;
-            PixelScene.align(ShuffleIcon);
-        }
-        if (redEnvelopeIcon != null){
-            float shuffleLeft = ShuffleIcon != null ? ShuffleIcon.x : challengeLeft;
-            float shuffleTop = ShuffleIcon != null ? ShuffleIcon.y : challengeTop;
-            redEnvelopeIcon.x = shuffleLeft - redEnvelopeIcon.width() ;
-            redEnvelopeIcon.y = shuffleTop - 2;
-            if (SPDSettings.interfaceSize() == 0) redEnvelopeIcon.y++;
-            PixelScene.align(redEnvelopeIcon);
-        }
+		if (ShuffleIcon != null) {
+			ShuffleIcon.x = badgeLefts[2] + (shuffleWidth - ShuffleIcon.width()) / 2f;
+			ShuffleIcon.y = depthIcon.y;
+			if (SPDSettings.interfaceSize() == 0) ShuffleIcon.y++;
+			PixelScene.align(ShuffleIcon);
+		}
+		if (redEnvelopeIcon != null) {
+			float shuffleTop = ShuffleIcon != null ? ShuffleIcon.y
+					: depthIcon.y + (SPDSettings.interfaceSize() == 0 ? 1 : 0);
+			redEnvelopeIcon.x = badgeLefts[3];
+			redEnvelopeIcon.y = shuffleTop - 2;
+			if (SPDSettings.interfaceSize() == 0) redEnvelopeIcon.y++;
+			PixelScene.align(redEnvelopeIcon);
+		}
 
 
 		RectF dangerBounds = dangerBounds(x, y, camera.width, bg.height);
@@ -256,6 +245,41 @@ public class MenuPane extends Component {
 		float left = x + WIDTH - Tag.SIZE;
 		float top = y + backgroundHeight + 1;
 		return new RectF(left, top, Math.max(left + Tag.SIZE, cameraWidth), top + DangerIndicator.HEIGHT);
+	}
+
+	static float[] badgeLeftEdges(float rightEdge, float gap, float[] widths) {
+		float[] leftEdges = new float[widths.length];
+		float cursor = rightEdge;
+		for (int i = 0; i < widths.length; i++) {
+			if (widths[i] > 0f) {
+				leftEdges[i] = cursor - widths[i];
+				cursor = leftEdges[i] - gap;
+			} else {
+				leftEdges[i] = Float.NaN;
+			}
+		}
+		return leftEdges;
+	}
+
+	private static float badgeWidth(Image icon, BitmapText text) {
+		if (icon == null) return 0f;
+		return Math.max(icon.width(), text == null ? 0f : text.width());
+	}
+
+	private void placeCounterBadge(Image icon, BitmapText text, Button button,
+								float left, float top, float width) {
+		icon.x = left + (width - icon.width()) / 2f;
+		icon.y = top;
+		PixelScene.align(icon);
+
+		text.x = left + (width - text.width()) / 2f;
+		text.y = icon.y + icon.height();
+		PixelScene.align(text);
+
+		float hitLeft = Math.min(icon.x, text.x);
+		float hitRight = Math.max(icon.x + icon.width(), text.x + text.width());
+		float hitBottom = Math.max(icon.y + icon.height(), text.y + text.height());
+		button.setRect(hitLeft, icon.y, hitRight - hitLeft, hitBottom - icon.y);
 	}
 
 	public void pickup(Item item, int cell) {

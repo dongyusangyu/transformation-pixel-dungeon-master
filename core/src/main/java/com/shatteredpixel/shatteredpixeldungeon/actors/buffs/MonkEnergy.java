@@ -424,7 +424,7 @@ public class MonkEnergy extends Buff implements ActionIndicator.Action {
 				}
 
 				UnarmedAbilityTracker tracker = Buff.affect(hero, UnarmedAbilityTracker.class);
-				if (!hero.canAttack(enemy)){
+				if (!hero.canAttackWithAbility(enemy)){
 					GLog.w(Messages.get(MeleeWeapon.class, "ability_target_range"));
 					tracker.detach();
 					if (hero.buff(FlurryEmpowerTracker.class) != null){
@@ -618,7 +618,7 @@ public class MonkEnergy extends Buff implements ActionIndicator.Action {
 				}
 
 				UnarmedAbilityTracker tracker = Buff.affect(hero, UnarmedAbilityTracker.class);
-				if (!hero.canAttack(enemy)){
+				if (!hero.canAttackWithAbility(enemy)){
 					GLog.w(Messages.get(MeleeWeapon.class, "ability_target_range"));
 					tracker.detach();
 					return;

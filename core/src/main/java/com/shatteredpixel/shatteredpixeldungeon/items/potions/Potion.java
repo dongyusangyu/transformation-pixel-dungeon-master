@@ -43,6 +43,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.HungerKnight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.AgentMinDatasetRecorder;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
@@ -312,6 +313,10 @@ public class Potion extends Item {
 	}
 	
 	protected void drink( Hero hero ) {
+		boolean challengeAlreadyPoisons = !anonymous
+				&& Dungeon.isChallenged(Challenges.NO_HEALING)
+				&& Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT)
+				&& !hero.buffs(PotionCooldown.class).isEmpty();
 		AgentMinDatasetRecorder.onPotionDrank(this);
 		
 		detach( hero.belongings.backpack );
@@ -349,6 +354,7 @@ public class Potion extends Item {
 				GLog.w(Messages.get(this,"no_healing"));
 			}
 		}
+		HungerKnight.onPotionDrank(hero, challengeAlreadyPoisons);
 	}
 	
 	@Override

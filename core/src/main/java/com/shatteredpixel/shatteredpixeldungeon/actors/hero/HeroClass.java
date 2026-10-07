@@ -80,6 +80,7 @@ import com.shatteredpixel.shatteredpixeldungeon.custom.dict.DictBook;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.BackpackCleaner;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.BlobsEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.CustomWand;
+import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.CustomRatSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.CustomWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.EnemyAttributeModifier;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.ImmortalShieldAffecter;
@@ -833,6 +834,7 @@ public enum HeroClass {
         new ScrollOfDebug().collect();
 
         new MobPlacer().collect();
+        new CustomRatSpawner().collect();
         if (Dungeon.isChallenged(Challenges.TEST_MODE)) {
             new TowerMobPlacer().collect();
         }
@@ -920,7 +922,7 @@ public enum HeroClass {
 			case DM400:
 				return 3;
 			case PRINCESS:
-				return 2;
+				return 3;
             case FRIAR:
                 return 3;
 			default:

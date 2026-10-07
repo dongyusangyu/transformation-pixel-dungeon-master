@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourg
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
@@ -53,6 +54,8 @@ import java.util.ArrayList;
 import javax.swing.Icon;
 
 public class LevelTeleporter extends TestItem {
+    private static final int MAX_TOWER_TEST_DEPTH = 1000;
+
     {
         image = ItemSpriteSheet.AMULET;
         defaultAction = AC_DESCEND;
@@ -96,7 +99,9 @@ public class LevelTeleporter extends TestItem {
             return;
         }
         if(action.equals(AC_DESCEND)) {
-            if(Dungeon.hero.buff(LockedFloor.class) != null || Dungeon.depth>= Constants.MAX_DEPTH || (Dungeon.branch == 1 && Dungeon.depth >= 14)) {
+            int maxDepth = Dungeon.branch == TowerLevel.BRANCH
+                    ? MAX_TOWER_TEST_DEPTH : Constants.MAX_DEPTH;
+            if(Dungeon.hero.buff(LockedFloor.class) != null || Dungeon.depth >= maxDepth || (Dungeon.branch == 1 && Dungeon.depth >= 14)) {
                 GLog.w(Messages.get(this,"cannot_send"));
                 return;
             }
@@ -222,7 +227,10 @@ public class LevelTeleporter extends TestItem {
             float xpos = (WIDTH - 5*BTN_SIZE - GAP*8)/2f;
             float ypos = 0;
             float each = GAP*2 + BTN_SIZE;
-            for(int i=0; i< Constants.MAX_DEPTH; ++i){
+            int selectorDepth = selectorMaxDepth();
+            int unlockedDepth = Dungeon.branch == TowerLevel.BRANCH
+                    ? selectorDepth : Math.min(Constants.MAX_DEPTH, Math.max(0, Statistics.deepestFloor));
+            for(int i=0; i< selectorDepth; ++i){
                 int column = i % 5;
                 int row = i / 5;
                 final int j = i+1;
@@ -233,7 +241,7 @@ public class LevelTeleporter extends TestItem {
                         setSelectedLevel(j);
                     }
                 };
-                db.enable(!(j > Statistics.deepestFloor));
+                db.enable(j <= unlockedDepth);
                 db.setRect(xpos + column * each, ypos + row * each, BTN_SIZE, BTN_SIZE);
                 PixelScene.align(db);
                 content.add(db);
@@ -247,6 +255,7 @@ public class LevelTeleporter extends TestItem {
                 @Override
                 protected void onClick() {
                     super.onClick();
+                    if (!validSelection(selectedLevel)) return;
                     TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
                     if (timeFreeze != null) timeFreeze.disarmPresses();
                     Swiftthistle.TimeBubble timeBubble = Dungeon.hero.buff(Swiftthistle.TimeBubble.class);
@@ -284,7 +293,28 @@ public class LevelTeleporter extends TestItem {
         private void setSelectedLevel(int lvl){
             this.selectedLevel = lvl;
             icb.text(M.L(LevelTeleporter.class, "interlevel_teleport_go", selectedLevel));
-            icb.enable(selectedLevel > 0 && selectedLevel <= Constants.MAX_DEPTH);
+            icb.enable(validSelection(selectedLevel));
+        }
+
+        private static int selectorMaxDepth() {
+            if (Dungeon.branch != TowerLevel.BRANCH) return Constants.MAX_DEPTH;
+
+            int progress = Math.max(0, Math.min(MAX_TOWER_TEST_DEPTH, Statistics.deepestTowerFloor));
+            int current = Math.max(0, Math.min(MAX_TOWER_TEST_DEPTH, Dungeon.depth));
+            int next = current < MAX_TOWER_TEST_DEPTH ? current + 1 : current;
+            return Math.max(1, Math.max(progress, next));
+        }
+
+        private static boolean validSelection(int depth) {
+            if (depth < 1 || Dungeon.hero == null || Dungeon.level == null
+                    || Dungeon.hero.buff(LockedFloor.class) != null
+                    || Dungeon.branch == 1 || TestArenaLevel.isCurrentLevel()) {
+                return false;
+            }
+            if (Dungeon.branch == TowerLevel.BRANCH) {
+                return depth <= selectorMaxDepth();
+            }
+            return depth <= Constants.MAX_DEPTH && depth <= Statistics.deepestFloor;
         }
     }
 

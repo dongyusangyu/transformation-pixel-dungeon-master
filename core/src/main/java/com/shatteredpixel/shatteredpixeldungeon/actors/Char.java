@@ -139,6 +139,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Bulk;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.AntiMagic;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Brimstone;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Viscosity;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Flow;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Obfuscation;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Potential;
@@ -227,6 +228,12 @@ public abstract class Char extends Actor {
 	public interface DamageMultiplier {
 		default float outgoingDamageMultiplier(Object source, DamageTag... tags) { return 1f; }
 		default float incomingDamageMultiplier(Object source, DamageTag... tags) { return 1f; }
+	}
+
+	/** Pure target-side modifiers for forecast damage; never used by real damage resolution. */
+	public interface DamagePreviewModifier {
+		float previewPreShieldDamage(float damage, Object source, DamageTag... tags);
+		float previewFinalDamage(float damage, Object source, DamageTag... tags);
 	}
 
 	public interface HealingModifier {
@@ -442,11 +449,17 @@ public abstract class Char extends Actor {
 			alignment = Alignment.ENEMY;
 		}
 		
+		Buff purification = null;
 		for (Bundlable b : bundle.getCollection( BUFFS )) {
 			if (b != null) {
-				((Buff)b).attachTo( this );
+				if (b instanceof ImmortalShieldAffecter.Purification) {
+					purification = (Buff)b;
+				} else {
+					((Buff)b).attachTo( this );
+				}
 			}
 		}
+		if (purification != null) purification.attachTo(this);
 	}
 
 	final public boolean attack( Char enemy ){
@@ -1213,6 +1226,8 @@ public abstract class Char extends Actor {
 			speed *= Flow.speedBoost(this, glyphLevel(Flow.class));
 			speed *= Bulk.speedBoost(this, glyphLevel(Bulk.class));
 		}
+		speed = com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightMagicLease
+				.capMovementSpeed(this, speed);
 
 
 		return speed;
@@ -1238,6 +1253,162 @@ public abstract class Char extends Actor {
 		}
 		needsShieldUpdate = false;
 		return cachedShield;
+	}
+
+	/**
+	 * Estimates HP expected to be lost to currently scheduled periodic damage in
+	 * the next game turn. This deliberately does not call damage hooks: several
+	 * boss hooks arm phase transitions while resolving a hit.
+	 */
+	public float estimatedNextTurnDOTDamage() {
+		return estimatedDOTDamage(false);
+	}
+
+	/** Expected remaining damage without ticking buffs, rolling RNG, or consuming shields. */
+	public float estimatedTotalDOTDamage() {
+		return estimatedDOTDamage(true);
+	}
+
+	private float estimatedDOTDamage(boolean total) {
+		if (!isAlive() || HP <= 0
+				|| overridesDamagePreviewHooks() && !(this instanceof DamagePreviewModifier)) return 0f;
+
+		HashSet<Buff> activeBuffs = buffs();
+		ArrayList<Buff> orderedBuffs = new ArrayList<>(activeBuffs);
+		orderedBuffs.sort((first, second) -> {
+			int cooldownOrder = Float.compare(first.cooldown(), second.cooldown());
+			return cooldownOrder != 0 ? cooldownOrder : Integer.compare(first.id(), second.id());
+		});
+		float shieldLeft = 0f;
+		for (Buff buff : orderedBuffs) {
+			if (buff instanceof ShieldBuff) {
+				shieldLeft += Math.max(0, ((ShieldBuff) buff).shielding());
+			}
+		}
+
+		float hpLeft = Math.max(0, HP);
+		float hpDamage = 0f;
+		for (Buff buff : orderedBuffs) {
+			if (!total && buff.cooldown() > TICK + 0.0001f) continue;
+
+			Buff.DamageEvent[] events;
+			if (total && buff instanceof Buff.TotalDamage) {
+				events = ((Buff.TotalDamage) buff).totalDamage();
+			} else if (buff instanceof Buff.NextTurnDamage) {
+				events = ((Buff.NextTurnDamage) buff).nextTurnDamage();
+			} else if (buff instanceof Viscosity.DeferedDamage) {
+				int deferred = ((Viscosity.DeferedDamage) buff).getDamage();
+				if (deferred <= 0) continue;
+				events = new Buff.DamageEvent[]{new Buff.DamageEvent(
+						total ? deferred : Math.max(1, (int)(deferred * 0.1f)), buff,
+						DamageTag.PHYSICAL, DamageTag.DEFERRED)};
+			} else {
+				continue;
+			}
+
+			for (Buff.DamageEvent event : events) {
+				if (event == null || hpLeft <= 0) continue;
+				DamageTag[] tags = effectiveDamageTags(event.tags());
+				float damage = estimateDamageEvent(event, tags);
+				if (damage <= 0) continue;
+
+				float absorbed = Math.min(shieldLeft, damage);
+				shieldLeft -= absorbed;
+				damage -= absorbed;
+				damage = estimateFinalDamageAfterShield(event, tags, activeBuffs, damage);
+				if (this instanceof DamagePreviewModifier) {
+					damage = ((DamagePreviewModifier) this).previewFinalDamage(
+							damage, event.source(), tags);
+				}
+				float lostHP = Math.min(hpLeft, damage);
+				hpLeft -= lostHP;
+				hpDamage += lostHP;
+			}
+		}
+		return Math.max(0f, Math.min(HP, hpDamage));
+	}
+
+	private boolean overridesDamagePreviewHooks() {
+		for (Class<?> type = getClass(); type != null && type != Char.class; type = type.getSuperclass()) {
+			try {
+				type.getDeclaredMethod("modifyPreShieldDamage", int.class, Object.class, DamageTag[].class);
+				return true;
+			} catch (NoSuchMethodException ignored) {
+			}
+			try {
+				type.getDeclaredMethod("modifyFinalDamage", int.class, Object.class, DamageTag[].class);
+				return true;
+			} catch (NoSuchMethodException ignored) {
+			}
+		}
+		return false;
+	}
+
+	private float estimateDamageEvent(Buff.DamageEvent event, DamageTag[] tags) {
+		Object source = event.source();
+		if (source == null) return 0f;
+		Class<?> srcClass = sourceClass(source);
+		java.util.EnumSet<DamageTag> tagSet = DamageTag.of(tags);
+		boolean unavoidable = tagSet.contains(DamageTag.UNAVOIDABLE);
+		boolean resistanceResolved = tagSet.contains(DamageTag.CURSED_FIRE_RESOLVED);
+
+		if (!unavoidable && isInvulnerable(srcClass)) return 0f;
+		float damage = event.damage();
+		if (!unavoidable && !resistanceResolved) {
+			if (isImmune(srcClass)) return 0f;
+			damage *= resist(srcClass);
+		}
+		if (damage <= 0) return 0f;
+
+		if (!unavoidable) {
+			for (ChampionEnemy champion : buffs(ChampionEnemy.class)) {
+				damage = (float)Math.ceil(damage * champion.damageTakenFactor());
+			}
+			if (buff(Doom.class) != null && !isImmune(Doom.class)) damage *= 1.67f;
+			if (alignment != Alignment.ALLY && buff(DeathMark.DeathMarkTracker.class) != null) damage *= 1.25f;
+			if (buff(AuxiliaryDrone.WeaknessMark.class) != null) damage *= 1.3f;
+			if (Dungeon.hero != null && Dungeon.hero.alignment == alignment
+					&& Dungeon.hero.buff(AuraOfProtection.AuraBuff.class) != null
+					&& Dungeon.level != null
+					&& (Dungeon.level.distance(pos, Dungeon.hero.pos) <= 2
+						|| buff(LifeLinkSpell.LifeLinkSpellBuff.class) != null)) {
+				damage *= 0.9f - 0.1f * Dungeon.hero.pointsInTalent(Talent.AURA_OF_PROTECTION);
+			}
+			if (buff(PowerOfMany.PowerBuff.class) != null) {
+				if (buff(LifeLinkSpell.LifeLinkSpellBuff.class) != null && Dungeon.hero != null) {
+					damage *= 0.70f - 0.05f * Dungeon.hero.pointsInTalent(Talent.LIFE_LINK);
+				} else {
+					damage *= 0.75f;
+				}
+			}
+			if (this == Dungeon.hero && hero != null && hero.hasTalent(Talent.ENERGY_ABSORPTION)) {
+				int points = hero.pointsInTalent(Talent.ENERGY_ABSORPTION);
+				float cap = hero.heroClass == HeroClass.SLIMEGIRL
+						? hero.HT / (4f + 2f * points)
+						: hero.HT * (0.4f - 0.1f * points);
+				damage = Math.min(damage, cap);
+				if (damage > 0) damage = Math.max(1f, damage);
+			}
+		}
+
+		if (this instanceof DamagePreviewModifier) {
+			damage = ((DamagePreviewModifier) this).previewPreShieldDamage(damage, source, tags);
+		}
+		return Math.max(0f, damage);
+	}
+
+	private float estimateFinalDamageAfterShield(Buff.DamageEvent event,
+			DamageTag[] tags, HashSet<Buff> activeBuffs, float damage) {
+		float multiplier = 1f;
+		boolean unavoidable = DamageTag.of(tags).contains(DamageTag.UNAVOIDABLE);
+		for (Buff buff : activeBuffs) {
+			if (buff instanceof DamageMultiplier) {
+				float incoming = Math.max(0f,
+						((DamageMultiplier) buff).incomingDamageMultiplier(event.source(), tags));
+				multiplier *= unavoidable ? Math.max(1f, incoming) : incoming;
+			}
+		}
+		return Math.max(0f, damage * multiplier);
 	}
 
 	static boolean isFriarReasonAttack(HeroClass heroClass, Object src, boolean unavoidable) {
@@ -1755,6 +1926,24 @@ public abstract class Char extends Actor {
 		}
 	}
 
+	protected void destroyForRewardFreeDeath() {
+		destroy();
+	}
+
+	/** Runs the normal death lifecycle without invoking subclass kill rewards or revival hooks. */
+	public void dieWithoutRewards(Object src) {
+		if (Actor.findById(id()) != this) return;
+		notifyDeathListeners();
+		destroyForRewardFreeDeath();
+		if (src != Chasm.class && sprite != null) {
+			sprite.die();
+			if (!flying && Dungeon.level != null && sprite instanceof MobSprite
+					&& Dungeon.level.map[pos] == Terrain.CHASM) {
+				((MobSprite) sprite).fall();
+			}
+		}
+	}
+
 	//we cache this info to prevent having to call buff(...) in isAlive.
 	//This is relevant because we call isAlive during drawing, which has both performance
 	//and thread coordination implications
@@ -1849,6 +2038,12 @@ public abstract class Char extends Actor {
 	}
 
 	public synchronized boolean add( Buff buff ) {
+		if (this instanceof Hero && buff(ImmortalShieldAffecter.Purification.class) != null
+				&& !(buff instanceof ImmortalShieldAffecter.Purification)
+				&& !(buff instanceof ImmortalShieldAffecter.ImmortalShield)
+				&& !buffs.contains(buff)) {
+			return false;
+		}
 
 		if (buff(PotionOfCleansing.Cleanse.class) != null) { //cleansing buff
 			if (buff.type == Buff.buffType.NEGATIVE
@@ -2123,7 +2318,8 @@ public abstract class Char extends Actor {
 				ShockingDart.class,Grim.class,Bleeding.class)),
 				AntiMagic.RESISTS),
 		//史莱姆
-		DARKSLIME(new HashSet<Class>(),new HashSet<Class>( Arrays.asList(Ooze.class)));
+		DARKSLIME(new HashSet<Class>(),new HashSet<Class>( Arrays.asList(Ooze.class))),
+		OBJECT;
 
 		private HashSet<Class> resistances;
 		private HashSet<Class> immunities;

@@ -106,6 +106,7 @@ public class CrystalSpire extends Mob {
 
 		if (!targetedCells.isEmpty()){
 
+			TargetedCell.clear(this);
 			ArrayList<Integer> cellsToAttack = targetedCells.remove(0);
 
 			for (int i : cellsToAttack){
@@ -170,7 +171,7 @@ public class CrystalSpire extends Mob {
 
 			if (!targetedCells.isEmpty()){
 				for (int i : targetedCells.get(0)){
-					sprite.parent.add(new TargetedCell(i, 0xFF0000));
+					sprite.parent.add(new TargetedCell(i, 0xFF0000).ownedBy(this));
 				}
 			}
 
@@ -182,6 +183,7 @@ public class CrystalSpire extends Mob {
 		} else {
 
 			if (abilityCooldown <= 0){
+				float warningDelay = GameMath.gate(TICK, (int)Math.ceil(Dungeon.hero.cooldown()), 3*TICK);
 
 				if (Random.Int(2) == 0) {
 					diamondAOEAttack();
@@ -190,12 +192,12 @@ public class CrystalSpire extends Mob {
 				}
 
 				for (int i : targetedCells.get(0)){
-					sprite.parent.add(new TargetedCell(i, 0xFF0000));
+					sprite.parent.add(new TargetedCell(i, 0xFF0000, warningDelay).ownedBy(this));
 				}
 
 				abilityCooldown += ABILITY_CD;
 
-				spend(GameMath.gate(TICK, (int)Math.ceil(Dungeon.hero.cooldown()), 3*TICK));
+				spend(warningDelay);
 				Dungeon.hero.interrupt();
 			} else {
 				abilityCooldown -= 1;
@@ -468,6 +470,15 @@ public class CrystalSpire extends Mob {
 	@Override
 	public float spawningWeight() {
 		return 0;
+	}
+
+	public void restoreTargetedWarnings() {
+		TargetedCell.clear(this);
+		if (targetedCells.isEmpty() || sprite == null || sprite.parent == null) return;
+		float warningDelay = Math.max(TICK, cooldown());
+		for (int cell : targetedCells.get(0)) {
+			sprite.parent.add(new TargetedCell(cell, 0xFF0000, warningDelay).ownedBy(this));
+		}
 	}
 
 	public static final String SPRITE = "sprite";

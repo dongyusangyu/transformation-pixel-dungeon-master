@@ -109,6 +109,24 @@ public class LakeSword extends MeleeWeapon implements WeaponSpecialAction {
 	}
 
 	@Override
+	public boolean supportsAutomaticTargeting() {
+		return true;
+	}
+
+	@Override
+	public int actionTargetCell(Char target) {
+		Hero hero = Dungeon.hero;
+		if (hero == null || Dungeon.level == null || target == null
+				|| target.pos < 0 || target.pos >= Dungeon.level.length()
+				|| target.pos == hero.pos) {
+			return -1;
+		}
+		Ballistica beam = new Ballistica(hero.pos, target.pos, Ballistica.WONT_STOP);
+		int targetIndex = beam.path.indexOf(target.pos);
+		return isInDrawRange(targetIndex, drawRangeForLevel(buffedLvl())) ? target.pos : -1;
+	}
+
+	@Override
 	public String actionName(String action, Hero hero) {
 		if (AC_DRAW.equals(action)) return Messages.upperCase(Messages.get(this, "draw_name"));
 		return super.actionName(action, hero);
@@ -125,7 +143,7 @@ public class LakeSword extends MeleeWeapon implements WeaponSpecialAction {
 			super.execute(hero, action);
 			return;
 		}
-		usesTargeting = true;
+		usesTargeting = false;
 		if (!canDraw(hero)) return;
 		if (!isEquipped(hero)) {
 			if (hero.belongings.weapon != null || !hero.belongings.backpack.contains(this)) return;
@@ -134,6 +152,7 @@ public class LakeSword extends MeleeWeapon implements WeaponSpecialAction {
 			activate(hero);
 			LakeSword.MagicTracker.sync(hero);
 		}
+		usesTargeting = true;
 		GameScene.selectCell(new CellSelector.Listener() {
 			@Override
 			public void onSelect(Integer cell) {
@@ -207,6 +226,10 @@ public class LakeSword extends MeleeWeapon implements WeaponSpecialAction {
 
 	public static int drawRangeForLevel(int level) {
 		return Math.max(1, 5 + level);
+	}
+
+	public static boolean isInDrawRange(int pathIndex, int range) {
+		return pathIndex >= 1 && pathIndex <= Math.max(1, range);
 	}
 
 	public static int chargeDurationForLevel(int level) {

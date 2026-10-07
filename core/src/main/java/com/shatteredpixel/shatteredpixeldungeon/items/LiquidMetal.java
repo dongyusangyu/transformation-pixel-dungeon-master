@@ -38,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.CrystalState;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString;
@@ -185,9 +186,10 @@ public class LiquidMetal extends Item {
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return (item instanceof Weapon && ((Weapon) item).hasCrystalEnchantment())
+			return item != null && item.quantity() > 0 && (
+					(item instanceof Weapon && ((Weapon) item).hasCrystalEnchantment())
 					|| (item instanceof RingOfKing && ((RingOfKing) item).hasCrystalEnchantment())
-					|| (item instanceof MissileWeapon && !(item instanceof Dart) && !(item instanceof RuneString));
+					|| (item instanceof MissileWeapon && !(item instanceof Dart) && !(item instanceof RuneString)));
 		}
 
 		@Override
@@ -208,7 +210,12 @@ public class LiquidMetal extends Item {
 			if (item instanceof Weapon && ((Weapon) item).hasCrystalEnchantment()) {
 				int used = repairCrystalWeapon((Weapon) item, quantity());
 				if (used <= 0) {
-					GLog.w(Messages.get(LiquidMetal.class, "already_fixed"));
+					if (item instanceof MissileWeapon
+							&& item.quantity() < ((MissileWeapon) item).defaultQuantity()) {
+						GLog.w(Messages.get(LiquidMetal.class, "already_fixed2"));
+					} else {
+						GLog.w(Messages.get(LiquidMetal.class, "already_fixed"));
+					}
 					return;
 				}
 				Catalog.countUses(LiquidMetal.class, used);
@@ -284,10 +291,14 @@ public class LiquidMetal extends Item {
 
 	//Each unit of metal adds the same total durability, regardless of stack size.
 	static int repairCrystalWeapon(Weapon weapon, int available) {
-		if (!weapon.hasCrystalEnchantment() || available <= 0) return 0;
-		int count = weapon instanceof MissileWeapon ? Math.max(1, weapon.quantity()) : 1;
+		if (!weapon.hasCrystalEnchantment() || weapon.quantity() <= 0 || available <= 0) return 0;
+		if (weapon instanceof MissileWeapon) {
+			return repairCrystalMissile((MissileWeapon) weapon, available);
+		}
+		int count = weapon instanceof MissileWeapon ? weapon.quantity() : 1;
 		int tier = Math.max(1, weapon.weaponTier());
-		double fullCost = 5d * (tier + 1) * Math.pow(1.35d, weapon.normalCrystalLevel()) * count;
+		double fullCost = 5d * (tier + 1)
+				* Math.pow(1.35d, Math.min(3, Math.max(0, weapon.normalCrystalLevel()))) * count;
 		double missing = 100d - weapon.crystalDurability();
 		int needed = (int) Math.ceil(fullCost * missing / 100d);
 		int used = Math.min(available, needed);
@@ -295,10 +306,40 @@ public class LiquidMetal extends Item {
 		return used;
 	}
 
+	private static int repairCrystalMissile(MissileWeapon missile, int available) {
+		float capacity = missile.crystalDurabilityCapacity();
+		int tier = Math.max(1, missile.weaponTier());
+		int level = Math.min(3, Math.max(0, missile.normalCrystalLevel()));
+		double costPerMissile = 5d * (tier + 1) * Math.pow(1.35d, level);
+		float missing = capacity - missile.crystalDurability();
+		int used = 0;
+		if (missing > 0f) {
+			double fullStackCost = costPerMissile * missile.quantity();
+			int needed = (int) Math.ceil(fullStackCost * missing / capacity - 1e-9d);
+			used = Math.min(available, needed);
+			if (used > 0) {
+				CrystalState.Change change = missile.repairCrystal(
+						(float) (capacity * used / fullStackCost));
+				Crystal.showRepairMessage(missile, change, false);
+			}
+		}
+
+		if (missile.crystalDurability() >= capacity - 0.0001f) {
+			int missingQuantity = Math.max(0, missile.defaultQuantity() - missile.quantity());
+			int costPerUnit = (int) Math.ceil(costPerMissile - 1e-9d);
+			int replenished = Math.min(missingQuantity, (available - used) / costPerUnit);
+			if (replenished > 0) {
+				missile.quantity(missile.quantity() + replenished);
+				used += replenished * costPerUnit;
+			}
+		}
+		return used;
+	}
+
 	static int repairCrystalRing(RingOfKing ring, int available) {
 		if (!ring.hasCrystalEnchantment() || available <= 0) return 0;
 		double fullCost = 5d * (ring.getWeapon().weaponTier() + 1)
-				* Math.pow(1.35d, ring.normalCrystalLevel());
+				* Math.pow(1.35d, Math.min(3, Math.max(0, ring.normalCrystalLevel())));
 		double missing = 100d - ring.crystalDurability();
 		int needed = (int) Math.ceil(fullCost * missing / 100d);
 		int used = Math.min(available, needed);

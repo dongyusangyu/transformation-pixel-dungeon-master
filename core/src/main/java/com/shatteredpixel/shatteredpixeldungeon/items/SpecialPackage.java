@@ -5,7 +5,11 @@ import static com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth.
 import static com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth.genMidValueConsumable;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
+import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
@@ -19,6 +23,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
+import com.shatteredpixel.shatteredpixeldungeon.journal.SpecialPackageStats;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -96,6 +102,14 @@ public class SpecialPackage extends Item {
 
                 @Override
                 protected void onSelect(int index) {
+                    SpecialPackageChoice choice = SpecialPackageChoice.fromOptionIndex(index);
+                    if (choice == SpecialPackageChoice.NONE) return;
+
+                    boolean firstChoiceThisRun = Statistics.recordSpecialPackageChoice(choice.code());
+                    if (firstChoiceThisRun && canRecordChoiceStats(hero)) {
+                        Journal.specialPackageStats().recordChoice(choice.code());
+                    }
+
                     Item item=null;
                     if (index == 0){
                         item=new BrokenSeal();
@@ -136,5 +150,36 @@ public class SpecialPackage extends Item {
             });
 
         }
+    }
+
+    public String catalogDesc() {
+        SpecialPackageStats stats = Journal.specialPackageStats();
+        if (stats.totalChoices() == 0) {
+            return Messages.get(this, "catalog_stats_none");
+        }
+
+        StringBuilder desc = new StringBuilder(Messages.get(this, "catalog_stats_title"));
+        int[] counts = stats.choiceCounts();
+        appendChoiceCount(desc, Messages.get(BrokenSeal.class, "name"), SpecialPackageChoice.BROKEN_SEAL, counts);
+        appendChoiceCount(desc, Messages.get(MagesStaff.class, "name"), SpecialPackageChoice.MAGES_STAFF, counts);
+        appendChoiceCount(desc, Messages.get(CloakOfShadows.class, "name"), SpecialPackageChoice.CLOAK_OF_SHADOWS, counts);
+        appendChoiceCount(desc, Messages.get(SpiritBow.class, "name"), SpecialPackageChoice.SPIRIT_BOW, counts);
+        appendChoiceCount(desc, Messages.get(this, "martial_mastery"), SpecialPackageChoice.MARTIAL_MASTERY, counts);
+        appendChoiceCount(desc, Messages.get(HolyTome.class, "name"), SpecialPackageChoice.HOLY_TOME, counts);
+        desc.append("\n").append(Messages.get(this, "catalog_choice_total", stats.totalChoices()));
+        return desc.toString();
+    }
+
+    private static void appendChoiceCount(StringBuilder desc, String label, SpecialPackageChoice choice,
+                                          int[] counts) {
+        desc.append("\n").append(Messages.get(SpecialPackage.class, "catalog_choice_count",
+                label, counts[choice.code() - 1]));
+    }
+
+    private static boolean canRecordChoiceStats(Hero hero) {
+        return hero != null && hero.heroClass == HeroClass.FREEMAN
+                && !Dungeon.isChallenged(Challenges.TEST_MODE)
+                && (Dungeon.customSeedText == null || Dungeon.customSeedText.isEmpty())
+                && (SPDSettings.customSeed() == null || SPDSettings.customSeed().isEmpty());
     }
 }

@@ -322,6 +322,9 @@ public class Blacksmith extends NPC {
 		public static ArrayList<Item> smithRewards;
 		public static Weapon.Enchantment smithEnchant;
 		public static Armor.Glyph smithGlyph;
+		public static ArrayList<Item> nextSmithRewards;
+		public static Weapon.Enchantment nextSmithEnchant;
+		public static Armor.Glyph nextSmithGlyph;
 		
 		public static void reset() {
 			type        = 0;
@@ -344,6 +347,9 @@ public class Blacksmith extends NPC {
 			smithRewards = null;
 			smithEnchant = null;
 			smithGlyph = null;
+			nextSmithRewards = null;
+			nextSmithEnchant = null;
+			nextSmithGlyph = null;
 		}
 		public static int type(){return type;}
 		
@@ -366,6 +372,9 @@ public class Blacksmith extends NPC {
 		private static final String UPGRADES	= "upgrades";
 		private static final String SMITHS	    = "smiths";
 		private static final String SMITH_REWARDS = "smith_rewards";
+		private static final String NEXT_SMITH_REWARDS = "next_smith_rewards";
+		private static final String NEXT_SMITH_ENCHANT = "next_smith_enchant";
+		private static final String NEXT_SMITH_GLYPH = "next_smith_glyph";
 		private static final String ENCHANT		= "enchant";
 		private static final String GLYPH		= "glyph";
 		
@@ -399,6 +408,13 @@ public class Blacksmith extends NPC {
 						node.put(GLYPH, smithGlyph);
 					}
 				}
+				if (nextSmithRewards != null) {
+					node.put(NEXT_SMITH_REWARDS, nextSmithRewards);
+					if (nextSmithEnchant != null) {
+						node.put(NEXT_SMITH_ENCHANT, nextSmithEnchant);
+						node.put(NEXT_SMITH_GLYPH, nextSmithGlyph);
+					}
+				}
 			}
 			
 			bundle.put( NODE, node );
@@ -406,6 +422,9 @@ public class Blacksmith extends NPC {
 		
 		public static void restoreFromBundle( Bundle bundle ) {
 
+			nextSmithRewards = null;
+			nextSmithEnchant = null;
+			nextSmithGlyph = null;
 			Bundle node = bundle.getBundle( NODE );
 			
 			if (!node.isNull() && (spawned = node.getBoolean( SPAWNED ))) {
@@ -447,6 +466,13 @@ public class Blacksmith extends NPC {
 				} else {
 					smithRewards = null;
 				}
+				if (node.contains(NEXT_SMITH_REWARDS)) {
+					nextSmithRewards = new ArrayList<>((Collection<Item>) ((Collection<?>) node.getCollection(NEXT_SMITH_REWARDS)));
+					if (node.contains(NEXT_SMITH_ENCHANT)) {
+						nextSmithEnchant = (Weapon.Enchantment) node.get(NEXT_SMITH_ENCHANT);
+						nextSmithGlyph = (Armor.Glyph) node.get(NEXT_SMITH_GLYPH);
+					}
+				}
 
 			} else {
 				reset();
@@ -464,18 +490,52 @@ public class Blacksmith extends NPC {
 				
 				given = false;
 				generateRewards( true );
+				generateNextRewards();
 				
 			}
 			return rooms;
 		}
 
+		private static void generateNextRewards() {
+			ArrayList<Item> firstRewards = smithRewards;
+			Weapon.Enchantment firstEnchant = smithEnchant;
+			Armor.Glyph firstGlyph = smithGlyph;
+			Random.pushGenerator(Dungeon.seedForDepth(Dungeon.depth, Dungeon.branch) ^ 0x534D495448324CL);
+			try {
+				generateRewards(true, true);
+				nextSmithRewards = smithRewards;
+				nextSmithEnchant = smithEnchant;
+				nextSmithGlyph = smithGlyph;
+			} finally {
+				Random.popGenerator();
+				smithRewards = firstRewards;
+				smithEnchant = firstEnchant;
+				smithGlyph = firstGlyph;
+			}
+		}
+
+		public static void prepareSmithReward() {
+			if (smiths >= 2 && nextSmithRewards != null) {
+				smithRewards = nextSmithRewards;
+				smithEnchant = nextSmithEnchant;
+				smithGlyph = nextSmithGlyph;
+				nextSmithRewards = null;
+				nextSmithEnchant = null;
+				nextSmithGlyph = null;
+			}
+		}
+
 		public static void generateRewards( boolean useDecks ){
+			generateRewards(useDecks, false);
+		}
+
+		private static void generateRewards(boolean useDecks, boolean keepDropDecks) {
 			smithRewards = new ArrayList<>();
 			smithRewards.add(Generator.randomWeapon(3, useDecks));
 			smithRewards.add(Generator.randomWeapon(3, useDecks));
 			ArrayList<Item> toUndo = new ArrayList<>();
 			while (smithRewards.get(0).getClass() == smithRewards.get(1).getClass()) {
-				if (useDecks)   toUndo.add(smithRewards.get(1));
+				if (useDecks && !keepDropDecks) toUndo.add(smithRewards.get(1));
 				smithRewards.remove(1);
 				smithRewards.add(Generator.randomWeapon(3, useDecks));
 			}

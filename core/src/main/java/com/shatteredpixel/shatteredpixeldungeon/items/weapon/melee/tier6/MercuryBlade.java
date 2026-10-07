@@ -132,6 +132,11 @@ public class MercuryBlade extends MeleeWeapon implements WeaponSpecialAction {
 	}
 
 	@Override
+	public boolean supportsAutomaticTargeting() {
+		return true;
+	}
+
+	@Override
 	public void execute(final Hero hero, String action) {
 		usesTargeting = actionUsesTargeting(action);
 		super.execute(hero, action);

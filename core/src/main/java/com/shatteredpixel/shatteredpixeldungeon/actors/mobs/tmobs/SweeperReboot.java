@@ -13,6 +13,7 @@ public class SweeperReboot extends Actor {
     private int enemyId = -1;
     private int remainingTurns = 3;
     private boolean consumed;
+    private boolean readyAnnounced;
 
     public SweeperReboot() { actPriority = MOB_PRIO; }
     public SweeperReboot(Sweeper sweeper, int cell, int enemyId) {
@@ -24,8 +25,14 @@ public class SweeperReboot extends Actor {
 
     @Override protected boolean act() {
         if (!isPending()) { cancel(); return true; }
-        if (remainingTurns > 0) remainingTurns--;
+        if (remainingTurns > 0) {
+            remainingTurns--;
+            if (remainingTurns > 0) Sweeper.announceReboot(sweeper, "rebooting", remainingTurns);
+        }
         if (remainingTurns == 0 && tryRestore()) return true;
+        if (remainingTurns == 0 && !readyAnnounced) {
+            readyAnnounced = Sweeper.announceReboot(sweeper, "reboot_ready");
+        }
         GameScene.showSweeperReboot(this);
         spendConstant(TICK);
         return true;
@@ -51,6 +58,7 @@ public class SweeperReboot extends Actor {
         // The restored drone's own action owns the projectile callback and scheduler pause.
         Actor.add(sweeper);
         Actor.remove(this);
+        Sweeper.announceReboot(sweeper, "rebooted");
         return true;
     }
     private boolean usable(int cell) {
@@ -71,6 +79,7 @@ public class SweeperReboot extends Actor {
         bundle.put("enemy_id", enemyId);
         bundle.put("remaining_turns", remainingTurns);
         bundle.put("consumed", consumed);
+        bundle.put("ready_announced", readyAnnounced);
     }
     @Override public void restoreFromBundle(Bundle bundle) {
         super.restoreFromBundle(bundle);
@@ -79,5 +88,6 @@ public class SweeperReboot extends Actor {
         enemyId = bundle.contains("enemy_id") ? bundle.getInt("enemy_id") : -1;
         remainingTurns = Math.max(0, Math.min(3, bundle.getInt("remaining_turns")));
         consumed = bundle.getBoolean("consumed");
+        readyAnnounced = bundle.getBoolean("ready_announced");
     }
 }

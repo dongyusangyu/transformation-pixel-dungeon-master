@@ -226,8 +226,9 @@ public class BeaconOfReturning extends Spell {
 	public void restoreFromBundle( Bundle bundle ) {
 		super.restoreFromBundle(bundle);
 		returnDepth	= bundle.getInt( DEPTH );
-		if (returnDepth != -1 && bundle.getBoolean(MARKER_VALID)) {
-			returnBranch = bundle.getInt(BRANCH);
+		if (returnDepth != -1 && bundle.contains(POS)
+				&& (!bundle.contains(MARKER_VALID) || bundle.getBoolean(MARKER_VALID))) {
+			returnBranch = bundle.contains(BRANCH) ? bundle.getInt(BRANCH) : 0;
 			returnPos = bundle.getInt(POS);
 			returnMarkerValid = Dungeon.returnTeleportMarkerLocationAllowed(returnDepth, returnBranch);
 			returnMarkerReachable = !bundle.contains(MARKER_REACHABLE)
@@ -235,6 +236,10 @@ public class BeaconOfReturning extends Spell {
 		} else {
 			clearReturnMarker();
 		}
+	}
+
+	public void clearReturnMarkerForNewCycle() {
+		clearReturnMarker();
 	}
 
 	private boolean hasReturnMarker() {

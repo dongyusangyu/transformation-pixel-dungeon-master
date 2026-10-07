@@ -2,7 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.TowerBoss;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.watabou.noosa.Image;
@@ -40,15 +40,15 @@ public class HungerKnightMagicLease extends Buff {
 
     @Override public void tintIcon(Image icon) { icon.hardlight(0xB34E59); }
 
-    public static float capMovementSpeed(Hero hero, float speed) {
-        return TowerBoss.towerRulesActive() && hero != null
-                && !hero.buffs(HungerKnightMagicLease.class).isEmpty()
+    public static float capMovementSpeed(Char character, float speed) {
+        return TowerBoss.towerRulesActive() && character != null
+                && !character.buffs(HungerKnightMagicLease.class).isEmpty()
                 ? Math.min(speed, 1f) : speed;
     }
 
-    public static HungerKnightMagicLease acquire(Hero hero, int ownerId) {
-        if (hero == null) return null;
-        for (HungerKnightMagicLease lease : hero.buffs(HungerKnightMagicLease.class)) {
+    public static HungerKnightMagicLease acquire(Char character, int ownerId) {
+        if (character == null || !TowerBoss.towerRulesActive()) return null;
+        for (HungerKnightMagicLease lease : character.buffs(HungerKnightMagicLease.class)) {
             if (lease.ownerId == ownerId) {
                 lease.maintainEncounterImmune();
                 return lease;
@@ -57,26 +57,23 @@ public class HungerKnightMagicLease extends Buff {
             // not replace or absorb the first owner's lease.
             return null;
         }
-        MagicImmune existing = hero.buff(MagicImmune.class);
+        MagicImmune existing = character.buff(MagicImmune.class);
         float remaining = existing == null ? 0f : Math.max(0f, existing.cooldown());
-        if (existing != null) existing.detach();
-
         HungerKnightMagicLease lease = new HungerKnightMagicLease();
         lease.ownerId = ownerId;
         lease.preexistingRemaining = remaining;
-        if (!lease.attachTo(hero)) {
-            if (remaining > 0) Buff.affect(hero, MagicImmune.class, remaining);
+        if (!lease.attachTo(character)) {
             return null;
         }
-        lease.replaceWithEncounterImmune();
+        lease.ensureEncounterImmune(true);
         return lease;
     }
 
-    public static boolean release(Hero hero, int ownerId) {
-        if (hero == null) return false;
-        for (HungerKnightMagicLease lease : hero.buffs(HungerKnightMagicLease.class)) {
+    public static boolean release(Char character, int ownerId) {
+        if (character == null) return false;
+        for (HungerKnightMagicLease lease : character.buffs(HungerKnightMagicLease.class)) {
             if (lease.ownerId == ownerId) {
-                lease.releaseInternal(hero);
+                lease.releaseInternal(character);
                 return true;
             }
         }
@@ -84,69 +81,76 @@ public class HungerKnightMagicLease extends Buff {
     }
 
     /** Releases every Hunger Knight lease, including leases with a stale owner id. */
-    public static boolean releaseAll(Hero hero) {
-        if (hero == null) return false;
+    public static boolean releaseAll(Char character) {
+        if (character == null) return false;
         boolean released = false;
-        for (HungerKnightMagicLease lease : hero.buffs(HungerKnightMagicLease.class)) {
-            lease.releaseInternal(hero);
+        for (HungerKnightMagicLease lease : character.buffs(HungerKnightMagicLease.class)) {
+            lease.releaseInternal(character);
             released = true;
         }
         return released;
     }
 
     /** Removes the million-turn immunity left by versions which lost this marker. */
-    public static void cleanupLegacyOrphanedImmunity(Hero hero) {
-        if (hero == null) return;
-        MagicImmune immune = hero.buff(MagicImmune.class);
+    public static void cleanupLegacyOrphanedImmunity(Char character) {
+        if (character == null) return;
+        MagicImmune immune = character.buff(MagicImmune.class);
         if (immune != null && immune.cooldown() >= LEGACY_ENCOUNTER_DURATION / 2f) {
             immune.detach();
         }
     }
 
-    private void releaseInternal(Hero hero) {
-        captureElapsedAndExternal(hero);
-        MagicImmune immune = hero.buff(MagicImmune.class);
-        if (immune != null) immune.detach();
-        float restore = Math.max(0f, preexistingRemaining + externalRemaining);
+    private void releaseInternal(Char character) {
+        captureElapsedAndExternal(character);
+        MagicImmune immune = character.buff(MagicImmune.class);
+        float restore = Math.max(preexistingRemaining, externalRemaining);
         detach();
-        if (restore > 0f) applyUnadjusted(hero, restore);
+        if (restore > 0f) {
+            if (immune != null) immune.timeToNow();
+            applyUnadjusted(character, restore, false);
+        } else if (immune != null) {
+            immune.detach();
+        }
     }
 
-    private void captureElapsedAndExternal(Hero hero) {
-        MagicImmune immune = hero.buff(MagicImmune.class);
+    private void captureElapsedAndExternal(Char character) {
+        MagicImmune immune = character.buff(MagicImmune.class);
         if (immune == null) return;
         float currentCooldown = Math.max(0f, immune.cooldown());
         if (currentCooldown > lastImmuneCooldown) {
             // Fallback for any direct duration mutation which bypassed
             // MagicImmune.spend/postpone.
-            externalRemaining += currentCooldown - lastImmuneCooldown;
+            externalRemaining = Math.max(externalRemaining, currentCooldown);
             lastImmuneCooldown = currentCooldown;
         } else {
             decayToCooldown(currentCooldown);
         }
     }
 
-    private void replaceWithEncounterImmune() {
-        if (!(target instanceof Hero)) return;
-        Hero hero = (Hero) target;
-        MagicImmune immune = hero.buff(MagicImmune.class);
-        if (immune != null) immune.detach();
-        immune = applyUnadjusted(hero, ENCOUNTER_DURATION);
+    private void ensureEncounterImmune(boolean announce) {
+        if (target == null) return;
+        MagicImmune immune = applyUnadjusted(target, ENCOUNTER_DURATION, announce);
         lastImmuneCooldown = immune == null ? 0f : immune.cooldown();
     }
 
-    private static MagicImmune applyUnadjusted(Hero hero, float duration) {
-        MagicImmune immune = Buff.affect(hero, MagicImmune.class);
+    private static MagicImmune applyUnadjusted(Char character, float duration, boolean announce) {
+        MagicImmune immune = character.buff(MagicImmune.class);
+        if (immune == null) {
+            immune = new MagicImmune();
+            immune.announced = announce;
+            if (!immune.attachTo(character)) return null;
+            immune.announced = true;
+        }
         if (immune != null) immune.postponeUnadjusted(duration);
         return immune;
     }
 
     /** Called by the exact MagicImmune instance after another source extends it. */
-    public static void recordExternalDuration(Hero hero, float added, float currentCooldown) {
-        if (hero == null || added <= 0f) return;
-        for (HungerKnightMagicLease lease : hero.buffs(HungerKnightMagicLease.class)) {
+    public static void recordExternalDuration(Char character, float added, float currentCooldown) {
+        if (character == null || added <= 0f) return;
+        for (HungerKnightMagicLease lease : character.buffs(HungerKnightMagicLease.class)) {
             lease.decayToCooldown(Math.max(0f, currentCooldown - added));
-            lease.externalRemaining += added;
+            lease.externalRemaining = Math.max(lease.externalRemaining, currentCooldown);
             lease.lastImmuneCooldown = Math.max(0f, currentCooldown);
             return;
         }
@@ -160,10 +164,10 @@ public class HungerKnightMagicLease extends Buff {
     }
 
     private void maintainEncounterImmune() {
-        if (!(target instanceof Hero)) return;
-        Hero hero = (Hero) target;
-        captureElapsedAndExternal(hero);
-        replaceWithEncounterImmune();
+        if (target == null) return;
+        Char character = target;
+        captureElapsedAndExternal(character);
+        ensureEncounterImmune(false);
     }
 
     @Override
@@ -175,7 +179,7 @@ public class HungerKnightMagicLease extends Buff {
 
     @Override
     public void storeInBundle(Bundle bundle) {
-        if (target instanceof Hero) captureElapsedAndExternal((Hero) target);
+        if (target != null) captureElapsedAndExternal(target);
         super.storeInBundle(bundle);
         bundle.put(OWNER_ID, ownerId);
         bundle.put(PREEXISTING, preexistingRemaining);

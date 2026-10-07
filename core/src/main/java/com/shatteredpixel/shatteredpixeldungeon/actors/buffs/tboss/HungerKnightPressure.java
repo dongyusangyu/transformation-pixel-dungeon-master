@@ -44,7 +44,7 @@ public class HungerKnightPressure extends Buff {
         }
         HungerKnightPressure pressure = new HungerKnightPressure();
         pressure.ownerId = ownerId;
-        pressure.attachTo(hero);
+        if (pressure.attachTo(hero)) pressure.spend(TICK);
     }
 
     public static void release(Hero hero, int ownerId) {

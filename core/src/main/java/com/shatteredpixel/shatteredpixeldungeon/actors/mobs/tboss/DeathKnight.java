@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
@@ -42,6 +43,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossRewardGen
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.tboss.DeathKnightSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
@@ -67,8 +69,8 @@ public class DeathKnight extends TowerBoss {
     private static final String PENDING_CELLS = "pending_cells";
     private static final String PENDING_TURNS = "pending_turns";
     private static final String SKILL_INDEX = "skill_index";
-    private static final String NORMAL_ACTIONS = "normal_actions";
-    private static final String NORMAL_ACTIONS_REQUIRED = "normal_actions_required";
+    private static final String LEGACY_NORMAL_ACTIONS_REQUIRED = "normal_actions_required";
+    private static final String SKILL_COOLDOWN_REMAINING = "skill_cooldown_remaining";
     private static final String MAIN_BOMBARDMENTS = "main_bombardments";
     private static final String LAST_EXECUTION = "last_execution";
     private static final String PENDING_BANDS = "pending_bands";
@@ -78,7 +80,6 @@ public class DeathKnight extends TowerBoss {
     private static final String PENDING_PAUSED = "pending_paused";
     private static final String REWARD_DROPPED = "reward_dropped";
     private static final String NOTICE_ANNOUNCED = "notice_announced";
-    private static final String LANDED_MELEE_ATTACKS = "landed_melee_attacks";
     private static final String COVER_BREAK_NOTICE = "cover_break_notice";
     private static final String SLASHES_REMAINING = "slashes_remaining";
     private static final String NEXT_SLASH_DELAY = "next_slash_delay";
@@ -94,8 +95,8 @@ public class DeathKnight extends TowerBoss {
     private int pendingOriginCell = -1;
     private int pendingTurns;
     private int skillIndex;
-    private int normalActions;
-    private int normalActionsRequired;
+    private float skillCooldownRemaining;
+    private float lastCooldownSample = -1f;
     private int mainBombardments;
     private boolean lastExecution;
     private boolean pendingPaused;
@@ -103,8 +104,8 @@ public class DeathKnight extends TowerBoss {
     private transient boolean waitingForAttackCompletion;
     private transient boolean waitingForLeapPush;
     private transient boolean leapCompletionHandled;
-    private int landedMeleeAttacks;
-    private transient int deferredNormalMeleePushes;
+    private transient boolean encounterCancelled;
+    private transient ArrayList<TargetedCell> pendingMarkers = new ArrayList<>();
     private boolean rewardDropped;
     private boolean noticeAnnounced;
     private boolean coverBreakNoticeAnnounced;
@@ -130,7 +131,7 @@ public class DeathKnight extends TowerBoss {
         maxLvl = 30;
         loot = null;
         lootChance = 0f;
-        spriteClass = DeathKnightSprite.class;
+        spriteClass = PendingWarningsSprite.class;
         properties.add(Property.BOSS);
         //properties.add(Property.IMMOVABLE);
         properties.add(Property.UNSLEEP);
@@ -144,7 +145,38 @@ public class DeathKnight extends TowerBoss {
 
     @Override
     public int attackSkill(Char target) {
-        return 50;
+        return BASE_ACCURACY;
+    }
+
+    static float cooldownAfter(float remaining, float elapsed) {
+        return Math.max(0f, remaining - Math.max(0f, elapsed));
+    }
+
+    static int skillCooldownForPhase(Phase phase) {
+        if (phase == Phase.DEATH_DUEL) return 2;
+        if (phase == Phase.BREAK_FORMATION) return 3;
+        return 4;
+    }
+
+    private float worldTime() {
+        return Statistics.duration + Actor.now();
+    }
+
+    private void refreshSkillCooldown() {
+        float now = worldTime();
+        if (lastCooldownSample < 0f) {
+            lastCooldownSample = now;
+            return;
+        }
+        skillCooldownRemaining = cooldownAfter(skillCooldownRemaining,
+                now - lastCooldownSample);
+        lastCooldownSample = now;
+    }
+
+    private void startPhaseCooldown() {
+        refreshSkillCooldown();
+        skillCooldownRemaining = skillCooldownForPhase(phase);
+        lastCooldownSample = worldTime();
     }
 
     @Override
@@ -222,6 +254,14 @@ public class DeathKnight extends TowerBoss {
     }
 
     @Override
+    public float previewFinalDamage(float damage, Object source, DamageTag... tags) {
+        if (transition != PhaseTransition.NONE) return 0f;
+        float capped = Math.min(FINAL_DAMAGE_CAP, Math.max(0f, damage));
+        int lock = nextUnfinishedLockHP();
+        return lock < 0 ? capped : Math.min(capped, Math.max(0, HP - lock));
+    }
+
+    @Override
     public boolean isInvulnerable(Class effect) {
         return transition != PhaseTransition.NONE || slashesRemaining > 0
                 || super.isInvulnerable(effect);
@@ -246,25 +286,33 @@ public class DeathKnight extends TowerBoss {
         if (pendingSkill != Skill.NONE) return advancePending();
         Char bombardmentTarget = bombardmentTarget();
         if (canUseBombardment(bombardmentTarget)) {
-            Skill skill = nextSkill();
-            DeathKnightBombardment.Plan plan = createPlan(skill, bombardmentTarget);
-            if (plan != null && plan.cells.length > 0) {
-                return telegraph(skill, plan.cells, plan.bands, plan.landingCell,
-                        bombardmentTarget.pos);
+            int attempts = towerRulesActive() ? skillSequence().length : 1;
+            for (int i = 0; i < attempts; i++) {
+                Skill skill = nextSkill();
+                DeathKnightBombardment.Plan plan = createPlan(skill, bombardmentTarget);
+                if (plan != null && plan.cells.length > 0) {
+                    return telegraph(skill, plan.cells, plan.bands, plan.landingCell,
+                            bombardmentTarget.pos);
+                }
+                if (!towerRulesActive() || skill == Skill.EXECUTION) break;
+                skillIndex++;
+            }
+            if (towerRulesActive()) {
+                spend(TICK);
+                return true;
             }
         }
         boolean completed = super.act();
-        if (completed) finishNormalAction();
-        else waitingForAttackCompletion = true;
+        if (!completed) waitingForAttackCompletion = true;
         return completed;
     }
 
     @Override
     public void onAttackComplete() {
+        if (encounterCancelled) return;
         super.onAttackComplete();
         if (waitingForAttackCompletion) {
             waitingForAttackCompletion = false;
-            finishNormalAction();
         }
     }
 
@@ -275,23 +323,9 @@ public class DeathKnight extends TowerBoss {
         if (!hit || enemy == null || !containsTag(damageTags, DamageTag.MELEE)
                 || containsTag(damageTags, DamageTag.RANGED)) return;
         dispelTemporaryBenefits(enemy);
-        landedMeleeAttacks++;
         if (Dungeon.level != null) {
             if (Random.Float() < 0.33f) Buff.prolong(enemy, Cripple.class, 5f);
             if (Random.Float() < 0.10f) Buff.prolong(enemy, Degrade.class, 10f);
-        }
-        if (landedMeleeAttacks % 2 == 0) {
-            if (isResolvingMarkedAttackSequence()) deferredNormalMeleePushes++;
-            else pushNormalMeleeTarget(enemy);
-        }
-    }
-
-    @Override
-    protected void onMarkedAttackSequenceComplete(Char target) {
-        int pushes = deferredNormalMeleePushes;
-        deferredNormalMeleePushes = 0;
-        for (int i = 0; i < pushes && target != null && target.isAlive(); i++) {
-            pushNormalMeleeTarget(target);
         }
     }
 
@@ -314,8 +348,6 @@ public class DeathKnight extends TowerBoss {
         skillIndex = 0;
         mainBombardments = 0;
         lastExecution = false;
-        normalActions = 0;
-        normalActionsRequired = phase == Phase.BREAK_FORMATION ? 2 : 1;
         transition = PhaseTransition.NONE;
         slashesRemaining = 5;
         nextSlashDelay = 0f;
@@ -332,7 +364,7 @@ public class DeathKnight extends TowerBoss {
 
     private boolean advanceSlashes() {
         if (slashesRemaining <= 0) return false;
-        Char target = Dungeon.hero != null && Dungeon.hero.isAlive() ? Dungeon.hero : null;
+        Char target = bombardmentTarget();
         if (target != null && Dungeon.level != null && target.pos >= 0
                 && target.pos < Dungeon.level.length()) {
             int landing = slashLanding(target.pos);
@@ -355,7 +387,9 @@ public class DeathKnight extends TowerBoss {
         }
         slashesRemaining--;
         nextSlashDelay = slashesRemaining > 0 ? 3f : 0f;
-        spend(slashesRemaining > 0 ? 3f : TICK);
+        if (slashesRemaining == 0) startPhaseCooldown();
+        if (towerRulesActive()) spendConstant(slashesRemaining > 0 ? 3f : TICK);
+        else spend(slashesRemaining > 0 ? 3f : TICK);
         return true;
     }
 
@@ -375,6 +409,7 @@ public class DeathKnight extends TowerBoss {
     }
 
     private void clearPendingSkill() {
+        clearPendingMarkers();
         pendingSkill = Skill.NONE;
         pendingCells = new int[0];
         pendingBands = new DeathKnightBombardment.Band[0];
@@ -390,28 +425,26 @@ public class DeathKnight extends TowerBoss {
                 && mainBombardments % executionPeriod == executionPeriod - 1) {
             return Skill.EXECUTION;
         }
-        Skill[] sequence = phase == Phase.QUESTION ? QUESTION_SEQUENCE
-                : phase == Phase.BREAK_FORMATION ? BREAK_SEQUENCE : DUEL_SEQUENCE;
+        Skill[] sequence = skillSequence();
         return sequence[Math.floorMod(skillIndex, sequence.length)];
+    }
+
+    private Skill[] skillSequence() {
+        return phase == Phase.QUESTION ? QUESTION_SEQUENCE
+                : phase == Phase.BREAK_FORMATION ? BREAK_SEQUENCE : DUEL_SEQUENCE;
     }
 
     private void finishBombardment(Skill skill) {
         if (skill != Skill.EXECUTION) skillIndex++;
         mainBombardments++;
         lastExecution = skill == Skill.EXECUTION;
-        normalActions = 0;
-        normalActionsRequired = skill == Skill.EXECUTION ? 2
-                : phase == Phase.QUESTION ? 3
-                : phase == Phase.BREAK_FORMATION ? 2 : 1;
+        startPhaseCooldown();
         clearPendingSkill();
     }
 
-    private void finishNormalAction() {
-        if (normalActions < normalActionsRequired) normalActions++;
-    }
-
     private boolean bombardmentReady() {
-        return pendingSkill == Skill.NONE && normalActions >= normalActionsRequired;
+        refreshSkillCooldown();
+        return pendingSkill == Skill.NONE && skillCooldownRemaining <= 0f;
     }
 
     private Char bombardmentTarget() {
@@ -425,7 +458,7 @@ public class DeathKnight extends TowerBoss {
     }
 
     private boolean isValidBombardmentTarget(Char target) {
-        return target != null && target != this && target.isAlive()
+        return TowerBoss.isPlayerSideTarget(target) && target != this && target.isAlive()
                 && Dungeon.level != null && target.pos >= 0
                 && target.pos < Dungeon.level.length();
     }
@@ -451,12 +484,17 @@ public class DeathKnight extends TowerBoss {
                 return DeathKnightBombardment.firstSafePlan(grid,
                         DeathKnightBombardment.SkillShape.CROSS, pos, targetCell, 3, 0, 8);
             case RING:
+                if (towerRulesActive()) {
+                    DeathKnightBombardment.Plan[] candidates = DeathKnightBombardment.safeRingPlans(
+                            grid, pos, targetCell, 4);
+                    return candidates.length == 0 ? null : candidates[Random.Int(candidates.length)];
+                }
                 return DeathKnightBombardment.firstSafePlan(grid,
                         DeathKnightBombardment.SkillShape.RING, pos, targetCell, 0, 0, 4);
             case CONE:
                 return DeathKnightBombardment.firstSafePlan(grid,
                         DeathKnightBombardment.SkillShape.CONE, pos, targetCell, 0,
-                        phase == Phase.DEATH_DUEL ? 90 : 60, 8);
+                        towerRulesActive() ? 120 : phase == Phase.DEATH_DUEL ? 90 : 60, 8);
             case SOUL_LINE:
                 return DeathKnightBombardment.firstSafePlan(grid,
                         DeathKnightBombardment.SkillShape.LINE, pos, targetCell,
@@ -532,7 +570,7 @@ public class DeathKnight extends TowerBoss {
         int landingCell = pendingLandingCell;
         showBombardmentFx();
         for (Char target : com.shatteredpixel.shatteredpixeldungeon.actors.Actor.chars()) {
-            if (target == this || !contains(pendingCells, target.pos)) continue;
+            if (!TowerBoss.isPlayerSideTarget(target) || !contains(pendingCells, target.pos)) continue;
             int[] range = damageRange(skill);
             int raw = Random.NormalIntRange(range[0], range[1]);
             DeathKnightBombardment.Band band = bandAt(target.pos);
@@ -695,10 +733,6 @@ public class DeathKnight extends TowerBoss {
                 closeDoors, collisionDamage, this, callback);
     }
 
-    protected void pushNormalMeleeTarget(Char target) {
-        pushOneCell(target);
-    }
-
     protected void pushBombardmentTarget(Char target) {
         pushOneCell(target);
     }
@@ -779,15 +813,43 @@ public class DeathKnight extends TowerBoss {
         super.die(cause);
     }
 
-    /** The arena calls this for either resurrection path or encounter cancellation. */
+    @Override
+    public void cleanupArena(TowerBossLevel level) {
+        super.cleanupArena(level);
+        cleanupEncounterEffects();
+    }
+
+    @Override
+    public void destroy() {
+        if (towerRulesActive()) cleanupEncounterEffects();
+        super.destroy();
+    }
+
+    @Override
+    public void destroyWithoutRewards() {
+        if (towerRulesActive()) cleanupEncounterEffects();
+        super.destroyWithoutRewards();
+    }
+
+    /** Cancels this boss's encounter; in-place hero revival only clears hero marks. */
     public void cleanupEncounterEffects() {
+        encounterCancelled = true;
+        transition = PhaseTransition.NONE;
         slashesRemaining = 0;
         nextSlashDelay = 0f;
-        deferredNormalMeleePushes = 0;
         clearPendingSkill();
+        pendingPaused = false;
+        restoreGrace = false;
+        waitingForAttackCompletion = false;
         waitingForLeapPush = false;
+        leapCompletionHandled = true;
         for (Char target : new ArrayList<>(Actor.chars())) {
             DeathKnightExecutionMark.clear(target, id());
+            TowerBossSlashMarks.clear(target, id());
+        }
+        if (Dungeon.hero != null) {
+            DeathKnightExecutionMark.clear(Dungeon.hero, id());
+            TowerBossSlashMarks.clear(Dungeon.hero, id());
         }
         refreshHeroVision(true);
     }
@@ -885,19 +947,34 @@ public class DeathKnight extends TowerBoss {
     }
 
     private void showPendingTelegraph() {
+        clearPendingMarkers();
         if (sprite == null || sprite.parent == null || Dungeon.level == null) return;
         for (int i = 0; i < pendingCells.length; i++) {
             int cell = pendingCells[i];
             if (cell >= 0 && cell < Dungeon.level.length()) {
                 DeathKnightBombardment.Band band = i < pendingBands.length
                         ? pendingBands[i] : DeathKnightBombardment.Band.NONE;
-                sprite.parent.addToBack(new TargetedCell(cell,
-                        telegraphColor(pendingSkill, band)));
+                addPendingMarker(cell, telegraphColor(pendingSkill, band));
             }
         }
         if (pendingLandingCell >= 0 && pendingLandingCell < Dungeon.level.length()) {
-            sprite.parent.addToBack(new TargetedCell(pendingLandingCell, 0xE8E8E8));
+            addPendingMarker(pendingLandingCell, 0xE8E8E8);
         }
+    }
+
+    private void addPendingMarker(int cell, int color) {
+        TargetedCell marker = new TargetedCell(cell, color).ownedBy(this);
+        sprite.parent.addToBack(marker);
+        pendingMarkers.add(marker);
+    }
+
+    private void clearPendingMarkers() {
+        TargetedCell.clear(this);
+        if (pendingMarkers == null) pendingMarkers = new ArrayList<>();
+        for (TargetedCell marker : pendingMarkers) {
+            if (marker != null) marker.killAndErase();
+        }
+        pendingMarkers.clear();
     }
 
     private static int telegraphColor(Skill skill, DeathKnightBombardment.Band band) {
@@ -1046,13 +1123,7 @@ public class DeathKnight extends TowerBoss {
         return act();
     }
 
-    int normalActionsForTest() {
-        return normalActions;
-    }
-
-    void finishNormalActionForTest() {
-        finishNormalAction();
-    }
+    float skillCooldownRemainingForTest() { refreshSkillCooldown(); return skillCooldownRemaining; }
 
     void setMainBombardmentsForTest(int value) {
         mainBombardments = Math.max(0, value);
@@ -1185,6 +1256,7 @@ public class DeathKnight extends TowerBoss {
     @Override
     public void storeInBundle(Bundle bundle) {
         super.storeInBundle(bundle);
+        refreshSkillCooldown();
         bundle.put(PHASE, phase.ordinal());
         bundle.put(PHASE_LOCKS, phaseLocks);
         bundle.put(TRANSITION, transition.ordinal());
@@ -1192,8 +1264,7 @@ public class DeathKnight extends TowerBoss {
         bundle.put(PENDING_CELLS, pendingCells);
         bundle.put(PENDING_TURNS, pendingTurns);
         bundle.put(SKILL_INDEX, skillIndex);
-        bundle.put(NORMAL_ACTIONS, normalActions);
-        bundle.put(NORMAL_ACTIONS_REQUIRED, normalActionsRequired);
+        bundle.put(SKILL_COOLDOWN_REMAINING, skillCooldownRemaining);
         bundle.put(MAIN_BOMBARDMENTS, mainBombardments);
         bundle.put(LAST_EXECUTION, lastExecution);
         int[] bandOrdinals = new int[pendingBands.length];
@@ -1205,7 +1276,6 @@ public class DeathKnight extends TowerBoss {
         bundle.put(PENDING_PAUSED, pendingPaused);
         bundle.put(REWARD_DROPPED, rewardDropped);
         bundle.put(NOTICE_ANNOUNCED, noticeAnnounced);
-        bundle.put(LANDED_MELEE_ATTACKS, landedMeleeAttacks);
         bundle.put(COVER_BREAK_NOTICE, coverBreakNoticeAnnounced);
         bundle.put(SLASHES_REMAINING, slashesRemaining);
         bundle.put(NEXT_SLASH_DELAY, nextSlashDelay);
@@ -1213,6 +1283,7 @@ public class DeathKnight extends TowerBoss {
 
     @Override
     public void restoreFromBundle(Bundle bundle) {
+        clearPendingMarkers();
         super.restoreFromBundle(bundle);
         phase = enumAt(Phase.values(), bundle.getInt(PHASE), Phase.QUESTION);
         phaseLocks = Math.max(0, Math.min(3, bundle.getInt(PHASE_LOCKS)));
@@ -1224,10 +1295,14 @@ public class DeathKnight extends TowerBoss {
         pendingTurns = pendingSkill == Skill.NONE ? 0
                 : Math.max(1, Math.min(telegraphTurns(pendingSkill), bundle.getInt(PENDING_TURNS)));
         skillIndex = Math.max(0, bundle.getInt(SKILL_INDEX));
-        normalActions = Math.max(0, bundle.getInt(NORMAL_ACTIONS));
-        normalActionsRequired = Math.max(0, Math.min(3,
-                bundle.getInt(NORMAL_ACTIONS_REQUIRED)));
-        normalActions = Math.min(normalActions, normalActionsRequired);
+        if (bundle.contains(SKILL_COOLDOWN_REMAINING)) {
+            skillCooldownRemaining = Math.max(0f, bundle.getFloat(SKILL_COOLDOWN_REMAINING));
+        } else if (bundle.contains(LEGACY_NORMAL_ACTIONS_REQUIRED)) {
+            skillCooldownRemaining = skillCooldownForPhase(phase);
+        } else {
+            skillCooldownRemaining = 0f;
+        }
+        lastCooldownSample = worldTime();
         mainBombardments = Math.max(0, bundle.getInt(MAIN_BOMBARDMENTS));
         lastExecution = bundle.getBoolean(LAST_EXECUTION);
         int[] bandOrdinals = bundle.getIntArray(PENDING_BANDS);
@@ -1263,11 +1338,23 @@ public class DeathKnight extends TowerBoss {
         rewardDropped = bundle.getBoolean(REWARD_DROPPED);
         noticeAnnounced = bundle.getBoolean(NOTICE_ANNOUNCED);
         coverBreakNoticeAnnounced = bundle.getBoolean(COVER_BREAK_NOTICE);
-        landedMeleeAttacks = Math.floorMod(bundle.getInt(LANDED_MELEE_ATTACKS), 2);
         slashesRemaining = Math.max(0, Math.min(5, bundle.getInt(SLASHES_REMAINING)));
         nextSlashDelay = Math.max(0f, bundle.getFloat(NEXT_SLASH_DELAY));
         if (pendingSkill == Skill.NONE || pendingCells.length == 0) clearPendingSkill();
-        else restoreGrace = true;
+        else {
+            restoreGrace = true;
+            showPendingTelegraph();
+        }
+    }
+
+    public static class PendingWarningsSprite extends DeathKnightSprite {
+        @Override
+        public void link(Char character) {
+            super.link(character);
+            if (character instanceof DeathKnight) {
+                ((DeathKnight) character).showPendingTelegraph();
+            }
+        }
     }
 
     private static <T> T enumAt(T[] values, int index, T fallback) {

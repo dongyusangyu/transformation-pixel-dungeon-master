@@ -52,7 +52,7 @@ public class TestHuntressBoss extends HuntressBoss {
 		TestBossUtil.assignBoss(this);
 		if (!encounterSupportSpawned && Dungeon.level != null) {
 			encounterSupportSpawned = true;
-			spawnSupport(DistractingHawk.class, 1);
+			spawnSupport(DistractingHawk.class, HuntressBoss.hawksSpawnedAtFightStart());
 		}
 	}
 
@@ -63,7 +63,7 @@ public class TestHuntressBoss extends HuntressBoss {
 		}
 		wardenSupportSpawned = true;
 		spawnWardenPlants();
-		spawnSupport(DistractingHawk.class, 1);
+		spawnSupport(DistractingHawk.class, HuntressBoss.hawksSpawnedAtWardenTransition());
 		spawnSupport(HuntressTentacle.class, 3);
 	}
 

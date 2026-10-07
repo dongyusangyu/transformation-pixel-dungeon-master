@@ -120,6 +120,13 @@ public class Artifact extends KindofMisc {
 		return charge;
 	}
 
+	@Override
+	public void suspendForVault(Hero owner) {
+		super.suspendForVault(owner);
+		if (passiveBuff != null) { passiveBuff.detach(); passiveBuff = null; }
+		if (activeBuff != null) { activeBuff.detach(); activeBuff = null; }
+	}
+
 	public void activate( Char ch ) {
 		if (passiveBuff != null){
 			if (passiveBuff.target != null) passiveBuff.detach();

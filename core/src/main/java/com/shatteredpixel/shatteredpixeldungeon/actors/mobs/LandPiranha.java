@@ -52,7 +52,7 @@ public class LandPiranha extends Mob{
 
     @Override
     protected boolean act() {
-        if ((!Dungeon.level.water[pos] || flying) && hero.pointsNegative(Talent.LAND_SWIMMING)==0){
+        if ((!Dungeon.level.water[pos] || flying) && hero.pointsNegative(Talent.LAND_SWIMMING)==0 && Dungeon.level.feeling != com.shatteredpixel.shatteredpixeldungeon.levels.Level.Feeling.GREAT_LAKE){
             dieOnLand();
             return true;
         } else {

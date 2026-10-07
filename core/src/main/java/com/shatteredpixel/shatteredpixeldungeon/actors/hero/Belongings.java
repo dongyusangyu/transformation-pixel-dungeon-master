@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory;
@@ -44,6 +45,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.LakeSword;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.DivineWoodStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.MountainGuard;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
@@ -212,6 +214,12 @@ public class Belongings implements Iterable<Item> {
 		if (backpack != null) backpack.rebalanceFallbackStorage();
 		LakeSword.MagicTracker.sync(owner);
 		MountainGuard.syncEnergyTracker(owner);
+		DivineWoodStaff.WoodPower.sync(owner);
+	}
+
+	public void disarmWeapon() {
+		weapon = null;
+		onSecondaryWeaponChanged();
 	}
 
 	public KindOfWeapon weapon = null;
@@ -315,6 +323,22 @@ public class Belongings implements Iterable<Item> {
 
 	private static final String SECOND_WEP = "second_wep";
 
+	/** Reads a saved inventory for scores and inspection without activating equipment. */
+	public static ArrayList<Item> itemsFromBundle(Bundle bundle) {
+		ArrayList<Item> items = new ArrayList<>();
+		for (String key : new String[]{WEAPON, ARMOR, ARTIFACT, MISC, RING, SECOND_WEP}) {
+			Object saved = bundle.get(key);
+			if (saved instanceof Item) items.add((Item)saved);
+		}
+		for (com.watabou.utils.Bundlable saved : bundle.getCollection("inventory")) {
+			if (saved instanceof Item) {
+				items.add((Item)saved);
+				if (saved instanceof Bag) for (Item nested : (Bag)saved) items.add(nested);
+			}
+		}
+		return items;
+	}
+
 	public void storeInBundle( Bundle bundle ) {
 		
 		backpack.storeInBundle( bundle );
@@ -325,6 +349,96 @@ public class Belongings implements Iterable<Item> {
 		bundle.put( MISC, misc );
 		bundle.put( RING, ring );
 		bundle.put( SECOND_WEP, secondWep );
+	}
+
+	/** A task inventory handoff, bypassing curse and permanent-armor unequip rules. */
+	public void clearForVault() {
+		clearForVault(Dungeon.isChallenged(Challenges.TEST_MODE));
+	}
+
+	/**
+	 * Test Mode may keep its custom testing tools available while the ordinary inventory is stored.
+	 * Bags are retained only when they contain one of those tools; ordinary contents are removed.
+	 */
+	public void clearForVault(boolean preserveTestTools) {
+		ArrayList<Item> items = new ArrayList<>();
+		for (Item item : this) if (item != null && !items.contains(item)) items.add(item);
+		ArrayList<Item> retainedRoots = new ArrayList<>();
+		if (preserveTestTools) {
+			for (Item item : new ArrayList<>(backpack.items)) {
+				if (isVaultTestTool(item) || item instanceof Bag && pruneToVaultTestTools((Bag)item)) {
+					retainedRoots.add(item);
+				}
+			}
+			for (Item item : new Item[]{weapon, armor, artifact, misc, ring, secondWep}) {
+				if (isVaultTestTool(item) && !retainedRoots.contains(item)) retainedRoots.add(item);
+			}
+		}
+		lostInventory(true);
+		for (Item item : items) {
+			if (!preserveTestTools || !isVaultTestTool(item)) item.suspendForVault(owner);
+		}
+		weapon = secondWep = null;
+		armor = null;
+		artifact = misc = null;
+		ring = null;
+		backpack.clear();
+		backpack.items.addAll(retainedRoots);
+		lostInventory(false);
+		onSecondaryWeaponChanged();
+	}
+
+	public static boolean isVaultTestTool(Item item) {
+		if (item == null || item instanceof Bag) return false;
+		Package itemPackage = item.getClass().getPackage();
+		if (itemPackage == null) return false;
+		String packageName = itemPackage.getName();
+		String testModePackage = "com.shatteredpixel.shatteredpixeldungeon.custom.testmode";
+		return packageName.equals(testModePackage) || packageName.startsWith(testModePackage + ".");
+	}
+
+	public static boolean containsVaultTestTools(Item item) {
+		if (isVaultTestTool(item)) return true;
+		if (item instanceof Bag) {
+			for (Item nested : (Bag)item) if (containsVaultTestTools(nested)) return true;
+		}
+		return false;
+	}
+
+	private boolean pruneToVaultTestTools(Bag bag) {
+		for (Item nested : bag.items.toArray(new Item[0])) {
+			if (nested instanceof Bag) {
+				if (!pruneToVaultTestTools((Bag)nested)) bag.items.remove(nested);
+			} else if (!isVaultTestTool(nested)) {
+				bag.items.remove(nested);
+			}
+		}
+		return !bag.items.isEmpty();
+	}
+
+	/** Only the temporary vault armor can be replaced this way. */
+	public void replaceArmorForVault(Armor replacement) {
+		if (replacement == null) throw new IllegalArgumentException("Armor reward must not be null");
+		com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal crystal = getItem(
+				com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal.class);
+		if (crystal == null || crystal.storedItems == null) throw new IllegalStateException("No active vault snapshot");
+		Armor previous = armor;
+		if (previous != null) { previous.suspendForVault(owner); Dungeon.quickslot.clearItem(previous); }
+		armor = replacement;
+		try {
+			replacement.activate(owner);
+			owner.updateHT(false);
+			if (owner.sprite instanceof com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite)
+				((com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite)owner.sprite).updateArmor();
+		} catch (RuntimeException exception) {
+			replacement.suspendForVault(owner);
+			armor = previous;
+			if (previous != null) previous.activate(owner);
+			throw exception;
+		}
+		if (previous != null && previous != replacement && !previous.collect(backpack)) {
+			Dungeon.level.drop(previous, owner.pos);
+		}
 	}
 	
 	public void restoreFromBundle( Bundle bundle ) {

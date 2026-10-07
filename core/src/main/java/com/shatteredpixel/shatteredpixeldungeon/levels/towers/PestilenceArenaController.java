@@ -6,6 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.tboss.IncubatingMiasma;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.tboss.OutbreakMiasma;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.tboss.PaleMiasma;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.tboss.PestilencePreludeMist;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.tboss.Sewage;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.Infection;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -94,9 +95,10 @@ public class PestilenceArenaController implements Bundlable {
         LevelArena arena = new LevelArena(level);
         if (!beginPrelude(arena, bossCell, seed)) return false;
 
-        PaleMiasma miasma = null;
+        PestilencePreludeMist miasma = null;
         for (int cell : preludeMiasmaCells(arena)) {
-            miasma = Blob.seed(cell, PRELUDE_MIASMA_AMOUNT, PaleMiasma.class, level);
+            miasma = Blob.seed(cell, PRELUDE_MIASMA_AMOUNT,
+                    PestilencePreludeMist.class, level);
         }
         if (miasma != null) GameScene.add(miasma);
         GLog.w(Messages.get(PestilenceArenaController.class, "prelude"));
@@ -223,10 +225,31 @@ public class PestilenceArenaController implements Bundlable {
     }
 
     static int[] purifierClearCells(boolean firstActivation, int center, int width, int length) {
-        if (!firstActivation) return purifierArea(center, width, length);
-        int[] cells = new int[length];
-        for (int i = 0; i < length; i++) cells[i] = i;
-        return cells;
+        return purifierArea(center, width, length);
+    }
+
+    void clearPreludeVisual(TowerBossLevel level) {
+        if (level == null || level.blobs == null) return;
+        Blob blob = level.blobs.get(PestilencePreludeMist.class);
+        if (blob instanceof PestilencePreludeMist) {
+            ((PestilencePreludeMist) blob).clearForEncounter();
+        }
+    }
+
+    boolean migrateLegacyPreludeMist(TowerBossLevel level, boolean bossStarted) {
+        if (!preludeStarted || bossStarted || level == null || level.blobs == null) return false;
+        Blob oldBlob = level.blobs.get(PaleMiasma.class);
+        if (!(oldBlob instanceof PaleMiasma) || oldBlob.cur == null) return false;
+        boolean migrated = false;
+        for (int cell = 0; cell < oldBlob.cur.length; cell++) {
+            int volume = oldBlob.cur[cell];
+            if (volume > 0) {
+                Blob.seed(cell, volume, PestilencePreludeMist.class, level);
+                migrated = true;
+            }
+        }
+        ((PaleMiasma) oldBlob).clearForPreludeMigration();
+        return migrated;
     }
 
     private static void clearNearbyMiasma(TowerBossLevel level, int center, boolean firstActivation) {

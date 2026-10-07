@@ -83,8 +83,11 @@ public class HallsBossLevel extends Level {
 
 	@Override
 	public void playLevelMusic() {
-		if(Statistics.bossScores[4]>0 && locked){
+		if (locked && hasEncounterMob(GreatDemon.class)) {
 			Music.INSTANCE.play(Assets.Music.BACKS1_2, true);
+		} else if (locked && (hasEncounterMob(GreatImp.class)
+				|| hasEncounterMob(ChaosDisciples.class))) {
+			Music.INSTANCE.play(Assets.Music.BACKS1_1, true);
 		} else if (locked && BossHealthBar.isAssigned()){
 			if (BossHealthBar.isBleeding()){
 				Music.INSTANCE.play(Assets.Music.HALLS_BOSS_FINALE, true);
@@ -97,6 +100,14 @@ public class HallsBossLevel extends Level {
 		} else {
 			Music.INSTANCE.playTracks(HallsLevel.HALLS_TRACK_LIST, HallsLevel.HALLS_TRACK_CHANCES, false);
 		}
+	}
+
+	private boolean hasEncounterMob(Class<? extends Mob> type) {
+		if (mobs == null) return false;
+		for (Mob mob : mobs) {
+			if (type.isInstance(mob) && mob.isAlive()) return true;
+		}
+		return false;
 	}
 
 	@Override

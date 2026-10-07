@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.tboss.GentlemanElfSprite;
 import com.watabou.utils.Bundle;
@@ -32,7 +33,9 @@ public class GentlemanElfIllusion extends Mob {
 	@Override public String description() { return Messages.get(GentlemanElf.class, "desc"); }
 	@Override public int damageRoll() { return Random.NormalIntRange(15, 25); }
 	@Override public int drRoll() { return Random.NormalIntRange(0, 20); }
-	@Override public float speed() { return 1.6f; }
+	@Override public float speed() {
+		return Dungeon.hero != null && Dungeon.hero.isAlive() ? Math.max(0.1f, Dungeon.hero.speed()) : 1.6f;
+	}
 	@Override public float attackDelay() { return 0.5f; }
 	@Override protected int modifyFinalDamage(int damage, Object source, DamageTag... tags) {
 		int resolved = Math.max(0, super.modifyFinalDamage(damage, source, tags));

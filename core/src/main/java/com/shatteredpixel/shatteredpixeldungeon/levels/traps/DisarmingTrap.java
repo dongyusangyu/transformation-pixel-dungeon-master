@@ -96,7 +96,7 @@ public class DisarmingTrap extends Trap{
 					return;
 				}
 
-				hero.belongings.weapon = null;
+				hero.belongings.disarmWeapon();
 				Dungeon.quickslot.clearItem(weapon);
 				weapon.updateQuickslot();
 

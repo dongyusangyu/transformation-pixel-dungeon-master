@@ -26,7 +26,10 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StatuesRoom;
-import com.watabou.utils.PathFinder;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.EnvironmentVisualProfile;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.custom.Carpet;
+import com.watabou.utils.Point;
 
 public class StatuesEntranceRoom extends StatuesRoom {
 
@@ -45,19 +48,29 @@ public class StatuesEntranceRoom extends StatuesRoom {
 		super.paint(level);
 
 		int entrance = level.pointToCell(center());
+		boolean cityCarpet = EnvironmentVisualProfile.usesSpdCityCarpet(level.tilesTex());
 
-		if (width() <= 10 && height()<= 10){
-			Painter.fill(level, this, 3, Terrain.EMPTY_SP);
-		}
-
-		for (int i : PathFinder.NEIGHBOURS8){
-			if (level.map[entrance + i] != Terrain.STATUE_SP) {
-				Painter.set(level, entrance + i, Terrain.EMPTY_SP);
-			}
-		}
+		clearStairSurroundings(level, entrance);
 
 		Painter.set( level, entrance, Terrain.ENTRANCE_SP );
 		level.transitions.add(new LevelTransition(level, entrance, LevelTransition.Type.REGULAR_ENTRANCE));
+
+		// The room paints its own statues first; this small overlay only marks the
+		// actual entrance and leaves the existing map and room layout untouched.
+		if (cityCarpet) {
+			Point c = level.cellToPoint(entrance);
+			for (CustomTilemap visual : level.customTiles) {
+				if (visual instanceof Carpet && c.x >= visual.tileX && c.y >= visual.tileY
+						&& c.x < visual.tileX + visual.tileW && c.y < visual.tileY + visual.tileH) {
+					((Carpet) visual).overrideTile(entrance, level, Carpet.CITY_ENTRANCE);
+					return;
+				}
+			}
+			Carpet carpet = new Carpet();
+			carpet.setRect(c.x-1, c.y-1, 3, 3);
+			carpet.overrideTile(entrance, level, Carpet.CITY_ENTRANCE);
+			level.customTiles.add(0, carpet);
+		}
 
 	}
 }

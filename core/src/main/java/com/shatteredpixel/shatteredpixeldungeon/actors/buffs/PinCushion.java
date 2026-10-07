@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
@@ -36,6 +37,13 @@ import java.util.Collection;
 public class PinCushion extends Buff {
 
 	private ArrayList<MissileWeapon> items = new ArrayList<>();
+	private boolean loadedFromBundle;
+
+	@Override
+	public boolean attachTo(Char target) {
+		if (loadedFromBundle && items.isEmpty()) return false;
+		return super.attachTo(target);
+	}
 
 	public void stick(MissileWeapon projectile){
 		for (Item item : items){
@@ -83,6 +91,8 @@ public class PinCushion extends Buff {
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		items = new ArrayList<>((Collection<MissileWeapon>) ((Collection<?>) bundle.getCollection(ITEMS)));
+		items.removeIf(item -> item == null || item.quantity() <= 0);
+		loadedFromBundle = true;
 		super.restoreFromBundle( bundle );
 	}
 

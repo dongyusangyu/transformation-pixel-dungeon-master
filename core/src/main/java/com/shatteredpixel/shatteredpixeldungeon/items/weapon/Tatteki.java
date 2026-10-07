@@ -490,7 +490,17 @@ public class Tatteki extends Weapon {
         }
         @Override
         public void throwSound() {
-            Sample.INSTANCE.play( Assets.Sounds.BLAST, 1, Random.Float(0.87f, 1.15f) );
+            Sample.INSTANCE.play( Assets.Sounds.ATK_BULLET, 1, Random.Float(0.87f, 1.15f) );
+        }
+
+        @Override
+        public void hitSound(float pitch) {
+            // The projectile-flight callback plays the impact sound on hit and miss.
+        }
+
+        @Override
+        protected void projectileImpactSound() {
+            Sample.INSTANCE.play(Assets.Sounds.HIT_ARROW, 1f, 1f, 1f);
         }
 
 

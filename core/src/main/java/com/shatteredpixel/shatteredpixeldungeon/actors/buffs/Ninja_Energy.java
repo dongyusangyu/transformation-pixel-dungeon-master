@@ -97,7 +97,7 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
     public void restoreFromBundle(Bundle bundle) {
         super.restoreFromBundle(bundle);
         energy = bundle.getFloat(ENERGY);
-        partenergy = bundle.getInt(PARTENERGY);
+        partenergy = bundle.getFloat(PARTENERGY);
     }
 
     @Override
@@ -441,7 +441,7 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
 
                 if(Dungeon.level.map[hero.pos] == Terrain.GRASS || Dungeon.level.map[hero.pos] == Terrain.EMBERS
                         || Dungeon.level.map[hero.pos] == Terrain.HIGH_GRASS || Dungeon.level.map[hero.pos] == Terrain.FURROWED_GRASS){
-                    if (!hero.canAttack(enemy)){
+                    if (!hero.canAttackWithAbility(enemy)){
                         GLog.w(Messages.get(MeleeWeapon.class, "ability_target_range"));
                         return;
                     }
@@ -480,7 +480,7 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
                             Buff.affect(enemy, Chill.class,5);
                         }
                     }else{
-                        if(Dungeon.level.distance(hero.pos,enemy.pos)>hero.belongings.weapon.reachFactor(hero)+1){
+                        if(Dungeon.level.distance(hero.pos,enemy.pos)>hero.weaponReachForAbility()+1){
                             GLog.w(Messages.get(MeleeWeapon.class, "ability_target_range"));
                             return;
                         }
@@ -500,7 +500,7 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
                     }
                     Buff.affect(hero,Ninja_Energy.class).abilityUsed(this);
                 }else{
-                    if (!hero.canAttack(enemy)){
+                    if (!hero.canAttackWithAbility(enemy)){
                         GLog.w(Messages.get(MeleeWeapon.class, "ability_target_range"));
                         return;
                     }

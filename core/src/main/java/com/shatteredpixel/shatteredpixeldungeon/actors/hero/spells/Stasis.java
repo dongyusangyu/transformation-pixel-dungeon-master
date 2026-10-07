@@ -145,6 +145,30 @@ public class Stasis extends ClericSpell {
 		return null;
 	}
 
+	/** Restore the partner to the current floor before a vault exit clears StasisBuff. */
+	public static void releaseHeldAllyForVault(Hero hero) {
+		StasisBuff stasis = hero.buff(StasisBuff.class);
+		if (stasis == null || stasis.stasisAlly == null) return;
+		Mob ally = stasis.stasisAlly;
+		if (Dungeon.level != null) {
+			int position = hero.pos;
+			for (int offset : PathFinder.NEIGHBOURS8) {
+				int candidate = hero.pos + offset;
+				if (Dungeon.level.insideMap(candidate)
+						&& !Dungeon.level.solid[candidate]
+						&& !Dungeon.level.avoid[candidate]
+						&& Dungeon.level.findMob(candidate) == null
+						&& Actor.findChar(candidate) == null) {
+					position = candidate;
+					break;
+				}
+			}
+			ally.pos = position;
+			if (!Dungeon.level.mobs.contains(ally)) release(ally);
+		}
+		stasis.detach();
+	}
+
 	public static void discardHeldAlly(Mob expected) {
 		if (Dungeon.hero == null) {
 			return;

@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Archs;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ExitButton;
@@ -139,7 +140,7 @@ public class RankingsScene extends PixelScene {
 					ShatteredPixelDungeon.switchNoFade(HeroHallScene.class);
 				}
 			};
-			btnHeroHall.icon(new ItemSprite(ItemSpriteSheet.CROWN, null));
+			btnHeroHall.icon(new ItemSprite(EXItemSpriteSheet.HERO_HALL));
 			float hallButtonWidth = btnHeroHall.reqWidth() + 6;
 			btnHeroHall.setRect(
 					insets.left,

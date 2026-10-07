@@ -36,7 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
-public class Ooze extends Buff {
+public class Ooze extends Buff implements Buff.TotalDamage {
 
 	public static final float DURATION = 20f;
 
@@ -141,6 +141,39 @@ public class Ooze extends Buff {
 		return true;
 
 
+	}
+
+	@Override
+	public Buff.DamageEvent[] totalDamage() {
+		int ticks = (int)Math.ceil(left / TICK);
+		if (Dungeon.level != null && target != null && Dungeon.level.water[target.pos] && !target.flying) {
+			if (hero == null || !hero.hasTalent(Talent.POTENT_OOZE)) ticks = Math.min(1, ticks);
+			else ticks = (int)Math.ceil(left / (TICK + 4 - hero.pointsInTalent(Talent.POTENT_OOZE)));
+		}
+		return Buff.repeatDamage(nextTurnDamage(), ticks);
+	}
+
+	@Override
+	public Buff.DamageEvent[] nextTurnDamage() {
+		if (target == null || !target.isAlive()) return new Buff.DamageEvent[0];
+		if (target instanceof Hero && hero != null && hero.subClass.is(HeroSubClass.DARKSLIME)) {
+			return new Buff.DamageEvent[0];
+		}
+		boolean wet = Dungeon.level != null && target.pos >= 0
+				&& target.pos < Dungeon.level.length() && Dungeon.level.water[target.pos];
+		boolean potentOoze = hero != null && hero.hasTalent(Talent.POTENT_OOZE);
+		if (acted && wet && !target.flying && !potentOoze) return new Buff.DamageEvent[0];
+
+		float expectedDamage;
+		if (Dungeon.scalingDepth() > 5) {
+			expectedDamage = 1 + Dungeon.scalingDepth() / 5;
+		} else if (Dungeon.scalingDepth() == 5) {
+			expectedDamage = 1;
+		} else {
+			expectedDamage = 0.5f;
+		}
+		return new Buff.DamageEvent[]{new Buff.DamageEvent(
+				expectedDamage, this, DamageTag.PHYSICAL, DamageTag.OOZE)};
 	}
 	/*
 	@Override

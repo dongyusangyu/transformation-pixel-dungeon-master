@@ -13,8 +13,20 @@ import java.util.ArrayList;
 public class v0_3_X {
 
     public static void addAllChanges(ArrayList<ChangeInfo> changeInfos) {
+        add_v0_3_1Changes(changeInfos);
         add_v0_3_0fixChanges(changeInfos);
         add_v0_3_0Changes(changeInfos);
+
+    }
+    public static void add_v0_3_1Changes(ArrayList<ChangeInfo> changeInfos) {
+        ChangeInfo changes = new ChangeInfo("v0.3.1", true, "");
+        changes.hardlight(Window.TITLE_COLOR);
+        changeInfos.add(changes);
+
+
+        addButton(changes, Icons.get(Icons.CATALOG), "v0_3_0.button_1.title", "v0_3_1.button_1.text");
+        addButton(changes, Icons.PREFS, "v0_3_0.button_3.title", "v0_3_1.button_2.text");
+        addButton(changes, Icons.WARNING, "v0_3_0.button_5.title", "v0_3_1.button_3.text");
 
     }
     public static void add_v0_3_0fixChanges(ArrayList<ChangeInfo> changeInfos) {

@@ -62,6 +62,13 @@ import com.watabou.utils.Random;
 import java.util.ArrayList;
 
 public class WarpBeacon extends ArmorAbility {
+	public static void clearForNewCycle(Hero hero) {
+		if (hero != null) {
+			WarpBeaconTracker tracker = hero.buff(WarpBeaconTracker.class);
+			if (tracker != null) tracker.detach();
+		}
+	}
+
 	private static Char markerOccupant(int marker, Hero caster){
 		Char occupant = Actor.findChar(marker);
 		return occupant == caster ? null : occupant;
@@ -113,12 +120,12 @@ public class WarpBeacon extends ArmorAbility {
 						if (sameLocation) {
 							tracker.markerReachable = Dungeon.returnTeleportPositionAllowed(tracker.pos);
 						}
-						if (!Dungeon.returnTeleportMarkerAllowed(
-										tracker.depth, tracker.branch, tracker.markerValid)) {
+						if (!tracker.markerValid || !Dungeon.warpBeaconMarkerLocationAllowed(
+								tracker.depth, tracker.branch)) {
 							GLog.w(Messages.get(WarpBeacon.class, "locked_floor"));
 							return;
 						}
-						if (!Dungeon.returnTeleportAllowed(
+						if (!Dungeon.warpBeaconReturnAllowed(
 								tracker.depth, tracker.branch, tracker.pos, tracker.markerReachable)) {
 							GLog.w(Messages.get(WarpBeacon.class, "locked_floor"));
 							return;
@@ -218,7 +225,7 @@ public class WarpBeacon extends ArmorAbility {
 			} );
 
 		} else {
-			if (!Dungeon.returnTeleportMarkerPlacementAllowed()) {
+			if (!Dungeon.warpBeaconMarkerPlacementAllowed()) {
 				GLog.w(Messages.get(WarpBeacon.class, "locked_floor"));
 				return;
 			}
@@ -304,9 +311,12 @@ public class WarpBeacon extends ArmorAbility {
 			super.restoreFromBundle(bundle);
 			pos = bundle.getInt(POS);
 			depth = bundle.getInt(DEPTH);
-			branch = bundle.getInt(BRANCH);
-			markerValid = bundle.getBoolean(MARKER_VALID)
-					&& Dungeon.returnTeleportMarkerLocationAllowed(depth, branch);
+			branch = bundle.contains(BRANCH) ? bundle.getInt(BRANCH) : 0;
+			boolean wasStored = bundle.contains(MARKER_VALID)
+					? bundle.getBoolean(MARKER_VALID)
+					: bundle.contains(POS);
+			markerValid = wasStored
+					&& Dungeon.warpBeaconMarkerLocationAllowed(depth, branch);
 			markerReachable = !bundle.contains(MARKER_REACHABLE)
 					|| bundle.getBoolean(MARKER_REACHABLE);
 		}

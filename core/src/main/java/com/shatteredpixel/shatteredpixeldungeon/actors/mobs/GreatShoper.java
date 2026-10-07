@@ -29,7 +29,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.DirectableAlly;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Beam;
-import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -101,6 +100,17 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
 
         properties.add(Property.BOSS);
         properties.add(Property.GOLD);
+    }
+
+    @Override
+    public GreatShoperSprite sprite() {
+        return new GreatShoperSprite() {
+            @Override
+            public void link(Char ch) {
+                super.link(ch);
+                DelayedRockFall.restoreWarnings(ch);
+            }
+        };
     }
 
     private int phase = 1;
@@ -464,9 +474,6 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
                 pos++;
             }
         }
-        for (int i : rockCells){
-            sprite.parent.add(new TargetedCell(i, 0xFFD700));
-        }
         Buff.append(this, FallingGoldBuff.class, 2 * TICK).setRockPositions(rockCells);
 
     }
@@ -495,6 +502,11 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
     }
 
     public static class FallingGoldBuff extends DelayedRockFall {
+
+        @Override
+        protected int warningColor() {
+            return 0xFFD700;
+        }
 
         @Override
         public void affectChar(Char ch) {

@@ -31,6 +31,7 @@ import com.watabou.noosa.TextureFilm;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Point;
 import com.watabou.utils.PointF;
+import com.watabou.utils.RectF;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -68,9 +69,17 @@ public class BadgeBanner extends Image {
 	}
 	
 	public void setup( int index ){
-		this.index = index;
-		
-		frame( atlas.get( index ) );
+		int frameIndex = resolveFrameIndex(index, texture.width / SIZE, texture.height / SIZE);
+		RectF badgeFrame = frameIndex < 0 ? null : atlas.get(frameIndex);
+		if (badgeFrame == null) {
+			this.index = -1;
+			alpha(0);
+			state = State.FADE_OUT;
+			time = 0;
+			return;
+		}
+		this.index = frameIndex;
+		frame(badgeFrame);
 		origin.set( width / 2, height / 2 );
 		
 		alpha( 0 );
@@ -80,6 +89,11 @@ public class BadgeBanner extends Image {
 		time = FADE_IN_TIME;
 		
 		Sample.INSTANCE.play( Assets.Sounds.BADGE );
+	}
+
+	static int resolveFrameIndex(int index, int columns, int rows) {
+		int frameCount = columns * rows;
+		return index >= 0 && index < frameCount ? index : -1;
 	}
 	
 	@Override
@@ -110,7 +124,7 @@ public class BadgeBanner extends Image {
 				state = State.STATIC;
 				scale.set( DEFAULT_SCALE );
 				alpha( 1 );
-				highlight( this, index );
+				if (index >= 0) highlight( this, index );
 				break;
 			case STATIC:
 				time = FADE_OUT_TIME;
@@ -146,6 +160,8 @@ public class BadgeBanner extends Image {
 
 	//adds a shine to an appropriate pixel on a badge
 	public static void highlight( Image image, int index ) {
+		SmartTexture tx = TextureCache.get(Assets.Interfaces.BADGES);
+		if (resolveFrameIndex(index, tx.width / SIZE, tx.height / SIZE) < 0) return;
 		
 		PointF p = new PointF();
 
@@ -153,8 +169,6 @@ public class BadgeBanner extends Image {
 			p.x = highlightPositions.get(index).x * image.scale.x;
 			p.y = highlightPositions.get(index).y * image.scale.y;
 		} else {
-
-			SmartTexture tx = TextureCache.get(Assets.Interfaces.BADGES);
 
 			int size = 16;
 
@@ -212,7 +226,10 @@ public class BadgeBanner extends Image {
 		if (atlas == null) {
 			atlas = new TextureFilm( image.texture, 16, 16 );
 		}
-		image.frame( atlas.get( index ) );
+		int frameIndex = resolveFrameIndex(index, image.texture.width / SIZE, image.texture.height / SIZE);
+		RectF badgeFrame = frameIndex < 0 ? null : atlas.get(frameIndex);
+		if (badgeFrame != null) image.frame(badgeFrame);
+		else image.alpha(0);
 		return image;
 	}
 }

@@ -74,6 +74,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.CrystalState;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WornShortsword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
@@ -115,6 +117,29 @@ public class Trinity extends ArmorAbility {
 	private Bundlable bodyForm = null;
 	private Bundlable mindForm = null;
 	private Bundlable spiritForm = null;
+	private CrystalState bodyCrystalState;
+
+	void activateBodyForm(Hero owner, Bundlable effect) {
+		BodyForm.BodyFormBuff buff = Buff.prolong(owner, BodyForm.BodyFormBuff.class, BodyForm.duration());
+		if (effect instanceof Crystal) {
+			if (bodyCrystalState == null) {
+				bodyCrystalState = buff.crystalStateForTrinity();
+				if (bodyCrystalState == null) bodyCrystalState = new CrystalState();
+			}
+			buff.setEffect(effect);
+			buff.setCrystalStateFromTrinity(bodyCrystalState);
+		} else {
+			if (buff.enchant() instanceof Crystal) syncBodyFormState(buff);
+			buff.setEffect(effect);
+		}
+	}
+
+	public void syncBodyFormState(BodyForm.BodyFormBuff buff) {
+		if (buff == null || !(buff.enchant() instanceof Crystal)) return;
+		if (bodyCrystalState == null) bodyCrystalState = buff.crystalStateForTrinity();
+		if (bodyCrystalState == null) bodyCrystalState = new CrystalState();
+		buff.setCrystalStateFromTrinity(bodyCrystalState);
+	}
 
 	@Override
 	protected void activate(ClassArmor armor, Hero hero, Integer target) {
@@ -161,7 +186,7 @@ public class Trinity extends ArmorAbility {
 								GLog.w(Messages.get(Trinity.class, "no_duplicate"));
 								hide();
 							} else {
-								Buff.prolong(hero, BodyForm.BodyFormBuff.class, BodyForm.duration()).setEffect(bodyForm);
+								activateBodyForm(hero, bodyForm);
 								Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
 								Weapon w = new WornShortsword();
 								if (Dungeon.hero.belongings.weapon() != null) {
@@ -196,7 +221,7 @@ public class Trinity extends ArmorAbility {
 								GLog.w(Messages.get(Trinity.class, "no_duplicate"));
 								hide();
 							} else {
-								Buff.prolong(hero, BodyForm.BodyFormBuff.class, BodyForm.duration()).setEffect(bodyForm);
+								activateBodyForm(hero, bodyForm);
 								Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
 								Armor a = new ClothArmor();
 								if (hero.belongings.armor() != null) {
@@ -329,6 +354,7 @@ public class Trinity extends ArmorAbility {
 	private static final String BODY = "body_form";
 	private static final String MIND = "mind_form";
 	private static final String SPIRIT = "spirit_form";
+	private static final String BODY_CRYSTAL_STATE = "body_crystal_state";
 
 	@Override
 	public void storeInBundle(Bundle bundle) {
@@ -336,6 +362,7 @@ public class Trinity extends ArmorAbility {
 		if (bodyForm != null)   bundle.put(BODY, bodyForm);
 		if (mindForm != null)   bundle.put(MIND, mindForm);
 		if (spiritForm != null) bundle.put(SPIRIT, spiritForm);
+		if (bodyCrystalState != null) bundle.put(BODY_CRYSTAL_STATE, bodyCrystalState);
 	}
 
 	@Override
@@ -344,6 +371,8 @@ public class Trinity extends ArmorAbility {
 		if (bundle.contains(BODY))  bodyForm = bundle.get(BODY);
 		if (bundle.contains(MIND))  mindForm = bundle.get(MIND);
 		if (bundle.contains(SPIRIT))spiritForm = bundle.get(SPIRIT);
+		bodyCrystalState = bundle.contains(BODY_CRYSTAL_STATE)
+				? (CrystalState) bundle.get(BODY_CRYSTAL_STATE) : null;
 	}
 
 	@Override
@@ -572,7 +601,7 @@ public class Trinity extends ArmorAbility {
 
 		private static String getText(Item item){
 			if (item instanceof MeleeWeapon){
-				return ((MeleeWeapon) item).enchantment.desc() + "\n\n" + trinityItemUseText(((MeleeWeapon) item).enchantment.getClass());
+				return ((MeleeWeapon) item).enchantment.desc((Weapon) item) + "\n\n" + trinityItemUseText(((MeleeWeapon) item).enchantment.getClass());
 			} else if (item instanceof Armor){
 				return ((Armor) item).glyph.desc() + "\n\n" + trinityItemUseText(((Armor) item).glyph.getClass());
 			} else {

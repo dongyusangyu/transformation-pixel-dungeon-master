@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.sprites;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonWallsTilemap;
@@ -86,6 +87,7 @@ public abstract class CrystalSpireSprite extends MobSprite {
 	public void link(Char ch) {
 		super.link(ch);
 		updateIdle();
+		if (ch instanceof CrystalSpire) ((CrystalSpire) ch).restoreTargetedWarnings();
 	}
 
 	boolean wasVisible = false;

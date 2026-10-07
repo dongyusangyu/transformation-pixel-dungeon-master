@@ -21,6 +21,7 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.tiles;
 
+import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.watabou.utils.Random;
@@ -50,12 +51,14 @@ public class DungeonTileSheet {
 	private static final int GROUND         =                               xy(1, 1);   //24 slots
 	public static final int FLOOR           = GROUND +0;
 	public static final int FLOOR_DECO      = GROUND +1;
+	public static final int MINE_FLOOR_DECO_HEAVY = GROUND +5;
 	public static final int GRASS           = GROUND +2;
 	public static final int EMBERS          = GROUND +3;
 	public static final int FLOOR_SP        = GROUND +4;
 
 	public static final int FLOOR_ALT_1     = GROUND +6;
 	public static final int FLOOR_DECO_ALT  = GROUND +7;
+	public static final int MINE_FLOOR_DECO_HEAVY_ALT = GROUND +11;
 	public static final int GRASS_ALT       = GROUND +8;
 	public static final int EMBERS_ALT      = GROUND +9;
 	public static final int FLOOR_SP_ALT    = GROUND +10;
@@ -429,6 +432,7 @@ public class DungeonTileSheet {
 		directVisuals.put(Terrain.INACTIVE_TRAP,    directVisuals.get(Terrain.EMPTY));
 		directVisuals.put(Terrain.CUSTOM_DECO,      directVisuals.get(Terrain.EMPTY));
 		directVisuals.put(Terrain.CUSTOM_DECO_EMPTY,directVisuals.get(Terrain.EMPTY));
+		directVisuals.put(Terrain.CUSTOM_DECO_WTR,  WATER);
 
 		directVisuals.put(Terrain.EMPTY_DECO,       FLOOR_DECO);
 		directVisuals.put(Terrain.LOCKED_EXIT,      LOCKED_EXIT);
@@ -528,6 +532,23 @@ public class DungeonTileSheet {
 	}
 
 	public static int getVisualWithAlts(int visual, int pos){
+		if (Dungeon.level != null){
+			String texture = Dungeon.level.tilesTex();
+			int variance = tileVariance[pos];
+			if (EnvironmentVisualProfile.usesSpdBaseTerrain(texture)) {
+				if (Assets.Environment.TILES_CAVES_CRYSTAL.equals(texture)) {
+					if (visual == FLAT_MINE_CRYSTAL) return visual + EnvironmentVisualProfile.mineVariant(variance);
+					if (visual == RAISED_MINE_CRYSTAL) return visual + EnvironmentVisualProfile.crystalVariant(variance);
+					if (visual == MINE_CRYSTAL_OVERHANG) return visual + EnvironmentVisualProfile.mineVariant(variance);
+				} else if (Assets.Environment.TILES_CAVES_GNOLL.equals(texture)) {
+					if (visual == FLAT_MINE_BOULDER || visual == RAISED_MINE_BOULDER
+							|| visual == MINE_BOULDER_OVERHANG) {
+						return visual + EnvironmentVisualProfile.mineVariant(variance);
+					}
+					if (visual == MINE_FLOOR_DECO_HEAVY) return variance < 50 ? visual + 6 : visual;
+				}
+			}
+		}
 		if (tileVariance[pos] >= 95 && rareAltVisuals.containsKey(visual))
 			return rareAltVisuals.get(visual);
 		else if (tileVariance[pos] >= 50 && commonAltVisuals.containsKey(visual))

@@ -46,6 +46,7 @@ import com.shatteredpixel.shatteredpixeldungeon.custom.seedfinder.SeedFinder;
 import com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.SpecialPackage;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
@@ -729,7 +730,7 @@ public class WndJournal extends WndTabbed {
 
 			itemButtons[BESTIARY_IDX].icon(new ItemSprite(ItemSpriteSheet.MOB_HOLDER));
 			itemButtons[LORE_IDX].icon(new ItemSprite(ItemSpriteSheet.DOCUMENT_HOLDER));
-			itemButtons[TALENT_IDX].icon(Icons.get(Icons.TALENT));
+			itemButtons[TALENT_IDX].icon(new ItemSprite(EXItemSpriteSheet.TALENT_CATALOG));
 			grid = new ScrollingGridPane(){
 				@Override
 				public synchronized void update() {
@@ -1026,13 +1027,16 @@ public class WndJournal extends WndTabbed {
 						desc += item.desc();
 					} else {
 						desc += item.info();
-						if (item instanceof OracleTerminal) {
+						if (item instanceof SpecialPackage) {
+							desc += "\n\n" + ((SpecialPackage) item).catalogDesc();
+						} else if (item instanceof OracleTerminal) {
 							desc += "\n\n" + ((OracleTerminal) item).catalogDesc();
 						}
 					}
 
 
-					if (!(item instanceof Treasures) && Catalog.useCount(itemClass) > 1) {
+					if (!(item instanceof Treasures) && !(item instanceof SpecialPackage)
+							&& Catalog.useCount(itemClass) > 1) {
 						if (item.isUpgradable() || item instanceof Artifact) {
 							desc += "\n\n" + Messages.get(CatalogTab.class, "upgrade_count", Catalog.useCount(itemClass));
 						} else if (item instanceof Trinket) {

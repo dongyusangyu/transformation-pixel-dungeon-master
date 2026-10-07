@@ -152,12 +152,12 @@ public class MineEntrance extends CaveRoom {
 	public static class QuestExit extends CustomTilemap {
 
 		{
-			texture = Assets.Environment.CAVES_QUEST;
+			texture = Assets.Environment.CAVES_QUEST_SPD40;
 
 			tileW = tileH = 3;
 		}
 
-		final int TEX_WIDTH = 128;
+		final int TEX_WIDTH = 64;
 
 		@Override
 		public Tilemap create() {

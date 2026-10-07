@@ -31,6 +31,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Bones;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
+
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
@@ -150,6 +152,12 @@ import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap.Type;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ImpSprite;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultTokenDoor;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.WelcomeScene;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.ScrollOfSublimation;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
@@ -331,6 +339,7 @@ public class Hero extends Char {
 
 	private Char enemy;
 	private boolean resolvingAttackAction;
+	private transient boolean checkingAbilityRange;
 	
 	public boolean resting = false;
 	
@@ -433,7 +442,7 @@ public class Hero extends Char {
 			strBonus +=1;
 		}
 		if (TowerBoss.towerRulesActive() && buff(PlagueFrailty.class) != null) {
-			strBonus -= 1;
+			strBonus -= PlagueFrailty.strengthPenalty(this);
 		}
 		if(hasTalent(Talent.FALSEHOOD_POWER)){
 			strBonus -=1;
@@ -857,7 +866,7 @@ public class Hero extends Char {
 		}
 
 		if (hit && MeleeWeapon.canUseWeaponAbility(this) && wasEnemy){
-			Buff.affect( this, Sai.ComboStrikeTracker.class).addHit();
+			Buff.affect( this, Sai.ComboStrikeTracker.class).addHit(enemy);
 		}
 
 		this.enemy = null;
@@ -930,8 +939,9 @@ public class Hero extends Char {
 		if(!target.buffs(PinCushion.class).isEmpty() && pointsInTalent(Talent.INSERT_BID)>=1 ){
 			accuracy *= 1+pointsInTalent(Talent.INSERT_BID)*0.2;
 		}
-		if(attackDelay()>1 && pointsInTalent(Talent.OVERWHELMING)>=1){
-			accuracy*=1+(attackDelay()-1)*0.5*pointsInTalent(Talent.OVERWHELMING);
+		if (pointsInTalent(Talent.OVERWHELMING) >= 1) {
+			float delay = peekAttackDelay();
+			if (delay > 1) accuracy *= 1 + (delay - 1) * 0.5 * pointsInTalent(Talent.OVERWHELMING);
 		}
 		accuracy *= RingOfAccuracy.accuracyMultiplier( this );
 		Combo combo = buff(Combo.class);
@@ -1425,6 +1435,15 @@ public class Hero extends Char {
 		}
 	}
 
+	// Preserves uniform rolls for effects which historically used Random.IntRange.
+	public static int heroDamageUniformIntRange(int min, int max ){
+		if (Random.Float() < ThirteenLeafClover.alterHeroDamageChance()){
+			return ThirteenLeafClover.alterDamageRoll(min, max);
+		} else {
+			return Random.IntRange(min, max);
+		}
+	}
+
 	@Override
 	public float speed() {
 
@@ -1530,6 +1549,32 @@ public class Hero extends Char {
 		return super.canSurpriseAttack();
 	}
 
+	// Abilities keep normal weapon reach, but cannot borrow next-normal-attack bonuses.
+	public boolean canAttackWithAbility(Char enemy) {
+		boolean previous = checkingAbilityRange;
+		checkingAbilityRange = true;
+		try {
+			return canAttack(enemy);
+		} finally {
+			checkingAbilityRange = previous;
+		}
+	}
+
+	public int weaponReachForAbility() {
+		boolean previous = checkingAbilityRange;
+		checkingAbilityRange = true;
+		try {
+			KindOfWeapon weapon = belongings.attackingWeapon();
+			return weapon == null ? 1 : weapon.reachFactor(this);
+		} finally {
+			checkingAbilityRange = previous;
+		}
+	}
+
+	public boolean isCheckingAbilityRange() {
+		return checkingAbilityRange;
+	}
+
 	public boolean canAttack(Char enemy){
 		if (enemy == null || pos == enemy.pos || !Actor.chars().contains(enemy)) {
 			return false;
@@ -1573,11 +1618,20 @@ public class Hero extends Char {
 	}
 	
 	public float attackDelay() {
+		return attackDelay(true);
+	}
+
+	/** Queries attack time without consuming momentum or rolling a free-attack chance. */
+	public float peekAttackDelay() {
+		return attackDelay(false);
+	}
+
+	private float attackDelay(boolean resolveFreeAttack) {
 		if (buff(Talent.LethalMomentumTracker.class) != null){
-			buff(Talent.LethalMomentumTracker.class).detach();
+			if (resolveFreeAttack) buff(Talent.LethalMomentumTracker.class).detach();
 			return 0;
 		}
-        if(buff(MarchForward.Forward.class)!=null && 3*pointsInTalent(Talent.RUN_ATTACK)>Random.Int(40)){
+        if(resolveFreeAttack && buff(MarchForward.Forward.class)!=null && 3*pointsInTalent(Talent.RUN_ATTACK)>Random.Int(40)){
             return 0;
         }
 
@@ -1818,9 +1872,46 @@ public class Hero extends Char {
 		AttackIndicator.updateState();
 
 		GameScene.ready();
+		warnAboutVaultInjuries();
 		GameScene.requestCheckpoint();
 		AgentMinRealtimeController.onHeroReady();
 		AgentMinDatasetRecorder.onHeroReady();
+	}
+
+	private void warnAboutVaultInjuries() {
+		if (VaultLevel.isActive()
+				&& HP < HT*0.334f
+				&& !Statistics.vaultInjureWarned
+				&& SPDSettings.vaultInjureWarns() < 3){
+			SPDSettings.vaultInjureWarns(SPDSettings.vaultInjureWarns()+1);
+			Statistics.vaultInjureWarned = true;
+			ShatteredPixelDungeon.runOnRenderThread(new Callback() {
+				@Override
+				public void call() {
+					String text = Messages.get(EscapeCrystal.class, "injure_warning_1");
+					if (!Dungeon.level.locked) {
+						text += "\n\n" + Messages.get(EscapeCrystal.class, "injure_warning_2");
+					}
+					text += "\n\n" + Messages.get(EscapeCrystal.class, "injure_warning_3");
+					GameScene.show(new WndOptions(new ImpSprite(),
+							Messages.titleCase(Messages.get(Imp.class, "name")),
+							text,
+							//recycling this one
+							Messages.get(WelcomeScene.class, "controller_okay")){
+
+						@Override
+						protected void onSelect(int index) {
+							super.onSelect(index);
+						}
+
+						@Override
+						public void onBackPressed() {
+							//do nothing, must close via button
+						}
+					});
+				}
+			});
+		}
 	}
 	
 	public void interrupt() {
@@ -1877,6 +1968,11 @@ public class Hero extends Char {
 	private boolean actInteract( HeroAction.Interact action ) {
 		
 		Char ch = action.ch;
+		boolean tokenDoor = ch instanceof VaultTokenDoor;
+		if (tokenDoor && VaultTokenDoor.findAt(ch.pos) != ch) {
+			ready();
+			return false;
+		}
 
 		if (ch.isAlive() && ch.canInteract(this)) {
 			
@@ -1886,7 +1982,10 @@ public class Hero extends Char {
 			
 		} else {
 			
-			if (fieldOfView[ch.pos] && getCloser( ch.pos )) {
+			// A previously discovered token door can be approached through fog, like a lock.
+			if ((fieldOfView[ch.pos] || (tokenDoor
+					&& (Dungeon.level.visited[ch.pos] || Dungeon.level.mapped[ch.pos])))
+					&& getCloser( ch.pos )) {
 
 				return true;
 
@@ -2136,6 +2235,12 @@ public class Hero extends Char {
 		int doorCell = action.dst;
 		if (Dungeon.level.adjacent( pos, doorCell )) {
 			path = null;
+			Char doorActor = VaultTokenDoor.findAt(doorCell);
+			if (doorActor instanceof VaultTokenDoor) {
+				ready();
+				sprite.turnTo(pos, doorCell);
+				return doorActor.interact(this);
+			}
 			
 			boolean hasKey = false;
 			int door = Dungeon.level.map[doorCell];
@@ -3019,10 +3124,14 @@ public class Hero extends Char {
 		}
 		
 		Char ch = Actor.findChar( cell );
+		VaultTokenDoor tokenDoor = VaultTokenDoor.findAt(cell);
 		Heap heap = Dungeon.level.heaps.get( cell );
 		LevelTransition transition = Dungeon.level.getTransition( cell );
 
-		if (Dungeon.level.map[cell] == Terrain.ALCHEMY && cell != pos) {
+		if (tokenDoor != null && (fieldOfView[cell] || Dungeon.level.visited[cell] || Dungeon.level.mapped[cell])) {
+			// Keep this as a token interaction for the entire automatic walk.
+			curAction = new HeroAction.Interact(tokenDoor);
+		} else if (Dungeon.level.map[cell] == Terrain.ALCHEMY && cell != pos) {
 			
 			curAction = new HeroAction.Alchemy( cell );
 			
@@ -3593,7 +3702,7 @@ public class Hero extends Char {
 		}
 
 		if (hit && MeleeWeapon.canUseWeaponAbility(this) && wasEnemy){
-			Buff.affect( this, Sai.ComboStrikeTracker.class).addHit();
+			Buff.affect( this, Sai.ComboStrikeTracker.class).addHit(enemy);
 		}
 
 

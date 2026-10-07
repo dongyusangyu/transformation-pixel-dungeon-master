@@ -221,6 +221,7 @@ public class BuffIndicator extends Component {
 	public static final int PRECISE_LOCK = 158;
 	public static final int AUXILIARY_CORE_BOOST = 159;
 	public static final int NEUROTOXIN = POISON;
+    public static final int DIVINEWOOD = 160;
 
 
 

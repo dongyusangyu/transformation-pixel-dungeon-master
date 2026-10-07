@@ -29,6 +29,7 @@ import com.watabou.noosa.Image;
 import com.watabou.utils.Bundlable;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.SparseArray;
+import java.util.ArrayList;
 
 public class TargetedCell extends Image implements Bundlable {
 
@@ -37,6 +38,10 @@ public class TargetedCell extends Image implements Bundlable {
 
 	private float alpha;
 	private boolean persistent = true;
+	private int color = 0xFF0000;
+	private int ownerId = -1;
+	private String warningGroup = "";
+	private static final ArrayList<TargetedCell> liveWarnings = new ArrayList<>();
 
 	public static SparseArray<TargetedCell> cells = new SparseArray<>();
 
@@ -47,9 +52,12 @@ public class TargetedCell extends Image implements Bundlable {
 		unregister();
 		revive();
 		persistent = true;
+		ownerId = -1;
+		warningGroup = "";
 		resetVisuals(pos, time);
 		synchronized (cells) {
 			cells.put(pos, this);
+			liveWarnings.add(this);
 		}
 	}
 
@@ -61,6 +69,7 @@ public class TargetedCell extends Image implements Bundlable {
 		this.pos = pos;
 		point( DungeonTilemap.tileToWorld( pos ) );
 		hardlight(0xFF0000);
+		color = 0xFF0000;
 
 		alpha = 1f;
 		this.time = time;
@@ -69,18 +78,76 @@ public class TargetedCell extends Image implements Bundlable {
 
 	}
 
+	/** Initializes saved warnings only after the destination level is active. */
+	public void restoreVisuals() {
+		int savedColor = color;
+		resetVisuals(pos, time);
+		warningColor(savedColor);
+		camera = null;
+		revive();
+	}
+
 	public TargetedCell( int pos, int color ) {
+		this(pos, color, Actor.TICK);
+	}
+
+	public TargetedCell( int pos, int color, float timeUntilEffect ) {
 		this();
-		// Existing colored effects use a real-time fade and are not saved warnings.
-		persistent = false;
-		resetVisuals(pos, Actor.now());
+		// A turn-based warning must survive while the game is idle in menus or
+		// while the player is deciding. Its callers refresh it as the action waits.
+		persistent = true;
+		resetVisuals(pos, Actor.now() + Math.max(Actor.TICK, timeUntilEffect));
+		warningColor(color);
+		synchronized (cells) { liveWarnings.add(this); }
+	}
+
+	public TargetedCell warningColor(int color) {
+		this.color = color;
 		hardlight(color);
+		return this;
+	}
+
+	// Pending actions own their warnings; animation time must not end them.
+	public TargetedCell ownedBy(Actor owner) {
+		return ownedBy(owner, "");
+	}
+
+	public TargetedCell ownedBy(Actor owner, String group) {
+		ownerId = owner.id();
+		warningGroup = group;
+		return this;
+	}
+
+	public static ArrayList<TargetedCell> all() {
+		synchronized (cells) { return new ArrayList<>(liveWarnings); }
+	}
+
+	public static void clear(Actor owner) {
+		clear(owner, null);
+	}
+
+	public static void clear(Actor owner, String group) {
+		int id = owner.id();
+		for (TargetedCell warning : all()) {
+			if (warning.ownerId == id && (group == null || group.equals(warning.warningGroup))) {
+				warning.killAndErase();
+			}
+		}
+	}
+
+	public static void clearAll() {
+		for (TargetedCell warning : all()) warning.killAndErase();
+		synchronized (cells) { cells.clear(); }
 	}
 
 	@Override
 	public void update() {
+		if (ownerId < 0 && persistent && Actor.now() >= time) {
+			killAndErase();
+			return;
+		}
 		alpha -= Game.elapsed;
-		if (persistent && time >= Actor.now()) {
+		if (persistent && (ownerId >= 0 || time >= Actor.now())) {
 			alpha = Math.max(alpha, 0.6f);
 		}
 		if (alpha > 0) {
@@ -96,6 +163,7 @@ public class TargetedCell extends Image implements Bundlable {
 	private void unregister() {
 		synchronized (cells) {
 			if (cells.get(pos) == this) cells.remove(pos);
+			liveWarnings.remove(this);
 		}
 	}
 
@@ -103,6 +171,15 @@ public class TargetedCell extends Image implements Bundlable {
 	public void kill() {
 		unregister();
 		super.kill();
+	}
+
+	@Override
+	public void killAndErase() {
+		super.killAndErase();
+		final com.watabou.glwrap.Vertexbuffer released = buffer;
+		buffer = null;
+		dirty = true;
+		if (released != null) Game.runOnRenderThread(released::delete);
 	}
 
 	@Override
@@ -114,7 +191,7 @@ public class TargetedCell extends Image implements Bundlable {
 
 	public static void fixTime(float min) {
 		synchronized (cells) {
-			for (TargetedCell c : cells.valueList()) {
+			for (TargetedCell c : liveWarnings) {
 				c.time -= min;
 			}
 		}
@@ -127,11 +204,23 @@ public class TargetedCell extends Image implements Bundlable {
 	public void storeInBundle(Bundle bundle) {
 		bundle.put(POS, pos);
 		bundle.put(TIME, time);
+		bundle.put("color", color);
+		bundle.put("warning_owner", ownerId);
+		bundle.put("warning_group", warningGroup);
 	}
 
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
+		unregister();
 		pos = bundle.getInt(POS);
 		time = bundle.getFloat(TIME);
+		persistent = true;
+		color = bundle.contains("color") ? bundle.getInt("color") : 0xFF0000;
+		ownerId = bundle.contains("warning_owner") ? bundle.getInt("warning_owner") : -1;
+		warningGroup = bundle.contains("warning_group") ? bundle.getString("warning_group") : "";
+		synchronized (cells) {
+			cells.put(pos, this);
+			liveWarnings.add(this);
+		}
 	}
 }

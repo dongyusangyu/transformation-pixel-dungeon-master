@@ -247,6 +247,7 @@ public class WndTradeItem extends WndInfoItem {
 	public static void sell( Item item, Shopkeeper shop ) {
 		
 		Hero hero = Dungeon.hero;
+		if (item == null || hero == null || !hero.isAlive() || !hero.belongings.contains(item)) return;
 		
 		if (item.isEquipped( hero ) && !((EquipableItem)item).doUnequip( hero, false )) {
 			return;
@@ -275,12 +276,12 @@ public class WndTradeItem extends WndInfoItem {
 	}
 
 	public static void sellOne( Item item, Shopkeeper shop ) {
+		Hero hero = Dungeon.hero;
+		if (item == null || hero == null || !hero.isAlive() || !hero.belongings.contains(item)) return;
 		
 		if (item.quantity() <= 1) {
 			sell( item, shop );
 		} else {
-			
-			Hero hero = Dungeon.hero;
 			
 			item = item.detach( hero.belongings.backpack );
 			if (item instanceof MissileWeapon) {

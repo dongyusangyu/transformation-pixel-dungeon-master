@@ -107,6 +107,10 @@ public final class EXItemSpriteSheet {
 	// Penultimate row: the purple parcel used by the hiking backpack.
 	public static final int HIKING_BACKPACK = encode(480, 13, 15);
 
+	// Final row: catalogue and hero hall interface icons.
+	public static final int TALENT_CATALOG = encode(496, 13, 13);
+	public static final int HERO_HALL = encode(497, 14, 14);
+
 	public static final int SEAL = encode(ItemSpriteSheet.SEAL, 16, 16);
 
 	private EXItemSpriteSheet() {

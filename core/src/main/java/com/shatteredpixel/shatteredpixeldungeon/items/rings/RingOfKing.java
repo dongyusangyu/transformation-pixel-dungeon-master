@@ -64,6 +64,13 @@ public class RingOfKing extends Ring{
     private static final String CRYSTAL_STATE = "crystal_state";
     private CrystalState crystalState;
 
+    /** Task initialization must not register enchantments as main-game discoveries. */
+    public void initializeVaultMirror(Weapon.Enchantment enchantment, Armor.Glyph glyph) {
+        this.enchantment = enchantment;
+        this.glyph = glyph;
+        crystalState = enchantment instanceof Crystal ? new CrystalState() : null;
+    }
+
     public void applyEnchantment(Weapon.Enchantment enchantment) {
         boolean hadCrystal = hasCrystalEnchantment();
         boolean gainsCrystal = enchantment instanceof Crystal;
@@ -291,10 +298,11 @@ public class RingOfKing extends Ring{
 
     }
     public String statsInfo() {
-        String durabilityInfo = hasCrystalEnchantment()
-                ? "\n\n" + Messages.get(this, "crystal_durability", Math.round(crystalDurability())) : "";
+        String crystalCondition = hasCrystalEnchantment()
+                ? "\n\n" + Messages.get(this, Crystal.conditionKey(
+                crystalDurability(), isCrystalExhausted()).replace("desc_", "crystal_")) : "";
         if (isIdentified()){
-            String info = Messages.get(this, "desc1", truelevel()) + durabilityInfo;
+            String info = Messages.get(this, "desc1", truelevel()) + crystalCondition;
             if (isEquipped(Dungeon.hero) && !cursed){
                 if(enchantment != null){
                     info += "\n\n" + Messages.get(this, "desc2", enchantment.name());
@@ -313,7 +321,7 @@ public class RingOfKing extends Ring{
             }
             return info;
         } else {
-            return Messages.get(this, "stats") + durabilityInfo;
+            return Messages.get(this, "stats") + crystalCondition;
         }
     }
 

@@ -25,19 +25,26 @@ package com.shatteredpixel.shatteredpixeldungeon.ui;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WeaponSpecialAction;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.watabou.input.GameAction;
 import com.watabou.noosa.BitmapText;
+import com.watabou.noosa.Image;
 import com.watabou.noosa.Visual;
 
 public class ActionIndicator1 extends Tag {
 
     Visual primaryVis;
     Visual secondVis;
+    private Image crossB;
+    private Image crossM;
+    private Char visualTarget;
 
     public static Action action;
     private static Action registeredAction;
@@ -50,6 +57,12 @@ public class ActionIndicator1 extends Tag {
 
         setSize( SIZE, SIZE );
         visible = false;
+
+        crossB = Icons.TARGET.get();
+        crossB.visible = false;
+        add(crossB);
+        crossM = new Image();
+        crossM.copy(crossB);
     }
 
     @Override
@@ -59,6 +72,7 @@ public class ActionIndicator1 extends Tag {
 
     @Override
     public void destroy() {
+        clearTargetingVisuals();
         super.destroy();
         instance = null;
     }
@@ -72,6 +86,11 @@ public class ActionIndicator1 extends Tag {
             else            primaryVis.x = x + width - (SIZE + primaryVis.width()) / 2f - 1;
             primaryVis.y = y + (height - primaryVis.height()) / 2f;
             PixelScene.align(primaryVis);
+            if (crossB != null) {
+                crossB.x = x + (width - crossB.width) / 2f;
+                crossB.y = y + (height - crossB.height) / 2f;
+                PixelScene.align(crossB);
+            }
             if (secondVis != null){
                 if (secondVis.width() > 16) secondVis.x = primaryVis.center().x - secondVis.width()/2f;
                 else                        secondVis.x = primaryVis.center().x + 8 - secondVis.width();
@@ -136,6 +155,8 @@ public class ActionIndicator1 extends Tag {
                 if (primaryVis != null) primaryVis.alpha(1f);
                 if (secondVis != null) secondVis.alpha(1f);
             }
+
+            updateTargetingVisuals();
         }
 
     }
@@ -160,6 +181,42 @@ public class ActionIndicator1 extends Tag {
         } else {
             return null;
         }
+    }
+
+    private void updateTargetingVisuals() {
+        if (action == null || !action.isActionInProgress()) {
+            clearTargetingVisuals();
+            return;
+        }
+        Char target = action.actionTarget();
+        if (!isValidTarget(target)) {
+            clearTargetingVisuals();
+            return;
+        }
+        if (visualTarget != target) {
+            crossM.remove();
+            visualTarget = target;
+        }
+        CharSprite sprite = target.sprite;
+        if (sprite != null && sprite.parent != null) {
+            sprite.parent.addToFront(crossM);
+            crossM.point(sprite.center(crossM));
+        }
+        addToFront(crossB);
+        crossB.visible = true;
+    }
+
+    private void clearTargetingVisuals() {
+        crossB.visible = false;
+        crossM.remove();
+        visualTarget = null;
+    }
+
+    private static boolean isValidTarget(Char target) {
+        return target != null && Actor.chars().contains(target) && target.isAlive()
+                && target.alignment != Char.Alignment.ALLY && Dungeon.level != null
+                && Dungeon.level.heroFOV != null && target.pos >= 0
+                && target.pos < Dungeon.level.heroFOV.length && Dungeon.level.heroFOV[target.pos];
     }
 
     public static boolean setAction(Action action){
@@ -200,6 +257,9 @@ public class ActionIndicator1 extends Tag {
             Action weaponAction = mainHandWeaponAction();
             Action next = weaponAction != null ? weaponAction : registeredAction;
             if (action != next) {
+                if (action instanceof WeaponSpecialAction) {
+                    ActionTargeting.clear((WeaponSpecialAction) action);
+                }
                 action = next;
                 refresh();
             }
@@ -223,9 +283,13 @@ public class ActionIndicator1 extends Tag {
             if (action == null) {
                 ActionIndicator1.action = null;
                 registeredAction = null;
+                ActionTargeting.clearAll();
             } else {
                 if (ActionIndicator1.action == action) ActionIndicator1.action = null;
                 if (registeredAction == action) registeredAction = null;
+            }
+            if (action instanceof WeaponSpecialAction) {
+                ActionTargeting.clear((WeaponSpecialAction) action);
             }
             refresh();
         }
@@ -262,6 +326,14 @@ public class ActionIndicator1 extends Tag {
         void doAction();
 
         default boolean usable() { return true; }
+
+        default boolean isActionInProgress() { return false; }
+
+        default boolean canHandleClickWhileInProgress() { return false; }
+
+        default Char actionTarget() { return null; }
+
+        default int actionTargetCell() { return -1; }
 
     }
 

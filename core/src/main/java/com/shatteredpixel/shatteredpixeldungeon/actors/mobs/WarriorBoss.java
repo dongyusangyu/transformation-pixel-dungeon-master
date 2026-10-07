@@ -297,12 +297,13 @@ public class WarriorBoss extends Mob {
     private void markLeapTarget(int cell) {
         clearLeapTargetMarker();
         if (sprite != null && sprite.parent != null && cell >= 0) {
-            leapTargetMarker = new TargetedCell(cell, 0xFF0000);
+            leapTargetMarker = new TargetedCell(cell, 0xFF0000).ownedBy(this);
             sprite.parent.add(leapTargetMarker);
         }
     }
 
     private void clearLeapTargetMarker() {
+        TargetedCell.clear(this);
         if (leapTargetMarker != null) {
             leapTargetMarker.killAndErase();
             leapTargetMarker = null;

@@ -24,6 +24,7 @@ public class VeilbreakerEye extends Eye {
 
 	{
 		spriteClass = VeilbreakerEyeSprite.class;
+		viewDistance = 8;
 		properties.add(Property.MINIBOSS);
 		properties.add(Property.INORGANIC);
 		properties.remove(Property.DEMONIC);

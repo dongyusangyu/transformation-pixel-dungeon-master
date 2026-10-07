@@ -387,10 +387,15 @@ abstract public class Weapon extends KindOfWeapon {
 				? (CrystalState) bundle.get(CRYSTAL_STATE) : null;
 		if (hasCrystalEnchantment() && crystalState == null) {
 			float initial = this instanceof MissileWeapon
-					? ((MissileWeapon) this).normalDurabilityLeft() : CrystalState.MAX_DURABILITY;
-			crystalState = new CrystalState(initial);
+					? ((MissileWeapon) this).crystalStartingDurability() : CrystalState.MAX_DURABILITY;
+			crystalState = newCrystalState(initial);
 		}
 		if (crystalState != null) crystalState.normalizeAfterLoad();
+		if (this instanceof MissileWeapon && crystalState != null) {
+			crystalState.migrateToMaximum(crystalMaxDurability());
+			crystalState.normalizeAfterLoad();
+			crystalState.clearExhausted();
+		}
 		enchantHardened = bundle.getBoolean( ENCHANT_HARDENED );
 		curseInfusionBonus = bundle.getBoolean( CURSE_INFUSION_BONUS );
 		masteryPotionBonus = bundle.getBoolean( MASTERY_POTION_BONUS );
@@ -404,7 +409,7 @@ abstract public class Weapon extends KindOfWeapon {
 		super.reset();
 		usesLeftToID = usesToID();
 		availableUsesToID = usesToID()/2f;
-		if (hasCrystalEnchantment()) crystalState = new CrystalState();
+		if (hasCrystalEnchantment()) crystalState = newCrystalState(crystalMaxDurability());
 		else crystalState = null;
 	}
 
@@ -606,7 +611,6 @@ abstract public class Weapon extends KindOfWeapon {
 		cursed = false;
 
 		Item upgraded = super.upgrade();
-		if (hasCrystalEnchantment()) setCrystalDurability(CrystalState.MAX_DURABILITY);
 		return upgraded;
 	}
 
@@ -659,17 +663,20 @@ abstract public class Weapon extends KindOfWeapon {
 	
 	public Weapon enchant( Enchantment ench ) {
 		boolean hadCrystal = hasCrystalEnchantment();
+		float crystalBefore = hadCrystal && crystalState != null ? currentCrystalState().durability() : 0f;
 		if (ench == null || !ench.curse()) curseInfusionBonus = false;
 		enchantment = ench;
 		if (ench instanceof Crystal) {
 			if (!hadCrystal || crystalState == null) {
 				float initial = this instanceof MissileWeapon
 						? ((MissileWeapon) this).crystalStartingDurability() : CrystalState.MAX_DURABILITY;
-				crystalState = new CrystalState(initial);
+				crystalState = newCrystalState(initial);
 			}
 		} else if (hadCrystal) {
 			if (this instanceof MissileWeapon && crystalState != null) {
-				((MissileWeapon) this).inheritCrystalDurability(crystalState.durability());
+				((MissileWeapon) this).restoreOrdinaryDurability(
+						crystalBefore * CrystalState.MAX_DURABILITY
+							/ ((MissileWeapon) this).crystalDurabilityCapacity());
 			}
 			crystalState = null;
 		}
@@ -741,30 +748,51 @@ abstract public class Weapon extends KindOfWeapon {
 		return enchantment instanceof Crystal;
 	}
 
+	/** Apply positive enchantments to the plain value, rounding and capping only once. */
+	protected int enchantmentValueBonus(long value) {
+		if (value <= 0) return 0;
+		long numerator = hasCrystalEnchantment() ? 9L : hasGoodEnchant() ? 3L : 2L;
+		value = Math.min(Integer.MAX_VALUE, value) * numerator / 2L;
+		return (int) Math.min(Integer.MAX_VALUE, value);
+	}
+
 	/** Keeps wear when a scroll changes a weapon while retaining its enchantment. */
 	public void copyCrystalStateFrom(Weapon source) {
 		if (source != null && source.hasCrystalEnchantment() && hasCrystalEnchantment()) {
 			source.crystalDurability();
 			crystalState = source.crystalState.copy();
+			crystalState.migrateToMaximum(crystalMaxDurability());
 		} else {
 			crystalState = null;
 		}
 	}
 
+	protected float crystalMaxDurability() {
+		return CrystalState.MAX_DURABILITY;
+	}
+
+	private CrystalState newCrystalState(float durability) {
+		return new CrystalState(durability, crystalMaxDurability());
+	}
+
+	private CrystalState currentCrystalState() {
+		if (crystalState == null) crystalState = newCrystalState(crystalMaxDurability());
+		else crystalState.migrateToMaximum(crystalMaxDurability());
+		return crystalState;
+	}
+
 	public float crystalDurability() {
 		if (!hasCrystalEnchantment()) return CrystalState.MAX_DURABILITY;
-		if (crystalState == null) crystalState = new CrystalState();
-		return crystalState.durability();
+		return currentCrystalState().durability();
 	}
 
 	public float crystalVisualDurability() {
 		if (!hasCrystalEnchantment()) return CrystalState.MAX_DURABILITY;
-		if (crystalState == null) crystalState = new CrystalState();
-		return crystalState.visualDurability();
+		return currentCrystalState().visualDurability();
 	}
 
 	public boolean isCrystalExhausted() {
-		return hasCrystalEnchantment() && crystalState != null && crystalState.exhausted();
+		return hasCrystalEnchantment() && currentCrystalState().exhausted();
 	}
 
 	public boolean isCrystalEffectExhausted(Char attacker) {
@@ -804,16 +832,14 @@ abstract public class Weapon extends KindOfWeapon {
 
 	public CrystalState.Change applyCrystalWear(float amount) {
 		if (!hasCrystalEnchantment()) return CrystalState.Change.NONE;
-		if (crystalState == null) crystalState = new CrystalState();
-		CrystalState.Change change = crystalState.wear(amount);
+		CrystalState.Change change = currentCrystalState().wear(amount);
 		if (change != CrystalState.Change.NONE) Item.updateQuickslot();
 		return change;
 	}
 
 	public CrystalState.Change repairCrystal(float amount) {
 		if (!hasCrystalEnchantment()) return CrystalState.Change.NONE;
-		if (crystalState == null) crystalState = new CrystalState();
-		CrystalState.Change change = crystalState.repair(amount);
+		CrystalState.Change change = currentCrystalState().repair(amount);
 		if (change != CrystalState.Change.NONE) Item.updateQuickslot();
 		return change;
 	}
@@ -824,8 +850,7 @@ abstract public class Weapon extends KindOfWeapon {
 
 	protected void setCrystalDurability(float amount, boolean wasExhausted) {
 		if (!hasCrystalEnchantment()) return;
-		if (crystalState == null) crystalState = new CrystalState();
-		crystalState.resetTo(amount, wasExhausted);
+		currentCrystalState().resetTo(amount, wasExhausted);
 		Item.updateQuickslot();
 	}
 

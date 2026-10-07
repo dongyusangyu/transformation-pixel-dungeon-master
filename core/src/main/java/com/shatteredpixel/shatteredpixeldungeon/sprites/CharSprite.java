@@ -69,6 +69,8 @@ import java.nio.Buffer;
 import java.util.HashSet;
 
 public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip.Listener {
+	/** Stationary vault objects remain visible on already explored cells. */
+	public boolean visibleOutOfFFOV = false;
 	
 	// Color constants for floating text
 	public static final int DEFAULT		= 0xFFFFFF;
@@ -328,6 +330,8 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 	
 	public synchronized void attack( int cell, Callback callback ) {
 		if (!SPDSettings.charAnimations()) {
+			// A new action replaces any callback from an interrupted visual animation.
+			animCallback = null;
 			turnTo( ch.pos, cell );
 			idle();
 			if (callback != null) {
@@ -364,6 +368,7 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 	
 	public synchronized void operate( int cell, Callback callback ) {
 		if (!SPDSettings.charAnimations()) {
+			animCallback = null;
 			turnTo( ch.pos, cell );
 			idle();
 			if (callback != null) {
@@ -405,6 +410,7 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 	
 	public synchronized void zap( int cell, Callback callback ) {
 		if (!SPDSettings.charAnimations()) {
+			animCallback = null;
 			turnTo( ch.pos, cell );
 			idle();
 			if (callback != null) {

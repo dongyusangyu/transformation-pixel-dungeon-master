@@ -3117,8 +3117,9 @@ public enum Talent {
 		}else if(hero.pointsInTalent(Talent.OVERLOAD_CHARGE)==2 && context.allows(AttackProcChannel.MELEE_DAMAGE) && (hero.buff(Recharging.class)!=null || hero.buff(ArtifactRecharge.class)!=null)){
 			dmg*=1.5;
 		}
-		if(hero.attackDelay()>1 && hero.pointsInTalent(Talent.OVERWHELMING)>=1){
-			dmg*=1+(hero.attackDelay()-1)*0.33*hero.pointsInTalent(Talent.OVERWHELMING);
+		if (hero.pointsInTalent(Talent.OVERWHELMING) >= 1) {
+			float delay = hero.peekAttackDelay();
+			if (delay > 1) dmg *= 1 + Math.min(2, (delay - 1) * 0.33 * hero.pointsInTalent(Talent.OVERWHELMING));
 		}
 		if( hero.pointsInTalent(JUSTICE_PUNISH)>=1 && (enemy.properties().contains(Char.Property.UNDEAD)|| enemy.properties().contains(Char.Property.DEMONIC))){
 			dmg*=1.1+0.1*hero.pointsInTalent(JUSTICE_PUNISH);
@@ -4527,13 +4528,15 @@ public enum Talent {
         if (!Dungeon.level.solid[rockCenter] && rockCenter != safeCell) {
             rockCells.add(rockCenter);
         }
-        for (int i : rockCells){
-            hero.sprite.parent.add(new TargetedCell(i, 0x00FF00));
-        }
         Buff.append(hero, FallingStoneBuff.class, 1 * Actor.TICK).setRockPositions(rockCells);
 
     }
     public static class FallingStoneBuff extends DelayedRockFall {
+
+		@Override
+		protected int warningColor() {
+			return 0x00FF00;
+		}
 
         @Override
         public void affectChar(Char ch) {
@@ -5050,7 +5053,7 @@ public enum Talent {
 				Collections.addAll(tierTalents, NATURES_BOUNTY, FOLLOWUP_STRIKE);
 				break;
 			case DUELIST:
-				Collections.addAll(tierTalents, STRENGTHENING_MEAL, ADVENTURERS_INTUITION);
+				Collections.addAll(tierTalents, STRENGTHENING_MEAL, AGGRESSIVE_BARRIER);
 				break;
 			case CLERIC:
 				Collections.addAll(tierTalents, SATIATED_SPELLS, SHIELD_OF_LIGHT);

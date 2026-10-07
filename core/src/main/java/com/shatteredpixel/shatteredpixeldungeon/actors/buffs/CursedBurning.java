@@ -2,7 +2,9 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.FrozenCarpaccio;
@@ -20,7 +22,7 @@ import com.watabou.utils.Random;
 import java.util.ArrayList;
 
 /** A separate fire debuff: normal Burning immunity and water do not extinguish it. */
-public class CursedBurning extends Buff implements Hero.Doom {
+public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 
 	public static final float DURATION = 4f;
 	private static final String REMAINING = "remaining";
@@ -87,6 +89,44 @@ public class CursedBurning extends Buff implements Hero.Doom {
 		return true;
 	}
 
+	@Override
+	public Buff.DamageEvent[] totalDamage() {
+		Buff.DamageEvent[] next = nextTurnDamage();
+		if (next.length == 0) return next;
+		int ticks = (int)Math.ceil(remaining / TICK);
+		int hits = (ticks / 2) * 3 + (ticks % 2) * nextHits;
+		return Buff.repeatDamage(new Buff.DamageEvent[]{next[0]}, hits);
+	}
+
+	@Override
+	public Buff.DamageEvent[] nextTurnDamage() {
+		if (target == null || !target.isAlive() || remaining <= 0
+				|| target.isImmune(CursedBurning.class)
+				|| target.isImmune(CursedFlameDamage.class)) {
+			return new Buff.DamageEvent[0];
+		}
+		int floor = Dungeon.branch == com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH
+				? Dungeon.depth : Dungeon.scalingDepth();
+		int max = CursedFlameDamage.maxBurningDamageForDepth(floor);
+		float expectedRaw = (1 + max) / 2f;
+		if (target instanceof Elemental.FrostElemental) {
+			expectedRaw = Math.round(target.HT * 0.55f);
+		}
+		float adjusted = Math.max(0f, expectedRaw
+				* target.resist(CursedFlameDamage.class)
+				* CursedFlameDamage.protectionFactor(target));
+		if (adjusted <= 0) return new Buff.DamageEvent[0];
+		Buff.DamageEvent[] events = new Buff.DamageEvent[nextHits];
+		for (int i = 0; i < events.length; i++) {
+			events[i] = new Buff.DamageEvent(adjusted, this,
+					com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag.PHYSICAL,
+					com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag.CURSED_FIRE,
+					com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag.FIRE,
+					com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag.CURSED_FIRE_RESOLVED);
+		}
+		return events;
+	}
+
 	private void burnItem() {
 		if (target instanceof Hero) {
 			Hero hero = (Hero) target;
@@ -143,6 +183,7 @@ public class CursedBurning extends Buff implements Hero.Doom {
 
 	@Override
 	public void onDeath() {
+		Badges.validateDeathFromFire();
 		if (Dungeon.fail(this)) {
 			GLog.n(Messages.get(this, "ondeath"));
 		}

@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.PestilenceKnight;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.PlagueGuard;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
@@ -54,7 +55,7 @@ public class Infection extends Buff implements Char.HealingModifier {
     }
 
     public static void set(Char target, int value) {
-        if (target == null || target instanceof PestilenceKnight) return;
+        if (target == null || !infectionTargetAllowed(target.getClass())) return;
         int clamped = Math.max(0, Math.min(MAX_STACKS, value));
         if (clamped == 0) {
             clear(target);
@@ -69,6 +70,12 @@ public class Infection extends Buff implements Char.HealingModifier {
         }
         Buff.affect(target, Contagion.class);
         infection.applyStacks(clamped);
+    }
+
+    public static boolean infectionTargetAllowed(Class<?> targetType) {
+        return targetType != null
+                && !PestilenceKnight.class.isAssignableFrom(targetType)
+                && !PlagueGuard.class.isAssignableFrom(targetType);
     }
 
     public static void addStacks(Char target, int amount) {
@@ -151,6 +158,10 @@ public class Infection extends Buff implements Char.HealingModifier {
 
     @Override
     public boolean act() {
+        if (target instanceof PlagueGuard) {
+            clear(target);
+            return true;
+        }
         if (target == null || !target.isAlive()) {
             detach();
             return true;

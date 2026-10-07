@@ -29,7 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.watabou.utils.Bundle;
 
-public class Corruption extends AllyBuff {
+public class Corruption extends AllyBuff implements Buff.TotalDamage {
 
 	{
 		type = buffType.NEGATIVE;
@@ -37,6 +37,16 @@ public class Corruption extends AllyBuff {
 	}
 
 	private float buildToDamage = 0f;
+
+	@Override public Buff.DamageEvent[] totalDamage() {
+		return target == null || !target.isAlive() ? new Buff.DamageEvent[0]
+				: new Buff.DamageEvent[]{new Buff.DamageEvent(target.HT, this, DamageTag.PHYSICAL, DamageTag.CORRUPTION)};
+	}
+
+	@Override public Buff.DamageEvent[] nextTurnDamage() {
+		return target == null || !target.isAlive() ? new Buff.DamageEvent[0]
+				: new Buff.DamageEvent[]{new Buff.DamageEvent((int)(buildToDamage + target.HT/100f), this, DamageTag.PHYSICAL, DamageTag.CORRUPTION)};
+	}
 	private static final String BUILD_TO_DAMAGE = "build_to_damage";
 
 	//corrupted enemies are usually fully healed and cleansed of most debuffs

@@ -124,14 +124,16 @@ public class Crystal extends Weapon.Enchantment {
 		if (hero == null || hero.belongings == null) return;
 		Set<Weapon> repaired = Collections.newSetFromMap(new IdentityHashMap<Weapon, Boolean>());
 		for (Weapon weapon : hero.belongings.getAllItems(Weapon.class)) {
-			if (repaired.add(weapon) && weapon.hasCrystalEnchantment()) {
-				showRepairMessage(weapon.repairCrystal(weapon instanceof MissileWeapon ? 0.1f : 0.2f), false);
+			if (repaired.add(weapon) && !(weapon instanceof MissileWeapon)
+					&& weapon.hasCrystalEnchantment()) {
+				showRepairMessage(weapon, weapon.repairCrystal(0.2f), false);
 			}
 		}
 		for (DriedRose rose : hero.belongings.getAllItems(DriedRose.class)) {
 			Weapon weapon = rose.ghostWeapon();
-			if (weapon != null && repaired.add(weapon) && weapon.hasCrystalEnchantment()) {
-				showRepairMessage(weapon.repairCrystal(weapon instanceof MissileWeapon ? 0.1f : 0.2f), true);
+			if (weapon != null && repaired.add(weapon) && !(weapon instanceof MissileWeapon)
+					&& weapon.hasCrystalEnchantment()) {
+				showRepairMessage(weapon, weapon.repairCrystal(0.2f), true);
 			}
 		}
 		RingOfKing ring = hero.belongings.getItem(RingOfKing.class);
@@ -141,6 +143,25 @@ public class Crystal extends Weapon.Enchantment {
 		BodyForm.BodyFormBuff form = hero.buff(BodyForm.BodyFormBuff.class);
 		if (form != null && form.enchant() instanceof Crystal) {
 			showRepairMessage(form.repairCrystal(0.2f), false);
+		}
+	}
+
+	/** Thrown crystal weapons regenerate each actor turn, even when floor locks pause healing. */
+	public static void repairMissileInventory(Hero hero) {
+		if (hero == null || hero.belongings == null) return;
+		Set<Weapon> repaired = Collections.newSetFromMap(new IdentityHashMap<Weapon, Boolean>());
+		for (Weapon weapon : hero.belongings.getAllItems(Weapon.class)) {
+			if (weapon instanceof MissileWeapon && repaired.add(weapon)
+					&& weapon.hasCrystalEnchantment()) {
+				showRepairMessage(weapon, weapon.repairCrystal(0.1f), false);
+			}
+		}
+		for (DriedRose rose : hero.belongings.getAllItems(DriedRose.class)) {
+			Weapon weapon = rose.ghostWeapon();
+			if (weapon instanceof MissileWeapon && repaired.add(weapon)
+					&& weapon.hasCrystalEnchantment()) {
+				showRepairMessage(weapon, weapon.repairCrystal(0.1f), true);
+			}
 		}
 	}
 
@@ -156,6 +177,21 @@ public class Crystal extends Weapon.Enchantment {
 		}
 	}
 
+	public static void showWearMessage(CrystalState.Change change, Char attacker, Weapon weapon) {
+		if (!(weapon instanceof MissileWeapon)) {
+			showWearMessage(change, attacker);
+			return;
+		}
+		boolean ghost = attacker instanceof DriedRose.GhostHero;
+		if (change == CrystalState.Change.FLAWED) {
+			GLog.w(Messages.get(Crystal.class, ghost ? "alert_thrown_flawed_ghost" : "alert_thrown_flawed"));
+		} else if (change == CrystalState.Change.CRACKED) {
+			GLog.n(Messages.get(Crystal.class, ghost ? "alert_thrown_cracked_ghost" : "alert_thrown_cracked"));
+		} else if (change == CrystalState.Change.EXHAUSTED) {
+			GLog.n(Messages.get(Crystal.class, ghost ? "alert_thrown_broken_ghost" : "alert_thrown_broken"));
+		}
+	}
+
 	public static void showRepairMessage(CrystalState.Change change, boolean inRose) {
 		if (change == CrystalState.Change.RECOVERED) {
 			GLog.p(Messages.get(Crystal.class, inRose ? "alert_recovered_ghost" : "alert_recovered"));
@@ -168,6 +204,22 @@ public class Crystal extends Weapon.Enchantment {
 		}
 	}
 
+	public static void showRepairMessage(Weapon weapon, CrystalState.Change change, boolean inRose) {
+		if (!(weapon instanceof MissileWeapon)) {
+			showRepairMessage(change, inRose);
+			return;
+		}
+		if (change == CrystalState.Change.RECOVERED) {
+			GLog.p(Messages.get(Crystal.class, inRose ? "alert_thrown_recovered_ghost" : "alert_thrown_recovered"));
+		} else if (change == CrystalState.Change.CRACK_REPAIRED) {
+			GLog.p(Messages.get(Crystal.class, inRose ? "alert_thrown_crack_repaired_ghost" : "alert_thrown_crack_repaired"));
+		} else if (change == CrystalState.Change.FLAW_REPAIRED) {
+			GLog.p(Messages.get(Crystal.class, inRose ? "alert_thrown_flaw_repaired_ghost" : "alert_thrown_flaw_repaired"));
+		} else if (change == CrystalState.Change.FULL_REPAIR) {
+			GLog.p(Messages.get(Crystal.class, inRose ? "alert_thrown_fixed_ghost" : "alert_thrown_fixed"));
+		}
+	}
+
 	@Override
 	public ItemSprite.Glowing glowing() {
 		return LIGHT_BLUE;
@@ -175,6 +227,13 @@ public class Crystal extends Weapon.Enchantment {
 
 	public ItemSprite.Glowing glowing(Weapon weapon) {
 		if (weapon == null) return LIGHT_BLUE;
+		if (weapon instanceof MissileWeapon) {
+			float durability = weapon.crystalVisualDurability();
+			float capacity = ((MissileWeapon) weapon).crystalDurabilityCapacity();
+			if (weapon.isCrystalExhausted() || durability <= Math.min(3f, capacity / 5f)) return CRACK;
+			if (durability <= capacity / 2f) return FLAW;
+			return LIGHT_BLUE;
+		}
 		if (weapon.isCrystalExhausted() || weapon.crystalVisualDurability() < 10f) return CRACK;
 		if (weapon.crystalVisualDurability() <= 50f) return FLAW;
 		return LIGHT_BLUE;
@@ -191,13 +250,31 @@ public class Crystal extends Weapon.Enchantment {
 		if (weapon instanceof SpiritBow) description += " " + Messages.get(this, "desc_bow");
 		else if (weapon instanceof MissileWeapon) description += " " + Messages.get(this, "desc_thrown");
 		if (weapon != null) {
-			String stage = weapon.isCrystalExhausted() ? "desc_exhausted"
-					: weapon.crystalVisualDurability() >= 100f ? "desc_perfect"
-					: weapon.crystalVisualDurability() > 50f ? "desc_fine"
-					: weapon.crystalVisualDurability() >= 10f ? "desc_flawed" : "desc_cracked";
+			String stage = conditionKey(weapon);
 			description += "\n\n" + Messages.get(this, stage);
 		}
 		return description;
+	}
+
+	/** Returns the shared condition bucket used by crystal weapons and rings. */
+	public static String conditionKey(float durability, boolean exhausted) {
+		if (exhausted) return "desc_exhausted";
+		if (durability >= 100f) return "desc_perfect";
+		if (durability > 50f) return "desc_fine";
+		if (durability >= 10f) return "desc_flawed";
+		return "desc_cracked";
+	}
+
+	public static String conditionKey(Weapon weapon) {
+		if (!(weapon instanceof MissileWeapon)) {
+			return conditionKey(weapon.crystalVisualDurability(), weapon.isCrystalExhausted());
+		}
+		float durability = weapon.crystalVisualDurability();
+		float capacity = ((MissileWeapon) weapon).crystalDurabilityCapacity();
+		if (durability >= capacity) return "desc_perfect";
+		if (durability > capacity / 2f) return "desc_fine";
+		if (durability > Math.min(3f, capacity / 5f)) return "desc_thrown_flawed";
+		return "desc_thrown_cracked";
 	}
 
 	public static void applyElementalStrike(Weapon weapon, Char target, Char primaryTarget, float multiplier) {

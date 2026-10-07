@@ -117,4 +117,36 @@ public abstract class ShamanSprite extends MobSprite {
 			return 42;
 		}
 	}
+
+	public static class Vault extends ShamanSprite {
+		public Vault() {
+		super();
+
+		int c = 63;
+
+		texture( Assets.Sprites.VAULT_SHAMAN );
+
+		TextureFilm frames = new TextureFilm( texture, 12, 15 );
+
+		idle = new Animation( 2, true );
+		idle.frames( frames, c+0, c+0, c+0, c+1, c+0, c+0, c+1, c+1 );
+
+		run = new Animation( 12, true );
+		run.frames( frames, c+4, c+5, c+6, c+7 );
+
+		attack = new Animation( 12, false );
+		attack.frames( frames, c+2, c+3, c+0 );
+
+		zap = attack.clone();
+
+		die = new Animation( 12, false );
+		die.frames( frames, c+8, c+9, c+10 );
+
+		play( idle );
+
+		}
+
+		{ boltType = MagicMissile.ELMO; }
+		@Override protected int texOffset() { return 63; }
+	}
 }

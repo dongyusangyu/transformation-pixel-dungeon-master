@@ -717,7 +717,7 @@ public class InterlevelScene extends PixelScene {
 			Level level = Dungeon.newLevel();
 			Dungeon.switchLevel( level, -1 );
 		} else {
-			Mob.holdAllies( Dungeon.level );
+			Mob.holdAlliesForTransition(Dungeon.level, curTransition.destBranch);
 			Dungeon.saveAll();
 
 			Level level;
@@ -760,7 +760,7 @@ public class InterlevelScene extends PixelScene {
 	}
 
 	private void ascend() throws IOException {
-		Mob.holdAllies( Dungeon.level );
+		Mob.holdAlliesForTransition(Dungeon.level, curTransition.destBranch);
 		Dungeon.saveAll();
 
 		Level level;
@@ -784,7 +784,7 @@ public class InterlevelScene extends PixelScene {
 			GLog.w(Messages.get(TestAlignment.class, "arena_only"));
 			return;
 		}
-		Mob.holdAllies( Dungeon.level );
+		Mob.holdAlliesForTransition(Dungeon.level, returnBranch);
 		boolean pendingRaidEntry = ExtractionRaidRun.isPendingEntryDestination(
 				returnDepth, returnBranch);
 		if (ExtractionRaidRun.hasPendingEntry() && !pendingRaidEntry) {

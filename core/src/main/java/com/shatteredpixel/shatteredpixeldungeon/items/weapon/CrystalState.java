@@ -15,12 +15,18 @@ public final class CrystalState implements Bundlable {
 
 	private float durability = MAX_DURABILITY;
 	private float visualDurability = MAX_DURABILITY;
+	private float maxDurability = MAX_DURABILITY;
 	private boolean exhausted;
 
 	public CrystalState() {
 	}
 
 	public CrystalState(float durability) {
+		resetTo(durability);
+	}
+
+	public CrystalState(float durability, float maxDurability) {
+		this.maxDurability = validMaximum(maxDurability);
 		resetTo(durability);
 	}
 
@@ -32,12 +38,16 @@ public final class CrystalState implements Bundlable {
 		return visualDurability;
 	}
 
+	public float maxDurability() {
+		return maxDurability;
+	}
+
 	public boolean exhausted() {
 		return exhausted;
 	}
 
 	public CrystalState copy() {
-		CrystalState copy = new CrystalState(durability);
+		CrystalState copy = new CrystalState(durability, maxDurability);
 		copy.visualDurability = visualDurability;
 		copy.exhausted = exhausted;
 		return copy;
@@ -53,8 +63,11 @@ public final class CrystalState implements Bundlable {
 			exhausted = true;
 			return wasExhausted ? Change.NONE : Change.EXHAUSTED;
 		}
-		if (!wasExhausted && visualBefore > 50f && visualDurability <= 50f) return Change.FLAWED;
-		if (!wasExhausted && visualBefore >= 10f && visualDurability < 10f) return Change.CRACKED;
+		if (!wasExhausted && visualBefore > maxDurability / 2f
+				&& visualDurability <= maxDurability / 2f) return Change.FLAWED;
+		float crackedThreshold = crackedThreshold();
+		if (!wasExhausted && visualBefore > crackedThreshold
+				&& visualDurability <= crackedThreshold) return Change.CRACKED;
 		return Change.NONE;
 	}
 
@@ -64,31 +77,38 @@ public final class CrystalState implements Bundlable {
 		float visualBefore = visualDurability;
 		boolean wasExhausted = exhausted;
 		setDurability(durability + amount);
-		if (wasExhausted && durability >= RESTORE_THRESHOLD) {
+		float restoreThreshold = restoreThreshold();
+		if (wasExhausted && durability >= restoreThreshold) {
 			exhausted = false;
 			visualDurability = durability;
-			return durability >= MAX_DURABILITY ? Change.FULL_REPAIR : Change.RECOVERED;
+			return durability >= maxDurability ? Change.FULL_REPAIR : Change.RECOVERED;
 		}
-		if (durability >= MAX_DURABILITY) {
-			visualDurability = MAX_DURABILITY;
-			return before < MAX_DURABILITY ? Change.FULL_REPAIR : Change.NONE;
+		if (durability >= maxDurability) {
+			visualDurability = maxDurability;
+			return before < maxDurability ? Change.FULL_REPAIR : Change.NONE;
 		}
 		visualDurability = Math.min(durability, Math.max(visualDurability, durability - 10f));
-		if (before < RESTORE_THRESHOLD && durability >= RESTORE_THRESHOLD) {
-			visualDurability = Math.max(visualDurability, RESTORE_THRESHOLD);
+		if (before < restoreThreshold && durability >= restoreThreshold) {
+			visualDurability = Math.max(visualDurability, restoreThreshold);
 		}
-		if (visualBefore < 50f && visualDurability >= 50f) return Change.FLAW_REPAIRED;
-		if (visualBefore < RESTORE_THRESHOLD && visualDurability >= RESTORE_THRESHOLD) return Change.CRACK_REPAIRED;
+		if (maxDurability <= 50f) {
+			if (visualBefore <= maxDurability / 2f && visualDurability > maxDurability / 2f) return Change.FLAW_REPAIRED;
+			if (visualBefore <= crackedThreshold() && visualDurability > crackedThreshold()) return Change.CRACK_REPAIRED;
+		} else {
+			if (visualBefore < maxDurability / 2f && visualDurability >= maxDurability / 2f) return Change.FLAW_REPAIRED;
+			if (visualBefore < crackedThreshold() && visualDurability >= crackedThreshold()) return Change.CRACK_REPAIRED;
+		}
 		return Change.NONE;
 	}
 
 	public void setDurability(float value) {
 		if (Float.isNaN(value) || Float.isInfinite(value)) value = 0f;
-		durability = Math.max(0f, Math.min(MAX_DURABILITY, value));
-		if (Math.abs(durability - RESTORE_THRESHOLD) < 0.0001f) durability = RESTORE_THRESHOLD;
-		if (Math.abs(durability - MAX_DURABILITY) < 0.0001f) durability = MAX_DURABILITY;
+		durability = Math.max(0f, Math.min(maxDurability, value));
+		float restoreThreshold = restoreThreshold();
+		if (Math.abs(durability - restoreThreshold) < 0.0001f) durability = restoreThreshold;
+		if (Math.abs(durability - maxDurability) < 0.0001f) durability = maxDurability;
 		if (Float.isNaN(visualDurability) || Float.isInfinite(visualDurability)) visualDurability = durability;
-		visualDurability = Math.max(0f, Math.min(MAX_DURABILITY, visualDurability));
+		visualDurability = Math.max(0f, Math.min(maxDurability, visualDurability));
 	}
 
 	public void resetTo(float value) {
@@ -104,23 +124,54 @@ public final class CrystalState implements Bundlable {
 	public void normalizeAfterLoad() {
 		setDurability(durability);
 		if (durability <= 0f) exhausted = true;
-		else if (exhausted && durability >= RESTORE_THRESHOLD) {
+		else if (exhausted && durability >= restoreThreshold()) {
 			exhausted = false;
 			visualDurability = durability;
 		}
 		visualDurability = Math.max(0f, Math.max(durability - 10f, Math.min(visualDurability, durability)));
 	}
 
+	/** Scales a saved state once when a weapon's durability model changes. */
+	public void migrateToMaximum(float newMaximum) {
+		newMaximum = validMaximum(newMaximum);
+		if (Math.abs(maxDurability - newMaximum) < 0.0001f) return;
+		float scale = newMaximum / maxDurability;
+		durability *= scale;
+		visualDurability *= scale;
+		maxDurability = newMaximum;
+		setDurability(durability);
+	}
+
+	public void clearExhausted() {
+		exhausted = false;
+	}
+
+	private float restoreThreshold() {
+		return maxDurability <= 50f ? Math.min(RESTORE_THRESHOLD, maxDurability / 5f) : RESTORE_THRESHOLD;
+	}
+
+	private float crackedThreshold() {
+		return maxDurability <= 50f ? Math.min(3f, maxDurability / 5f) : RESTORE_THRESHOLD;
+	}
+
+	private static float validMaximum(float value) {
+		return Float.isNaN(value) || Float.isInfinite(value) || value <= 0f
+				? MAX_DURABILITY : value;
+	}
+
 	@Override
 	public void storeInBundle(Bundle bundle) {
-		bundle.put("version", 1);
+		bundle.put("version", 2);
 		bundle.put("durability", durability);
 		bundle.put("visual_durability", visualDurability);
+		bundle.put("max_durability", maxDurability);
 		bundle.put("exhausted", exhausted);
 	}
 
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
+		maxDurability = bundle.contains("max_durability")
+				? validMaximum(bundle.getFloat("max_durability")) : MAX_DURABILITY;
 		durability = bundle.contains("durability") ? bundle.getFloat("durability") : MAX_DURABILITY;
 		visualDurability = bundle.contains("visual_durability")
 				? bundle.getFloat("visual_durability") : durability;

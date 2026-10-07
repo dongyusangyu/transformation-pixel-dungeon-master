@@ -127,8 +127,9 @@ public class InventoryPane extends Component {
 				if (selector != null && !bg.overlapsScreenPoint((int)event.current.x, (int)event.current.y)){
 					//any windows opened as a consequence of this should be centered on the inventory
 					GameScene.centerNextWndOnInvPane();
-					selector.onSelect(null);
+					WndBag.ItemSelector cancelling = selector;
 					selector = null;
+					cancelling.onSelect(null);
 					updateInventory();
 				}
 			}
@@ -147,8 +148,9 @@ public class InventoryPane extends Component {
 						&& KeyBindings.getActionForKey(keyEvent) != SPDAction.BAG_5){
 					//any windows opened as a consequence of this should be centered on the inventory
 					GameScene.centerNextWndOnInvPane();
-					selector.onSelect(null);
+					WndBag.ItemSelector cancelling = selector;
 					selector = null;
+					cancelling.onSelect(null);
 					updateInventory();
 					return true;
 				}
@@ -225,7 +227,8 @@ public class InventoryPane extends Component {
 
 		promptTxt.maxWidth((int) (width - (left - x) - bg.marginRight()));
 		if (promptTxt.height() > 10){
-			promptTxt.setPos(left, y + 2 + (12 - promptTxt.height()) / 2);
+			// Leave room for native font outlines below RenderedText's nominal height.
+			promptTxt.setPos(left, y + 1 + (12 - promptTxt.height()) / 2);
 		} else {
 			promptTxt.setPos(left, y + 4 + (10 - promptTxt.height()) / 2);
 		}
@@ -347,6 +350,7 @@ public class InventoryPane extends Component {
 		} else {
 			promptTxt.text(selector.textPrompt());
 			promptTxt.visible = true;
+			bringToFront(promptTxt);
 
 			goldTxt.visible = gold.visible = false;
 			energyTxt.visible = energy.visible = false;

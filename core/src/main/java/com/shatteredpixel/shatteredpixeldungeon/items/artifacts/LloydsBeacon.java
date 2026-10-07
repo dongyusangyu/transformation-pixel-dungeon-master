@@ -108,9 +108,10 @@ public class LloydsBeacon extends Artifact {
 	public void restoreFromBundle( Bundle bundle ) {
 		super.restoreFromBundle(bundle);
 		returnDepth	= bundle.getInt( DEPTH );
-		if (returnDepth != -1 && bundle.contains(BRANCH)
-				&& bundle.getBoolean(MARKER_VALID)) {
-			returnBranch = bundle.getInt(BRANCH);
+		if (returnDepth != -1
+				&& (!bundle.contains(MARKER_VALID) || bundle.getBoolean(MARKER_VALID))
+				&& bundle.contains(POS)) {
+			returnBranch = bundle.contains(BRANCH) ? bundle.getInt(BRANCH) : 0;
 			returnPos = bundle.getInt(POS);
 			returnMarkerValid = Dungeon.returnTeleportMarkerLocationAllowed(returnDepth, returnBranch);
 			returnMarkerReachable = !bundle.contains(MARKER_REACHABLE)
@@ -118,6 +119,10 @@ public class LloydsBeacon extends Artifact {
 		} else {
 			clearReturnMarker();
 		}
+	}
+
+	public void clearReturnMarkerForNewCycle() {
+		clearReturnMarker();
 	}
 
 	private boolean hasReturnMarker() {
@@ -142,14 +147,16 @@ public class LloydsBeacon extends Artifact {
 	@Override
 	public ArrayList<String> actions( Hero hero ) {
 		ArrayList<String> actions = super.actions( hero );
+		boolean canSetMarker = Dungeon.level != null && !Dungeon.level.locked
+				&& Dungeon.returnTeleportMarkerPlacementAllowed();
 
 		if (isEquipped(hero) && charge > 0 && !cursed && hero.buff(MagicImmune.class) == null) {
             actions.add( AC_ZAP );
-            actions.add( AC_SET );
+		    if (canSetMarker) actions.add( AC_SET );
 			if (hasReturnMarker()) {
                 actions.add( AC_RETURN );
             }
-        }else if(isEquipped(hero) && !cursed && hero.buff(MagicImmune.class) == null){
+		}else if(isEquipped(hero) && !cursed && hero.buff(MagicImmune.class) == null && canSetMarker){
             actions.add( AC_SET );
         }
 		return actions;
@@ -168,7 +175,8 @@ public class LloydsBeacon extends Artifact {
 		if (AC_SET.equals(action) || AC_RETURN.equals(action)) {
 			refreshReturnMarkerReachability();
 			boolean actionAllowed = AC_SET.equals(action)
-					? Dungeon.returnTeleportMarkerPlacementAllowed()
+					? Dungeon.level != null && !Dungeon.level.locked
+							&& Dungeon.returnTeleportMarkerPlacementAllowed()
 					: hasReturnMarker() && Dungeon.returnTeleportAllowed(
 							returnDepth, returnBranch, returnPos, returnMarkerReachable);
 			if (!actionAllowed) {

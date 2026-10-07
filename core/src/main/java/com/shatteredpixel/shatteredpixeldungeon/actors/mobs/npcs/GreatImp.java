@@ -132,7 +132,7 @@ public class GreatImp extends NPC {
                                         Game.runOnRenderThread(new Callback() {
                                             @Override
                                             public void call() {
-                                                Music.INSTANCE.play(Assets.Music.BACKS1_1, true);
+                                                playBattleMusic(Assets.Music.BACKS1_1);
                                             }
                                         });
                                         break;
@@ -154,12 +154,6 @@ public class GreatImp extends NPC {
                     }
                 }
                 if(sencodPhase){
-                    Game.runOnRenderThread(new Callback() {
-                        @Override
-                        public void call() {
-                            Music.INSTANCE.play(Assets.Music.BACKS1_2, true);
-                        }
-                    });
                     yell(Messages.get(this, "die", Messages.titleCase(hero.name())));
                     die(null);
                     GreatDemon lastBoss =new  GreatDemon();
@@ -175,6 +169,12 @@ public class GreatImp extends NPC {
                     Dungeon.hero.interrupt();
                     GameScene.add( lastBoss );
                     BossHealthBar.assignBoss(lastBoss);
+                    Game.runOnRenderThread(new Callback() {
+                        @Override
+                        public void call() {
+                            playBattleMusic(Assets.Music.BACKS1_2);
+                        }
+                    });
                 }else{
                     yell(Messages.get(this, "nothing", Messages.titleCase(hero.name())));
                 }
@@ -184,6 +184,14 @@ public class GreatImp extends NPC {
 
         }
         return true;
+    }
+
+    private static void playBattleMusic(String fallback) {
+        if (Dungeon.level instanceof HallsBossLevel) {
+            Dungeon.level.playLevelMusic();
+        } else {
+            Music.INSTANCE.play(fallback, true);
+        }
     }
 
 }

@@ -21,6 +21,15 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs;
 
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.AmbitiousImpRoom;
+import java.util.ArrayList;
+
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
@@ -67,13 +76,22 @@ public class Imp extends NPC {
 
 	@Override
 	public Notes.Landmark landmark() {
-		return Notes.Landmark.IMP;
+		return Quest.isCompleted() ? null : Notes.Landmark.IMP;
 	}
 
 	@Override
 	protected boolean act() {
 		if (hero.buff(AscensionChallenge.class) != null){
 			die(null);
+			return true;
+		}
+		if (Quest.pendingReward != null && Quest.isCompleted()) {
+			Dungeon.level.drop(Quest.pendingReward, pos);
+			throwItems();
+			Quest.pendingReward = null;
+		}
+		if (!Quest.isOld() && Quest.earnedShop() && fieldOfView != null && !fieldOfView[hero.pos]) {
+			flee();
 			return true;
 		}
 		if (!Quest.given && Dungeon.level.visited[pos]) {
@@ -127,6 +145,28 @@ public class Imp extends NPC {
 			Dungeon.level.drop(genLowValueConsumable(), Dungeon.hero.pos).sprite.drop();
 			Dungeon.level.drop(genLowValueConsumable(), Dungeon.hero.pos).sprite.drop();
 			Buff.affect(this,Talent.SuckerPunchTracker.class);
+		}
+
+		if (!Quest.isOld()) {
+			if (!Quest.given()) {
+				Game.runOnRenderThread(new Callback() {
+					@Override public void call() {
+						GameScene.show(new WndQuest(Imp.this, Messages.get(Imp.this, "quest_intro_1")) {
+							@Override public void hide() {
+								super.hide();
+								Quest.given = true;
+								Quest.completed = false;
+								tell(Messages.get(Imp.this, "quest_intro_2"));
+							}
+						});
+					}
+				});
+			} else if (!Quest.isCompleted()) {
+				tell(Messages.get(this, "quest_in_progress"));
+			} else {
+				tell(Messages.get(this, Quest.score <= 2000 ? "quest_completed_bad" : Quest.score < 4000 ? "quest_completed_good" : "quest_completed_great"));
+			}
+			return true;
 		}
 
 		if (Quest.given) {
@@ -188,6 +228,26 @@ public class Imp extends NPC {
 		private static boolean completed;
 		
 		public static Ring reward;
+		private static boolean oldQuest;
+		public static com.shatteredpixel.shatteredpixeldungeon.items.Item pendingReward;
+		public static ArrayList<com.shatteredpixel.shatteredpixeldungeon.items.Item> rewardOptions = new ArrayList<>();
+		public static int hazardFreebies = 2;
+		public static boolean mirrorUsed;
+		private static int score;
+		public static int mirrorPackageChoice;
+
+		public static boolean isOld() { return oldQuest; }
+		public static boolean given() { return given; }
+		public static int score() { return score; }
+		public static boolean earnedShop() { return spawned && completed && (oldQuest || score > 2000); }
+
+		public static void complete(int score) {
+			if (completed || oldQuest) return;
+			completed = true;
+			Quest.score = score;
+			Statistics.questScores[3] += score;
+			Notes.remove(Notes.Landmark.IMP);
+		}
 		
 		public static void reset() {
 			spawned = false;
@@ -195,6 +255,14 @@ public class Imp extends NPC {
 			completed = false;
 
 			reward = null;
+			pendingReward = null;
+			oldQuest = false;
+			alternative = false;
+			rewardOptions.clear();
+			hazardFreebies = 2;
+			mirrorUsed = false;
+			score = 0;
+			mirrorPackageChoice = 0;
 		}
 		
 		private static final String NODE		= "demon";
@@ -210,8 +278,16 @@ public class Imp extends NPC {
 			Bundle node = new Bundle();
 			
 			node.put( SPAWNED, spawned );
+			//Persist the quest format even before its entrance has been generated.
+			node.put("old_quest", oldQuest);
 			
 			if (spawned) {
+				node.put("pending_reward", pendingReward);
+				node.put("reward_options", rewardOptions);
+				node.put("hazard_freebies", hazardFreebies);
+				node.put("mirror_used", mirrorUsed);
+				node.put("score", score);
+				node.put("mirror_package_choice", mirrorPackageChoice);
 				node.put( ALTERNATIVE, alternative );
 				
 				node.put( GIVEN, given );
@@ -224,10 +300,21 @@ public class Imp extends NPC {
 		
 		public static void restoreFromBundle( Bundle bundle ) {
 
+			reset();
 			Bundle node = bundle.getBundle( NODE );
+			oldQuest = !node.contains("old_quest") || node.getBoolean("old_quest");
 			
 			if (!node.isNull() && (spawned = node.getBoolean( SPAWNED ))) {
-				alternative	= node.getBoolean( ALTERNATIVE );
+				alternative = node.getBoolean(ALTERNATIVE);
+				if (!oldQuest) {
+					pendingReward = (com.shatteredpixel.shatteredpixeldungeon.items.Item) node.get("pending_reward");
+					for (com.watabou.utils.Bundlable item : node.getCollection("reward_options"))
+						if (item instanceof com.shatteredpixel.shatteredpixeldungeon.items.Item) rewardOptions.add((com.shatteredpixel.shatteredpixeldungeon.items.Item)item);
+					hazardFreebies = node.contains("hazard_freebies") ? node.getInt("hazard_freebies") : 2;
+					mirrorUsed = node.getBoolean("mirror_used");
+					score = node.getInt("score");
+					mirrorPackageChoice = node.getInt("mirror_package_choice");
+				}
 				
 				given = node.getBoolean( GIVEN );
 				completed = node.getBoolean( COMPLETED );
@@ -235,8 +322,71 @@ public class Imp extends NPC {
 			}
 		}
 		
+		public static ArrayList<Room> spawnRoom( ArrayList<Room> rooms ) {
+			if (!oldQuest && !spawned && Dungeon.branch == 0 && Dungeon.depth > 16 && Dungeon.depth < 20 && Random.Int(20 - Dungeon.depth) == 0) {
+
+				rooms.add(new AmbitiousImpRoom());
+				spawned = true;
+
+				oldQuest = false;
+				reward = null;
+				pendingReward = null;
+				completed = false;
+				hazardFreebies = 2;
+				score = 0;
+
+				given = false;
+				mirrorUsed = false;
+
+				rewardOptions.clear();
+				Item artif = Generator.randomArtifact();
+				//generate a ring instead
+				if (artif != null){
+					((Artifact)artif.identify(false)).transferUpgrade(5);
+				} else {
+					artif = Generator.random(Generator.Category.RING);
+					//we delay the ID on rings until the boss is defeated
+					artif.level(Random.IntRange(2, 4));
+				}
+				rewardOptions.add(artif);
+
+				Item ring;
+				do {
+					ring = Generator.random(Generator.Category.RING);
+				} while (ring.getClass() == artif.getClass()); //rare cases of the same kind of ring twice
+				//we delay the ID on rings until the boss is defeated
+				ring.level(Random.IntRange(2, 4));
+				rewardOptions.add(ring);
+
+				if (Random.Int(2) == 0) {
+					rewardOptions.add(prepareEquipment(((Weapon)Generator.random(Generator.Category.WEP_T5)).enchant(), Random.IntRange(2, 4)));
+					rewardOptions.add(prepareEquipment(((Weapon)Generator.random(Generator.Category.MIS_T4)).enchant(), Random.IntRange(3, 5)));
+				} else {
+					rewardOptions.add(prepareEquipment(((Weapon)Generator.random(Generator.Category.MIS_T5)).enchant(), Random.IntRange(2, 4)));
+					rewardOptions.add(prepareEquipment(((Weapon)Generator.random(Generator.Category.WEP_T4)).enchant(), Random.IntRange(3, 5)));
+				}
+				rewardOptions.add(prepareEquipment(new PlateArmor().inscribe(), Random.IntRange(2, 4)));
+				Wand w = (Wand) Generator.random(Generator.Category.WAND);
+				w.identify(false).level(Random.IntRange(2, 4));
+				w.curCharges = w.maxCharges;
+				rewardOptions.add(w);
+
+				for (Item i : rewardOptions){
+					i.cursed = false;
+				}
+			}
+
+			return rooms;
+		}
+
+		private static Item prepareEquipment(Item item, int level) {
+			item.identify(false);
+			item.level(level);
+			return item;
+		}
+
 		public static void spawn( CityLevel level ) {
-			if (!spawned && Dungeon.depth > 16 && Random.Int( 20 - Dungeon.depth ) == 0) {
+			if (oldQuest && !spawned && Dungeon.depth > 16 && Dungeon.depth < 20 && Random.Int(20 - Dungeon.depth) == 0) {
 
 				Imp npc = new Imp();
 				int tries = 30;
@@ -284,7 +434,7 @@ public class Imp extends NPC {
 		}
 		
 		public static void process( Mob mob ) {
-			if (spawned && given && !completed && Dungeon.depth != 20) {
+			if (oldQuest && spawned && given && !completed && Dungeon.depth != 20) {
 				if ((alternative && mob instanceof Monk) ||
 					(!alternative && mob instanceof Golem)) {
 					

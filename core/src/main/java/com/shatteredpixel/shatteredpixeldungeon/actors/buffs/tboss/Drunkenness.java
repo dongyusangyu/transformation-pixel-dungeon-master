@@ -23,6 +23,7 @@ public class Drunkenness extends Buff implements Char.DamageMultiplier {
 	private int duration;
 
 	public static Drunkenness affect(Char target) {
+		boolean newlyDrunk = target.buff(Drunkenness.class) == null;
 		Exhilaration other = target.buff(Exhilaration.class);
 		if (other != null) other.detach();
 		Drunkenness drunk = Buff.affect(target, Drunkenness.class);
@@ -30,6 +31,8 @@ public class Drunkenness extends Buff implements Char.DamageMultiplier {
 		drunk.permanent = true;
 		drunk.left = 0;
 		drunk.duration = 0;
+		if (newlyDrunk) com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.GentlemanElf
+				.onHeroDrunkennessGained(target);
 		return drunk;
 	}
 
@@ -38,6 +41,7 @@ public class Drunkenness extends Buff implements Char.DamageMultiplier {
 	}
 
 	public static Drunkenness affectTemporary(Char target, float duration) {
+		boolean newlyDrunk = target.buff(Drunkenness.class) == null;
 		Exhilaration other = target.buff(Exhilaration.class);
 		if (other != null) other.detach();
 		Drunkenness drunk = Buff.affect(target, Drunkenness.class);
@@ -48,6 +52,8 @@ public class Drunkenness extends Buff implements Char.DamageMultiplier {
 		drunk.left = drunk.duration;
 		drunk.timeToNow();
 		drunk.spend(TICK);
+		if (newlyDrunk) com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.GentlemanElf
+				.onHeroDrunkennessGained(target);
 		return drunk;
 	}
 

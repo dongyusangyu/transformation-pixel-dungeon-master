@@ -21,6 +21,9 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.watabou.noosa.BitmapText;
 import com.watabou.noosa.Visual;
+import com.watabou.noosa.audio.Sample;
+import com.watabou.noosa.particles.Emitter;
+import com.watabou.noosa.particles.PixelParticle;
 import com.watabou.utils.Bundle;
 
 import java.util.ArrayList;
@@ -181,6 +184,11 @@ public class AlchemyCarbine extends Crossbow implements WeaponSpecialAction {
 	}
 
 	@Override
+	public boolean supportsAutomaticTargeting() {
+		return true;
+	}
+
+	@Override
 	public String actionName(String action, Hero hero) {
 		if (AC_SHOOT.equals(action)) return Messages.get(this, "shoot_name");
 		if (AC_ABILITY.equals(action)) return Messages.get(this, "ability_name");
@@ -283,7 +291,7 @@ public class AlchemyCarbine extends Crossbow implements WeaponSpecialAction {
 	public ArrayList<UpgradeAbilityStat> upgradeFeatureStats(int level) {
 		ArrayList<UpgradeAbilityStat> result = new ArrayList<>();
 		result.add(abilityStat(UpgradeAbilityStatType.DART_DAMAGE,
-				augment.damageFactor(dartMin(level)) + "-" + augment.damageFactor(dartMax(level))));
+				dartMin(level) + "-" + dartMax(level)));
 		result.add(abilityStat(UpgradeAbilityStatType.BULLET_DAMAGE,
 				augment.damageFactor(bulletMinForLevel(level)) + "-"
 						+ augment.damageFactor(bulletMaxForLevel(level))));
@@ -313,7 +321,7 @@ public class AlchemyCarbine extends Crossbow implements WeaponSpecialAction {
 	public String statsInfo() {
 		int level = levelKnown ? buffedLvl() : 0;
 		return Messages.get(this, levelKnown ? "stats_desc" : "typical_stats_desc",
-				augment.damageFactor(dartMin(level)), augment.damageFactor(dartMax(level)),
+				dartMin(level), dartMax(level),
 				augment.damageFactor(bulletMinForLevel(level)),
 				augment.damageFactor(bulletMaxForLevel(level)), ammoCount(), ammoCapacityForLevel(level));
 	}
@@ -337,8 +345,32 @@ public class AlchemyCarbine extends Crossbow implements WeaponSpecialAction {
 			// Accuracy curses still inspect this field; crystal state belongs only to the gun.
 			enchantment = AlchemyCarbine.this.enchantment instanceof Crystal ? null : AlchemyCarbine.this.enchantment;
 			augment = AlchemyCarbine.this.augment;
-			hitSound = Assets.Sounds.HIT;
+			hitSound = Assets.Sounds.HIT_ARROW;
 			hitSoundPitch = 1f;
+		}
+
+		@Override
+		public Emitter emitter() {
+			Emitter emitter = new Emitter();
+			emitter.pos(4f, 4f, 0f, 0f);
+			emitter.fillTarget = false;
+			emitter.startDelayed(PoisonBulletTrail.FACTORY, 0.025f, 0, 0f);
+			return emitter;
+		}
+
+		@Override
+		public void throwSound() {
+			Sample.INSTANCE.play(Assets.Sounds.ATK_BULLET);
+		}
+
+		@Override
+		public void hitSound(float pitch) {
+			// The projectile-flight callback plays the impact sound on hit and miss.
+		}
+
+		@Override
+		protected void projectileImpactSound() {
+			Sample.INSTANCE.play(Assets.Sounds.HIT_ARROW, 1f, 1f, 1f);
 		}
 
 		@Override
@@ -443,6 +475,37 @@ public class AlchemyCarbine extends Crossbow implements WeaponSpecialAction {
 
 		void applyNeurotoxinIfSurvived(Char enemy) {
 			if (enemy != null && enemy.isAlive()) Neurotoxin.apply(enemy, Neurotoxin.DURATION);
+		}
+	}
+
+	public static class PoisonBulletTrail extends PixelParticle {
+		private static final Emitter.Factory FACTORY = new Emitter.Factory() {
+			@Override
+			public void emit(Emitter emitter, int index, float x, float y) {
+				((PoisonBulletTrail) emitter.recycle(PoisonBulletTrail.class)).reset(x, y);
+			}
+
+			@Override
+			public boolean lightMode() {
+				return true;
+			}
+		};
+
+		private void reset(float x, float y) {
+			revive();
+			this.x = x;
+			this.y = y;
+			color(0.086f, 0.651f, 0.259f);
+			size(2f);
+			left = lifespan = 0.18f;
+			speed.set(0f);
+			acc.set(0f);
+		}
+
+		@Override
+		public void update() {
+			super.update();
+			am = left / lifespan;
 		}
 	}
 }

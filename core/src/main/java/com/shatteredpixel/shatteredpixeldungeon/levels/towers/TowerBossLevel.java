@@ -351,11 +351,24 @@ public class TowerBossLevel extends TowerLevel {
 
 	protected void startEncounter() {
 		encounter.ensureSelected(Dungeon.seed, Dungeon.depth, Dungeon.branch);
+		if (TowerBossGenerator.PESTILENCE_KNIGHT_ID.equals(encounter.selectedBossId())
+				&& pestilenceArena != null) {
+			pestilenceArena.clearPreludeVisual(this);
+		}
 		encounter.start(encounterHost());
 		Statistics.qualifiedForBossChallengeBadge = true;
 	}
 
 	public void onPaleMiasmaClearedExternally(int removedVolume) {
+		if (PestilenceArenaController.shouldStartFromExternalPaleClear(
+				pestilenceArena != null && pestilenceArena.preludeStarted(),
+				encounter.bossEncounterStarted(), encounter.bossEncounterDefeated(),
+				purifierClearingMiasma, removedVolume)) {
+			startEncounter();
+		}
+	}
+
+	public void onPestilencePreludeMistClearedExternally(int removedVolume) {
 		if (PestilenceArenaController.shouldStartFromExternalPaleClear(
 				pestilenceArena != null && pestilenceArena.preludeStarted(),
 				encounter.bossEncounterStarted(), encounter.bossEncounterDefeated(),
@@ -414,16 +427,19 @@ public class TowerBossLevel extends TowerLevel {
 				return Actor.findById(id);
 			}
 			@Override public void warnBanquet(int turnsUntilResolution) {
+				TargetedCell.clear(gentlemanElfArena);
 				if (boss.sprite != null) boss.yell(Messages.get(boss, "banquet"));
 				if (boss.sprite != null && boss.sprite.parent != null) {
 					for (int cell = 0; cell < length(); cell++) {
 						if (passable[cell] && TowerBossLayout.isArenaCell(cell)) {
-							boss.sprite.parent.addToBack(new TargetedCell(cell, 0x7560C9));
+							boss.sprite.parent.addToBack(new TargetedCell(cell, 0x7560C9,
+									Math.max(1, turnsUntilResolution) * Actor.TICK).ownedBy(gentlemanElfArena));
 						}
 					}
 				}
 			}
 			@Override public void resolveBanquet(Iterable<Char> targets) {
+				TargetedCell.clear(gentlemanElfArena);
 				for (Char target : targets) boss.markBanquetHit(target);
 			}
 			@Override public boolean respawnCup() {
@@ -753,6 +769,7 @@ public class TowerBossLevel extends TowerLevel {
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
+		PestilenceKnight.bindLegacyGuards(this);
 		gentlemanIntroWindowOpen = false;
 		gentlemanElfPrelude = bundle.contains(GENTLEMAN_PRELUDE)
 				? (GentlemanElfPrelude) bundle.get(GENTLEMAN_PRELUDE) : null;
@@ -786,6 +803,10 @@ public class TowerBossLevel extends TowerLevel {
 		boolean exitUnlocked = map[TowerBossLayout.EXIT_GATE] == Terrain.UNLOCKED_EXIT;
 		encounter.restoreFromBundle(bundle, Dungeon.seed, Dungeon.depth, Dungeon.branch,
 				locked, hasRestoredTowerBoss(), exitUnlocked);
+		if (pestilenceArena != null
+				&& TowerBossGenerator.PESTILENCE_KNIGHT_ID.equals(encounter.selectedBossId())) {
+			pestilenceArena.migrateLegacyPreludeMist(this, encounter.bossEncounterStarted());
+		}
 		GentlemanElf restoredGentleman = findGentlemanElf();
 		if (TowerBossGenerator.GENTLEMAN_ELF_ID.equals(encounter.selectedBossId())) {
 			if (gentlemanElfPrelude == null && restoredGentleman != null

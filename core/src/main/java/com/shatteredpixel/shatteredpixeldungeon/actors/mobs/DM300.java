@@ -54,7 +54,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Resurrection;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.WallOfLight;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
-import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SparkParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.ScrollOfSublimation;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
@@ -104,6 +103,17 @@ public class DM300 extends Mob {
 		properties.add(Property.BOSS);
 		properties.add(Property.INORGANIC);
 		properties.add(Property.LARGE);
+	}
+
+	@Override
+	public DM300Sprite sprite() {
+		return new DM300Sprite() {
+			@Override
+			public void link(Char ch) {
+				super.link(ch);
+				DelayedRockFall.restoreWarnings(ch);
+			}
+		};
 	}
 
 	@Override
@@ -513,9 +523,6 @@ public class DM300 extends Mob {
 				pos++;
 			}
 		}
-		for (int i : rockCells){
-			sprite.parent.add(new TargetedCell(i, 0xFF0000));
-		}
 		//don't want to overly punish players with slow move or attack speed
 		Buff.append(this, FallingRockBuff.class, GameMath.gate(TICK, (int)Math.ceil(target.cooldown()), 3*TICK)).setRockPositions(rockCells);
 
@@ -751,6 +758,11 @@ public class DM300 extends Mob {
 	}
 
 	public static class FallingRockBuff extends DelayedRockFall {
+
+		@Override
+		protected int warningColor() {
+			return 0xFF0000;
+		}
 
 		@Override
 		public void affectChar(Char ch) {

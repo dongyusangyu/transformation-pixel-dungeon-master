@@ -39,9 +39,6 @@ public class ScrollOfPassage extends ExoticScroll {
 	@Override
 	public void doRead() {
 
-		detach(curUser.belongings.backpack);
-		identify();
-		readAnimation();
 		int returnDepth = Dungeon.passageReturnDepth(Dungeon.depth);
 		int returnBranch = Dungeon.passageReturnBranch(Dungeon.branch);
 		
@@ -52,6 +49,10 @@ public class ScrollOfPassage extends ExoticScroll {
 			return;
 			
 		}
+
+		detach(curUser.belongings.backpack);
+		identify();
+		readAnimation();
 
 		Level.beforeTransition();
 		InterlevelScene.mode = InterlevelScene.Mode.RETURN;

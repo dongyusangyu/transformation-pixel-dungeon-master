@@ -19,6 +19,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.quest.MetalShard;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAggression;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.tmobs.SweeperSprite;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 import java.util.Arrays;
@@ -59,6 +60,7 @@ public class Sweeper extends Mob implements PhysicalRangedAttack, AllyBuff.NoCon
         spriteClass = SweeperSprite.class;
         loot = MetalShard.class;
         lootChance = 1f / 8f;
+        addProperties(Property.INORGANIC);
     }
 
     @Override public int damageRoll() { return Random.NormalIntRange(20, 30); }
@@ -196,6 +198,13 @@ public class Sweeper extends Mob implements PhysicalRangedAttack, AllyBuff.NoCon
     }
 
     protected float rebootRoll() { return Random.Float(); }
+    static boolean announceReboot(Sweeper sweeper, String key, Object... args) {
+        if (Dungeon.level == null || Dungeon.level.heroFOV == null
+                || sweeper.pos < 0 || sweeper.pos >= Dungeon.level.heroFOV.length
+                || !Dungeon.level.heroFOV[sweeper.pos]) return false;
+        sweeper.yell(Messages.get(Sweeper.class, key, args));
+        return true;
+    }
     public boolean isRebooting() { return rebooting; }
     @Override public boolean isAlive() { return rebooting || (!finalDeath && super.isAlive()); }
     @Override public boolean isActive() { return !rebooting && !finalDeath && super.isActive(); }
@@ -205,8 +214,9 @@ public class Sweeper extends Mob implements PhysicalRangedAttack, AllyBuff.NoCon
 
     @Override public void die(Object cause) {
         if (rebooting || finalDeath) return;
-        if (Dungeon.level != null && cause != Chasm.class && !MyriadEcho.isMarked(this)
-                && rebootRoll() < rebootChance(successfulReboots)) {
+        boolean canReboot = Dungeon.level != null && cause != Chasm.class
+                && !MyriadEcho.isMarked(this);
+        if (canReboot && rebootRoll() < rebootChance(successfulReboots)) {
             HP = 0;
             rebooting = true;
             burstRunning = false;
@@ -224,9 +234,11 @@ public class Sweeper extends Mob implements PhysicalRangedAttack, AllyBuff.NoCon
             if (Dungeon.level.registerSweeperReboot(record)) {
                 Actor.addDelayed(record, TICK);
                 GameScene.showSweeperReboot(record);
+                announceReboot(this, "rebooting", record.remainingTurns());
             }
             return;
         }
+        if (canReboot) announceReboot(this, "reboot_failed");
         finalDeath = true;
         HP = 0;
         burstRunning = false;

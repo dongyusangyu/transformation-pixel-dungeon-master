@@ -243,6 +243,7 @@ public abstract class Level implements Bundlable {
 	public SparseArray<Plant> plants;
 	public SparseArray<Trap> traps;
 	public ArrayList<CustomTilemap> customTiles;
+	public ArrayList<CustomTilemap> customTerrain;
 	public ArrayList<CustomTilemap> customWalls;
 	
 	protected ArrayList<Item> itemsToSpawn = new ArrayList<>();
@@ -265,6 +266,7 @@ public abstract class Level implements Bundlable {
 	private static final String PLANTS		= "plants";
 	private static final String TRAPS       = "traps";
 	private static final String CUSTOM_TILES= "customTiles";
+	private static final String CUSTOM_TERRAIN= "customTerrain";
 	private static final String CUSTOM_WALLS= "customWalls";
 	private static final String MOBS		= "mobs";
 	private static final String BLOBS		= "blobs";
@@ -276,7 +278,7 @@ public abstract class Level implements Bundlable {
 	private int pestilenceWaterTurns;
 
 	public void create() {
-		TargetedCell.cells.clear();
+		TargetedCell.clearAll();
 
 		Random.pushGenerator(levelSeed());
 
@@ -335,6 +337,7 @@ public abstract class Level implements Bundlable {
 			plants = new SparseArray<>();
 			traps = new SparseArray<>();
 			customTiles = new ArrayList<>();
+			customTerrain = new ArrayList<>();
 			customWalls = new ArrayList<>();
 			
 		} while (!build());
@@ -484,6 +487,7 @@ public abstract class Level implements Bundlable {
 		plants = new SparseArray<>();
 		traps = new SparseArray<>();
 		customTiles = new ArrayList<>();
+		customTerrain = new ArrayList<>();
 		customWalls = new ArrayList<>();
 		
 		map		= bundle.getIntArray( MAP );
@@ -521,6 +525,14 @@ public abstract class Level implements Bundlable {
 		for (Bundlable p : collection) {
 			CustomTilemap vis = (CustomTilemap)p;
 			customTiles.add(vis);
+		}
+
+		if (bundle.contains(CUSTOM_TERRAIN)) {
+			collection = bundle.getCollection( CUSTOM_TERRAIN );
+			for (Bundlable p : collection) {
+				CustomTilemap vis = (CustomTilemap)p;
+				customTerrain.add(vis);
+			}
 		}
 
 		collection = bundle.getCollection( CUSTOM_WALLS );
@@ -569,7 +581,7 @@ public abstract class Level implements Bundlable {
 			respawner = (MobSpawner) bundle.get("respawner");
 		}
 
-		TargetedCell.cells.clear();
+		TargetedCell.clearAll();
 		if (bundle.contains( "targeted_cells" )){
 			collection = bundle.getCollection( "targeted_cells" );
 			for (Bundlable c : collection) {
@@ -599,6 +611,7 @@ public abstract class Level implements Bundlable {
 		bundle.put( PLANTS, plants.valueList() );
 		bundle.put( TRAPS, traps.valueList() );
 		bundle.put( CUSTOM_TILES, customTiles );
+		bundle.put( CUSTOM_TERRAIN, customTerrain );
 		bundle.put( CUSTOM_WALLS, customWalls );
 		bundle.put( MOBS, mobs );
 		bundle.put("sweeper_reboots", sweeperReboots);
@@ -608,7 +621,7 @@ public abstract class Level implements Bundlable {
 		bundle.put( PESTILENCE_WATER_TURNS, pestilenceWaterTurns );
 		bundle.put( "mobs_to_spawn", mobsToSpawn.toArray(new Class[0]));
 		bundle.put( "respawner", respawner );
-		bundle.put( "targeted_cells", TargetedCell.cells.valueList() );
+		bundle.put( "targeted_cells", TargetedCell.all() );
 	}
 	
 	public int tunnelTile() {
@@ -1453,7 +1466,7 @@ public abstract class Level implements Bundlable {
 	}
 
 	public boolean setCellToWater( boolean includeTraps, int cell ){
-		if (cell < 0 || cell >= length()) return false;
+		if (!insideMap(cell)) return false;
 		if (traps != null && preserveTrapOnTerrainChange(this, traps.get(cell), Terrain.WATER)) {
 			return false;
 		}
@@ -1469,6 +1482,16 @@ public abstract class Level implements Bundlable {
 				if (cust.image(custPoint.x, custPoint.y) != null){
 					return false;
 				}
+			}
+		}
+		for (CustomTilemap cust : customTerrain){
+			Point custPoint = new Point(p);
+			custPoint.x -= cust.tileX;
+			custPoint.y -= cust.tileY;
+			if (custPoint.x >= 0 && custPoint.y >= 0
+					&& custPoint.x < cust.tileW && custPoint.y < cust.tileH
+					&& !cust.allowWater(custPoint.x, custPoint.y)){
+				return false;
 			}
 		}
 
@@ -1735,7 +1758,8 @@ public abstract class Level implements Bundlable {
 						blocking = modifiableBlocking;
 					}
 					for (int i = 0; i < blocking.length; i++) {
-						if (blocking[i] && (Dungeon.level.map[i] == Terrain.HIGH_GRASS || Dungeon.level.map[i] == Terrain.FURROWED_GRASS)) {
+						if (Dungeon.level.insideMap(i) && blocking[i]
+								&& (Dungeon.level.map[i] == Terrain.HIGH_GRASS || Dungeon.level.map[i] == Terrain.FURROWED_GRASS)) {
 							blocking[i] = false;
 						}
 					}

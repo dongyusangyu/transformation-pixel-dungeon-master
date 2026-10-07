@@ -23,6 +23,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator1;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ActionTargeting;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndHero;
 import com.watabou.noosa.Game;
@@ -273,6 +274,10 @@ public class AgentMinActionExecutor {
 	}
 
 	private static int policyMonitorCell(int fallbackCell, boolean visibleOnly) {
+		int actionTarget = ActionTargeting.preferredCell();
+		if (isValidMonitorCell(actionTarget, visibleOnly)) {
+			return actionTarget;
+		}
 		int index = AgentMinPolicyContext.monitorCellIndex();
 		if (index < 0) {
 			return fallbackCell;

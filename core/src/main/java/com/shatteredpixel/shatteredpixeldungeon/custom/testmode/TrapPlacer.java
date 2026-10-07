@@ -242,6 +242,7 @@ public class TrapPlacer extends TestItem {
         //Dungeon.level.map[cell] = Terrain.TRAP;
         if (!trapToCreate.preservesTerrain()) {
             Level.set(cell, Terrain.TRAP, Dungeon.level);
+            TerrainEditService.clearVisuals(Dungeon.level, cell);
         }
         GameScene.updateMap(cell);
         //avoid new traps

@@ -30,6 +30,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.journal.RegionLorePage;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking;
+import com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -370,6 +372,12 @@ public class GreatDemon extends Mob implements PhysicalRangedAttack {
         Game.runOnRenderThread(new Callback() {
             @Override
             public void call() {
+                // Dungeon.level is still null while its mobs are deserialized.
+                Level level = Dungeon.level;
+                if (level == null || level.mobs == null
+                        || !level.mobs.contains(GreatDemon.this) || !isAlive()) return;
+                // GameScene restores Halls music once, after the whole floor is ready.
+                if (level instanceof HallsBossLevel) return;
                 Music.INSTANCE.play(Assets.Music.BACKS1_2, true);
             }
         });

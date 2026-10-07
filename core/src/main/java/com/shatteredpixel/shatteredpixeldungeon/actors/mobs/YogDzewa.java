@@ -219,6 +219,7 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 			HashSet<Char> affected = new HashSet<>();
 			//delay fire on a rooted hero
 			if (!Dungeon.hero.rooted) {
+				TargetedCell.clear(this);
 				for (int i : targetedCells) {
 					Ballistica b = new Ballistica(pos, i, Ballistica.WONT_STOP);
 					//shoot beams
@@ -306,16 +307,17 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 				if (allAdjTargeted){
 					targetedCells.remove(targetedCells.size()-1);
 				}
+				float warningDelay = GameMath.gate(TICK, (int)Math.ceil(Dungeon.hero.cooldown()), 3*TICK);
 				for (int i : targetedCells){
 					Ballistica b = new Ballistica(pos, i, Ballistica.WONT_STOP);
 					for (int p : b.path){
-						sprite.parent.add(new TargetedCell(p, 0xFF0000));
+						sprite.parent.add(new TargetedCell(p, 0xFF0000, warningDelay).ownedBy(this));
 						affectedCells.add(p);
 					}
 				}
 
 				//don't want to overly punish players with slow move or attack speed
-				spend(GameMath.gate(TICK, (int)Math.ceil(Dungeon.hero.cooldown()), 3*TICK));
+				spend(warningDelay);
 				Dungeon.hero.interrupt();
 
 				abilityCooldown += Random.NormalFloat(MIN_ABILITY_CD, MAX_ABILITY_CD);

@@ -417,6 +417,7 @@ public class DM300Hard extends Boss{
     }
 
     protected void fireProc(int targetCell){
+        TargetedCell.clear(this);
         Ballistica ballistica = new Ballistica(pos, targetCell, Ballistica.PROJECTILE);
         ((MissileSpriteCustom)sprite.parent.recycle(MissileSpriteCustom.class)).reset(
                 sprite, ballistica.collisionPos, new Bomb(), 10f, 2.0f,
@@ -453,7 +454,7 @@ public class DM300Hard extends Boss{
             lastTargeting = Dungeon.hero.pos;
         }
         if(canHit(lastTargeting)) {
-            sprite.parent.addToBack(new TargetedCell(lastTargeting, 0xFF0000));
+            sprite.parent.addToBack(new TargetedCell(lastTargeting, 0xFF0000).ownedBy(this));
             spend(TICK);
             return true;
         }else{

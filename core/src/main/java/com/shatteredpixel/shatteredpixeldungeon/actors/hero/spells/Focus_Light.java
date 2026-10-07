@@ -76,7 +76,7 @@ public class Focus_Light extends TargetedClericSpell {
                 new Beam.HolyRay(hero.sprite.center(), DungeonTilemap.raisedTileCenterToWorld(aim.collisionPos)));
         Char ch = Actor.findChar( aim.collisionPos );
         if (ch != null) {
-            ch.damage(Random.NormalIntRange(2+2*hero.pointsInTalent(Talent.FOCUS_LIGHT), 6+2*hero.pointsInTalent(Talent.FOCUS_LIGHT)), new WandOfMagicMissile(), DamageTag.MAGICAL);
+            ch.damage(Hero.heroDamageIntRange(2+2*hero.pointsInTalent(Talent.FOCUS_LIGHT), 6+2*hero.pointsInTalent(Talent.FOCUS_LIGHT)), new WandOfMagicMissile(), DamageTag.MAGICAL);
             Sample.INSTANCE.play( Assets.Sounds.BURNING );
             if (ch.isAlive() && hero.subClass.is(HeroSubClass.PRIEST)){
                 Buff.affect(ch, GuidingLight.Illuminated.class);

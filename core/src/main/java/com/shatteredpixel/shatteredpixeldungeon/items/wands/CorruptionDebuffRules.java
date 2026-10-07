@@ -2,6 +2,8 @@ package com.shatteredpixel.shatteredpixeldungeon.items.wands;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.KingBlade;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall;
 
 import java.util.HashMap;
 
@@ -20,6 +22,7 @@ public final class CorruptionDebuffRules {
 		MINOR_DEBUFFS.put(Terror.class, 1f);
 		MINOR_DEBUFFS.put(Chill.class, 0f);
 		MINOR_DEBUFFS.put(Ooze.class, 0f);
+		MINOR_DEBUFFS.put(SlimeBall.SlimeOoze.class, 0f);
 		MINOR_DEBUFFS.put(Roots.class, 0f);
 		MINOR_DEBUFFS.put(Vertigo.class, 0f);
 		MINOR_DEBUFFS.put(Drowsy.class, 0f);
@@ -39,6 +42,8 @@ public final class CorruptionDebuffRules {
 		MAJOR_DEBUFFS.put(Corrosion.class, 0f);
 		MAJOR_DEBUFFS.put(Frost.class, 0f);
 		MAJOR_DEBUFFS.put(CursedBurning.class, 0f);
+		MAJOR_DEBUFFS.put(KingBlade.Disarm.class, 0f);
+		MAJOR_DEBUFFS.put(Neurotoxin.class, 0f);
 		MAJOR_DEBUFFS.put(Doom.class, 0f);
 	}
 

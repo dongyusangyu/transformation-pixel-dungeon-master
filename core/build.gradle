@@ -10,3 +10,36 @@ dependencies {
     testImplementation "com.badlogicgames.gdx:gdx-freetype:$gdxVersion"
     testRuntimeOnly "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-desktop"
 }
+
+def messageResources = fileTree('src/main/assets/messages') {
+    include '**/*.properties'
+}
+tasks.register('verifyMessageEncoding') {
+    group = 'verification'
+    description = '校验文本资源为 UTF-8，禁止使用 Unicode 转义保存文案。'
+    inputs.files(messageResources)
+    doLast {
+        def escapedUnicode = java.util.regex.Pattern.compile(
+                java.util.regex.Pattern.quote(Character.toString((char) 92) + 'u') + '[0-9a-fA-F]{4}')
+        def violations = []
+        messageResources.files.sort { it.path }.each { resource ->
+            try {
+                def text = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                        .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                        .decode(java.nio.ByteBuffer.wrap(resource.bytes)).toString()
+                def match = escapedUnicode.matcher(text)
+                if (match.find()) {
+                    def line = text.substring(0, match.start()).count('\n') + 1
+                    violations.add("${relativePath(resource)}:${line}：禁止 Unicode 转义，请直接保存 UTF-8 文本。")
+                }
+            } catch (java.nio.charset.CharacterCodingException failure) {
+                violations.add("${relativePath(resource)}：不是有效的 UTF-8 文本。")
+            }
+        }
+    }
+}
+
+tasks.named('compileJava') { dependsOn 'verifyMessageEncoding' }
+tasks.named('processResources') { dependsOn 'verifyMessageEncoding' }
+tasks.named('check') { dependsOn 'verifyMessageEncoding' }

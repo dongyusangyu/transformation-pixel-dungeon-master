@@ -61,10 +61,10 @@ public class MagicImmune extends FlavourBuff {
 	}
 
 	private void reportExternalDuration(float before) {
-		if (target instanceof Hero) {
+		if (target != null) {
 			float added = Math.max(0f, cooldown() - before);
 			if (added > 0f) {
-				HungerKnightMagicLease.recordExternalDuration((Hero) target, added, cooldown());
+				HungerKnightMagicLease.recordExternalDuration(target, added, cooldown());
 			}
 		}
 	}

@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.watabou.noosa.Image;
 import com.watabou.utils.Bundle;
@@ -29,6 +30,17 @@ public class HungerKnightTalentSeal extends Buff {
     public void add(Talent talent) { if (talent != null) talents.add(talent); }
     public boolean contains(Talent talent) { return talents.contains(talent); }
     public int size() { return talents.size(); }
+
+    @Override
+    public String desc() {
+        StringBuilder names = new StringBuilder();
+        for (Talent talent : talents) {
+            if (names.length() > 0) names.append('\n');
+            names.append(talent.title());
+        }
+        if (names.length() == 0) names.append(Messages.get(this, "none"));
+        return Messages.get(this, "desc", names.toString());
+    }
 
     @Override public int icon() { return BuffIndicator.DEGRADE; }
 

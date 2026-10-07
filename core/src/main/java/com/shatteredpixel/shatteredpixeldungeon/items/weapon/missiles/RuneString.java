@@ -57,7 +57,7 @@ public class RuneString extends MissileWeapon {
 
     @Override
     public int value() {
-        return Math.round(super.value()/2f); //half normal value
+        return enchantmentValueBonus(Math.round(valueWithoutEnchantmentBonus()/2d)); //half normal value
     }
     @Override
     public boolean isUpgradable() {

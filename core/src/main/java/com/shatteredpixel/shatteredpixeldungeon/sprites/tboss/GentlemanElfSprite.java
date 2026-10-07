@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.sprites.tboss;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.GentlemanElf;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MobSprite;
 import com.watabou.utils.Callback;
 import com.watabou.noosa.TextureFilm;
@@ -23,6 +24,10 @@ public class GentlemanElfSprite extends MobSprite {
 		leap = new Animation(10, false); leap.frames(film, 16, 17, 18);
 		die = new Animation(8, false); die.frames(film, 20, 21, 22, 23, 24);
 		play(idle);
+	}
+	@Override public void link(Char ch) {
+		super.link(ch);
+		if (ch instanceof GentlemanElf) ((GentlemanElf) ch).restoreCupDashTelegraph();
 	}
 	public void toast() { play(zap); }
 	public void devour() { play(dash); }

@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndInfoMob;
 import com.watabou.noosa.BitmapText;
+import com.watabou.noosa.ColorBlock;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.particles.Emitter;
 import com.watabou.noosa.ui.Component;
@@ -43,6 +44,7 @@ public class BossHealthBar extends Component {
 
 	private Image shieldHP;
 	private Image hp;
+	private ColorBlock hpDOT;
 	private BitmapText hpText;
 
 	private Button bossInfo;
@@ -87,6 +89,10 @@ public class BossHealthBar extends Component {
 
 		hp =  large ? new Image(asset, 0, 46, 96, 9) : new Image(asset, 71, 0, 47, 4);
 		add(hp);
+
+		hpDOT = new ColorBlock(1, 1, 0x80000000);
+		hpDOT.visible = false;
+		add(hpDOT);
 
 		hpText = new BitmapText(PixelScene.pixelFont);
 		hpText.alpha(0.6f);
@@ -193,6 +199,15 @@ public class BossHealthBar extends Component {
 
 				hp.scale.x = healthPercent;
 				shieldHP.scale.x = healthPercent + shieldPercent;
+				float displayedMax = Math.max(health + shield, max);
+				float dotPercent = displayedMax <= 0 ? 0
+						: HealthBar.clampDamageFraction(healthPercent,
+								boss.estimatedTotalDOTDamage() / displayedMax);
+				float dotWidth = hp.width * dotPercent;
+				hpDOT.size(dotWidth, hp.height);
+				hpDOT.x = hp.x + hp.width * healthPercent - dotWidth;
+				hpDOT.y = hp.y;
+				hpDOT.visible = dotWidth > 0;
 
 				if (bleeding != blood.on){
 					if (bleeding)   skull.tint( 0xcc0000, large ? 0.3f : 0.6f );

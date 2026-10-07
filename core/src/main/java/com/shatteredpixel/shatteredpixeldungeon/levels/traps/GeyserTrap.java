@@ -79,6 +79,7 @@ public class GeyserTrap extends Trap {
 		}
 
 		for (int i : PathFinder.NEIGHBOURS8){
+			if (!Dungeon.level.insideMap(pos + i)) continue;
 			Char ch = Actor.findChar(pos + i);
 			if (ch != null){
 
@@ -123,7 +124,8 @@ public class GeyserTrap extends Trap {
 				ArrayList<Integer> candidates = new ArrayList<>();
 				for (int i : PathFinder.NEIGHBOURS8){
 					//add as a candidate if both cells on the trajectory are safe
-					if (!Dungeon.level.avoid[pos + i] && !Dungeon.level.avoid[pos + i + i]){
+					if (Dungeon.level.insideMap(pos + i) && Dungeon.level.insideMap(pos + i + i)
+							&& !Dungeon.level.avoid[pos + i] && !Dungeon.level.avoid[pos + i + i]){
 						candidates.add(pos + i);
 					}
 				}
@@ -134,6 +136,7 @@ public class GeyserTrap extends Trap {
 				//random direction if it isn't the hero
 				targetpos = pos + PathFinder.NEIGHBOURS8[Random.Int(8)];
 			}
+			if (targetpos != -1 && !Dungeon.level.insideMap(targetpos)) targetpos = -1;
 
 			//does the equivalent of a bomb's damage against fiery enemies.
 			if (Char.hasProp(ch, Char.Property.FIERY)){
@@ -143,10 +146,12 @@ public class GeyserTrap extends Trap {
 				}
 			}
 
-			if (ch.isAlive() && targetpos != -1){
+			if (ch.isAlive()){
 				if (ch.buff(Burning.class) != null){
 					ch.buff(Burning.class).detach();
 				}
+			}
+			if (ch.isAlive() && targetpos != -1){
 				//trace a ballistica in the direction of our target
 				Ballistica trajectory = new Ballistica(pos, targetpos, Ballistica.MAGIC_BOLT);
 				//knock them back along that ballistica

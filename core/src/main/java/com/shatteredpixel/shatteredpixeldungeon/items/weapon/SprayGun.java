@@ -286,6 +286,13 @@ public class SprayGun extends Weapon {
 		return charges;
 	}
 
+	/** Initializes a fresh task gun without spending resources or showing load messages. */
+	public void initializeVaultMirror(Hero owner) {
+		charges = Math.min(MAX_CHARGES, BASE_CHARGES + Math.min(6, owner.lvl / 5));
+		loaded = Loaded.NONE;
+		concentratedPotion = true;
+	}
+
 	public void loadConcentratedPotion(Hero hero) {
 		charges = Math.min(maxCharges(), charges + BASE_CHARGES);
 		concentratedPotion = true;

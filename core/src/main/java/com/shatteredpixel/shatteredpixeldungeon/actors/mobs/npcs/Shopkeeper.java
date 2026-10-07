@@ -216,14 +216,17 @@ public class Shopkeeper extends NPC {
 	}
 
 	public static int sellPrice(Item item, int depth){
-		return item.value() * 5 * (depth / 5 + 1);
+		long price = item.value() * 5L * (depth / 5 + 1L);
+		return (int) Math.min(Integer.MAX_VALUE, price);
 	}
 	
 	public static WndBag sell() {
+		if (Dungeon.hero == null || !Dungeon.hero.isAlive()) return null;
 		return GameScene.selectItem( itemSelector );
 	}
 
 	public static boolean canSell(Item item){
+		if (item == null || Dungeon.hero == null || !Dungeon.hero.isAlive()) return false;
 		if (item.value() <= 0)                                              return false;
 		if (item.unique && !item.stackable)                                 return false;
 		if (item instanceof Armor && ((Armor) item).checkSeal() != null)    return false;
@@ -244,7 +247,7 @@ public class Shopkeeper extends NPC {
 
 		@Override
 		public void onSelect( Item item ) {
-			if (item != null) {
+			if (item != null && Dungeon.hero != null && Dungeon.hero.isAlive()) {
 				WndBag parentWnd = sell();
 				GameScene.show( new WndTradeItem( item, parentWnd ) );
 			}

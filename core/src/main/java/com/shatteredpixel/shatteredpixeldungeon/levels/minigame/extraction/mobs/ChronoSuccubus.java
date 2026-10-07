@@ -20,6 +20,7 @@ public class ChronoSuccubus extends Succubus {
 
 	{
 		spriteClass = RaidDroneSprites.Siren.class;
+		viewDistance = 8;
 		properties.add(Property.MINIBOSS);
 		properties.add(Property.INORGANIC);
 		properties.remove(Property.DEMONIC);

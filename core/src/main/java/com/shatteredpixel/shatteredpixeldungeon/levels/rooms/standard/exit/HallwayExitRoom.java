@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.HallwayRoom;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.EnvironmentVisualProfile;
 import com.watabou.utils.Point;
 
 public class HallwayExitRoom extends HallwayRoom {
@@ -40,14 +41,18 @@ public class HallwayExitRoom extends HallwayRoom {
 		super.paint(level);
 
 		int exit = -1;
+		boolean cityCarpet = EnvironmentVisualProfile.usesSpdCityCarpet(level.tilesTex());
 		for ( Point p : getPoints()){
-			if (level.map[level.pointToCell(p)] == Terrain.STATUE_SP
-					|| level.map[level.pointToCell(p)] == Terrain.REGION_DECO_ALT){
+			int tile = level.map[level.pointToCell(p)];
+			if ((cityCarpet && tile == Terrain.EXIT)
+					|| (!cityCarpet && (tile == Terrain.STATUE_SP || tile == Terrain.REGION_DECO_ALT))){
 				exit = level.pointToCell(p);
 				break;
 			}
 		}
-		Painter.set( level, exit, Terrain.EXIT );
+		if (!cityCarpet) {
+			Painter.set(level, exit, Terrain.EXIT);
+		}
 		level.transitions.add(new LevelTransition(level, exit, LevelTransition.Type.REGULAR_EXIT));
 
 	}

@@ -9,6 +9,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.DronesSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MissileSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MobSprite;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.watabou.noosa.TextureFilm;
 import com.watabou.noosa.particles.Emitter;
 import com.watabou.noosa.particles.PixelParticle;
@@ -24,7 +25,12 @@ public class SweeperSprite extends MobSprite {
     private Callback activeShot;
 
     public SweeperSprite() {
-        texture(Assets.Sprites.SWEEPER);
+        this(Assets.Sprites.SWEEPER);
+    }
+
+    /** Allows a variant to preserve the exact one-row frame layout with another texture. */
+    protected SweeperSprite(String textureAsset) {
+        texture(textureAsset);
         // Native drone row: idle 0-1, fly 2-7, collapse 8-12, shoot 13-17.
         // Palette/detail edits preserve original pixel positions and alpha; never trim/recenter.
         frames = new TextureFilm(texture, FRAME_SIZE, FRAME_SIZE);
@@ -49,8 +55,12 @@ public class SweeperSprite extends MobSprite {
         super.zap(cell,() -> {
             idle();
             if(ch!=owner || !owner.isActive() || parent==null) { once.call();return; }
-            ((MissileSprite)parent.recycle(MissileSprite.class)).reset(this,cell,new SweeperBullet(),once);
+            ((MissileSprite)parent.recycle(MissileSprite.class)).reset(this,cell,createBullet(),once);
         });
+    }
+
+    protected Item createBullet() {
+        return new SweeperBullet();
     }
 
     public void showRebootProgress(int turns) {
@@ -87,9 +97,14 @@ public class SweeperSprite extends MobSprite {
     @Override public void destroy() {
         Callback pending=activeShot;
         activeShot=null;
-        if (ch instanceof Sweeper) ((Sweeper)ch).cancelBurst();
+        cancelOwnerShot();
         super.destroy();
         if(pending!=null) pending.call();
+    }
+
+    /** Releases an in-flight attack when the sprite is removed from the scene. */
+    protected void cancelOwnerShot() {
+        if (ch instanceof Sweeper) ((Sweeper)ch).cancelBurst();
     }
 
     public static class SweeperBullet extends DronesSprite.Bullet {

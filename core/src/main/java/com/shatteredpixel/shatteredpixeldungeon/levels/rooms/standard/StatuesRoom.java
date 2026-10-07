@@ -24,9 +24,38 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.EnvironmentVisualProfile;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.custom.Carpet;
 import com.watabou.utils.Random;
+import com.watabou.utils.PathFinder;
+
+import java.util.ArrayList;
 
 public class StatuesRoom extends StandardRoom {
+
+	protected void clearStairSurroundings(Level level, int stair) {
+		ArrayList<Integer> pedestalCells = new ArrayList<>();
+		if (EnvironmentVisualProfile.usesSpdCityCarpet(level.tilesTex())) {
+			for (int y = top + 1; y < bottom; y++) {
+				for (int x = left + 1; x < right; x++) {
+					int cell = x + y * level.width();
+					if (level.map[cell] == Terrain.REGION_DECO_ALT && cell != stair) {
+						pedestalCells.add(cell);
+					}
+				}
+			}
+		}
+		if (width() <= 10 && height() <= 10) {
+			Painter.fill(level, this, 3, Terrain.EMPTY_SP);
+		}
+		for (int offset : PathFinder.NEIGHBOURS8) {
+			if (level.map[stair + offset] != Terrain.STATUE_SP) {
+				Painter.set(level, stair + offset, Terrain.EMPTY_SP);
+			}
+		}
+		// Carpet pedestal overrides only contain the base; preserve the terrain that supplies its cap.
+		for (int cell : pedestalCells) Painter.set(level, cell, Terrain.REGION_DECO_ALT);
+	}
 
 	@Override
 	public int minWidth() {
@@ -61,6 +90,7 @@ public class StatuesRoom extends StandardRoom {
 
 		int Wspacing = rows % 2 == width() % 2 ? 2 : 1;
 		int Hspacing = cols % 2 == height() % 2 ? 2 : 1;
+		boolean cityCarpet = EnvironmentVisualProfile.usesSpdCityCarpet(level.tilesTex());
 
 		for (int x = 0; x < rows; x++){
 			for (int y = 0; y < cols; y++){
@@ -74,6 +104,17 @@ public class StatuesRoom extends StandardRoom {
 				Painter.set(level, left, top + h-1, Terrain.STATUE_SP);
 				Painter.set(level, left + w-1, top + h-1, Terrain.STATUE_SP);
 
+				Carpet carpet = null;
+				if (cityCarpet) {
+					carpet = new Carpet();
+					carpet.setRect(left, top, w, h);
+					carpet.overrideTile(0, 0, Carpet.CITY_STATUE_TL);
+					carpet.overrideTile(w - 1, 0, Carpet.CITY_STATUE_TR);
+					carpet.overrideTile(0, h - 1, Carpet.CITY_STATUE_BL);
+					carpet.overrideTile(w - 1, h - 1, Carpet.CITY_STATUE_BR);
+					level.customTiles.add(carpet);
+				}
+
 				//place a flaming pedestal in the center
 				if (w >= 5 && h >= 5){
 					int cx = left + w/2;
@@ -85,6 +126,9 @@ public class StatuesRoom extends StandardRoom {
 						cy--;
 					}
 					Painter.set(level, cx, cy, Terrain.REGION_DECO_ALT);
+					if (cityCarpet) {
+						carpet.overrideTile(level, cx, cy, Carpet.CITY_PEDESTAL);
+					}
 				}
 			}
 		}

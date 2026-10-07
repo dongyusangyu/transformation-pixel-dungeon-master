@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.Susceptible;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.TowerBoss;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
@@ -35,7 +36,7 @@ public class Sewage extends Blob {
             if (!waterCell) continue;
 
             Char occupant = Actor.findChar(cell);
-            if (occupant != null && occupant.alignment == Char.Alignment.ALLY) {
+            if (TowerBoss.isPlayerSideTarget(occupant)) {
                 Susceptible.apply(occupant);
             }
 

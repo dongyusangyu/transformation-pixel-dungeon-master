@@ -83,6 +83,19 @@ public class BodyForm extends ClericSpell {
 		private Bundlable effect;
 		private CrystalState crystalState;
 
+		private void syncTrinityCrystalState() {
+			if (effect instanceof Crystal && target instanceof Hero
+					&& ((Hero) target).armorAbility instanceof Trinity) {
+				((Trinity) ((Hero) target).armorAbility).syncBodyFormState(this);
+			}
+		}
+
+		@Override
+		public void detach() {
+			syncTrinityCrystalState();
+			super.detach();
+		}
+
 		@Override
 		public int icon() {
 			return BuffIndicator.TRINITY_FORM;
@@ -101,29 +114,42 @@ public class BodyForm extends ClericSpell {
 		public void setEffect(Bundlable effect){
 			boolean wasCrystal = this.effect instanceof Crystal;
 			boolean isCrystal = effect instanceof Crystal;
+			if (wasCrystal && !isCrystal) syncTrinityCrystalState();
 			if (isCrystal && !wasCrystal) crystalState = new CrystalState();
 			else if (!isCrystal) crystalState = null;
 			this.effect = effect;
 		}
 
+		public CrystalState crystalStateForTrinity() {
+			return crystalState;
+		}
+
+		public void setCrystalStateFromTrinity(CrystalState state) {
+			if (effect instanceof Crystal) crystalState = state;
+		}
+
 		public boolean isCrystalExhausted() {
+			syncTrinityCrystalState();
 			return effect instanceof Crystal && crystalState != null && crystalState.exhausted();
 		}
 
 		public float crystalDurability() {
 			if (!(effect instanceof Crystal)) return CrystalState.MAX_DURABILITY;
+			syncTrinityCrystalState();
 			if (crystalState == null) crystalState = new CrystalState();
 			return crystalState.durability();
 		}
 
 		public CrystalState.Change applyCrystalWear(float amount) {
 			if (!(effect instanceof Crystal)) return CrystalState.Change.NONE;
+			syncTrinityCrystalState();
 			if (crystalState == null) crystalState = new CrystalState();
 			return crystalState.wear(amount);
 		}
 
 		public CrystalState.Change repairCrystal(float amount) {
 			if (!(effect instanceof Crystal)) return CrystalState.Change.NONE;
+			syncTrinityCrystalState();
 			if (crystalState == null) crystalState = new CrystalState();
 			return crystalState.repair(amount);
 		}

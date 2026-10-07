@@ -25,6 +25,8 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Berserk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Combo;
@@ -45,15 +47,20 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.Extra
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndActionList;
 import com.watabou.input.GameAction;
 import com.watabou.noosa.BitmapText;
+import com.watabou.noosa.Image;
 import com.watabou.noosa.Visual;
 
 public class ActionIndicator extends Tag {
 
 	Visual primaryVis;
 	Visual secondVis;
+	private Image crossB;
+	private Image crossM;
+	private Char visualTarget;
 
 	public static Action action;
 	public static ActionIndicator instance;
@@ -65,6 +72,12 @@ public class ActionIndicator extends Tag {
 
 		setSize( SIZE, SIZE );
 		visible = false;
+
+		crossB = Icons.TARGET.get();
+		crossB.visible = false;
+		add(crossB);
+		crossM = new Image();
+		crossM.copy(crossB);
 	}
 	
 	@Override
@@ -74,6 +87,7 @@ public class ActionIndicator extends Tag {
 	
 	@Override
 	public void destroy() {
+		clearTargetingVisuals();
 		super.destroy();
 		instance = null;
 
@@ -89,6 +103,11 @@ public class ActionIndicator extends Tag {
 			else            primaryVis.x = x + width - (SIZE + primaryVis.width()) / 2f - 1;
 			primaryVis.y = y + (height - primaryVis.height()) / 2f;
 			PixelScene.align(primaryVis);
+			if (crossB != null) {
+				crossB.x = x + (width - crossB.width) / 2f;
+				crossB.y = y + (height - crossB.height) / 2f;
+				PixelScene.align(crossB);
+			}
 			if (secondVis != null){
 				if (secondVis.width() > 16) secondVis.x = primaryVis.center().x - secondVis.width()/2f;
 				else                        secondVis.x = primaryVis.center().x + 8 - secondVis.width();
@@ -155,6 +174,7 @@ public class ActionIndicator extends Tag {
 				if (primaryVis != null) primaryVis.alpha(1f);
 				if (secondVis != null) secondVis.alpha(1f);
 			}
+			updateTargetingVisuals();
 		}
 
 	}
@@ -180,6 +200,42 @@ public class ActionIndicator extends Tag {
 		} else {
 			return null;
 		}
+	}
+
+	private void updateTargetingVisuals() {
+		if (action == null || !action.isActionInProgress()) {
+			clearTargetingVisuals();
+			return;
+		}
+		Char target = action.actionTarget();
+		if (!isValidTarget(target)) {
+			clearTargetingVisuals();
+			return;
+		}
+		if (visualTarget != target) {
+			crossM.remove();
+			visualTarget = target;
+		}
+		CharSprite sprite = target.sprite;
+		if (sprite != null && sprite.parent != null) {
+			sprite.parent.addToFront(crossM);
+			crossM.point(sprite.center(crossM));
+		}
+		addToFront(crossB);
+		crossB.visible = true;
+	}
+
+	private void clearTargetingVisuals() {
+		crossB.visible = false;
+		crossM.remove();
+		visualTarget = null;
+	}
+
+	private static boolean isValidTarget(Char target) {
+		return target != null && Actor.chars().contains(target) && target.isAlive()
+				&& target.alignment != Char.Alignment.ALLY && Dungeon.level != null
+				&& Dungeon.level.heroFOV != null && target.pos >= 0
+				&& target.pos < Dungeon.level.heroFOV.length && Dungeon.level.heroFOV[target.pos];
 	}
 
 	@Override
@@ -348,6 +404,10 @@ public class ActionIndicator extends Tag {
 		default boolean isActionInProgress() { return false; }
 
 		default boolean canHandleClickWhileInProgress() { return false; }
+
+		default Char actionTarget() { return null; }
+
+		default int actionTargetCell() { return -1; }
 	}
 
 }

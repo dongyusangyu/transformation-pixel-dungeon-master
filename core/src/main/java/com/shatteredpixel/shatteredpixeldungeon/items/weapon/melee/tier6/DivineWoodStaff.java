@@ -16,22 +16,33 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Pushing;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.BronzeWatch;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WeaponSpecialAction;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.Door;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator1;
 import com.shatteredpixel.shatteredpixeldungeon.ui.AttackIndicator;
+import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.Game;
+import com.watabou.noosa.BitmapText;
+import com.watabou.noosa.Image;
+import com.watabou.noosa.Visual;
+import com.watabou.utils.Bundle;
 import com.watabou.utils.Callback;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
@@ -39,21 +50,21 @@ import com.watabou.utils.Random;
 import java.util.ArrayList;
 
 /**
- * Tier-six Jianmu-core staff.  Its normal attacks may reach any currently
- * visible enemy, while the Duelist technique targets an explored enemy and
- * ejects it from the surrounding space.
+ * Tier-six Jianmu-core staff. Casting prepares extra reach for one normal
+ * attack; the Duelist technique independently attacks an explored enemy.
  */
-public class DivineWoodStaff extends MeleeWeapon {
+public class DivineWoodStaff extends MeleeWeapon implements WeaponSpecialAction {
 
 	public static final int TIER = 6;
 	public static final float ACCURACY = 1f;
 	public static final float DELAY = 1f;
 	public static final int RANGE = 2;
+	public static final String AC_CAST = "CAST";
 	private static final int ABILITY_CHARGE_COST = 1;
 
 	private transient boolean abilityMaxDamage;
 	private transient Cast activeCast;
-	private transient int normalAttackDistance = -1;
+	private transient int displayedRange = -1;
 
 	{
 		image = EXItemSpriteSheet.DIVINE_WOOD_STAFF;
@@ -75,13 +86,120 @@ public class DivineWoodStaff extends MeleeWeapon {
 		return 35 + 7 * Math.max(0, level);
 	}
 
-	/** The delay multiplier for a normal attack at the given Chebyshev distance. */
-	static float attackDelayForDistance(int distance) {
-		return attackDelayForDistance(distance, RANGE);
+	@Override
+	public void activate(Char owner) {
+		super.activate(owner);
+		if (owner instanceof Hero) WoodPower.sync((Hero) owner);
 	}
 
-	static float attackDelayForDistance(int distance, int reach) {
-		return 1f + Math.max(0, distance - reach);
+	@Override
+	public String specialActionId() {
+		return AC_CAST;
+	}
+
+	@Override
+	public boolean specialActionAvailable(Hero hero) {
+		if (hero == null || !hero.isAlive() || activeCast != null) return false;
+		int range = accumulatedRange(hero);
+		if (displayedRange != range) {
+			displayedRange = range;
+			ActionIndicator1.refresh();
+		}
+		return true;
+	}
+
+	@Override
+	public ArrayList<String> actions(Hero hero) {
+		ArrayList<String> actions = super.actions(hero);
+		if (hero != null && hero.belongings.weapon() == this && specialActionAvailable(hero)) {
+			actions.add(AC_CAST);
+		}
+		return actions;
+	}
+
+	@Override
+	public String actionName(String action, Hero hero) {
+		return AC_CAST.equals(action) ? Messages.get(this, "cast_name") : super.actionName(action, hero);
+	}
+
+	@Override
+	public Visual secondaryVisual() {
+		Hero hero = Dungeon.hero;
+		BitmapText range = new BitmapText(PixelScene.pixelFont);
+		range.text(Integer.toString(hero == null ? RANGE : accumulatedRange(hero)));
+		range.hardlight(rangeColor(Dungeon.hero == null ? RANGE : accumulatedRange(Dungeon.hero)));
+		range.measure();
+		return range;
+	}
+
+	@Override
+	public int indicatorColor() {
+		return 0x91E159;
+	}
+
+	private static int rangeColor(int range) {
+		return range < 5 ? 0x00FF00 : range < 10 ? 0xFF8000 : 0xFF0000;
+	}
+
+	@Override
+	public void execute(Hero hero, String action) {
+		if (!AC_CAST.equals(action)) {
+			super.execute(hero, action);
+			return;
+		}
+		usesTargeting = false;
+		if (hero == null || !hero.ready || hero.belongings.weapon() != this
+				|| !specialActionAvailable(hero)) return;
+		if (!hasEnoughStrength(hero)) {
+			GLog.w(Messages.get(WeaponSpecialAction.class, "insufficient_strength"));
+			return;
+		}
+		super.execute(hero, action);
+		WoodPower power = Buff.affect(hero, WoodPower.class);
+		if (power.target != hero) return;
+		if (power.extraDistance >= WoodPower.MAX_EXTRA_DISTANCE) {
+			power.charge(this);
+			GLog.w(Messages.get(this, "growth_max"));
+		} else {
+			power.charge(this);
+			GLog.i(Messages.get(this, "growth"));
+		}
+		// Preparation is a separate paid action, never a query of Hero.attackDelay().
+		hero.busy();
+		hero.spendConstant(Actor.TICK);
+		try {
+			final CharSprite sprite = hero.sprite;
+			if (sprite != null && sprite.parent != null) {
+				// The cosmetic callback must not complete a later hero action.
+				sprite.operate(hero.pos, sprite::finishOperateAnimation);
+			}
+		} finally {
+			hero.next();
+			BuffIndicator.refreshHero();
+			ActionIndicator1.refresh();
+		}
+	}
+
+	private WoodPower power(Hero hero) {
+		WoodPower power = hero.buff(WoodPower.class);
+		return hero.belongings.weapon() == this && power != null && power.source == this ? power : null;
+	}
+
+	private int accumulatedRange(Hero hero) {
+		WoodPower power = power(hero);
+		return super.reachFactor(hero) + (power == null ? 0 : power.extraDistance);
+	}
+
+	private boolean usesPower(Hero hero) {
+		return hero.belongings.attackingWeapon() == this && hero.belongings.abilityWeapon == null
+				&& activeCast == null && !hero.isCheckingAbilityRange()
+				&& !RingOfForce.fightingUnarmed(hero) && power(hero) != null;
+	}
+
+	@Override
+	public int reachFactor(Char owner) {
+		return owner instanceof Hero && usesPower((Hero) owner)
+				? accumulatedRange((Hero) owner) : super.reachFactor(owner);
 	}
 
 	@Override
@@ -92,9 +210,12 @@ public class DivineWoodStaff extends MeleeWeapon {
 	@Override
 	public boolean canReach(Char owner, int target, int extraReach) {
 		if (Dungeon.level == null || target < 0 || target >= Dungeon.level.length()) return false;
-		if (!(owner instanceof Hero)) return super.canReach(owner, target, extraReach);
+		if (!(owner instanceof Hero) || !usesPower((Hero) owner)) {
+			return super.canReach(owner, target, extraReach);
+		}
 		if (owner.pos == target || Dungeon.level.heroFOV == null
-				|| !Dungeon.level.heroFOV[target]) return false;
+				|| !Dungeon.level.heroFOV[target]
+				|| Dungeon.level.distance(owner.pos, target) > reachFactor(owner) + extraReach) return false;
 		Char enemy = Actor.findChar(target);
 		return enemy != null && enemy.isAlive() && enemy.invisible == 0 && isHostile(enemy, (Hero) owner);
 	}
@@ -107,42 +228,16 @@ public class DivineWoodStaff extends MeleeWeapon {
 	}
 
 	@Override
-	public void beforeHeroAttack(Hero hero, Char target) {
-		if (activeCast == null && hero.isResolvingAttackAction() && target != null
-				&& hero.belongings.thrownWeapon == null) {
-			normalAttackDistance = Dungeon.level.distance(hero.pos, target.pos);
+	public void afterHeroAttack(Hero hero, Char target, boolean hit) {
+		if (target != null && hero.isResolvingAttackAction() && usesPower(hero)) {
+			power(hero).detach();
 		}
-	}
-
-	@Override
-	public void afterHeroAttackDelayResolved(Hero hero) {
-		normalAttackDistance = -1;
 	}
 
 	@Override
 	public boolean guaranteesHit(Hero hero, Char target) {
 		return activeCast != null && !activeCast.finished
 				&& activeCast.hero == hero && activeCast.target == target;
-	}
-
-	/* Normal attacks use the existing HeroAction.Attack flow, not a projectile action. */
-	private boolean currentMeleeAttack(Hero hero) {
-		return hero.belongings.attackingWeapon() == this && hero.belongings.thrownWeapon == null;
-	}
-
-	@Override
-	public float delayFactor(Char owner) {
-		float delay = super.delayFactor(owner);
-		if (activeCast == null && owner instanceof Hero && currentMeleeAttack((Hero) owner)) {
-			Hero hero = (Hero) owner;
-			Char target = hero.enemy();
-			if (Dungeon.level != null && (normalAttackDistance >= 0 || target != null)) {
-				int distance = normalAttackDistance >= 0 ? normalAttackDistance
-						: Dungeon.level.distance(owner.pos, target.pos);
-				return delay * attackDelayForDistance(distance, reachFactor(owner));
-			}
-		}
-		return delay;
 	}
 
 	@Override
@@ -286,7 +381,6 @@ public class DivineWoodStaff extends MeleeWeapon {
 		cast.finished = true;
 		abilityMaxDamage = false;
 		activeCast = null;
-		normalAttackDistance = -1;
 		// Clear the ability weapon and all local state before waking the actor scheduler.
 		try {
 			Invisibility.dispel();
@@ -335,6 +429,89 @@ public class DivineWoodStaff extends MeleeWeapon {
 			result.add(cell);
 		}
 		return result;
+	}
+
+	public static class WoodPower extends FlavourBuff {
+		public static final int MAX_EXTRA_DISTANCE = 15;
+		public static final float DURATION = 3f;
+		private static final String EXTRA_DISTANCE = "extra_distance";
+		private static final String INITIAL_DURATION = "initial_duration";
+		private int extraDistance;
+		private float initialDuration = DURATION;
+		private transient DivineWoodStaff source;
+
+		{
+			type = buffType.POSITIVE;
+		}
+
+		private void charge(DivineWoodStaff staff) {
+			if (source != null && source != staff) extraDistance = 0;
+			source = staff;
+			extraDistance = Math.min(MAX_EXTRA_DISTANCE, extraDistance + 1);
+			initialDuration = BronzeWatch.adjustDuration(target, DURATION) * target.resist(getClass());
+			timeToNow();
+			spend(initialDuration);
+		}
+
+		public static void sync(Hero hero) {
+			if (hero == null || hero.belongings == null) return;
+			WoodPower power = hero.buff(WoodPower.class);
+			if (power == null) return;
+			if (!(hero.belongings.weapon instanceof DivineWoodStaff)) {
+				power.detach();
+			} else if (power.source == null) {
+				// Buffs are restored before belongings; bind after the main hand is loaded.
+				power.source = (DivineWoodStaff) hero.belongings.weapon;
+			} else if (power.source != hero.belongings.weapon) {
+				power.detach();
+			}
+			ActionIndicator1.refresh();
+		}
+
+		@Override
+		public int icon() {
+			return BuffIndicator.DIVINEWOOD;
+		}
+
+		@Override
+		public void tintIcon(Image icon) {
+			int range = source != null && target instanceof Hero
+					? source.accumulatedRange((Hero) target) : RANGE + extraDistance;
+			icon.hardlight(rangeColor(range));
+		}
+
+		@Override
+		public float iconFadePercent() {
+			return Math.max(0f, Math.min(1f, 1f - visualcooldown() / initialDuration));
+		}
+
+		@Override
+		public String desc() {
+			return Messages.get(this, "desc", extraDistance, dispTurns());
+		}
+
+		@Override
+		public void detach() {
+			if (target != null) super.detach();
+			BuffIndicator.refreshHero();
+			ActionIndicator1.refresh();
+		}
+
+		@Override
+		public void storeInBundle(Bundle bundle) {
+			super.storeInBundle(bundle);
+			bundle.put(EXTRA_DISTANCE, extraDistance);
+			bundle.put(INITIAL_DURATION, initialDuration);
+		}
+
+		@Override
+		public void restoreFromBundle(Bundle bundle) {
+			super.restoreFromBundle(bundle);
+			extraDistance = Math.max(0, Math.min(MAX_EXTRA_DISTANCE, bundle.getInt(EXTRA_DISTANCE)));
+			initialDuration = bundle.getFloat(INITIAL_DURATION);
+			if (!(initialDuration > 0f) || Float.isInfinite(initialDuration)) initialDuration = DURATION;
+			source = null;
+		}
 	}
 
 	private static final class Cast {

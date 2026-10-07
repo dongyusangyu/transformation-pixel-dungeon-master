@@ -21,6 +21,20 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.levels;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal;
+import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ImpSprite;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
+import com.watabou.noosa.Game;
+import com.watabou.utils.Callback;
+import java.util.ArrayList;
+
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
@@ -131,6 +145,64 @@ public class CityLevel extends RegularLevel {
 		super.createMobs();
 	}
 	
+	@Override
+	public boolean activateTransition(Hero hero, LevelTransition transition) {
+		if (transition.type == LevelTransition.Type.BRANCH_EXIT && transition.destBranch == VaultLevel.BRANCH) {
+
+			if ( Imp.Quest.isOld() || Imp.Quest.isCompleted() || !Imp.Quest.given()
+					|| hero.buff(AscensionChallenge.class) != null
+					|| hero.buff(LostInventory.class) != null){
+				return false;
+			}
+
+			Game.runOnRenderThread(new Callback() {
+				@Override
+				public void call() {
+					GameScene.show( new WndOptions( new ImpSprite(),
+							Messages.titleCase(Messages.get(Imp.class, "name")),
+							Messages.get(Imp.class, "enter_text"),
+							Messages.get(Imp.class, "enter_yes"),
+							Messages.get(Imp.class, "enter_no")){
+						@Override
+						protected void onSelect(int index) {
+							if (index == 0){
+
+								Imp.Quest.mirrorPackageChoice = com.shatteredpixel.shatteredpixeldungeon.Statistics.vaultMirrorPackageChoice();
+
+								EscapeCrystal crystal = hero.belongings.getItem(EscapeCrystal.class);
+								if (crystal == null) {
+									crystal = new EscapeCrystal();
+								} else {
+									crystal.detachAll(Dungeon.hero.belongings.backpack);
+								}
+								if (crystal.storedItems == null){
+									crystal.storeHeroBelongings(Dungeon.hero);
+								}
+								crystal.collect();
+								EscapeCrystal.resetHeroForVault(hero);
+								hero.belongings.armor = new ClothArmor();
+								hero.belongings.armor.identify(false);
+								hero.belongings.armor.activate(hero);
+								hero.updateHT(false);
+								hero.HP = hero.HT;
+								CityLevel.super.activateTransition(hero, transition);
+							}
+						}
+					} );
+				}
+			});
+			return false;
+
+		} else {
+			return super.activateTransition(hero, transition);
+		}
+	}
+
+	@Override
+	protected ArrayList<Room> initRooms() {
+		return Imp.Quest.spawnRoom(super.initRooms());
+	}
+
 	@Override
 	public String tileName( int tile ) {
 		switch (tile) {

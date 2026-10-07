@@ -268,6 +268,7 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 		protected boolean act() {
 			//fire a charged attack instead of any other action, as long as it is possible to do so
 			if (targetingPos != -1 && state == HUNTING){
+				TargetedCell.clear(this);
 				//account for bolt hitting walls, in case position suddenly changed
 				targetingPos = new Ballistica( pos, targetingPos, Ballistica.STOP_SOLID | Ballistica.STOP_TARGET ).collisionPos;
 				if (sprite != null && (sprite.visible || Dungeon.level.heroFOV[targetingPos])) {
@@ -280,6 +281,7 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 			} else {
 
 				if (state != HUNTING){
+					TargetedCell.clear(this);
 					targetingPos = -1;
 				}
 
@@ -315,15 +317,17 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 
 				if (!candidates.isEmpty()){
 					targetingPos = Random.element(candidates);
+					float warningDelay = GameMath.gate(attackDelay(),
+							(int)Math.ceil(Dungeon.hero.cooldown()), 3*attackDelay());
 
 					for (int i : PathFinder.NEIGHBOURS9){
 						if (!Dungeon.level.solid[targetingPos + i]) {
-							sprite.parent.addToBack(new TargetedCell(targetingPos + i, 0xFF0000));
+							sprite.parent.addToBack(new TargetedCell(targetingPos + i, 0xFF0000, warningDelay).ownedBy(this));
 						}
 					}
 
 					GLog.n(Messages.get(this, "charging"));
-					spend(GameMath.gate(attackDelay(), (int)Math.ceil(Dungeon.hero.cooldown()), 3*attackDelay()));
+					spend(warningDelay);
 					Dungeon.hero.interrupt();
 					return true;
 				} else {
@@ -348,6 +352,7 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 		@Override
 		protected void zap() {
 			if (targetingPos != -1) {
+				TargetedCell.clear(this);
 				spend(1f);
 
 				Invisibility.dispel(this);

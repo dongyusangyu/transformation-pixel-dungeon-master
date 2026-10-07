@@ -32,7 +32,7 @@ public class Eldritch extends Weapon.Enchantment {
         }
 
         int level = Math.max(0, weapon.buffedLvl());
-        float procChance = (level + 1f) / (level + 5f) * procChanceMultiplier(attacker);
+        float procChance = baseProcChance(level) * procChanceMultiplier(attacker);
         if (procChance(procChance)) {
             float powerMulti = Math.max(1f, procChance);
             for (Char ch : Actor.chars()) {
@@ -56,6 +56,11 @@ public class Eldritch extends Weapon.Enchantment {
         }
         return damage;
     }
+
+	public static float baseProcChance(int level) {
+		level = Math.max(0, level);
+		return (level + 1f) / (level + 4f);
+	}
 
     private static boolean canSeeAttack(Char witness, Char attacker, Char defender) {
         if (witness.fieldOfView == null || attacker.pos < 0 || defender.pos < 0

@@ -27,6 +27,8 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
+
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
@@ -55,7 +57,7 @@ import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 
-public class Burning extends Buff implements Hero.Doom {
+public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 	
 	private static final float DURATION = 8f;
 	
@@ -150,7 +152,7 @@ public class Burning extends Buff implements Hero.Doom {
 				if(hero.pointsNegative(Talent.BONE_FIRE)==2){
 					chance *= 2;
 				}
-				if (Random.Int(3) < chance){
+				if (Random.Int(3) < chance && !VaultLevel.isActive()){
 					burnIncrement = 0;
 
 					ArrayList<Item> burnable = new ArrayList<>();
@@ -220,6 +222,29 @@ public class Burning extends Buff implements Hero.Doom {
 		}
 		
 		return true;
+	}
+
+	@Override
+	public Buff.DamageEvent[] totalDamage() {
+		int ticks = (int)Math.ceil(left / TICK);
+		if (Dungeon.level != null && target != null && Dungeon.level.water[target.pos] && !target.flying) ticks = Math.min(1, ticks);
+		return Buff.repeatDamage(nextTurnDamage(), ticks);
+	}
+
+	@Override
+	public Buff.DamageEvent[] nextTurnDamage() {
+		if (target == null || !target.isAlive() || left <= 0 || target.isImmune(getClass())) {
+			return new Buff.DamageEvent[0];
+		}
+		if (acted && Dungeon.level != null && target.pos >= 0
+				&& target.pos < Dungeon.level.length()
+				&& Dungeon.level.water[target.pos] && !target.flying) {
+			return new Buff.DamageEvent[0];
+		}
+		int maxDamage = 3 + Dungeon.scalingDepth() / 4;
+		float expectedDamage = (1 + maxDamage) / 2f;
+		return new Buff.DamageEvent[]{new Buff.DamageEvent(
+				expectedDamage, this, DamageTag.PHYSICAL, DamageTag.FIRE)};
 	}
 	
 	public void reignite( Char ch ) {

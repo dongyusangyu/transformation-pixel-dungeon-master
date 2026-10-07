@@ -37,6 +37,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.Trinket;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -47,6 +48,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BadgesGrid;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BadgesList;
@@ -512,6 +514,9 @@ public class WndRanking extends WndTabbed {
 			super();
 
 			Belongings stuff = Dungeon.hero.belongings;
+			EscapeCrystal crystal = stuff.getItem(EscapeCrystal.class);
+			boolean storedInventory = crystal != null && crystal.storedItems != null
+					&& crystal.storedItems.contains(EscapeCrystal.BELONGINGS);
 			if (stuff.weapon != null) {
 				addItem( stuff.weapon );
 			}
@@ -526,6 +531,15 @@ public class WndRanking extends WndTabbed {
 			}
 			if (stuff.ring != null) {
 				addItem( stuff.ring );
+			}
+			if (storedInventory) {
+				IconButton savedItems = new IconButton(new ItemSprite(crystal)) {
+					@Override protected void onClick() {
+						Game.scene().add(new WndStoredVaultItems(crystal));
+					}
+				};
+				savedItems.setRect(WIDTH - 18, 2, 16, 16);
+				add(savedItems);
 			}
 
 			pos = 0;
@@ -553,10 +567,32 @@ public class WndRanking extends WndTabbed {
 
 		private void addItem( Item item ) {
 			ItemButton slot = new ItemButton( item );
-			slot.setRect( 0, pos, width, ItemButton.HEIGHT );
+			EscapeCrystal crystal = Dungeon.hero.belongings.getItem(EscapeCrystal.class);
+			boolean reserveButton = pos == 0 && crystal != null && crystal.storedItems != null;
+			slot.setRect( 0, pos, reserveButton ? WIDTH - 18 : width, ItemButton.HEIGHT );
 			add( slot );
 
 			pos += slot.height() + 1;
+		}
+	}
+
+	private class WndStoredVaultItems extends Window {
+		WndStoredVaultItems(EscapeCrystal crystal) {
+			RenderedTextBlock title = PixelScene.renderTextBlock(7);
+			title.text(Messages.get(WndRanking.class, "stored_items"));
+			title.maxWidth(128); title.hardlight(TITLE_COLOR); add(title);
+			ScrollingListPane list = new ScrollingListPane(); add(list);
+			list.setRect(0, title.bottom() + 4, 128, 120);
+			for (Item item : Belongings.itemsFromBundle(crystal.storedItems.getBundle(EscapeCrystal.BELONGINGS))) {
+				list.addItem(new ScrollingListPane.ListItem(new ItemSprite(item), Messages.titleCase(item.title())) {
+					@Override public boolean onClick(float x, float y) {
+						if (!inside(x, y)) return false;
+						Game.scene().add(new WndInfoItem(item));
+						return true;
+					}
+				});
+			}
+			resize(128, (int)list.bottom());
 		}
 	}
 
@@ -681,7 +717,7 @@ public class WndRanking extends WndTabbed {
 						super.onClick();
 						if (fromHeroHall) {
 							ShatteredPixelDungeon.scene().addToFront(new WndOptions(
-									new ItemSprite(ItemSpriteSheet.CROWN, null),
+									new ItemSprite(EXItemSpriteSheet.HERO_HALL),
 									Messages.get(StatsTab.class, "remove_title"),
 									Messages.get(StatsTab.class, "remove_desc"),
 									Messages.get(StatsTab.class, "remove_confirm"),
@@ -707,7 +743,7 @@ public class WndRanking extends WndTabbed {
 						}
 					}
 				};
-				heroHall.icon(new ItemSprite(ItemSpriteSheet.CROWN, null));
+				heroHall.icon(new ItemSprite(EXItemSpriteSheet.HERO_HALL));
 				heroHall.setRect(0, title.bottom() + 12, WIDTH, 18);
 				if (!fromHeroHall && Rankings.INSTANCE.isInHeroHall(record)) {
 					heroHall.text(Messages.get(StatsTab.class, "in_hero_hall"));

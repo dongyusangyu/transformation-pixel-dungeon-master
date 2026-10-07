@@ -35,6 +35,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
+
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
@@ -100,8 +103,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.RedEnvelope;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Necronomicon;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotion;
@@ -116,6 +121,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAggression;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ExoticCrystals;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Lucky;
@@ -137,6 +143,7 @@ import com.watabou.utils.BArray;
 import com.watabou.utils.Bundlable;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.PathFinder;
+import com.watabou.utils.PointF;
 import com.watabou.utils.Random;
 import com.watabou.utils.Reflection;
 
@@ -207,6 +214,11 @@ public abstract class Mob extends Char {
 	private static final String MAX_LVL	= "max_lvl";
 
 	private static final String ENEMY_ID	= "enemy_id";
+	private static final String USING_STEALTH = "using_stealth";
+	private static final String INVEST_TURNS = "invest_turns";
+	private static final String WANDER_POSITIONS = "wander_positions";
+	private static final String WANDER_POS_IDX = "wander_pos_idx";
+	private static final String STEALTH_PREV_POS = "stealth_prev_pos";
 	
 	@Override
 	public void storeInBundle( Bundle bundle ) {
@@ -217,6 +229,8 @@ public abstract class Mob extends Char {
 			bundle.put( STATE, Sleeping.TAG );
 		} else if (state == WANDERING) {
 			bundle.put( STATE, Wandering.TAG );
+		} else if (state == INVESTIGATING) {
+			bundle.put( STATE, Investigating.TAG );
 		} else if (state == HUNTING) {
 			bundle.put( STATE, Hunting.TAG );
 		} else if (state == FLEEING) {
@@ -231,6 +245,16 @@ public abstract class Mob extends Char {
 		if (enemy != null) {
 			bundle.put(ENEMY_ID, enemy.id() );
 		}
+
+		if (usingStealthGamePlay) {
+			bundle.put(USING_STEALTH, true);
+			bundle.put(INVEST_TURNS, investigatingTurns);
+			bundle.put(STEALTH_PREV_POS, stealthPreviousPos);
+			if (wanderPositions != null) {
+				bundle.put(WANDER_POSITIONS, wanderPositions);
+				bundle.put(WANDER_POS_IDX, wanderPosIdx);
+			}
+		}
 	}
 
     public Char enemy(){
@@ -242,11 +266,22 @@ public abstract class Mob extends Char {
 		
 		super.restoreFromBundle( bundle );
 
+		if (bundle.getBoolean(USING_STEALTH)) {
+			activateStealthGameplayBehaviour();
+			investigatingTurns = Math.max(0, bundle.getInt(INVEST_TURNS));
+			stealthPreviousPos = bundle.contains(STEALTH_PREV_POS) ? bundle.getInt(STEALTH_PREV_POS) : -1;
+			if (bundle.contains(WANDER_POSITIONS)) {
+				setupStealthGameplayWanderPositions(bundle.getIntArray(WANDER_POSITIONS), bundle.getInt(WANDER_POS_IDX));
+			}
+		}
+
 		String state = bundle.getString( STATE );
 		if (state.equals( Sleeping.TAG )) {
 			this.state = SLEEPING;
 		} else if (state.equals( Wandering.TAG )) {
 			this.state = WANDERING;
+		} else if (state.equals( Investigating.TAG )) {
+			this.state = INVESTIGATING;
 		} else if (state.equals( Hunting.TAG )) {
 			this.state = HUNTING;
 		} else if (state.equals( Fleeing.TAG )) {
@@ -299,6 +334,7 @@ public abstract class Mob extends Char {
 		} else {
 			sprite.hideAlert();
 			sprite.hideLost();
+			if (usingStealthGamePlay) sprite.hideInvestigate();
 		}
 		
 		if (paralysed > 0) {
@@ -1113,6 +1149,14 @@ public abstract class Mob extends Char {
 					currentHero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(exp), FloatingText.EXPERIENCE);
 				}
 				hero.earnExp(exp, getClass());
+				if (exp == 0 && VaultLevel.isActive()) {
+					//Round upward by one float step so five kills reach exactly one level of ID.
+					float progress = Math.nextUp(0.2f);
+					Item ring = hero.belongings.ring();
+					if (ring != null) ring.onHeroGainExp(progress, hero);
+					Item misc = hero.belongings.misc();
+					if (misc instanceof Ring) misc.onHeroGainExp(progress, hero);
+				}
 
 				if (hero.subClass.is(HeroSubClass.MONK)){
 					Buff.affect(hero, MonkEnergy.class).gainEnergy(this);
@@ -1271,6 +1315,20 @@ public abstract class Mob extends Char {
 		}
 
 
+	}
+
+	/** Removes a mob through base lifecycle cleanup, bypassing subclass reward hooks. */
+	@Override
+	protected void destroyForRewardFreeDeath() {
+		super.destroy();
+		if (Dungeon.level != null) Dungeon.level.mobs.remove(this);
+
+		Hero currentHero = hero;
+		if (currentHero != null && currentHero.buff(MindVision.class) != null
+				&& Dungeon.level != null) {
+			Dungeon.observe();
+			GameScene.updateFog(pos, 2);
+		}
 	}
 
 	public float lootChance(){
@@ -1857,6 +1915,220 @@ public abstract class Mob extends Char {
 	}
 
 
+	// *** Alternative investigating, wandering, and sleeping behaviour for stealth gameplay ***
+	// Currently exclusively used in the dwarven vault
+
+	//swaps AI logic for stealth gameplay.
+	// This is persisted over save/load, mobs with custom AI logic may need to override this
+	public void activateStealthGameplayBehaviour(){
+		if (!usingStealthGamePlay) {
+			usingStealthGamePlay = true;
+			AiState oldInvestigate = INVESTIGATING;
+			INVESTIGATING = new StealthGameplayInvestigating();
+			if (state == oldInvestigate) {
+				state = INVESTIGATING;
+			}
+
+			AiState oldWander = WANDERING;
+			WANDERING = new StealthGameplayWandering();
+			if (state == oldWander) {
+				state = WANDERING;
+			}
+
+			AiState oldSleep = SLEEPING;
+			SLEEPING = new StealthGameplaySleeping();
+			if (state == oldSleep){
+				state = SLEEPING;
+			}
+		}
+	}
+
+	private boolean usingStealthGamePlay;
+	private int stealthPreviousPos = -1;
+
+	/** Retained for upstream content that uses the original spelling. */
+	public void activateSteathGameplayBehaviour() {
+		activateStealthGameplayBehaviour();
+	}
+
+	@Override
+	public void move(int step, boolean travelling) {
+		int oldPos = pos;
+		super.move(step, travelling);
+		if (usingStealthGamePlay) {
+			stealthPreviousPos = travelling && oldPos != pos && Dungeon.level.adjacent(oldPos, pos) ? oldPos : -1;
+			if (travelling && oldPos != pos && sprite != null && !sprite.visible
+					&& Dungeon.hero != null && Dungeon.level.distance(pos, Dungeon.hero.pos) <= 6) {
+				int color = state == HUNTING ? 0xFF0000 : state == INVESTIGATING ? 0xFF8800 : 0xFFFFFF;
+				WandOfBlastWave.BlastWave.blast(pos, 1f, color);
+			}
+		}
+	}
+
+	static float stealthAngleDifference(float first, float second) {
+		float difference = Math.abs((first - second) % 360f);
+		return Math.min(difference, 360f - difference);
+	}
+
+	//detection chance is lower on the first turn of investigating
+	private int investigatingTurns;
+
+	protected class StealthGameplayInvestigating extends Investigating {
+
+		@Override
+		public boolean act(boolean enemyInFOV, boolean justAlerted) {
+			if (enemyInFOV){
+				investigatingTurns++;
+			} else {
+				investigatingTurns = 0;
+			}
+			return super.act(enemyInFOV, justAlerted);
+		}
+
+		@Override
+		//chance is 1 in (distance/2 + stealth) at base (classic wandering), but reduced if enemy was only just seen
+		protected float detectionChance( Char enemy ){
+			float chance = 1 / (distance( enemy ) / 2f + enemy.stealth());
+			if (investigatingTurns == 1 && chance <= 1){
+				chance = Math.max(0, chance - 0.33f);
+			}
+			return chance;
+		}
+	}
+
+	public void setupStealthGameplayWanderPositions(int[] wanderPositions, int startingIdx){
+		this.wanderPositions = wanderPositions == null || wanderPositions.length == 0
+				? new int[]{pos} : wanderPositions.clone();
+		wanderPosIdx = Math.floorMod(startingIdx, this.wanderPositions.length);
+	}
+
+	//in stealth gameplay mobs wander to more consistent pre-determined locations
+	private int wanderPosIdx = 0;
+	private int[] wanderPositions;
+
+	protected class StealthGameplayWandering extends Wandering {
+
+		@Override
+		public boolean act(boolean enemyInFOV, boolean justAlerted) {
+			return super.act(enemyInFOV, justAlerted);
+		}
+
+		@Override
+		protected float detectionChance( Char enemy ){
+			//defaults to 1 in (distance + stealth) (classic sleeping detection)
+			if (!Dungeon.level.adjacent(pos, stealthPreviousPos)){
+				return 1 / (distance( enemy ) + enemy.stealth());
+			}
+
+			float movementDir = PointF.angle(Dungeon.level.cellToPoint(stealthPreviousPos), Dungeon.level.cellToPoint(pos))/PointF.G2R;;
+			float enemyDir = PointF.angle(Dungeon.level.cellToPoint(pos), Dungeon.level.cellToPoint(enemy.pos))/PointF.G2R;
+			//classic wandering detection if enemy is touching a 75 degree cone of vision and within 6 tiles
+			if (stealthAngleDifference(enemyDir, movementDir) <= 37.5f && Dungeon.level.distance(pos, enemy.pos) <= 6){
+				return 1 / (distance( enemy ) / 2f + enemy.stealth());
+			//classic sleeping (i.e. default) detection if enemy is touching a 150 degree vision cone
+			} else if (stealthAngleDifference(enemyDir, movementDir) <= 75f){
+				return 1 / (distance( enemy ) + enemy.stealth());
+			//otherwise uses very low chance detection (1/8 at 2 tiles, 0% at 3+)
+			} else {
+				float chance = 1 / (float)Math.pow((distance( enemy ) + enemy.stealth()), 3);
+				if (chance < 0.1f){
+					return 0;
+				} else {
+					return chance;
+				}
+			}
+		}
+
+		@Override
+		protected boolean noticeEnemy() {
+			enemySeen = true;
+			target = enemy.pos;
+			alerted = false;
+			state = INVESTIGATING;
+			investigatingTurns = 0;
+			if (sprite != null) sprite.showInvestigate();
+			spend(TICK);
+			//hero must know if they are detected
+			if (Dungeon.hero != null && !Dungeon.level.heroFOV[pos]){
+				Buff.affect(Dungeon.hero, TalismanOfForesight.CharAwareness.class, 1f).charID = id();
+			}
+			return true;
+		}
+
+		@Override
+		protected int randomDestination() {
+			//stay still by default if given no other wandering behaviour
+			if (wanderPositions == null){
+				wanderPositions = new int[1];
+				wanderPositions[0] = pos;
+			}
+
+			int wanderPos = wanderPositions[wanderPosIdx];
+			if (wanderPos == pos) {
+				if (wanderPositions.length > 1) {
+					wanderPosIdx++;
+					if (wanderPosIdx == wanderPositions.length) {
+						wanderPosIdx = 0;
+					}
+					wanderPos = wanderPositions[wanderPosIdx];
+				} else {
+					//reset this, representing the mob looking around in place
+					stealthPreviousPos = pos;
+					if (sprite != null) sprite.idle();
+				}
+			}
+			return wanderPos;
+		}
+	}
+
+	protected class StealthGameplaySleeping extends Sleeping {
+
+		@Override
+		public boolean act(boolean enemyInFOV, boolean justAlerted) {
+			//stay still by default if given no other wandering behaviour
+			if (wanderPositions == null){
+				wanderPositions = new int[1];
+				wanderPositions[0] = pos;
+			}
+			return super.act(enemyInFOV, justAlerted);
+		}
+
+		protected void awaken(boolean enemyInFOV) {
+			if (!enemyInFOV) {
+				enemySeen = false;
+				state = WANDERING;
+				target = ((Wandering)WANDERING).randomDestination();
+				spend(TIME_TO_WAKE_UP);
+				return;
+			}
+			enemySeen = true;
+			target = enemy.pos;
+			spend(TIME_TO_WAKE_UP);
+			{
+				alerted = false;
+				state = INVESTIGATING;
+				investigatingTurns = 0;
+				if (sprite != null) sprite.showInvestigate();
+				//hero must know if they are detected
+				if (Dungeon.hero != null && !Dungeon.level.heroFOV[pos]){
+					Buff.affect(Dungeon.hero, TalismanOfForesight.CharAwareness.class, 1f).charID = id();
+				}
+			}
+		}
+
+		//chance is 1 in (distance + stealth)^2
+		//set to 0 if below 10% (usually happens at 4+ distance)
+		@Override
+		protected float detectionChance( Char enemy ){
+			float chance = 1 / (float)Math.pow((distance( enemy ) + enemy.stealth()), 2);
+			if (chance < 0.1f){
+				return 0;
+			} else {
+				return chance;
+			}
+		}
+	}
+
 	private static ArrayList<Mob> heldAllies = new ArrayList<>();
 	private static final String HELD_ALLIES = "held_allies";
 
@@ -1874,6 +2146,38 @@ public abstract class Mob extends Char {
 
 	public static void holdAllies( Level level ){
 		holdAllies(level, Dungeon.hero.pos);
+	}
+
+	public static void holdAlliesForTransition(Level level, int destinationBranch) {
+		if (destinationBranch != Dungeon.branch && destinationBranch == VaultLevel.BRANCH) {
+			clearHeldAllies();
+			Stasis.releaseHeldAllyForVault(Dungeon.hero);
+			return;
+		}
+		if (level instanceof VaultLevel && destinationBranch != Dungeon.branch) {
+			clearHeldAllies();
+			Stasis.releaseHeldAllyForVault(Dungeon.hero);
+			for (Mob mob : level.mobs.toArray(new Mob[0])) {
+				if (mob.alignment != Alignment.ALLY
+						|| !(mob instanceof DriedRose.GhostHero)) continue;
+				boolean preservedRose = false;
+				for (Item item : Dungeon.hero.belongings) {
+					if (item instanceof DriedRose && ((DriedRose) item).ownsGhost(mob)) {
+						preservedRose = true;
+						break;
+					}
+				}
+				if (Imp.Quest.pendingReward instanceof DriedRose
+						&& ((DriedRose) Imp.Quest.pendingReward).ownsGhost(mob)) preservedRose = true;
+				if (preservedRose) {
+					((DirectableAlly) mob).clearDefensingPos();
+					level.mobs.remove(mob);
+					heldAllies.add(mob);
+				}
+			}
+			return;
+		}
+		holdAllies(level);
 	}
 
 	public static void holdAllies( Level level, int holdFromPos ){

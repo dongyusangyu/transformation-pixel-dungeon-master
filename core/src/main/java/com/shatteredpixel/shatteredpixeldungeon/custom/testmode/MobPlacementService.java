@@ -167,6 +167,13 @@ final class MobPlacementService {
         if (failure != Failure.NONE) throw new PlacementException(failure, null);
 
         Mob mob = createPrepared(type, mode);
+        return placePrepared(mob, mode, cell, eliteOptions, false);
+    }
+
+    static Mob placePrepared(Mob mob, MobPlacementCatalog.SpawnMode mode,
+                             int cell, int eliteOptions, boolean miniBoss) {
+        Failure failure = validateTarget(cell, mode);
+        if (failure != Failure.NONE) throw new PlacementException(failure, null);
         try {
             mob.pos = cell;
             GameScene.add(mob);
@@ -176,7 +183,8 @@ final class MobPlacementService {
             }
             if (mode == MobPlacementCatalog.SpawnMode.STANDARD
                     || mode == MobPlacementCatalog.SpawnMode.TOWER_MOB) {
-                applyEliteOptions(mob, eliteOptions);
+                if (miniBoss) Buff.affect(mob, ChampionEnemy.RandomMiniBoss.class);
+                else applyEliteOptions(mob, eliteOptions);
             }
             ScrollOfTeleportation.appear(mob, cell);
             Dungeon.level.occupyCell(mob);

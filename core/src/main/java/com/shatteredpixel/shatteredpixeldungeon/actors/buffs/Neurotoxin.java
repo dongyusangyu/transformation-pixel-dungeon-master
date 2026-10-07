@@ -13,7 +13,7 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.Image;
 import com.watabou.utils.Bundle;
 
-public class Neurotoxin extends Buff implements Hero.Doom {
+public class Neurotoxin extends Buff implements Hero.Doom, Buff.TotalDamage {
 
 	public static final float DURATION = 4f;
 
@@ -105,6 +105,21 @@ public class Neurotoxin extends Buff implements Hero.Doom {
 			spend(TICK);
 		}
 		return true;
+	}
+
+	@Override
+	public Buff.DamageEvent[] totalDamage() {
+		return Buff.repeatDamage(nextTurnDamage(), (int)Math.ceil(remaining / TICK));
+	}
+
+	@Override
+	public Buff.DamageEvent[] nextTurnDamage() {
+		if (target == null || !target.isAlive() || remaining <= EPSILON || isToxinImmune(target)) {
+			return new Buff.DamageEvent[0];
+		}
+		return new Buff.DamageEvent[]{new Buff.DamageEvent(
+				damageForDepth(Dungeon.scalingDepth()), this,
+				DamageTag.PHYSICAL, DamageTag.TOXIC)};
 	}
 
 	private static boolean isToxinImmune(Char target) {

@@ -1,10 +1,12 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.blobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedBurning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedFlameDamage;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.CursedFlameParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
@@ -12,9 +14,10 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
 /** A persistent green fire, independent from ordinary Fire and Burning. */
-public class CursedFlame extends Blob {
+public class CursedFlame extends Blob implements Hero.Doom {
 
     /** Matches the lifetime ordinary fire assigns when it spreads to combustible terrain. */
     public static final int COMBUSTIBLE_TERRAIN_DURATION = 4;
@@ -100,4 +103,9 @@ public class CursedFlame extends Blob {
     }
 
     @Override public String tileDesc() { return Messages.get(this, "desc"); }
+
+    @Override public void onDeath() {
+        Badges.validateDeathFromFire();
+        if (Dungeon.fail(this)) GLog.n(Messages.get(this, "ondeath"));
+    }
 }

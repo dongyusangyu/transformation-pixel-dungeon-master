@@ -95,7 +95,9 @@ public class Holy_Grenade extends TargetedClericSpell {
                     Buff.affect(ch, GuidingLight.Illuminated.class);
                 }
             }else{
-                int damage =Random.Int(10 + 5*Math.min(Dungeon.hero.pointsInTalent(Talent.HOLY_GRENADE),2),20 + 10*Math.min(Dungeon.hero.pointsInTalent(Talent.HOLY_GRENADE),2));
+                int min = 10 + 5*Math.min(Dungeon.hero.pointsInTalent(Talent.HOLY_GRENADE),2);
+                int max = 20 + 10*Math.min(Dungeon.hero.pointsInTalent(Talent.HOLY_GRENADE),2) - 1;
+                int damage = Hero.heroDamageUniformIntRange(min, max);
                 damage = Bomb.damageWithBombTalents(hero, damage);
                 ch.damage(damage, new HolyBomb.HolyDamage(), DamageTag.MAGICAL);
                 Bomb.applyShockBomb(hero, ch);

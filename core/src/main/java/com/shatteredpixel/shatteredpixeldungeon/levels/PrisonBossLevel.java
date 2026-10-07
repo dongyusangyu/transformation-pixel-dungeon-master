@@ -949,11 +949,39 @@ public class PrisonBossLevel extends Level {
 		}
 		
 	}
+
+	private static int exitVisualCell(CustomTilemap visual, int tileX, int tileY) {
+		if (Dungeon.level == null) return -1;
+		int cell = visual.tileX + tileX + (visual.tileY + tileY) * Dungeon.level.width();
+		return cell >= 0 && cell < Dungeon.level.length() ? cell : -1;
+	}
+
+	private static String exitVisualName(CustomTilemap visual, int tileX, int tileY) {
+		int cell = exitVisualCell(visual, tileX, tileY);
+		if (cell < 0) return null;
+		int terrain = Dungeon.level.map[cell];
+		if (terrain == Terrain.WALL || terrain == Terrain.WALL_DECO) {
+			return Messages.get(PrisonLevel.class, "region_deco_name");
+		}
+		return Dungeon.level.tileName(terrain);
+	}
+
+	private static String exitVisualDesc(CustomTilemap visual, int tileX, int tileY) {
+		int cell = exitVisualCell(visual, tileX, tileY);
+		if (cell < 0) return null;
+		int terrain = Dungeon.level.map[cell];
+		if (terrain == Terrain.WALL || terrain == Terrain.WALL_DECO) {
+			return Messages.get(PrisonLevel.class, "region_deco_desc");
+		}
+		String description = Dungeon.level.tileDesc(terrain);
+		return description.isEmpty()
+				? Messages.get(PrisonLevel.class, "region_deco_desc") : description;
+	}
 	
 	public static class ExitVisual extends CustomTilemap {
 		
 		{
-			texture = Assets.Environment.PRISON_EXIT;
+			texture = Assets.Environment.PRISON_EXIT_SPD40;
 			
 			tileW = 14;
 			tileH = 11;
@@ -985,6 +1013,16 @@ public class PrisonBossLevel extends Level {
 			v.map(data, tileW);
 			return v;
 		}
+
+		@Override
+		public String name(int tileX, int tileY) {
+			return exitVisualName(this, tileX, tileY);
+		}
+
+		@Override
+		public String desc(int tileX, int tileY) {
+			return exitVisualDesc(this, tileX, tileY);
+		}
 		
 		@Override
 		public void restoreFromBundle(Bundle bundle) {
@@ -999,7 +1037,7 @@ public class PrisonBossLevel extends Level {
 	public static class ExitVisualWalls extends CustomTilemap {
 		
 		{
-			texture = Assets.Environment.PRISON_EXIT;
+			texture = Assets.Environment.PRISON_EXIT_SPD40;
 			
 			tileW = 14;
 			tileH = 22;
@@ -1041,6 +1079,16 @@ public class PrisonBossLevel extends Level {
 			}
 			v.map(data, tileW);
 			return v;
+		}
+
+		@Override
+		public String name(int tileX, int tileY) {
+			return exitVisualName(this, tileX, tileY);
+		}
+
+		@Override
+		public String desc(int tileX, int tileY) {
+			return exitVisualDesc(this, tileX, tileY);
 		}
 		
 		@Override

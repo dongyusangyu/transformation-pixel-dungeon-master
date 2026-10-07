@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
+import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.EarthParticle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
@@ -42,6 +43,14 @@ public class DelayedRockFall extends FlavourBuff {
 
 	private int[] rockPositions;
 	private ArrayList<Emitter> rockEmitters = new ArrayList<>();
+	private transient ArrayList<TargetedCell> rockWarnings = new ArrayList<>();
+
+	public static void restoreWarnings(Char owner) {
+		if (owner == null || owner.sprite == null || owner.sprite.parent == null) return;
+		for (DelayedRockFall pending : owner.buffs(DelayedRockFall.class)) {
+			pending.fx(true);
+		}
+	}
 
 	public void setRockPositions( List<Integer> rockPositions ) {
 		this.rockPositions = new int[rockPositions.size()];
@@ -49,11 +58,16 @@ public class DelayedRockFall extends FlavourBuff {
 			this.rockPositions[i] = rockPositions.get(i);
 		}
 
-		fx(true);
+		if (target != null && target.sprite != null && target.sprite.parent != null) fx(true);
 	}
 
 	@Override
 	public boolean act() {
+		if (rockPositions == null) {
+			detach();
+			return true;
+		}
+
 		for (int i : rockPositions){
 			CellEmitter.get( i ).start( Speck.factory( Speck.ROCK ), 0.07f, 10 );
 
@@ -80,20 +94,56 @@ public class DelayedRockFall extends FlavourBuff {
 		//do nothing by default
 	}
 
+	protected int warningColor() {
+		return 0;
+	}
+
+	private void clearWarnings() {
+		TargetedCell.clear(this);
+		if (rockWarnings == null) rockWarnings = new ArrayList<>();
+		for (TargetedCell warning : rockWarnings) {
+			if (warning != null) warning.killAndErase();
+		}
+		rockWarnings.clear();
+	}
+
+	private void stopEmitters() {
+		if (rockEmitters == null) rockEmitters = new ArrayList<>();
+		for (Emitter emitter : rockEmitters) {
+			if (emitter != null) emitter.on = false;
+		}
+		rockEmitters.clear();
+	}
+
 	@Override
 	public void fx(boolean on) {
-		if (on && rockPositions != null){
-			for (int i : this.rockPositions){
-				Emitter e = CellEmitter.get(i);
-				e.y -= DungeonTilemap.SIZE*0.2f;
-				e.height *= 0.4f;
-				e.pour(EarthParticle.FALLING, 0.1f);
-				rockEmitters.add(e);
+		if (!on) {
+			clearWarnings();
+			stopEmitters();
+			return;
+		}
+		if (rockPositions == null) return;
+
+		clearWarnings();
+		stopEmitters();
+		int color = warningColor();
+		if (color != 0 && target != null && target.sprite != null && target.sprite.parent != null) {
+			float warningUntil = Actor.now() + Math.max(TICK, cooldown());
+			for (int pos : rockPositions) {
+				TargetedCell warning = new TargetedCell(pos, color).ownedBy(this);
+				warning.time = warningUntil;
+				target.sprite.parent.add(warning);
+				rockWarnings.add(warning);
 			}
-		} else {
-			for (Emitter e : rockEmitters){
-				e.on = false;
-			}
+		}
+
+		for (int pos : rockPositions) {
+			Emitter emitter = CellEmitter.get(pos);
+			if (emitter == null) continue;
+			emitter.y -= DungeonTilemap.SIZE * 0.2f;
+			emitter.height *= 0.4f;
+			emitter.pour(EarthParticle.FALLING, 0.1f);
+			rockEmitters.add(emitter);
 		}
 	}
 
@@ -109,6 +159,8 @@ public class DelayedRockFall extends FlavourBuff {
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
 		rockPositions = bundle.getIntArray(POSITIONS);
+		rockEmitters = new ArrayList<>();
+		rockWarnings = new ArrayList<>();
 	}
 
 }

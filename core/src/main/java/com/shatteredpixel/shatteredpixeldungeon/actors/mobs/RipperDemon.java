@@ -112,7 +112,8 @@ public class RipperDemon extends Mob {
 
 	@Override
 	protected boolean act() {
-		if (state == WANDERING){
+		if (state != HUNTING && leapPos != -1){
+			TargetedCell.clear(this);
 			leapPos = -1;
 		}
 
@@ -141,6 +142,7 @@ public class RipperDemon extends Mob {
 		public boolean act( boolean enemyInFOV, boolean justAlerted ) {
 
 			if (leapPos != -1){
+				TargetedCell.clear(RipperDemon.this);
 
 				leapCooldown = Random.NormalIntRange(2, 4);
 
@@ -259,10 +261,11 @@ public class RipperDemon extends Mob {
 						//get ready to leap
 						leapPos = targetPos;
 						//don't want to overly punish players with slow move or attack speed
-						spend(GameMath.gate(attackDelay(), (int)Math.ceil(enemy.cooldown()), 3*attackDelay()));
+						float warningDelay = GameMath.gate(attackDelay(), (int)Math.ceil(enemy.cooldown()), 3*attackDelay());
+						spend(warningDelay);
 						if (Dungeon.level.heroFOV[pos] || Dungeon.level.heroFOV[leapPos]){
 							GLog.w(Messages.get(RipperDemon.this, "leap"));
-							sprite.parent.addToBack(new TargetedCell(leapPos, 0xFF0000));
+							sprite.parent.addToBack(new TargetedCell(leapPos, 0xFF0000, warningDelay).ownedBy(RipperDemon.this));
 							((RipperSprite)sprite).leapPrep( leapPos );
 							Dungeon.hero.interrupt();
 						}

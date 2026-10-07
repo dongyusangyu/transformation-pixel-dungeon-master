@@ -140,6 +140,7 @@ public class AuxiliaryCore extends MeleeWeapon {
 
 	public boolean canInfuse(Item item) {
 		if (item == null || item == this || !(item instanceof Weapon)
+				|| ((Weapon)item).augment == Weapon.Augment.MAGIC
 				|| !ScrollOfEnchantment.enchantable(item)) return false;
 		int targetTier;
 		if (item instanceof MeleeWeapon) {

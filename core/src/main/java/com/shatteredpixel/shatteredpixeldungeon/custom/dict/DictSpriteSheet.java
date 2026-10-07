@@ -26,6 +26,21 @@ public class DictSpriteSheet {
     
     public static Image miscImages(int sheet){
         switch (sheet){
+            case VAULT_RAT: return new Image(Assets.Sprites.RAT, 0, 0, 16, 15);
+            case VAULT_SKELETON: return new Image(Assets.Sprites.VAULT_SKELETON, 0, 16, 12, 16);
+            case VAULT_DM100: return new Image(Assets.Sprites.VAULT_DM100, 0, 14, 16, 14);
+            case VAULT_SHAMAN: return new Image(Assets.Sprites.VAULT_SHAMAN, 0, 45, 12, 15);
+            case VAULT_DM200: return new Image(Assets.Sprites.VAULT_DM200, 0, 36, 21, 18);
+            case VAULT_GHOUL: return new Image(Assets.Sprites.GHOUL, 0, 0, 12, 14);
+            case VAULT_GOLEM: return new Image(Assets.Sprites.GOLEM, 0, 0, 16, 16);
+            case VAULT_FIRE: return new Image(new com.shatteredpixel.shatteredpixeldungeon.sprites.ElementalSprite.Fire());
+            case VAULT_FROST: return new Image(new com.shatteredpixel.shatteredpixeldungeon.sprites.ElementalSprite.Frost());
+            case VAULT_SHOCK: return new Image(new com.shatteredpixel.shatteredpixeldungeon.sprites.ElementalSprite.Shock());
+            case VAULT_BOSS: return new Image(Assets.Sprites.VAULT_BOSS_ELEMENTAL, 0, 0, 31, 30);
+            case VAULT_SENTRY: return new Image(Assets.Sprites.SENTRY, 0, 0, 8, 15);
+            case VAULT_LASER: return new Image(Assets.Sprites.SENTRY, 8, 0, 8, 15);
+            case VAULT_MIRROR: return new Image(Assets.Sprites.VAULT_MIRROR, 0, 0, 16, 23);
+
             case AREA_SEWER:
                 return new Image(Assets.Environment.TILES_SEWERS, 16, 48, 16, 16);
             case AREA_PRISON:
@@ -51,6 +66,12 @@ public class DictSpriteSheet {
                 return new Image(Assets.Sprites.KING, 0, 0, 16, 16);
             case BOSS_CHAPTER5:
                 return new Image(Assets.Sprites.YOG, 0, 0, 20, 19);
+            case BOSS_WARRIOR:
+                return new Image(Assets.Sprites.WARRIORBOSS, 0, 0, 12, 15);
+            case BOSS_ROGUE:
+                return new Image(Assets.Sprites.ROGUEBOSS, 0, 0, 12, 15);
+            case BOSS_HUNTRESS:
+                return new Image(Assets.Sprites.HUNTRESSBOSS, 0, 0, 12, 15);
 
             case RAT:
                 return new Image(Assets.Sprites.RAT, 0, 0, 16, 15);
@@ -256,6 +277,8 @@ public class DictSpriteSheet {
                 return new Image(Assets.Sprites.MYRIAD_BLACK_SHADOW_OVERLAY, 0, 0, 16, 16);
             case TOWER_SWEEPER:
                 return new Image(Assets.Sprites.SWEEPER, 0, 0, 16, 16);
+            case TOWER_SWEEPER_TYRANT:
+                return new Image(Assets.Sprites.SWEEPER_TYRANT, 0, 0, 16, 16);
             case TOWER_TAPIR_CROCODILE:
                 return new Image(Assets.Sprites.TAPIR_CROCODILE, 0, 0, 16, 16);
             case TOWER_PESTILENCE_KNIGHT:
@@ -314,6 +337,9 @@ public class DictSpriteSheet {
     public static final int BOSS_CHAPTER3   = 102 + 10000;
     public static final int BOSS_CHAPTER4   = 103 + 10000;
     public static final int BOSS_CHAPTER5   = 104 + 10000;
+    public static final int BOSS_WARRIOR    = 105 + 10000;
+    public static final int BOSS_ROGUE      = 106 + 10000;
+    public static final int BOSS_HUNTRESS   = 107 + 10000;
 
     public static final int RAT             = 200 + 10000;
     public static final int ALBINO          = 201 + 10000;
@@ -415,6 +441,7 @@ public class DictSpriteSheet {
     public static final int TOWER_TAPIR_CROCODILE           = 923 + 10000;
     public static final int TOWER_HUNGER_KNIGHT             = 924 + 10000;
     public static final int TOWER_SWEEPER                   = 925 + 10000;
+    public static final int TOWER_SWEEPER_TYRANT            = 926 + 10000;
 
     public static final int SAD_GHOST       = 800 + 10000;
     public static final int WAND_MAKER      = 801 + 10000;
@@ -440,5 +467,20 @@ public class DictSpriteSheet {
     public static final int BUFF_GLYPH_5   = 4005 + 10000;
     public static final int BUFF_ENCH_5   = 4006 + 10000;
     public static final int BUFF_REASON   = 4007 + 10000;
+    public static final int VAULT_RAT = 16000;
+    public static final int VAULT_SKELETON = 16001;
+    public static final int VAULT_DM100 = 16002;
+    public static final int VAULT_SHAMAN = 16003;
+    public static final int VAULT_DM200 = 16004;
+    public static final int VAULT_GHOUL = 16005;
+    public static final int VAULT_GOLEM = 16006;
+    public static final int VAULT_FIRE = 16007;
+    public static final int VAULT_FROST = 16008;
+    public static final int VAULT_SHOCK = 16009;
+    public static final int VAULT_BOSS = 16010;
+    public static final int VAULT_SENTRY = 16011;
+    public static final int VAULT_LASER = 16012;
+    public static final int VAULT_MIRROR = 16013;
+
     public static final int RANDOM_MODE   = -1;
 }

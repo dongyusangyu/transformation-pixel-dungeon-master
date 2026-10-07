@@ -698,20 +698,18 @@ public class MeleeWeapon extends Weapon {
 
 	@Override
 	public int value() {
-		int price = 20 * tier;
-		if (hasGoodEnchant()) {
-			price *= 1.5;
-		}
+		long price = 20L * tier;
 		if (cursedKnown && (cursed || hasCurseEnchant())) {
 			price /= 2;
 		}
 		if (levelKnown && level() > 0) {
-			price *= (level() + 1);
+			long multiplier = level() + 1L;
+			price = price > Long.MAX_VALUE / multiplier ? Long.MAX_VALUE : price * multiplier;
 		}
 		if (price < 1) {
 			price = 1;
 		}
-		return price;
+		return enchantmentValueBonus(price);
 	}
 
 	public static class Charger extends Buff implements ActionIndicator.Action {

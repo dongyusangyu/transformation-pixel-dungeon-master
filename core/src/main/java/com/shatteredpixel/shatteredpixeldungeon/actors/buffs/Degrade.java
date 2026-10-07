@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightDegradeLease;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 
 public class Degrade extends FlavourBuff {
@@ -34,6 +35,34 @@ public class Degrade extends FlavourBuff {
 	{
 		type = buffType.NEGATIVE;
 		announced = true;
+	}
+
+	@Override
+	protected void spend(float time) {
+		float before = cooldown();
+		super.spend(time);
+		reportExternalDuration(before);
+	}
+
+	@Override
+	protected void postpone(float time) {
+		float before = cooldown();
+		super.postpone(time);
+		reportExternalDuration(before);
+	}
+
+	/** Extends the owned encounter effect without recording it as an outside debuff. */
+	public void postponeUnadjusted(float duration) {
+		super.postpone(duration);
+	}
+
+	private void reportExternalDuration(float before) {
+		if (target instanceof Hero) {
+			float added = Math.max(0f, cooldown() - before);
+			if (added > 0f) {
+				HungerKnightDegradeLease.recordExternalDuration((Hero) target, added, cooldown());
+			}
+		}
 	}
 
 	@Override

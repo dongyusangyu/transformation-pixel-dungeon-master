@@ -27,6 +27,8 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
+
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
@@ -141,7 +143,7 @@ public class DriedRose extends Artifact {
 		if (ghostID != 0){
 			actions.add(AC_DIRECT);
 		}
-		if (isIdentified() && !cursed){
+		if (isIdentified() && !cursed && !VaultLevel.isActive()){
 			actions.add(AC_OUTFIT);
 		}
 		
@@ -389,6 +391,44 @@ public class DriedRose extends Artifact {
 		ghostID = 0;
 	}
 
+	/** Keep the already summoned ghost alive while its rose is in the vault snapshot. */
+	public void suspendGhostForVault() {
+		GhostHero existing = vaultGhost();
+		if (existing != null) {
+			existing.rose = this;
+			existing.vaultRoseSuspended = true;
+		}
+	}
+
+	/** The equipment snapshot restores a new rose instance, so the ghost must follow it. */
+	public void reconnectGhostAfterVault() {
+		GhostHero existing = vaultGhost();
+		if (existing != null) {
+			ghost = existing;
+			ghostID = existing.id();
+			existing.rose = this;
+			existing.vaultRoseSuspended = false;
+			existing.updateRose();
+		}
+	}
+
+	private GhostHero vaultGhost() {
+		if (ghostID <= 0) return null;
+		if (Dungeon.level != null && Dungeon.level.mobs != null) {
+			for (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob : Dungeon.level.mobs) {
+				if (mob instanceof GhostHero && mob.id() == ghostID) return (GhostHero) mob;
+			}
+		}
+		Char held = com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis.getStasisAlly();
+		if (held instanceof GhostHero && held.id() == ghostID) return (GhostHero) held;
+		Actor active = Actor.findById(ghostID);
+		return active instanceof GhostHero ? (GhostHero) active : null;
+	}
+
+	public boolean ownsGhost(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob) {
+		return mob instanceof GhostHero && ghostID > 0 && mob.id() == ghostID;
+	}
+
 	private static final String TALKEDTO =      "talkedto";
 	private static final String FIRSTSUMMON =   "firstsummon";
 	private static final String GHOSTID =       "ghostID";
@@ -581,6 +621,24 @@ public class DriedRose extends Artifact {
 		}
 		
 		private DriedRose rose = null;
+		private boolean vaultRoseSuspended;
+
+		private static final String VAULT_ROSE_SUSPENDED = "vault_rose_suspended";
+		private static final String VAULT_ROSE = "vault_rose";
+
+		@Override
+		public void storeInBundle(Bundle bundle) {
+			super.storeInBundle(bundle);
+			bundle.put(VAULT_ROSE_SUSPENDED, vaultRoseSuspended);
+			if (vaultRoseSuspended && rose != null) bundle.put(VAULT_ROSE, rose);
+		}
+
+		@Override
+		public void restoreFromBundle(Bundle bundle) {
+			super.restoreFromBundle(bundle);
+			vaultRoseSuspended = bundle.getBoolean(VAULT_ROSE_SUSPENDED);
+			if (vaultRoseSuspended && bundle.contains(VAULT_ROSE)) rose = (DriedRose) bundle.get(VAULT_ROSE);
+		}
 		
 		public GhostHero(){
 			super();
@@ -644,8 +702,8 @@ public class DriedRose extends Artifact {
 		@Override
 		protected boolean act() {
 			updateRose();
-			if (rose == null
-					|| !rose.isEquipped(Dungeon.hero)
+			if (!(vaultRoseSuspended && VaultLevel.isActive())
+					&& (rose == null || !rose.isEquipped(Dungeon.hero))
 					|| Dungeon.hero.buff(MagicImmune.class) != null){
 				damage(1, new NoRoseDamage());
 			}
@@ -815,6 +873,18 @@ public class DriedRose extends Artifact {
 				rose.ghostID = -1;
 			}
 			super.destroy();
+		}
+
+		@Override
+		public void destroyWithoutRewards() {
+			updateRose();
+			if (rose != null) {
+				rose.ghost = null;
+				rose.charge = 0;
+				rose.partialCharge = 0;
+				rose.ghostID = -1;
+			}
+			super.destroyWithoutRewards();
 		}
 		
 		public void sayAppeared(){

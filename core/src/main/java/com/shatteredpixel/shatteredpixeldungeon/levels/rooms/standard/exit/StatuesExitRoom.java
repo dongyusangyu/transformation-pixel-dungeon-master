@@ -26,7 +26,9 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StatuesRoom;
-import com.watabou.utils.PathFinder;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.EnvironmentVisualProfile;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.custom.Carpet;
 import com.watabou.utils.Point;
 
 public class StatuesExitRoom extends StatuesRoom {
@@ -46,19 +48,27 @@ public class StatuesExitRoom extends StatuesRoom {
 		super.paint(level);
 
 		int exit = level.pointToCell(center());
+		boolean cityCarpet = EnvironmentVisualProfile.usesSpdCityCarpet(level.tilesTex());
 
-		if (width() <= 10 && height()<= 10){
-			Painter.fill(level, this, 3, Terrain.EMPTY_SP);
-		}
-
-		for (int i : PathFinder.NEIGHBOURS8){
-			if (level.map[exit + i] != Terrain.STATUE_SP) {
-				Painter.set(level, exit + i, Terrain.EMPTY_SP);
-			}
-		}
+		clearStairSurroundings(level, exit);
 
 		Painter.set( level, exit, Terrain.EXIT );
 		level.transitions.add(new LevelTransition(level, exit, LevelTransition.Type.REGULAR_EXIT));
+
+		if (cityCarpet) {
+			Point c = level.cellToPoint(exit);
+			for (CustomTilemap visual : level.customTiles) {
+				if (visual instanceof Carpet && c.x >= visual.tileX && c.y >= visual.tileY
+						&& c.x < visual.tileX + visual.tileW && c.y < visual.tileY + visual.tileH) {
+					((Carpet) visual).overrideTile(exit, level, Carpet.SKIP);
+					return;
+				}
+			}
+			Carpet carpet = new Carpet();
+			carpet.setRect(c.x-1, c.y-1, 3, 3);
+			carpet.overrideTile(exit, level, Carpet.SKIP);
+			level.customTiles.add(0, carpet);
+		}
 
 	}
 

@@ -21,6 +21,7 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.tiles;
 
+import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.watabou.noosa.Image;
@@ -41,7 +42,10 @@ public class DungeonTerrainTilemap extends DungeonTilemap {
 	@Override
 	protected int getTileVisual(int pos, int tile, boolean flat) {
 		int visual = DungeonTileSheet.directVisuals.get(tile, -1);
-		if (visual != -1) return DungeonTileSheet.getVisualWithAlts(visual, pos);
+		if (visual != -1) {
+			visual = mineFloorVisual(visual, pos, map, mapWidth, Dungeon.level.tilesTex());
+			return DungeonTileSheet.getVisualWithAlts(visual, pos);
+		}
 
 		if (tile == Terrain.WATER) {
 			return DungeonTileSheet.stitchWaterTile(
@@ -103,6 +107,21 @@ public class DungeonTerrainTilemap extends DungeonTilemap {
 					pos);
 		}
 
+	}
+
+	/** Heavier floor marks only belong beside boulders in the gnoll mine atlas. */
+	static int mineFloorVisual(int visual, int pos, int[] terrain, int width, String texture) {
+		if (visual != DungeonTileSheet.FLOOR_DECO
+				|| !Assets.Environment.TILES_CAVES_GNOLL.equals(texture)) return visual;
+		int x = pos % width;
+		int y = pos / width;
+		if ((x > 0 && terrain[pos - 1] == Terrain.MINE_BOULDER)
+				|| (x + 1 < width && terrain[pos + 1] == Terrain.MINE_BOULDER)
+				|| (y > 0 && terrain[pos - width] == Terrain.MINE_BOULDER)
+				|| (pos + width < terrain.length && terrain[pos + width] == Terrain.MINE_BOULDER)) {
+			return DungeonTileSheet.MINE_FLOOR_DECO_HEAVY;
+		}
+		return visual;
 	}
 
 	public static Image tile(int pos, int tile ) {

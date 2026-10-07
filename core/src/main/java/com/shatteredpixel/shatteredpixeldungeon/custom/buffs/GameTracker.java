@@ -89,7 +89,8 @@ public class GameTracker extends Buff {
                     appendDesc(Wandmaker.Quest.wand2, info, "QUEST_REWARD");
                 }
                 if(m instanceof Imp){
-                    appendDesc(Imp.Quest.reward, info, "QUEST_REWARD");
+                    if (Imp.Quest.isOld()) appendDesc(Imp.Quest.reward, info, "QUEST_REWARD");
+                    else for (Item reward : Imp.Quest.rewardOptions) appendDesc(reward, info, "QUEST_REWARD");
                 }
             }
             allItemInfo += info.toString();

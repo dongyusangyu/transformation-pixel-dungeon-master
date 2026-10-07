@@ -35,10 +35,10 @@ public class EternalReproduction extends Buff {
 	public String desc() {
 		StringBuilder details = new StringBuilder();
 		for (EternalDebuffSnapshot snapshot : snapshots) {
-			if (details.length() > 0) details.append("、");
+			if (details.length() > 0) details.append("\n");
 			Class<?> type = Reflection.forName(snapshot.className);
 			String name = type == null ? snapshot.className : Messages.get(type, "name");
-			details.append(name).append("（").append(snapshot.storedTurns).append("回合）");
+			details.append(Messages.get(this, "stored_effect", name, snapshot.storedTurns));
 		}
 		return Messages.get(this, "desc", snapshotCount(), details.toString());
 	}

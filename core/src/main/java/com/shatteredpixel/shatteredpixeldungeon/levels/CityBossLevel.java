@@ -50,6 +50,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.BossHealthBar;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Group;
+import com.watabou.noosa.Image;
 import com.watabou.noosa.Tilemap;
 import com.watabou.noosa.audio.Music;
 import com.watabou.noosa.tweeners.AlphaTweener;
@@ -123,20 +124,55 @@ public class CityBossLevel extends Level {
 	}
 
 	private static final String IMP_SHOP = "imp_shop";
+	private static final String ENVIRONMENT_VERSION = "city_environment_version";
 
 	@Override
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle( bundle );
 		bundle.put( IMP_SHOP, impShop );
+		bundle.put(ENVIRONMENT_VERSION, 1);
 	}
 
 	@Override
 	public void restoreFromBundle( Bundle bundle ) {
 		super.restoreFromBundle( bundle );
 		impShop = (ImpShopRoom) bundle.get( IMP_SHOP );
-		if (map[topDoor] != Terrain.LOCKED_DOOR && Imp.Quest.isCompleted() && !impShop.shopSpawned()){
+		if (bundle.getInt(ENVIRONMENT_VERSION) < 1) restoreEnvironment();
+		if (map[topDoor] != Terrain.LOCKED_DOOR && Imp.Quest.earnedShop() && !impShop.shopSpawned()){
 			spawnShop();
 		}
+	}
+
+	private void restoreEnvironment() {
+		if (width() != WIDTH || height() != HEIGHT) return;
+		Point center = arena.center();
+		for (int y = center.y - 1; y <= center.y + 1; y++) {
+			for (int x = center.x - 1; x <= center.x + 1; x++) {
+				int cell = x + y * width();
+				if (map[cell] == Terrain.EMPTY_SP) map[cell] = Terrain.CUSTOM_DECO_EMPTY;
+			}
+		}
+		for (int y = entry.top + 1; y < entry.top + 7; y++) {
+			int cell = center.x + y * width();
+			if (map[cell] == Terrain.EMPTY_SP) map[cell] = Terrain.CUSTOM_DECO_EMPTY;
+		}
+		for (int y = center.y + 2; y < center.y + 6; y++) {
+			int cell = center.x + y * width();
+			boolean erased = false;
+			for (CustomTilemap visual : customTiles) {
+				if (visual instanceof CustomGroundVisuals && visual.isTileErased(center.x, y)) erased = true;
+			}
+			if (!erased && (map[cell] == Terrain.EMPTY || map[cell] == Terrain.EMPTY_DECO
+					|| map[cell] == Terrain.EMPTY_SP || map[cell] == Terrain.WATER)) {
+				map[cell] = Terrain.CUSTOM_DECO_EMPTY;
+			}
+		}
+		if (customTerrain.stream().noneMatch(visual -> visual instanceof CustomTerrainVisuals)) {
+			CustomTilemap visual = new CustomTerrainVisuals();
+			visual.setRect(0, 0, width(), height());
+			customTerrain.add(visual);
+		}
+		buildFlagMaps();
 	}
 
 	@Override
@@ -160,7 +196,7 @@ public class CityBossLevel extends Level {
 		Painter.fill(this, c.x-1, c.y-2, 3, 1, Terrain.STATUE);
 		Painter.fill(this, c.x-1, c.y, 3, 1, Terrain.STATUE);
 		Painter.fill(this, c.x-1, c.y+2, 3, 1, Terrain.STATUE);
-		Painter.fill(this, c.x, entry.top+1, 1, 6, Terrain.EMPTY_SP);
+		Painter.fill(this, c.x, entry.top+1, 1, 6, Terrain.CUSTOM_DECO_EMPTY);
 
 		Painter.set(this, c.x, entry.top, Terrain.DOOR);
 
@@ -171,7 +207,7 @@ public class CityBossLevel extends Level {
 		//DK's throne room
 		Painter.fillDiamond(this, arena, 1, Terrain.EMPTY);
 
-		Painter.fill(this, arena, 5, Terrain.EMPTY_SP);
+		Painter.fill(this, arena, 5, Terrain.CUSTOM_DECO_EMPTY);
 		Painter.fill(this, arena, 6, Terrain.CUSTOM_DECO);
 
 		c = arena.center();
@@ -184,6 +220,7 @@ public class CityBossLevel extends Level {
 		Painter.set(this, pedestals[1], Terrain.PEDESTAL);
 		Painter.set(this, pedestals[2], Terrain.PEDESTAL);
 		Painter.set(this, pedestals[3], Terrain.PEDESTAL);
+		Painter.fill(this, c.x, c.y+2, 1, 4, Terrain.CUSTOM_DECO_EMPTY);
 
 		Painter.set(this, c.x, arena.top, Terrain.LOCKED_DOOR);
 
@@ -224,6 +261,10 @@ public class CityBossLevel extends Level {
 		CustomTilemap customVisuals = new CustomGroundVisuals();
 		customVisuals.setRect(0, 0, width(), height());
 		customTiles.add(customVisuals);
+
+		customVisuals = new CustomTerrainVisuals();
+		customVisuals.setRect(0, 0, width(), height());
+		customTerrain.add(customVisuals);
 
 		customVisuals = new CustomWallVisuals();
 		customVisuals.setRect(0, 0, width(), height());
@@ -427,7 +468,7 @@ public class CityBossLevel extends Level {
 
 		set( topDoor, Terrain.DOOR );
 		GameScene.updateMap( topDoor );
-		if (Imp.Quest.isCompleted()) {
+		if (Imp.Quest.earnedShop()) {
 			spawnShop();
 		}
 		Dungeon.observe();
@@ -522,6 +563,7 @@ public class CityBossLevel extends Level {
 			case Terrain.WALL_DECO:
 			case Terrain.EMPTY_DECO:
 				return Messages.get(CityLevel.class, "deco_desc");
+			case Terrain.CUSTOM_DECO_EMPTY:
 			case Terrain.EMPTY_SP:
 				return Messages.get(CityLevel.class, "sp_desc");
 			case Terrain.STATUE:
@@ -554,7 +596,7 @@ public class CityBossLevel extends Level {
 	public static class CustomGroundVisuals extends CustomTilemap {
 
 		{
-			texture = Assets.Environment.CITY_BOSS;
+			texture = Assets.Environment.CITY_BOSS_SPD40;
 			tileW = 15;
 			tileH = 48;
 		}
@@ -564,9 +606,17 @@ public class CityBossLevel extends Level {
 		@Override
 		public Tilemap create() {
 			Tilemap v = super.create();
-			int[] data = new int[tileW*tileH];
+			refreshDerivedTiles(buildData(Dungeon.level.map));
+			return v;
+		}
 
-			int[] map = Dungeon.level.map;
+		@Override
+		public void onTerrainEdited(Level level, int cell) {
+			refreshDerivedTiles(buildData(level.map));
+		}
+
+		int[] buildData(int[] map) {
+			int[] data = new int[tileW*tileH];
 
 			int stairsTop = -1;
 
@@ -631,11 +681,13 @@ public class CityBossLevel extends Level {
 			}
 
 			//custom for stairs
-			for (int i = 0; i < STAIR_ROWS; i++){
-				for (int j = 0; j < 7; j++){
-					data[stairsTop+j] = (i+4)*8 + j;
+			if (stairsTop >= 0) {
+				for (int i = 0; i < STAIR_ROWS; i++){
+					for (int j = 0; j < 7; j++){
+						data[stairsTop+j] = (i+4)*8 + j;
+					}
+					stairsTop += tileW;
 				}
-				stairsTop += tileW;
 			}
 
 			//lower part: statues, pedestals, and carpets
@@ -645,34 +697,20 @@ public class CityBossLevel extends Level {
 				if (map[i] == Terrain.PEDESTAL){
 					data[i] = 13*8 + 4;
 
-				//statues that should face left instead of right
-				} else if (map[i] == Terrain.STATUE && i%tileW > 7) {
-					data[i] = 15 * 8 + 4;
+				} else if (map[i] == Terrain.STATUE) {
+					data[i] = statueTile(map, tileW, i);
 
-				//carpet tiles
-				} else if (map[i] == Terrain.EMPTY_SP) {
-					//top row of DK's throne
-					if (map[i + 1] == Terrain.EMPTY_SP && map[i + tileW] == Terrain.EMPTY_SP) {
-						data[i] = 13 * 8 + 1;
-						data[++i] = 13 * 8 + 2;
-						data[++i] = 13 * 8 + 3;
-
-					//mid row of DK's throne
-					}else if (map[i + 1] == Terrain.CUSTOM_DECO) {
-						data[i] = 14 * 8 + 1;
-						data[++i] = 14 * 8 + 2;
-						data[++i] = 14 * 8 + 3;
-
-					//bottom row of DK's throne
-					} else if (map[i+1] == Terrain.EMPTY_SP && map[i-tileW] == Terrain.EMPTY_SP){
-						data[i] = 15*8 + 1;
-						data[++i] = 15*8 + 2;
-						data[++i] = 15*8 + 3;
-
-					//otherwise entrance carpet
-					} else if (map[i-tileW] != Terrain.EMPTY_SP){
+				// Each throne tile is derived from its own terrain, so edits cannot paint over a neighbour.
+				} else if (map[i] == Terrain.CUSTOM_DECO_EMPTY || map[i] == Terrain.EMPTY_SP
+						|| (i == throne && map[i] == Terrain.CUSTOM_DECO)) {
+					int dx = i % tileW - arena.center().x;
+					int dy = i / tileW - arena.center().y;
+					if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
+						data[i] = (14 + dy) * 8 + 2 + dx;
+					} else if ((map[i-tileW] != Terrain.CUSTOM_DECO_EMPTY && map[i-tileW] != Terrain.EMPTY_SP)
+							|| map[i-2*tileW] == Terrain.CUSTOM_DECO) {
 						data[i] = 13*8 + 0;
-					} else if (map[i+tileW] != Terrain.EMPTY_SP){
+					} else if (i + tileW >= map.length || (map[i+tileW] != Terrain.CUSTOM_DECO_EMPTY && map[i+tileW] != Terrain.EMPTY_SP)){
 						data[i] = 15*8 + 0;
 					} else {
 						data[i] = 14*8 + 0;
@@ -684,8 +722,7 @@ public class CityBossLevel extends Level {
 				}
 			}
 
-			v.map( data, tileW );
-			return v;
+			return data;
 		}
 
 		@Override
@@ -704,6 +741,9 @@ public class CityBossLevel extends Level {
 					return Messages.get(CityBossLevel.class, "throne_name");
 				} else if (Dungeon.level.map[cell] == Terrain.PEDESTAL){
 					return Messages.get(CityBossLevel.class, "summoning_name");
+				} else if (Dungeon.level.map[cell] == Terrain.CUSTOM_DECO_EMPTY
+						|| Dungeon.level.map[cell] == Terrain.EMPTY_SP) {
+					return Messages.get(Level.class, "floor_name");
 				}
 			}
 
@@ -722,6 +762,9 @@ public class CityBossLevel extends Level {
 					return Messages.get(HallsLevel.class, "statue_desc");
 				} else if (Dungeon.level.map[cell] == Terrain.EMPTY_DECO){
 					return "";
+				} else if (Dungeon.level.map[cell] == Terrain.CUSTOM_DECO_EMPTY
+						|| Dungeon.level.map[cell] == Terrain.EMPTY_SP) {
+					return Messages.get(CityLevel.class, "sp_desc");
 				}
 
 			//DK arena tiles
@@ -737,9 +780,67 @@ public class CityBossLevel extends Level {
 		}
 	}
 
+	private static int statueTile(int[] map, int width, int cell) {
+		if (map[cell] != Terrain.STATUE) return -1;
+		if (cell < width * 22) return 15 * 8 + 5;
+		if (cell < width * 32) {
+			boolean second = cell % width > 0 && map[cell - 1] == Terrain.STATUE;
+			return (cell % width > 7 ? (second ? 11 : 10) : (second ? 9 : 8)) * 8 + 7;
+		}
+		return cell % width > 7 ? 15 * 8 + 4 : -1;
+	}
+
+	/** Covers the regional statue detail with the boss layer's statues and their carpets. */
+	public static class CustomTerrainVisuals extends CustomTilemap {
+
+		{
+			texture = Assets.Environment.CITY_BOSS_SPD40;
+			tileW = 15;
+			tileH = 48;
+		}
+
+		static int curtainTile(int[] map, int width, int cell) {
+			if (cell < width*22 || cell >= width*32) return -1;
+			if (map[cell] == Terrain.WALL_DECO && map[cell+width] != Terrain.WALL) {
+				return 6*8 + 7;
+			}
+			if ((map[cell] == Terrain.EMPTY || map[cell] == Terrain.EMPTY_DECO)
+					&& map[cell-width] == Terrain.WALL_DECO) {
+				return 7*8 + 7;
+			}
+			return -1;
+		}
+
+		@Override
+		public Tilemap create() {
+			Tilemap v = super.create();
+			refreshDerivedTiles(buildData(Dungeon.level.map));
+			return v;
+		}
+
+		@Override
+		public void onTerrainEdited(Level level, int cell) {
+			refreshDerivedTiles(buildData(level.map));
+		}
+
+		int[] buildData(int[] map) {
+			int[] data = new int[tileW*tileH];
+			for (int i = 0; i < data.length; i++) {
+				data[i] = map[i] == Terrain.STATUE ? statueTile(map, tileW, i) : curtainTile(map, tileW, i);
+			}
+			return data;
+		}
+
+		@Override
+		public Image image(int tileX, int tileY) {
+			// Inspection and water protection belong to the matching ground visual.
+			return null;
+		}
+	}
+
 	public static class CustomWallVisuals extends CustomTilemap {
 		{
-			texture = Assets.Environment.CITY_BOSS;
+			texture = Assets.Environment.CITY_BOSS_SPD40;
 			tileW = 15;
 			tileH = 48;
 		}
@@ -747,9 +848,17 @@ public class CityBossLevel extends Level {
 		@Override
 		public Tilemap create() {
 			Tilemap v = super.create();
-			int[] data = new int[tileW*tileH];
+			refreshDerivedTiles(buildData(Dungeon.level.map));
+			return v;
+		}
 
-			int[] map = Dungeon.level.map;
+		@Override
+		public void onTerrainEdited(Level level, int cell) {
+			refreshDerivedTiles(buildData(level.map));
+		}
+
+		int[] buildData(int[] map) {
+			int[] data = new int[tileW*tileH];
 
 			int shadowTop = -1;
 
@@ -779,21 +888,22 @@ public class CityBossLevel extends Level {
 			}
 
 			//custom shadow  for stairs
-			for (int i = 0; i < 8; i++){
-				if (i < 4){
-					data[shadowTop] = i*8 + 0;
-					data[shadowTop+1] = data[shadowTop+2] = data[shadowTop+3] = data[shadowTop+4] =
-							data[shadowTop+5] = data[shadowTop+6] = i*8 + 1;
-					data[shadowTop+7] = i*8 + 2;
-				} else {
-					int j = i - 4;
-					data[shadowTop] = j*8 + 3;
-					data[shadowTop+1] = data[shadowTop+2] = data[shadowTop+3] = data[shadowTop+4] =
-							data[shadowTop+5] = data[shadowTop+6] = j*8 + 4;
-					data[shadowTop+7] = j*8 + 5;
+			if (shadowTop >= 0) {
+				for (int i = 0; i < 8; i++){
+					if (i < 4){
+						data[shadowTop] = i*8 + 0;
+						data[shadowTop+1] = data[shadowTop+2] = data[shadowTop+3] = data[shadowTop+4] =
+								data[shadowTop+5] = data[shadowTop+6] = i*8 + 1;
+						data[shadowTop+7] = i*8 + 2;
+					} else {
+						int j = i - 4;
+						data[shadowTop] = j*8 + 3;
+						data[shadowTop+1] = data[shadowTop+2] = data[shadowTop+3] = data[shadowTop+4] =
+								data[shadowTop+5] = data[shadowTop+6] = j*8 + 4;
+						data[shadowTop+7] = j*8 + 5;
+					}
+					shadowTop += tileW;
 				}
-
-				shadowTop += tileW;
 			}
 
 			//lower part. Statues and DK's throne
@@ -810,8 +920,7 @@ public class CityBossLevel extends Level {
 				data[i] = -1;
 			}
 
-			v.map( data, tileW );
-			return v;
+			return data;
 		}
 	}
 }

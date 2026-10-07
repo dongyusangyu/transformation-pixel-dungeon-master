@@ -120,6 +120,7 @@ public class DwarfKing extends Mob {
 
 	private int phase = 1;
 	private int summonsMade = 0;
+	private boolean deathCleanupStarted;
 
 	private float summonCooldown = 0;
 	private float abilityCooldown = 0;
@@ -400,10 +401,25 @@ public class DwarfKing extends Mob {
 		}
 	}
 
+	boolean beginDeathCleanup() {
+		if (deathCleanupStarted) return false;
+		deathCleanupStarted = true;
+		return true;
+	}
+
+	static boolean isActiveSubjectForCleanup(Mob mob) {
+		return mob != null
+				&& mob.isAlive()
+				&& Char.hasProp(mob, BOSS_MINION)
+				&& Actor.findById(mob.id()) == mob;
+	}
+
 	private HashSet<Mob> getSubjects(){
 		HashSet<Mob> subjects = new HashSet<>();
-		for (Mob m : Dungeon.level.mobs){
-			if (m.alignment == alignment && (m instanceof Ghoul || m instanceof Monk || m instanceof Warlock || m instanceof Golem)){
+		if (Dungeon.level == null) return subjects;
+		for (Mob m : Dungeon.level.mobs.toArray(new Mob[0])){
+			if (m.alignment == alignment && isActiveSubjectForCleanup(m)
+					&& (m instanceof Ghoul || m instanceof Monk || m instanceof Warlock || m instanceof Golem)){
 				subjects.add(m);
 			}
 		}
@@ -630,7 +646,7 @@ public class DwarfKing extends Mob {
 
 	@Override
 	public void die(Object cause) {
-
+		if (!beginDeathCleanup()) return;
 
 		GameScene.bossSlain();
 
@@ -668,15 +684,16 @@ public class DwarfKing extends Mob {
 
 		Dungeon.level.unseal();
 		Bestiary.skipCountingEncounters = true;
-		if(Dungeon.isChallenged(Challenges.STRONGER_BOSSES) && Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT)){
-
-		}else{
-			for (Mob m : getSubjects()){
-				m.die(null);
+		try {
+			if (!(Dungeon.isChallenged(Challenges.STRONGER_BOSSES)
+					&& Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT))) {
+				for (Mob m : getSubjects().toArray(new Mob[0])) {
+					if (isActiveSubjectForCleanup(m)) m.die(null);
+				}
 			}
+		} finally {
+			Bestiary.skipCountingEncounters = false;
 		}
-
-		Bestiary.skipCountingEncounters = false;
 
 		LloydsBeacon beacon = Dungeon.hero.belongings.getItem(LloydsBeacon.class);
 		if (beacon != null) {
@@ -900,14 +917,20 @@ public class DwarfKing extends Mob {
 
 		@Override
 		public void detach() {
+			if (damageApplied) return;
+			damageApplied = true;
 			super.detach();
-			for (Mob m : Dungeon.level.mobs){
-				if (m instanceof DwarfKing){
+			if (Dungeon.level == null) return;
+			for (Mob m : Dungeon.level.mobs.toArray(new Mob[0])){
+				if (m instanceof DwarfKing && m.isAlive()
+						&& !((DwarfKing) m).deathCleanupStarted){
 					int damage = m.HT / (Dungeon.isChallenged(Challenges.STRONGER_BOSSES) ? 18 : 12);
 					m.damage(damage, this, DamageTag.PHYSICAL);
 				}
 			}
 		}
+
+		private boolean damageApplied;
 	}
 
 	public static class DKBarrior extends Barrier{

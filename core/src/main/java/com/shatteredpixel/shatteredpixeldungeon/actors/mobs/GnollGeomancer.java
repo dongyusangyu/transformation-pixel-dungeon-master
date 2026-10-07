@@ -88,6 +88,17 @@ public class GnollGeomancer extends Mob {
 		properties.add(Property.IMMOVABLE); //moves itself via ability, otherwise is static
 	}
 
+	@Override
+	public GnollGeomancerSprite sprite() {
+		return new GnollGeomancerSprite() {
+			@Override
+			public void link(Char ch) {
+				super.link(ch);
+				DelayedRockFall.restoreWarnings(ch);
+			}
+		};
+	}
+
 	private int abilityCooldown = Random.NormalIntRange(3, 5);
 	private boolean lastAbilityWasRockfall;
 
@@ -112,6 +123,7 @@ public class GnollGeomancer extends Mob {
 		}
 
 		if (throwingRocksFromPos != null){
+			TargetedCell.clear(this);
 			boolean attacked = false;
 			for (int rock : throwingRocksFromPos) {
 				if (rock != -1 && Dungeon.level.map[rock] == Terrain.MINE_BOULDER) {
@@ -602,6 +614,7 @@ public class GnollGeomancer extends Mob {
 						lastAbilityWasRockfall = false;
 						throwingRocksFromPos = new int[]{-1, -1, -1};
 						throwingRockToPos = aim.collisionPos;
+						float warningDelay = GameMath.gate(TICK, (int)Math.ceil(enemy.cooldown()), 3*TICK);
 
 						//do up to 3 thrown rock attacks at once, depending on HP
 						for (int i = 0; i < 3 - curbracket; i++){
@@ -611,7 +624,7 @@ public class GnollGeomancer extends Mob {
 
 							Ballistica warnPath = new Ballistica(aim.sourcePos, aim.collisionPos, Ballistica.STOP_SOLID);
 							for (int j : warnPath.subPath(0, warnPath.dist)){
-								sprite.parent.add(new TargetedCell(j, 0xFF0000));
+								sprite.parent.add(new TargetedCell(j, 0xFF0000, warningDelay).ownedBy(GnollGeomancer.this));
 							}
 
 							aim = GnollGeomancer.prepRockThrowAttack(enemy, GnollGeomancer.this);
@@ -619,7 +632,7 @@ public class GnollGeomancer extends Mob {
 
 						Dungeon.hero.interrupt();
 						abilityCooldown = Random.NormalIntRange(3, 5);
-						spend(GameMath.gate(TICK, (int)Math.ceil(enemy.cooldown()), 3*TICK));
+						spend(warningDelay);
 						return true;
 					} else if (GnollGeomancer.prepRockFallAttack(enemy, GnollGeomancer.this, 6-2*curbracket, true)) {
 						lastAbilityWasRockfall = true;
@@ -795,9 +808,6 @@ public class GnollGeomancer extends Mob {
 				pos++;
 			}
 		}
-		for (int i : rockCells){
-			source.sprite.parent.add(new TargetedCell(i, 0xFF0000));
-		}
 		//don't want to overly punish players with slow move or attack speed
 		Buff.append(source, GnollRockFall.class, GameMath.gate(TICK, (int)Math.ceil(target.cooldown()), 3*TICK)).setRockPositions(rockCells);
 
@@ -813,6 +823,11 @@ public class GnollGeomancer extends Mob {
 	}
 
 	public static class GnollRockFall extends DelayedRockFall{
+
+		@Override
+		protected int warningColor() {
+			return 0xFF0000;
+		}
 
 		@Override
 		public void affectChar(Char ch) {

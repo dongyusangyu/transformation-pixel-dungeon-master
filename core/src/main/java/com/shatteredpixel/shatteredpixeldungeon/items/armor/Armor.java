@@ -130,6 +130,7 @@ public class Armor extends EquipableItem {
 	public boolean curseInfusionBonus = false;
 	public boolean masteryPotionBonus = false;
 	public int randomModeSTRReqOffset = 0;
+	private boolean permanentlyBound;
 	
 	protected BrokenSeal seal;
 	
@@ -150,6 +151,7 @@ public class Armor extends EquipableItem {
 	private static final String CURSE_INFUSION_BONUS = "curse_infusion_bonus";
 	private static final String MASTERY_POTION_BONUS = "mastery_potion_bonus";
 	private static final String RANDOM_MODE_STR_REQ_OFFSET = "random_mode_str_req_offset";
+	private static final String PERMANENTLY_BOUND = "permanently_bound";
 	private static final String SEAL            = "seal";
 	private static final String AUGMENT			= "augment";
 
@@ -163,6 +165,7 @@ public class Armor extends EquipableItem {
 		bundle.put( CURSE_INFUSION_BONUS, curseInfusionBonus );
 		bundle.put( MASTERY_POTION_BONUS, masteryPotionBonus );
 		bundle.put( RANDOM_MODE_STR_REQ_OFFSET, randomModeSTRReqOffset );
+		bundle.put( PERMANENTLY_BOUND, permanentlyBound );
 		bundle.put( SEAL, seal);
 		bundle.put( AUGMENT, augment);
 	}
@@ -177,6 +180,9 @@ public class Armor extends EquipableItem {
 		curseInfusionBonus = bundle.getBoolean( CURSE_INFUSION_BONUS );
 		masteryPotionBonus = bundle.getBoolean( MASTERY_POTION_BONUS );
 		randomModeSTRReqOffset = bundle.getInt( RANDOM_MODE_STR_REQ_OFFSET );
+		// Legacy slime hero armor predates the origin-based binding flag.
+		permanentlyBound = bundle.contains(PERMANENTLY_BOUND)
+				? bundle.getBoolean(PERMANENTLY_BOUND) : this instanceof SlimeGirlArmor;
 		seal = (BrokenSeal)bundle.get(SEAL);
 		
 		augment = bundle.getEnum(AUGMENT, Augment.class);
@@ -259,10 +265,7 @@ public class Armor extends EquipableItem {
 
 	@Override
 	public boolean doEquip( Hero hero ) {
-		if(hero.heroClass == HeroClass.SLIMEGIRL && !((this instanceof SlimeArmor ) || (this instanceof  SlimeGirlArmor))){
-			GLog.n( Messages.get(Armor.class, "slime") );
-			return false;
-		}
+		if (hero.belongings.armor == this) return false;
 		detach(hero.belongings.backpack);
 
 		Armor oldArmor = hero.belongings.armor;
@@ -327,6 +330,15 @@ public class Armor extends EquipableItem {
 		if (seal != null) Buff.affect(ch, BrokenSeal.WarriorShield.class).setArmor(this);
 	}
 
+	@Override
+	public void suspendForVault(Hero owner) {
+		super.suspendForVault(owner);
+		if (owner.belongings.armor == this) {
+			BrokenSeal.WarriorShield shield = owner.buff(BrokenSeal.WarriorShield.class);
+			if (shield != null) shield.setArmor(null);
+		}
+	}
+
 	public void affixSeal(BrokenSeal seal){
 		this.seal = seal;
 		if (seal.level() > 0){
@@ -353,10 +365,7 @@ public class Armor extends EquipableItem {
 
 	@Override
 	public boolean doUnequip( Hero hero, boolean collect, boolean single ) {
-		if(hero.heroClass == HeroClass.SLIMEGIRL && !((this instanceof SlimeArmor ) || (this instanceof  SlimeGirlArmor))){
-			GLog.n( Messages.get(Armor.class, "slime") );
-			return false;
-		}
+		if (isPermanentlyBound()) return false;
 		if (super.doUnequip( hero, collect, single )) {
 
 			hero.belongings.armor = null;
@@ -372,6 +381,14 @@ public class Armor extends EquipableItem {
 			return false;
 
 		}
+	}
+
+	public void bindPermanently() {
+		permanentlyBound = true;
+	}
+
+	public boolean isPermanentlyBound() {
+		return permanentlyBound || this instanceof SlimeArmor;
 	}
 	
 	@Override

@@ -40,6 +40,8 @@ import com.watabou.utils.Bundle;
 import com.watabou.utils.Point;
 import com.watabou.utils.PointF;
 
+import java.util.ArrayList;
+
 public class SuperNovaTracker extends Buff {
 
 	public int pos;
@@ -47,46 +49,65 @@ public class SuperNovaTracker extends Buff {
 	private int branch = Dungeon.branch;
 
 	private int turnsLeft = 10;
+	private int warningRadius = -1;
 	public boolean harmsAllies = true;
 
 	private boolean[] fieldOfView;
 	private NovaVFX halo;
+	private transient ArrayList<TargetedCell> warnings = new ArrayList<>();
+	private boolean armed;
+	private transient boolean restoreWarningsBeforeNextTurn;
+	private transient float restoredNextActDelay;
 
 	private static final int DIST = 8;
 
+	public void arm(int pos, boolean harmsAllies) {
+		this.pos = pos;
+		this.harmsAllies = harmsAllies;
+		depth = Dungeon.depth;
+		branch = Dungeon.branch;
+		warningRadius = -1;
+		armed = true;
+	}
+
 	@Override
 	public boolean act() {
+		if (restoreWarningsBeforeNextTurn) {
+			restoreWarningsBeforeNextTurn = false;
+			if (armed && Dungeon.level != null && depth == Dungeon.depth && branch == Dungeon.branch) {
+				updateFieldOfView(Math.max(0, warningRadius));
+				updateHalo();
+				refreshWarnings();
+			} else {
+				clearWarnings();
+				clearHalo();
+			}
+			spend(restoredNextActDelay);
+			return true;
+		}
 
-		if (branch != Dungeon.branch || depth != Dungeon.depth){
+		if (!armed || Dungeon.level == null) {
 			spend(TICK);
 			return true;
 		}
 
-		PointF p = DungeonTilemap.raisedTileCenterToWorld(pos);
-		if (fieldOfView == null){
-			fieldOfView = new boolean[Dungeon.level.length()];
+		if (branch != Dungeon.branch || depth != Dungeon.depth){
+			clearWarnings();
+			clearHalo();
+			spend(TICK);
+			return true;
 		}
-		if (halo == null){
-			halo = new NovaVFX();
-			halo.point(p.x, p.y);
-			halo.hardlight(1, 1, 0f);
-			GameScene.effect(halo);
-		}
+
+		updateFieldOfView();
+		updateHalo();
 
 		if (turnsLeft > 0){
-
+			PointF p = DungeonTilemap.raisedTileCenterToWorld(pos);
 			FloatingText.show(p.x, p.y, pos, turnsLeft + "...", CharSprite.WARNING);
-			halo.radius(5 + 2*(10-turnsLeft));
-			halo.alpha(1.25f - 0.075f*turnsLeft);
-			halo.point(p.x, p.y);
 		}
-
-		Point c = Dungeon.level.cellToPoint(pos);
-		ShadowCaster.castShadow(c.x, c.y, Dungeon.level.width(), fieldOfView, Dungeon.level.solid, Math.min(DIST, 11-turnsLeft));
 
 		if (turnsLeft <= 0){
 			detach();
-			halo.killAndErase();
 
 			//if positive only, bombs do not harm allies
 			if (!harmsAllies) {
@@ -117,17 +138,67 @@ public class SuperNovaTracker extends Buff {
 			GameScene.updateMap();
 
 		} else {
-			for (int i = 0; i < Dungeon.level.length(); i++){
-				if (fieldOfView[i]){
-					target.sprite.parent.add(new TargetedCell(i, 0xFF0000));
-				}
-			}
+			refreshWarnings();
 		}
 
 		turnsLeft--;
 		spend(TICK);
 		return true;
 
+	}
+
+	private void updateFieldOfView() {
+		updateFieldOfView(Math.min(DIST, 11 - turnsLeft));
+	}
+
+	private void updateFieldOfView(int radius) {
+		if (fieldOfView == null || fieldOfView.length != Dungeon.level.length()) {
+			fieldOfView = new boolean[Dungeon.level.length()];
+		}
+		Point c = Dungeon.level.cellToPoint(pos);
+		ShadowCaster.castShadow(c.x, c.y, Dungeon.level.width(), fieldOfView,
+				Dungeon.level.solid, Math.max(0, Math.min(DIST, radius)));
+		warningRadius = Math.max(0, Math.min(DIST, radius));
+	}
+
+	private void updateHalo() {
+		if (Dungeon.level == null) return;
+		PointF p = DungeonTilemap.raisedTileCenterToWorld(pos);
+		if (halo == null || halo.parent == null) {
+			halo = new NovaVFX();
+			halo.hardlight(1, 1, 0f);
+			GameScene.effect(halo);
+		}
+		halo.radius(5 + 2 * (10 - turnsLeft));
+		halo.alpha(1.25f - 0.075f * turnsLeft);
+		halo.point(p.x, p.y);
+	}
+
+	private void refreshWarnings() {
+		clearWarnings();
+		if (fieldOfView == null || turnsLeft <= 0 || target == null
+				|| target.sprite == null || target.sprite.parent == null) return;
+		for (int i = 0; i < fieldOfView.length; i++) {
+			if (fieldOfView[i]) {
+				TargetedCell warning = new TargetedCell(i, 0xFF0000).ownedBy(this);
+				target.sprite.parent.add(warning);
+				warnings.add(warning);
+			}
+		}
+	}
+
+	private void clearWarnings() {
+		TargetedCell.clear(this);
+		if (warnings == null) warnings = new ArrayList<>();
+		for (TargetedCell warning : warnings) {
+			if (warning != null) warning.killAndErase();
+		}
+		warnings.clear();
+	}
+
+	private void clearHalo() {
+		if (halo != null) halo.killAndErase();
+		halo = null;
 	}
 
 	public static class NovaBombImmune extends FlavourBuff{
@@ -138,15 +209,14 @@ public class SuperNovaTracker extends Buff {
 
 	@Override
 	public void fx(boolean on) {
-		if (on && depth == Dungeon.depth && branch == Dungeon.branch
-				&& (halo == null || halo.parent == null)){
-			halo = new NovaVFX();
-			PointF p = DungeonTilemap.raisedTileCenterToWorld(pos);
-			halo.hardlight(1, 1, 0f);
-			halo.radius(5 + 2*(10-turnsLeft));
-			halo.alpha(1.25f - 0.075f*turnsLeft);
-			halo.point(p.x, p.y);
-			GameScene.effect(halo);
+		if (!on) {
+			clearWarnings();
+			clearHalo();
+		} else if (armed && depth == Dungeon.depth && branch == Dungeon.branch
+				&& Dungeon.level != null) {
+			updateFieldOfView();
+			updateHalo();
+			refreshWarnings();
 		}
 		super.fx(on);
 	}
@@ -157,6 +227,8 @@ public class SuperNovaTracker extends Buff {
 
 	public static final String LEFT = "left";
 	public static final String HARMS_ALLIES = "harms_allies";
+	private static final String ARMED = "armed";
+	private static final String WARNING_RADIUS = "warning_radius";
 
 	@Override
 	public void storeInBundle(Bundle bundle) {
@@ -166,6 +238,8 @@ public class SuperNovaTracker extends Buff {
 		bundle.put(BRANCH, branch);
 		bundle.put(LEFT, turnsLeft);
 		bundle.put(HARMS_ALLIES, harmsAllies);
+		bundle.put(ARMED, armed);
+		bundle.put(WARNING_RADIUS, warningRadius);
 	}
 
 	@Override
@@ -176,6 +250,15 @@ public class SuperNovaTracker extends Buff {
 		branch = bundle.getInt(BRANCH);
 		turnsLeft = bundle.getInt(LEFT);
 		harmsAllies = bundle.getBoolean(HARMS_ALLIES);
+		armed = bundle.contains(ARMED) ? bundle.getBoolean(ARMED) : true;
+		warningRadius = bundle.contains(WARNING_RADIUS)
+				? bundle.getInt(WARNING_RADIUS) : Math.max(0, 10 - turnsLeft);
+		warnings = new ArrayList<>();
+		halo = null;
+		fieldOfView = null;
+		restoredNextActDelay = Math.max(0f, cooldown());
+		restoreWarningsBeforeNextTurn = armed && restoredNextActDelay > 0f;
+		if (restoreWarningsBeforeNextTurn) timeToNow();
 	}
 
 	public class NovaVFX extends Halo {

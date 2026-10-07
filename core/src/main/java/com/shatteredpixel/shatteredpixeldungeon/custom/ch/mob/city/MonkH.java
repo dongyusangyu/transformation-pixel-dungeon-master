@@ -67,7 +67,7 @@ public class MonkH extends MobHard {
                 if (hitsToDisarm == 0) hitsToDisarm = Random.NormalIntRange(5, 7);
 
                 if (--hitsToDisarm == 0) {
-                    hero.belongings.weapon = null;
+                    hero.belongings.disarmWeapon();
                     Dungeon.quickslot.convertToPlaceholder(weapon);
                     Item.updateQuickslot();
                     GLog.n(M.L(this, "disarm", weapon.name()));

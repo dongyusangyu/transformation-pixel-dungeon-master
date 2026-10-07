@@ -81,6 +81,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CavesLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CityLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.DeadEndLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsLevel;
@@ -559,6 +560,9 @@ public class Dungeon {
 				default:
 					level = new DeadEndLevel();
 			}
+		} else if (branch == VaultLevel.BRANCH) {
+			if (depth < 17 || depth > 19) throw new IllegalStateException("Invalid vault depth: " + depth);
+			level = new VaultLevel();
 		} else if (branch == 1) {
 			switch (depth) {
 				case ExtractionRaidLevel.DEPTH:
@@ -668,12 +672,45 @@ public class Dungeon {
 	}
 
 	public static boolean returnTeleportLocationAllowed(int depth, int branch) {
-		int displayDepth = displayDepthForLocation(depth, branch);
-		return displayDepth <= -1 || (displayDepth >= 1 && displayDepth <= 25);
+		if (branch == TowerLevel.BRANCH) {
+			return depth >= 1;
+		}
+		return branch == 0 && depth >= 1 && depth <= 30;
 	}
 
 	public static boolean returnTeleportMarkerLocationAllowed(int depth, int branch) {
-		return depth != 0 && (returnTeleportLocationAllowed(depth, branch) || branch != 0);
+		return returnTeleportLocationAllowed(depth, branch);
+	}
+
+	public static boolean warpBeaconMarkerLocationAllowed(int depth, int branch) {
+		if (branch == TowerLevel.BRANCH) return depth >= 1;
+		if (branch == 0) return depth >= 0 && depth <= 30;
+		return ExtractionRaidLevel.isRaidLocation(depth, branch);
+	}
+
+	public static boolean warpBeaconMarkerPlacementAllowed() {
+		return level != null && warpBeaconMarkerLocationAllowed(depth, branch);
+	}
+
+	public static boolean warpBeaconReturnAllowed(int targetDepth, int targetBranch,
+			int targetPos, boolean targetPositionAllowed) {
+		if (hero == null || level == null
+				|| !warpBeaconMarkerLocationAllowed(depth, branch)
+				|| !warpBeaconMarkerLocationAllowed(targetDepth, targetBranch)
+				|| !returnTeleportPositionAllowed(hero.pos)) {
+			return false;
+		}
+
+		boolean sameFloor = sameLocation(depth, branch, targetDepth, targetBranch);
+		if (sameFloor) {
+			return returnTeleportPositionAllowed(targetPos)
+					&& returnTeleportPositionsConnected(hero.pos, targetPos);
+		}
+
+		return returnTeleportInterfloorSupported() && !level.locked
+				&& returnTeleportInterfloorLocationAllowed(depth, branch)
+				&& returnTeleportInterfloorLocationAllowed(targetDepth, targetBranch)
+				&& branch == targetBranch && targetPositionAllowed;
 	}
 
 	private static boolean returnTeleportInterfloorLocationAllowed(int depth, int branch) {
@@ -708,7 +745,8 @@ public class Dungeon {
 						&& returnTeleportMarkerLocationAllowed(targetDepth, targetBranch)
 				: returnTeleportInterfloorLocationAllowed(sourceDepth, sourceBranch)
 						&& returnTeleportInterfloorLocationAllowed(targetDepth, targetBranch);
-		return locationsAllowed && sourcePositionAllowed && targetPositionAllowed
+		return locationsAllowed && (sameFloor || sourceBranch == targetBranch)
+				&& sourcePositionAllowed && targetPositionAllowed
 				&& (sameFloor || !sourceFloorLocked);
 	}
 
@@ -727,27 +765,10 @@ public class Dungeon {
 		}
 
 		PathFinder.buildDistanceMap(pos, traversable);
-		if (level instanceof RegularLevel) {
-			RegularLevel regularLevel = (RegularLevel) level;
-			for (Room room : regularLevel.rooms()) {
-				if (!(room instanceof StandardRoom) || room.isEntrance()) {
-					continue;
-				}
-				for (Point point : room.charPlaceablePoints(level)) {
-					int cell = level.pointToCell(point);
-					if (level.passable[cell] && !level.solid[cell] && !level.secret[cell]
-							&& cell != level.exit()
-							&& PathFinder.distance[cell] < Integer.MAX_VALUE) {
-						return true;
-					}
-				}
-			}
-		} else {
-			for (int cell = 0; cell < level.length(); cell++) {
-				if (level.passable[cell] && !level.secret[cell]
-						&& PathFinder.distance[cell] < Integer.MAX_VALUE) {
-					return true;
-				}
+		for (int cell = 0; cell < level.length(); cell++) {
+			if (traversable[cell] && !level.secret[cell]
+					&& PathFinder.distance[cell] < Integer.MAX_VALUE) {
+				return true;
 			}
 		}
 		return false;
@@ -904,6 +925,13 @@ public class Dungeon {
 		Mob.restoreAllies( level, pos );
 
 		Actor.init();
+		if (!(level instanceof VaultLevel)) {
+			for (Item item : hero.belongings) {
+				if (item instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose) {
+					((com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose) item).reconnectGhostAfterVault();
+				}
+			}
+		}
 		TowerPotionRules.moveExcessToGround(hero);
 		ActionIndicator.reconcileActionState();
 		ActionIndicator1.reconcileActionState();
@@ -971,20 +999,20 @@ public class Dungeon {
 	}
 
 	public static int droppedItemsKeyForLocation(int depth, int branch) {
-		return branch == TowerLevel.BRANCH ? Integer.MIN_VALUE + depth : depth;
+		return branch == VaultLevel.BRANCH ? -2000-depth : branch == TowerLevel.BRANCH ? Integer.MIN_VALUE + depth : depth;
 	}
 
 	public static int fallDepthForLocation(int depth, int branch) {
-		return branch == TowerLevel.BRANCH ? Math.max(1, depth - 1) : depth + 1;
+		return branch == VaultLevel.BRANCH ? depth : branch == TowerLevel.BRANCH ? Math.max(1, depth - 1) : depth + 1;
 	}
 
 	public static int chasmDropDepthForLocation(int depth, int branch) {
-		return branch == TowerLevel.BRANCH ? Math.max(0, depth - 1) : depth + 1;
+		return branch == VaultLevel.BRANCH ? depth : branch == TowerLevel.BRANCH ? Math.max(0, depth - 1) : depth + 1;
 	}
 
 	public static int chasmDropKeyForLocation(int depth, int branch) {
 		int destinationDepth = chasmDropDepthForLocation(depth, branch);
-		return branch == TowerLevel.BRANCH && destinationDepth > 0
+		return (branch == VaultLevel.BRANCH || branch == TowerLevel.BRANCH) && destinationDepth > 0
 				? droppedItemsKeyForLocation(destinationDepth, branch)
 				: destinationDepth;
 	}

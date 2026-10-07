@@ -86,7 +86,7 @@ public class Smite extends TargetedClericSpell {
 
 		//we apply here because of projecting
 		SmiteTracker tracker = Buff.affect(hero, SmiteTracker.class);
-		if (hero.isCharmedBy(enemy) || !Dungeon.level.heroFOV[target] || !hero.canAttack(enemy)) {
+		if (hero.isCharmedBy(enemy) || !Dungeon.level.heroFOV[target] || !hero.canAttackWithAbility(enemy)) {
 			GLog.w(Messages.get(this, "invalid_enemy"));
 			tracker.detach();
 			return;
@@ -123,7 +123,7 @@ public class Smite extends TargetedClericSpell {
 		if (Char.hasProp(defender, Char.Property.UNDEAD) || Char.hasProp(defender, Char.Property.DEMONIC)){
 			return max;
 		} else {
-			return Random.NormalIntRange(min, max);
+			return Hero.heroDamageIntRange(min, max);
 		}
 	}
 

@@ -123,6 +123,10 @@ public class RipperH extends MobHard {
 
     @Override
     protected boolean act() {
+        if (state != HUNTING && leapPos != -1) {
+            TargetedCell.clear(this);
+            leapPos = -1;
+        }
         AiState lastState = state;
         boolean result = super.act();
         if (paralysed <= 0) leapCooldown --;
@@ -148,6 +152,7 @@ public class RipperH extends MobHard {
         public boolean act( boolean enemyInFOV, boolean justAlerted ) {
 
             if (leapPos != -1){
+                TargetedCell.clear(RipperH.this);
 
                 leapCooldown = Random.NormalIntRange(2, 4);
                 Ballistica b = new Ballistica(pos, leapPos, Ballistica.STOP_TARGET | Ballistica.STOP_SOLID);
@@ -246,10 +251,11 @@ public class RipperH extends MobHard {
                         //get ready to leap
                         leapPos = targetPos;
                         //don't want to overly punish players with slow move or attack speed
-                        spend(GameMath.gate(TICK, enemy.cooldown(), 3*TICK));
+						float warningDelay = GameMath.gate(TICK, enemy.cooldown(), 3*TICK);
+						spend(warningDelay);
                         if (Dungeon.level.heroFOV[pos] || Dungeon.level.heroFOV[leapPos]){
                             GLog.w(Messages.get(RipperH.this, "leap"));
-                            sprite.parent.addToBack(new TargetedCell(leapPos, 0xFF0000));
+							sprite.parent.addToBack(new TargetedCell(leapPos, 0xFF0000, warningDelay).ownedBy(RipperH.this));
                             ((RipperSprite)sprite).leapPrep( leapPos );
                             Dungeon.hero.interrupt();
                         }

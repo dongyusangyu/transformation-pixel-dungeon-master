@@ -45,6 +45,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Obscura;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RoastLambWarlock;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SoulCollector;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperTyrant;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.DeathKnight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.PestilenceKnight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.GentlemanElf;
@@ -206,6 +207,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.mobs.
 import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.mobs.DeferredScorpio;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.mobs.VaultArmoredStatue;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.mobs.VeilbreakerEye;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.quest.vault.*;
 import com.watabou.utils.Bundle;
 
 import java.util.ArrayList;
@@ -292,6 +294,9 @@ public enum Bestiary {
 		QUEST.addEntities(FetidRat.class, GnollTrickster.class, GreatCrab.class,
 				Elemental.NewbornFireElemental.class, RotLasher.class, RotHeart.class,
 				CrystalWisp.class, CrystalGuardian.class, CrystalSpire.class, GnollGuard.class, GnollSapper.class, GnollGeomancer.class,
+				VaultSkeleton.class, VaultDM100.class, VaultShaman.class, VaultDM200.class,
+				com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.vault.VaultSentry.class,
+				com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.vault.VaultLaser.class,VaultBossElemental.class,
 				VaultArmoredStatue.class, VeilbreakerEye.class, ChronoSuccubus.class, DeferredScorpio.class);
 
 		NEUTRAL.addEntities(Ghost.class, RatKing.class, Shopkeeper.class, Wandmaker.class, Blacksmith.class, Imp.class, Sheep.class, Bee.class);
@@ -326,7 +331,8 @@ public enum Bestiary {
 				HeavyCrabification.class, MarshSlime.class, RuneSpinner.class,
 				ChainShadowThief.class, DeathButterfly.class, DarkMechanicalFist.class,
 				MyriadBlackShadow.class, TapirCrocodile.class,
-				com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Sweeper.class);
+				com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Sweeper.class,
+				SweeperTyrant.class);
 		TOWER_BOSSES.addEntities(HungerKnight.class,PestilenceKnight.class, DeathKnight.class,
 				GentlemanElf.class);
 		TOWER_TRAPS.addEntities(RoastSheepTrap.class, RedCrossTrap.class, MaliceTrap.class,

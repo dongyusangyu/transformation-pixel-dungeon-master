@@ -107,6 +107,26 @@ public class InstructionTool extends Artifact {
     }
     private final ArrayList<Class> scrolls = new ArrayList<>();
 
+    /** Silent, one-time initialization of a fresh vault reward. */
+    public void initializeVaultMirror(Hero owner) {
+        chargeCap = Math.min(level() + 3, 10);
+        charge = chargeCap;
+        partialCharge = 0;
+        scrolls.clear();
+        scroll = null;
+        if (owner.heroClass != com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.DM400) return;
+        Class[] pool;
+        if (owner.subClass == HeroSubClass.AT400) {
+            pool = new Class[]{ScrollOfRemoveCurse.class, ScrollOfRecharging.class, ScrollOfLullaby.class,
+                    ScrollOfRage.class, ScrollOfTerror.class, ScrollOfTransmutation.class};
+        } else if (owner.subClass == HeroSubClass.AU400) {
+            pool = new Class[]{ScrollOfIdentify.class, ScrollOfMirrorImage.class, ScrollOfMagicMapping.class,
+                    ScrollOfRetribution.class, ScrollOfTeleportation.class, ScrollOfTransmutation.class};
+        } else return;
+        ArrayList<Class> available = new ArrayList<>(java.util.Arrays.asList(pool));
+        for (int i = 0; i < 3; i++) scrolls.add(available.remove(Random.Int(available.size())));
+    }
+
     private Class scroll;
     public static final String AC_MAKE = "make";
     public static final String AC_ENTER = "enter";
