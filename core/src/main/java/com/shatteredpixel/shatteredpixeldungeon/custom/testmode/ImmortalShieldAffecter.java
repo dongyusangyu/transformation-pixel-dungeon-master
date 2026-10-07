@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.custom.testmode;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
@@ -35,10 +36,12 @@ public class ImmortalShieldAffecter extends TestItem {
                 Buff.affect(hero, ImmortalShield.class);
             }
         } else if (AC_PURIFY.equals(action)) {
-            if (hero.buff(Purification.class) != null) {
-                Buff.detach(hero, Purification.class);
+            // Retire an old saved blocker before using the standard cleanse toggle.
+            Buff.detach(hero, Purification.class);
+            if (hero.buff(PotionOfCleansing.Cleanse.class) != null) {
+                Buff.detach(hero, PotionOfCleansing.Cleanse.class);
             } else {
-                purify(hero);
+                PotionOfCleansing.cleanse(hero, 114514f, false);
             }
         }
     }
