@@ -49,7 +49,9 @@ def forbidden_path(path):
         return True
     if lowered[0].startswith((".tmp", ".gradle-", ".codex-build-")):
         return True
-    if "src/test/" in "/".join(parts) and "/".join(parts) != ENCODING_TEST:
+    normalized = "/".join(parts)
+    if ("src/test/" in normalized and normalized != ENCODING_TEST
+            and not ENCODING_TEST.startswith(normalized + "/")):
         return True
     if lowered[0] in {"scripts", "server"} and name.startswith("test_"):
         return True
