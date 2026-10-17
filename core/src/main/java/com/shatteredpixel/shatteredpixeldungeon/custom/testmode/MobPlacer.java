@@ -117,6 +117,18 @@ public class MobPlacer extends TestItem {
     }
 
     private class WndSetMob extends Window {
+        @Override
+        public boolean inheritsPreviousOffset() {
+            return false;
+        }
+
+        @Override
+        public void offset(int xOffset, int yOffset) {
+            super.offset(xOffset, yOffset);
+            if (mobGrid != null) mobGrid.setPos(mobGrid.left(), mobGrid.top());
+            if (elitePane != null) elitePane.setPos(elitePane.left(), elitePane.top());
+        }
+
         private static final int WIDTH = 140;
         private static final int GRID_MAX_HEIGHT = 76;
         private static final int ELITE_HEIGHT = 58;

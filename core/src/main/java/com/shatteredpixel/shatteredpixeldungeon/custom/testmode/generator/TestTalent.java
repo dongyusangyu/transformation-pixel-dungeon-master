@@ -136,9 +136,14 @@ public class TestTalent  extends TestGenerator {
         }
 
         @Override
+        public boolean inheritsPreviousOffset() {
+            return false;
+        }
+
+        @Override
         public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
-            pane.setPos(pane.left(), pane.top()); //triggers layout
+            if (pane != null) pane.setPos(pane.left(), pane.top());
         }
     }
 
@@ -253,10 +258,15 @@ public class TestTalent  extends TestGenerator {
             }
         }
         @Override
+        public boolean inheritsPreviousOffset() {
+            return false;
+        }
+
+        @Override
         public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
             // refresh the scrollbar pane
-            pane.setPos(pane.left(), pane.top());
+            if (pane != null) pane.setPos(pane.left(), pane.top());
         }
 
         @Override
@@ -482,9 +492,14 @@ public class TestTalent  extends TestGenerator {
         }
 
         @Override
+        public boolean inheritsPreviousOffset() {
+            return false;
+        }
+
+        @Override
         public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
-            pane.setPos(pane.left(), pane.top());
+            if (pane != null) pane.setPos(pane.left(), pane.top());
         }
 
         @Override

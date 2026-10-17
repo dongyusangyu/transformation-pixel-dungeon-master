@@ -480,6 +480,11 @@ public class TrapPlacer extends TestItem {
         }
 
         @Override
+        public boolean inheritsPreviousOffset() {
+            return false;
+        }
+
+        @Override
         public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
             trapPane.setPos(trapPane.left(), trapPane.top());

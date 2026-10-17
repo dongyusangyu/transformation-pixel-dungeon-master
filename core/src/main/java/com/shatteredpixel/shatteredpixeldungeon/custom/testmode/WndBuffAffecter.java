@@ -143,6 +143,11 @@ public class WndBuffAffecter extends Window {
         content.setSize(w,Math.max(26,y));
         pane.scrollTo(0,0); updateSelection();
     }
+    @Override public boolean inheritsPreviousOffset() { return false; }
+    @Override public void offset(int xOffset, int yOffset) {
+        super.offset(xOffset, yOffset);
+        if (pane != null) pane.setPos(pane.left(), pane.top());
+    }
     private void updateSelection() {
         boolean usable=entry != null && entry.supported() && !advanced;
         for (Gizmo member:content.members) {
@@ -206,6 +211,11 @@ public class WndBuffAffecter extends Window {
                 tool.config=config.copy(); hide(); tool.selectTarget(false);
             });
             add(apply); apply.setRect(w/2f+2,h-20,w/2f-2,18);
+        }
+        @Override public boolean inheritsPreviousOffset() { return false; }
+        @Override public void offset(int xOffset, int yOffset) {
+            super.offset(xOffset, yOffset);
+            if (pane != null) pane.setPos(pane.left(), pane.top());
         }
         private void returnToSelector() {
             hide(); GameScene.show(new WndBuffAffecter(tool,selection));
@@ -287,6 +297,11 @@ public class WndBuffAffecter extends Window {
             RedButton next=command(text("continue"),() -> { hide(); tool.selectTarget(false); });
             next.enable(BuffEffectSupport.valid(tool.config)); add(next); next.setRect(w/2f+2,h-20,w/2f-2,18);
             refresh();
+        }
+        @Override public boolean inheritsPreviousOffset() { return false; }
+        @Override public void offset(int xOffset, int yOffset) {
+            super.offset(xOffset, yOffset);
+            if (pane != null) pane.setPos(pane.left(), pane.top());
         }
         private boolean validTarget() { return Dungeon.level==level && BuffAffecter.current(target); }
         private void refresh() {

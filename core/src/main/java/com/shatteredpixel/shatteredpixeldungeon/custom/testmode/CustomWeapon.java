@@ -890,12 +890,25 @@ public class CustomWeapon extends MeleeWeapon {
 
         private class EnchantWindow extends Window{
             private ArrayList<canScrollCheckBox> checkBoxes = new ArrayList<>();
+            private final ScrollPane list;
+
+            @Override
+            public boolean inheritsPreviousOffset() {
+                return false;
+            }
+
+            @Override
+            public void offset(int xOffset, int yOffset) {
+                super.offset(xOffset, yOffset);
+                if (list != null) list.setPos(list.left(), list.top());
+            }
+
             public EnchantWindow(){
 
                 super();
                 resize(120, 108 + 36);
                 int placed = 0;
-                ScrollPane list = new ScrollPane(new Component()) {
+                list = new ScrollPane(new Component()) {
 
                     @Override
                     public void onClick(float x, float y) {

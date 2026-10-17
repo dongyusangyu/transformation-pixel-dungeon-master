@@ -684,6 +684,11 @@ public class TestPotion extends TestGenerator {
         }
 
         @Override
+        public boolean inheritsPreviousOffset() {
+            return false;
+        }
+
+        @Override
         public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
             itemPane.setPos(itemPane.left(), itemPane.top());

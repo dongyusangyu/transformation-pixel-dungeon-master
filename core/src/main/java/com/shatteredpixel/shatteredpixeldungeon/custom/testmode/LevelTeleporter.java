@@ -279,6 +279,11 @@ public class LevelTeleporter extends TestItem {
         }
 
         @Override
+        public boolean inheritsPreviousOffset() {
+            return false;
+        }
+
+        @Override
         public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
             refreshNestedPane();

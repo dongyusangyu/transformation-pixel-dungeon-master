@@ -106,6 +106,17 @@ public class TowerMobPlacer extends TestItem {
     }
 
     private class WndSetBoss extends Window {
+        @Override
+        public boolean inheritsPreviousOffset() {
+            return false;
+        }
+
+        @Override
+        public void offset(int xOffset, int yOffset) {
+            super.offset(xOffset, yOffset);
+            if (bossGrid != null) bossGrid.setPos(bossGrid.left(), bossGrid.top());
+        }
+
         private static final int WIDTH = 140;
         private static final int GRID_MAX_HEIGHT = 76;
         private static final int GRID_TOP = 25;

@@ -1275,7 +1275,12 @@ public class ScrollOfDebug extends TestItem {
             }
         }
 
-        @Override // this should be removed for pre-v1.2 builds, this method was added in v1.2
+        @Override
+        public boolean inheritsPreviousOffset() {
+            return false;
+        }
+
+        @Override
         public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
             // this prevents issues in the full ui mode.

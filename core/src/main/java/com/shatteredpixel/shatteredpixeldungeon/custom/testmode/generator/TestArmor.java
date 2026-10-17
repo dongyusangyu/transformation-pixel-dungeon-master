@@ -392,6 +392,11 @@ public class TestArmor extends TestGenerator {
         }
 
         @Override
+        public boolean inheritsPreviousOffset() {
+            return false;
+        }
+
+        @Override
         public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
             refreshPanePositions();
