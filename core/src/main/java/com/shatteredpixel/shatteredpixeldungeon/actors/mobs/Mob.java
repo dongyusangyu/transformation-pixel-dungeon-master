@@ -84,6 +84,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Fe
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.KingBlade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AuxiliaryDrone;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.ClericSpell;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.GuidingLight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Resurrection;
@@ -110,6 +111,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesi
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotion;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
@@ -137,8 +139,10 @@ import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Sample;
+import com.watabou.noosa.tweeners.AlphaTweener;
 import com.watabou.utils.BArray;
 import com.watabou.utils.Bundlable;
 import com.watabou.utils.Bundle;
@@ -664,7 +668,12 @@ public abstract class Mob extends Char {
 			}
 		}
 		if (Dungeon.level.distance(enemy.pos, pos) <= 1 + phaseClawReach){
-			return true;
+			boolean[] passable = BArray.not(Dungeon.level.solid, null);
+			for (Char ch : Actor.chars()) {
+				passable[ch.pos] = ch == this;
+			}
+			PathFinder.buildDistanceMap(enemy.pos, passable, 1 + phaseClawReach);
+			return PathFinder.distance[pos] <= 1 + phaseClawReach;
 		}
 		return false;
 	}
@@ -1115,10 +1124,7 @@ public abstract class Mob extends Char {
 		Dungeon.level.mobs.remove( this );
 
 		Hero currentHero = hero;
-		if (currentHero != null && currentHero.buff(MindVision.class) != null){
-			Dungeon.observe();
-			GameScene.updateFog(pos, 2);
-		}
+		refreshVisionAfterRemoval(currentHero);
 
 		if (currentHero != null && currentHero.isAlive()) {
 			
@@ -1324,11 +1330,7 @@ public abstract class Mob extends Char {
 		if (Dungeon.level != null) Dungeon.level.mobs.remove(this);
 
 		Hero currentHero = hero;
-		if (currentHero != null && currentHero.buff(MindVision.class) != null
-				&& Dungeon.level != null) {
-			Dungeon.observe();
-			GameScene.updateFog(pos, 2);
-		}
+		refreshVisionAfterRemoval(currentHero);
 	}
 
 	public float lootChance(){
@@ -1341,8 +1343,25 @@ public abstract class Mob extends Char {
 		if (Dungeon.level != null) {
 			Dungeon.level.mobs.remove(this);
 		}
+		refreshVisionAfterRemoval(hero);
 		if (sprite != null) {
 			sprite.killAndErase();
+		}
+	}
+
+	private void refreshVisionAfterRemoval(Hero currentHero) {
+		if (currentHero == null || Dungeon.level == null) return;
+		boolean droneVision = this instanceof AuxiliaryDrone.ScoutDrone
+				|| (this instanceof AuxiliaryDrone && Dungeon.droneVison
+				&& currentHero.subClass.is(HeroSubClass.AU400)
+				&& currentHero.hasTalent(Talent.HELLO_WORLD));
+		if (currentHero.buff(MindVision.class) != null || droneVision) {
+			Dungeon.observe();
+			if (droneVision) {
+				GameScene.updateFog();
+			} else {
+				GameScene.updateFog(pos, 2);
+			}
 		}
 	}
 
@@ -1383,7 +1402,7 @@ public abstract class Mob extends Char {
 		MasterThievesArmband.StolenTracker stolen = buff(MasterThievesArmband.StolenTracker.class);
 		if (stolen == null || !stolen.itemWasStolen()) {
 
-			if(Dungeon.isChallenged(Challenges.RED_ENVELOPE)){
+			if(Dungeon.isChallenged(Challenges.RED_ENVELOPE) && loot != DwarfToken.class){
 				Item loot = new RedEnvelope();
 				Dungeon.level.drop(loot, pos).sprite.drop();
 
@@ -1945,6 +1964,8 @@ public abstract class Mob extends Char {
 
 	private boolean usingStealthGamePlay;
 	private int stealthPreviousPos = -1;
+	private CharSprite movementShadow;
+	private AlphaTweener shadowFade;
 
 	/** Retained for upstream content that uses the original spelling. */
 	public void activateSteathGameplayBehaviour() {
@@ -1959,8 +1980,40 @@ public abstract class Mob extends Char {
 			stealthPreviousPos = travelling && oldPos != pos && Dungeon.level.adjacent(oldPos, pos) ? oldPos : -1;
 			if (travelling && oldPos != pos && sprite != null && !sprite.visible
 					&& Dungeon.hero != null && Dungeon.level.distance(pos, Dungeon.hero.pos) <= 6) {
-				int color = state == HUNTING ? 0xFF0000 : state == INVESTIGATING ? 0xFF8800 : 0xFFFFFF;
-				WandOfBlastWave.BlastWave.blast(pos, 1f, color);
+				if (!Dungeon.level.visited[pos] && !Dungeon.level.mapped[pos]) {
+					PathFinder.buildDistanceMap(Dungeon.hero.pos, Dungeon.level.passable, 6);
+					if (PathFinder.distance[pos] != Integer.MAX_VALUE) {
+						Dungeon.level.visited[pos] = true;
+						GameScene.updateFog(pos, 1);
+					}
+				}
+				if (movementShadow == null || movementShadow.parent == null) {
+					movementShadow = sprite();
+					sprite.parent.add(movementShadow);
+				}
+				movementShadow.point(DungeonTilemap.raisedTileCenterToWorld(oldPos));
+				movementShadow.x -= movementShadow.width()/2f;
+				movementShadow.y -= movementShadow.height()/2f;
+				movementShadow.move(oldPos, pos);
+				movementShadow.alpha(sprite.alpha());
+				if (shadowFade == null) {
+					shadowFade = new AlphaTweener(movementShadow, 0, 1) {
+						@Override
+						protected void updateValues(float progress) {
+							if (sprite.visible) elapsed = progress = 1;
+							progress = (float)Math.pow(progress, 2);
+							super.updateValues(progress);
+						}
+
+						@Override
+						protected void onComplete() {
+							shadowFade = null;
+						}
+					};
+					sprite.parent.add(shadowFade);
+				} else {
+					shadowFade.elapsed = 0;
+				}
 			}
 		}
 	}

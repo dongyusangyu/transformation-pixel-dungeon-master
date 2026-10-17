@@ -47,6 +47,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
+import com.shatteredpixel.shatteredpixeldungeon.effects.particles.EnergyParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
@@ -87,9 +88,15 @@ public class WandOfWarding extends Wand {
 	}
 
 	private boolean wardAvailable = true;
+	private boolean pendingUpgradeRefund;
 	
 	@Override
 	public boolean tryToZap(Hero owner, int target) {
+		pendingUpgradeRefund = false;
+		if (cursed) {
+			// Cursed warding performs a normal cursed zap and does not create a ward.
+			return super.tryToZap(owner, target);
+		}
 		
 		int currentWardEnergy = 0;
 		for (Char ch : Actor.chars()){
@@ -103,24 +110,26 @@ public class WandOfWarding extends Wand {
 		}
 		
 		int maxWardEnergy = 0;
-		for (Buff buff : curUser.buffs()){
+		for (Buff buff : owner.buffs()){
 			if (buff instanceof Wand.Charger){
 				if (((Charger) buff).wand() instanceof WandOfWarding){
-					maxWardEnergy += 2 + ((Charger) buff).wand().level();
+					maxWardEnergy += 2 + ((Charger) buff).wand().level() + wardEnergyBonus(owner);
 				}
 			}
 		}
 		
 		wardAvailable = (currentWardEnergy < maxWardEnergy);
 		
-		Char ch = Actor.findChar(target);
+		Ballistica bolt = new Ballistica(owner.pos, target, collisionProperties(target));
+		Char ch = Actor.findChar(wardTarget(bolt));
 		if (ch instanceof Ward){
 			if (!wardAvailable && ((Ward) ch).tier <= 3){
 				GLog.w( Messages.get(this, "no_more_wards"));
 				return false;
 			}
 		} else {
-			if ((currentWardEnergy + 1) > maxWardEnergy){
+			int newWardEnergy = owner.hasTalent(Talent.RECONSTRUCT_CRYSTAL) ? 2 : 1;
+			if ((currentWardEnergy + newWardEnergy) > maxWardEnergy){
 				GLog.w( Messages.get(this, "no_more_wards"));
 				return false;
 			}
@@ -128,27 +137,34 @@ public class WandOfWarding extends Wand {
 		
 		return super.tryToZap(owner, target);
 	}
+
+	private int wardTarget(Ballistica bolt) {
+		Char ch = Actor.findChar(bolt.collisionPos);
+		if (ch != null && !(ch instanceof Ward) && bolt.dist > 1) {
+			return bolt.path.get(bolt.dist - 1);
+		}
+		return bolt.collisionPos;
+	}
 	
 	@Override
 	public void onZap(Ballistica bolt) {
-
-		int target = bolt.collisionPos;
+		pendingUpgradeRefund = false;
+		int target = wardTarget(bolt);
 		Char ch = Actor.findChar(target);
 		if (ch != null && !(ch instanceof Ward)){
-			if (bolt.dist > 1) target = bolt.path.get(bolt.dist-1);
-
-			ch = Actor.findChar(target);
-			if (ch != null && !(ch instanceof Ward)){
-				GLog.w( Messages.get(this, "bad_location"));
-				Dungeon.level.pressCell(bolt.collisionPos);
-				return;
-			}
+			GLog.w( Messages.get(this, "bad_location"));
+			Dungeon.level.pressCell(bolt.collisionPos);
+			return;
 		}
 
 		if (ch != null){
 			if (ch instanceof Ward){
 				if (wardAvailable) {
+					int previousTier = ((Ward) ch).tier;
 					((Ward) ch).upgrade( buffedLvl() );
+					pendingUpgradeRefund = ((Ward) ch).tier > previousTier
+							&& curUser.pointsInTalent(Talent.RECONSTRUCT_CRYSTAL) >= 2
+							&& Random.Float() < 0.3f;
 				} else {
 					((Ward) ch).wandHeal( buffedLvl() );
 				}
@@ -166,12 +182,28 @@ public class WandOfWarding extends Wand {
 			Ward ward = new Ward();
 			ward.pos = target;
 			ward.wandLevel = buffedLvl();
+			if (curUser.hasTalent(Talent.RECONSTRUCT_CRYSTAL)) {
+				ward.upgrade(buffedLvl());
+			}
 			GameScene.add(ward, 1f);
 			Dungeon.level.occupyCell(ward);
 			ward.sprite.emitter().burst(MagicMissile.WardParticle.UP, ward.tier);
 			Dungeon.level.pressCell(target);
 
 		}
+	}
+
+	@Override
+	public void finishChaosCast(float chargeBeforeUse) {
+		if (pendingUpgradeRefund) {
+			pendingUpgradeRefund = false;
+			// Normal casts and Wild Magic both deduct charges before this callback.
+			gainCharge(1f);
+			if (curUser != null && curUser.sprite != null) {
+				curUser.sprite.centerEmitter().burst(EnergyParticle.FACTORY, 10);
+			}
+		}
+		super.finishChaosCast(chargeBeforeUse);
 	}
 
 	@Override
@@ -221,10 +253,8 @@ public class WandOfWarding extends Wand {
 
 	@Override
 	public String statsDesc() {
-		if (levelKnown)
-			return Messages.get(this, "stats_desc", level()+2);
-		else
-			return Messages.get(this, "stats_desc", 2);
+		int capacity = (levelKnown ? level() : 0) + 2 + wardEnergyBonus(hero);
+		return Messages.get(this, "stats_desc", capacity);
 	}
 
 	@Override
@@ -234,7 +264,11 @@ public class WandOfWarding extends Wand {
 
 	@Override
 	public String upgradeStat2(int level) {
-		return Integer.toString(level+2);
+		return Integer.toString(level + 2 + wardEnergyBonus(hero));
+	}
+
+	private static int wardEnergyBonus(Hero owner) {
+		return owner != null && owner.pointsInTalent(Talent.RECONSTRUCT_CRYSTAL) >= 2 ? 2 : 0;
 	}
 
 	public static class Ward extends NPC {

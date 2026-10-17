@@ -52,6 +52,7 @@ import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
 
 public class HolyLance extends TargetedClericSpell {
+	@Override protected boolean isAttackSpell() { return true; }
 
 	public static final HolyLance INSTANCE = new HolyLance();
 

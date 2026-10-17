@@ -246,7 +246,6 @@ public class UnstableSpellbook extends Artifact {
 		} else {
 			checkForArtifactProc(curUser, scroll);
 			scroll.doRead();
-			checkForArtifactProc(curUser, scroll);
 			Talent.onArtifactUsed(Dungeon.hero);
 		}
 		Talent.onScrollUsed(curUser,curUser.pos,1,null);
@@ -256,6 +255,7 @@ public class UnstableSpellbook extends Artifact {
 	private void checkForArtifactProc(Hero user, Scroll scroll){
 		//if the base scroll (exotics all match) is an AOE effect, then also trigger illuminate
 		if (scroll instanceof ScrollOfLullaby
+				|| scroll instanceof ScrollOfRetribution
 				|| scroll instanceof ScrollOfRemoveCurse || scroll instanceof ScrollOfTerror) {
 			for (Mob mob : Dungeon.level.mobs.toArray( new Mob[0] )) {
 				if (Dungeon.level.heroFOV[mob.pos]) {

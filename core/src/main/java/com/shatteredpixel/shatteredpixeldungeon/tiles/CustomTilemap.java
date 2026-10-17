@@ -58,7 +58,7 @@ public abstract class CustomTilemap implements Bundlable {
 		terrainEdits.add(index);
 		if (renderedData != null && index < renderedData.length) {
 			renderedData[index] = -1;
-			if (vis != null) vis.updateMapCell(index);
+			if (vis != null) vis.updateMap();
 		}
 	}
 
@@ -142,10 +142,66 @@ public abstract class CustomTilemap implements Bundlable {
 				//allow lighting for custom tilemaps
 				return NoosaScript.get();
 			}
+
+			@Override
+			public synchronized void updateMap() {
+				if (renderedData != null) {
+					updateAll(renderedData);
+					applyTerrainEdits(renderedData);
+				}
+				super.updateMap();
+			}
+
+			@Override
+			public synchronized void updateMapCell(int cell) {
+				if (renderedData == null || Dungeon.level == null) return;
+				int custX = cell % Dungeon.level.width() - tileX;
+				int custY = cell / Dungeon.level.width() - tileY;
+				if (custX >= 0 && custY >= 0 && custX < tileW && custY < tileH
+						&& updateCell(cell, renderedData)) {
+					applyTerrainEdits(renderedData);
+					super.updateMap();
+				}
+			}
 		};
 		vis.x = tileX*SIZE;
 		vis.y = tileY*SIZE;
 		return vis;
+	}
+
+	protected boolean updateCell(int cell, int[] data){
+		return false;
+	}
+
+	protected void updateAll(int[] data){
+		//Static custom tilemaps do not need derived data updates.
+	}
+
+	/** Updates this visual from a level-global cell without exposing its local array. */
+	public synchronized void updateMapCell(int cell) {
+		if (vis == null || Dungeon.level == null
+				|| cell < 0 || cell >= Dungeon.level.length()) return;
+
+		int worldX = cell % Dungeon.level.width();
+		int worldY = cell / Dungeon.level.width();
+		int localX = worldX - tileX;
+		int localY = worldY - tileY;
+		if (localX < 0 || localY < 0 || localX >= tileW || localY >= tileH) return;
+
+		if (renderedData != null && updateCell(cell, renderedData)) {
+			applyTerrainEdits(renderedData);
+			vis.updateMap();
+		}
+	}
+
+	/** Updates all derived data and schedules a safe redraw of this visual. */
+	public synchronized void updateMap() {
+		if (vis == null) return;
+		if (renderedData != null) {
+			updateAll(renderedData);
+			applyTerrainEdits(renderedData);
+		}
+		vis.updateMap();
 	}
 
 	//x and y here are the coordinates tapped within the tile visual

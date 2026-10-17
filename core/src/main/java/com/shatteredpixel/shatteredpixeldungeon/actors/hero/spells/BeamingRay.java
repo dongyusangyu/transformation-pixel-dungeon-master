@@ -47,6 +47,7 @@ import com.watabou.utils.Bundle;
 import com.watabou.utils.PathFinder;
 
 public class BeamingRay extends TargetedClericSpell {
+	@Override protected boolean isAttackSpell() { return true; }
 
 	public static BeamingRay INSTANCE = new BeamingRay();
 

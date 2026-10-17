@@ -22,9 +22,9 @@ public class HungerKnightEquipmentSeal extends Buff {
     public void setOwnerId(int ownerId) { this.ownerId = ownerId; }
     public int ownerId() { return ownerId; }
 
-    @Override public int icon() { return BuffIndicator.GLYPH_RECALL; }
+    @Override public int icon() { return BuffIndicator.HEX; }
 
-    @Override public void tintIcon(Image icon) { icon.hardlight(0x908498); }
+    @Override public void tintIcon(Image icon) { icon.hardlight(1f, 0f, 0f); }
 
     public static HungerKnightEquipmentSeal attach(Hero hero, int ownerId) {
         if (hero == null) return null;

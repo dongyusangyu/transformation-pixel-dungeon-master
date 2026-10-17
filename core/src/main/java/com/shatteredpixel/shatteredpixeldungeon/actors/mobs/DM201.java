@@ -82,6 +82,8 @@ public class DM201 extends DM200 {
 				GameScene.add(Blob.seed(enemy.pos + i, 5, CorrosiveGas.class).setStrength(8));
 			}
 		}
+		com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury
+				.onCompletedCast(this, enemy.pos);
 
 	}
 

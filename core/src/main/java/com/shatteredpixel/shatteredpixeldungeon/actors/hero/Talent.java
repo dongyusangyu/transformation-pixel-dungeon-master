@@ -66,10 +66,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CounterBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedBurning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DarkHook;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Daze;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Doom;
@@ -93,6 +95,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LifeLink;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MindVision;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Neurotoxin;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Panic;
@@ -119,6 +122,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WandEmpower;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WellFed;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.ClericSpell;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.dm400.Routine;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy;
@@ -139,9 +143,11 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Monk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Necromancer;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Piranha;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RipperDemon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Scorpio;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Skeleton;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.AlienatedPrismaticGuard;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Warlock;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa;
@@ -238,6 +244,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfPrismaticLight;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfTransfusion;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
@@ -295,9 +303,11 @@ import com.watabou.utils.Reflection;
 
 import java.sql.Wrapper;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -373,6 +383,10 @@ public enum Talent {
 	FARSIGHT(107, 3, 3, TalentType.SUBCLASS), SHARED_ENCHANTMENT(108, 3, 3, TalentType.SUBCLASS), SHARED_UPGRADES(109, 3, 3, TalentType.SUBCLASS),
 	//Warden T3
 	DURABLE_TIPS(110, 3, 3, TalentType.SUBCLASS), BARKSKIN(111, 3, 3, TalentType.SUBCLASS), SHIELDING_DEW(112, 3, 3, TalentType.SUBCLASS),
+	//Sniper extension talents
+	UNSEEN_ARROW(690, 3, 3, TalentType.SUBCLASS), SECOND_HUNT(691, 3, 3, TalentType.SUBCLASS), POWERFUL_FOLLOWUP(692, 3, 3, TalentType.SUBCLASS),
+	//Warden extension talents
+	REJUVENATING_ARROW(693, 3, 3, TalentType.SUBCLASS), NATURAL_STRIDE(694, 3, 3, TalentType.SUBCLASS), SEEKING_NATURE(695, 3, 3, TalentType.SUBCLASS),
 	//Spectral Blades T4
 	FAN_OF_BLADES(113, 4, 4, TalentType.ARMOR), PROJECTING_BLADES(114, 4, 4, TalentType.ARMOR), SPIRIT_BLADES(115, 4, 4, TalentType.ARMOR),
 	//Natures Power T4
@@ -442,6 +456,8 @@ public enum Talent {
 	SUSTAIN_MARK(491, 3, 3, TalentType.SUBCLASS),BATTLE_UPGRADE(492, 3, 3, TalentType.SUBCLASS),FLY_DRONE(493, 3, 3, TalentType.SUBCLASS),
 	//AU400
 	SPECIAL_MARK(494, 3, 3, TalentType.SUBCLASS),ASSIST_UPGRADE(495, 3, 3, TalentType.SUBCLASS),FAST_CRUISE(496, 3, 3, TalentType.SUBCLASS),
+	PRODUCTION_MANUFACTURING(722, 3, 3, TalentType.SUBCLASS), STEEL_LEGION(723, 3, 3, TalentType.SUBCLASS), ARMED_PROTOTYPE(724, 3, 3, TalentType.SUBCLASS),
+	FLESH_PARTS(725, 3, 3, TalentType.SUBCLASS), HELLO_WORLD(726, 3, 3, TalentType.SUBCLASS), FAST_ESCAPE(727, 3, 3, TalentType.SUBCLASS),
 	OVER_EXTEND(497, 4, 4, TalentType.ARMOR),TERROR_MACH(498, 4, 4, TalentType.ARMOR),STRONG_PERSERVE(499, 4, 4, TalentType.ARMOR),
 	OVER_TIME(500, 4, 4, TalentType.ARMOR),DEADLY_GAS(501, 4, 4, TalentType.ARMOR),DISCHARGE_HAPPY(502, 4, 4, TalentType.ARMOR),
 	PROCESS_EXTEND(503, 4, 4, TalentType.ARMOR),GLORIOUS_DEAD(504, 4, 4, TalentType.ARMOR),UPON_WAVE(505, 4, 4, TalentType.ARMOR),
@@ -500,7 +516,7 @@ public enum Talent {
 	POTENTIAL_3(273, 2, 2, TalentType.OTHER),POTENTIAL_4(273, 2, 2, TalentType.OTHER),POTENTIAL_5(273, 2, 2, TalentType.OTHER),
 	POTENTIAL_6(274, 3, 3, TalentType.OTHER),POTENTIAL_7(274, 3, 3, TalentType.OTHER),POTENTIAL_8(274, 3, 3, TalentType.OTHER),
 	POTENTIAL_9(274, 3, 3, TalentType.OTHER),ABYSSAL_GAZE(252, 2, 2, TalentType.MAGIC),MORONITY(253, 3, 3, TalentType.MAGIC),
-	JOURNEY_NATURE(254, 2, 2, TalentType.SPELL),LOVE_BACKSTAB(255, 3, 3, TalentType.ATTACK),CONCEPT_GRID(256, 3, 3, TalentType.ASSIST),
+	JOURNEY_NATURE(254, 2, 2, TalentType.SPELL),LOVE_BACKSTAB(255, 3, 3, TalentType.MAGIC),CONCEPT_GRID(256, 3, 3, TalentType.ASSIST),
 	ABACUS(257, 3, 3, TalentType.ATTACK),TIME_SAND(258, 3, 3, TalentType.SPELL),DAMAGED_CORE(259, 2, 1, TalentType.MAGIC),
 	READ_PROFITABLE(260, 3, 3, TalentType.EFFECT),STRENGTH_CLOAK(261, 3, 3, TalentType.SPELL),ANESTHESIA(262, 2, 1, TalentType.EFFECT),
 	WANLING_POTION(263, 3, 3, TalentType.EFFECT),ACTIVE_MUSCLES(264, 3, 3, TalentType.ASSIST),SEA_WIND(265, 3, 3, TalentType.ASSIST),
@@ -561,6 +577,9 @@ public enum Talent {
 	MAL_CURSE(527, 2, 0, TalentType.NEGATIVE),OVERLOAD_CHARGE(528, 2, 2, TalentType.EFFECT),GAS_SPURT(529, 2, 2, TalentType.MAGIC),
 	BOSS_TALENT_SLOT_1(530, 0, 1, TalentType.BOSS), BOSS_TALENT_SLOT_2(530, 0, 1, TalentType.BOSS), BOSS_TALENT_SLOT_3(530, 0, 2, TalentType.BOSS), BOSS_TALENT_SLOT_4(530, 0, 2, TalentType.BOSS), BOSS_TALENT_SLOT_5(530, 0, 3, TalentType.BOSS),
 	ERODING_SOUL(531, 2, 1, TalentType.MAGIC), CREDULOUS(532, 2, 1, TalentType.SPELL), PENETRATING_CAST(533, 2, 2, TalentType.MAGIC), BOUNTIFUL_ENHANCEMENT(534, 3, 3, TalentType.SPELL), ICE_HELL(535, 3, 3, TalentType.MAGIC),
+	ANGELS_TEMPTATION(536, 2, 1, TalentType.ATTACK), ROCK_SOLID(537, 2, 1, TalentType.MAGIC),
+	SADIST(538, 2, 2, TalentType.ATTACK), RECONSTRUCT_CRYSTAL(539, 2, 2, TalentType.MAGIC),
+	QUICK_CASTING(540, 2, 2, TalentType.MAGIC), TOXIC_BURST(541, 3, 3, TalentType.ATTACK),
 	//Huntress boss talent
 	HUNTING_TECHNIQUE(603, 2, 2, TalentType.BOSS), NATURAL_CHILD(604, 2, 2, TalentType.BOSS), FALCON_EYE(605, 2, 2, TalentType.BOSS),
 	//Friar T1
@@ -1147,6 +1166,24 @@ public enum Talent {
 		public float iconFadePercent() { return Math.max(0, visualcooldown() / 15); }
 	}
 
+	public static class AngelsTemptationCooldown extends FlavourBuff {
+		@Override
+		public int icon() { return BuffIndicator.TIME; }
+		@Override
+		public void tintIcon(Image icon) { icon.hardlight(0.4f, 0.84f, 1.0f); }
+		@Override
+		public float iconFadePercent() { return Math.max(0, visualcooldown() / 5f); }
+	}
+
+	public static class ToxicBurstCooldown extends FlavourBuff {
+		@Override
+		public int icon() { return BuffIndicator.TIME; }
+		@Override
+		public void tintIcon(Image icon) { icon.hardlight(0f, 0.898f, 0f); }
+		@Override
+		public float iconFadePercent() { return Math.max(0, visualcooldown() / 25f); }
+	}
+
 	public static class UableRest extends Buff{
 		{
 			revivePersists=true;
@@ -1289,6 +1326,48 @@ public enum Talent {
 		}
 	}
 	public static class BountyHunterTracker extends FlavourBuff{};
+	public static class AmbushBlindnessTracker extends Buff {
+		@Override
+		public int icon() { return BuffIndicator.NONE; }
+	}
+	public static class SecondHuntCooldown extends FlavourBuff {
+		@Override
+		public int icon() { return BuffIndicator.TIME; }
+		@Override
+		public void tintIcon(Image icon) { icon.hardlight(1.0f, 0.2f, 0.2f); }
+		@Override
+		public float iconFadePercent() { return Math.max(0, visualcooldown() / 10f); }
+	}
+	public static class RejuvenatingArrowCooldown extends FlavourBuff {
+		@Override
+		public int icon() { return BuffIndicator.TIME; }
+		@Override
+		public void tintIcon(Image icon) { icon.hardlight(0.6f, 0.56f, 0.36f); }
+		@Override
+		public float iconFadePercent() {
+			int points = target instanceof Hero ? ((Hero) target).pointsInTalent(REJUVENATING_ARROW) : 1;
+			return Math.max(0, visualcooldown() / rejuvenatingArrowCooldown(points));
+		}
+	}
+	public static class SeekingNatureCooldown extends FlavourBuff {
+		@Override
+		public int icon() { return BuffIndicator.TIME; }
+		@Override
+		public void tintIcon(Image icon) { icon.hardlight(0.722f, 0.384f, 0.722f); }
+		@Override
+		public float iconFadePercent() { return Math.max(0, visualcooldown() / 50f); }
+	}
+	public static class FastEscapeCooldown extends FlavourBuff {
+		@Override
+		public int icon() { return BuffIndicator.TIME; }
+		@Override
+		public void tintIcon(Image icon) { icon.hardlight(0.353f, 0.894f, 0.901f); }
+		@Override
+		public float iconFadePercent() {
+			int points = target instanceof Hero ? ((Hero) target).pointsInTalent(FAST_ESCAPE) : 1;
+			return Math.max(0, visualcooldown() / fastEscapeCooldown(points));
+		}
+	}
 	public static class RejuvenatingStepsCooldown extends FlavourBuff{
 		public int icon() { return BuffIndicator.TIME; }
 		public void tintIcon(Image icon) { icon.hardlight(0f, 0.35f, 0.15f); }
@@ -1569,6 +1648,44 @@ public enum Talent {
 		}
 		float proportion = points >= 2 ? 0.75f : 0.5f;
 		return Math.max(1, Math.round(adjustedViewDistance * proportion));
+	}
+
+	public static int unseenArrowBlindDuration(int points) {
+		return 3 + Math.max(0, Math.min(3, points));
+	}
+
+	public static int secondHuntMarkDuration(int points) {
+		return 4 + 2 * Math.max(0, Math.min(3, points));
+	}
+
+	public static float secondHuntDamageBonus(int points) {
+		switch (Math.max(0, Math.min(3, points))) {
+			case 1: return 0.30f;
+			case 2: return 0.60f;
+			case 3: return 0.90f;
+			default: return 0f;
+		}
+	}
+
+	public static int rejuvenatingArrowCooldown(int points) {
+		return 35 - 5 * Math.max(0, Math.min(3, points));
+	}
+
+	public static float naturalStrideSpeedMultiplier(int points) {
+		return 1f + 0.25f * Math.max(0, Math.min(3, points));
+	}
+
+	public static int seekingNatureDuration(int points) {
+		return 2 + 2 * Math.max(0, Math.min(3, points));
+	}
+
+	public static float powerfulFollowupBleedRatio(int points) {
+		switch (Math.max(0, Math.min(3, points))) {
+			case 1: return 0.17f;
+			case 2: return 0.25f;
+			case 3: return 0.33f;
+			default: return 0f;
+		}
 	}
 
 	public boolean isCommonTalentType() {
@@ -1873,6 +1990,10 @@ public enum Talent {
 			GLog.p(Messages.get(USURY,USURY.name()+".principal"));
 			Dungeon.level.drop(new Gold().quantity(1000), hero.pos).sprite.drop();
 		}
+        if(talent==MORE_CHANCE  && hero.pointsInTalent(MORE_CHANCE)>0){
+            Dungeon.talent_item+=1;
+            Dungeon.level.drop(new ScrollOfMetamorphosis(),hero.pos).sprite.drop();
+        }
 
 		if(talent==POTENTIAL_1 && hero.pointsInTalent(POTENTIAL_1)==1){
 			Dungeon.talent_item+=1;
@@ -1951,6 +2072,16 @@ public enum Talent {
 			Dungeon.talent_item+=1;
 			Dungeon.level.drop(new WandOfCorruption().identify(),hero.pos).sprite.drop(hero.pos);
 		}
+		int investedResourceRank = talent == null ? 0 : hero.rawTalentPoints(talent);
+		if (Dungeon.isChallenged(Challenges.WEAKENED_TALENT)) investedResourceRank /= 2;
+		if (talent == ROCK_SOLID && investedResourceRank == 1) {
+			Dungeon.talent_item++;
+			Dungeon.level.drop(new WandOfLivingEarth().identify(), hero.pos).sprite.drop(hero.pos);
+		}
+		if (talent == RECONSTRUCT_CRYSTAL && investedResourceRank == 1) {
+			Dungeon.talent_item++;
+			Dungeon.level.drop(new WandOfWarding().identify(), hero.pos).sprite.drop(hero.pos);
+		}
 		if(talent==COLLECT_PLANTS){
 			Dungeon.talent_item+=1;
 			for(int i=0;i<hero.pointsInTalent(COLLECT_PLANTS)+2;i++){
@@ -1973,6 +2104,10 @@ public enum Talent {
 		if(talent==LIGHT_SHOCK && hero.pointsInTalent(LIGHT_SHOCK)==1){
 			Dungeon.talent_item+=1;
 			Dungeon.level.drop(new WandOfPrismaticLight().identify(),hero.pos).sprite.drop(hero.pos);
+		}
+		if(talent==LOVE_BACKSTAB && hero.pointsInTalent(LOVE_BACKSTAB)==1){
+			Dungeon.talent_item+=1;
+			Dungeon.level.drop(new WandOfTransfusion().identify(),hero.pos).sprite.drop(hero.pos);
 		}
 		if(talent==MIDAS_TOUCH && hero.hasTalent(MIDAS_TOUCH)){
 			Dungeon.talent_item+=1;
@@ -2101,8 +2236,10 @@ public enum Talent {
 			new ReclaimTrap().collect();
 		}
 		if ((talent == HEIGHTENED_SENSES || talent == FARSIGHT || talent==SHORTSIGHTED
+				|| talent == HELLO_WORLD
 				|| talent == null) && Dungeon.level != null){
 			Dungeon.observe();
+			GameScene.updateFog();
 		}
 
 
@@ -2635,11 +2772,12 @@ public enum Talent {
 		if(hero.hasTalent(MAGIC_GIRL)){
 			Buff.affect(hero, HeroDisguise.class,15+15*hero.pointsInTalent(MAGIC_GIRL));
 			if(hero.pointsInTalent(MAGIC_GIRL)==2){
-				Buff.affect(hero, Light.class,10);
+				Buff.affect(hero, Light.class, Light.durationWithTalentBonus(hero, 10));
 			}
 		}
 		if(hero.hasTalent(SECRET_LIGHTING)){
-			Buff.affect(hero, Light.class,hero.pointsInTalent(SECRET_LIGHTING)*20);
+			Buff.affect(hero, Light.class,
+					Light.durationWithTalentBonus(hero, hero.pointsInTalent(SECRET_LIGHTING)*20));
 		}
 		if(hero.hasTalent(READ_PROFITABLE)){
 			switch(Random.Int(hero.pointsInTalent(READ_PROFITABLE)+2)){
@@ -2740,7 +2878,7 @@ public enum Talent {
 			Buff.affect(hero,YogFistCooldown.class,20);
 			Buff.affect(hero,YogFistPower.class,5);
 			if(hero.pointsInTalent(YOG_FIST)>=1){
-				Buff.affect(hero, Light.class,40);
+				Buff.affect(hero, Light.class, Light.durationWithTalentBonus(hero, 40));
 			}
 			if(hero.pointsInTalent(YOG_FIST)>=2){
 				Buff.affect(hero, FireImbue.class).set(10);
@@ -3108,6 +3246,13 @@ public enum Talent {
 	}
 
 	public static int onAttackProcMult(Hero hero, Char enemy, int dmg, AttackProcContext context) {
+		if (hero.hasTalent(SADIST) && context.delivery() != DamageTag.Delivery.NONE) {
+			int debuffs = 0;
+			for (Buff buff : enemy.buffs()) {
+				if (buff.type == Buff.buffType.NEGATIVE) debuffs++;
+			}
+			dmg = Math.round(dmg * (1f + 0.1f * hero.pointsInTalent(SADIST) * debuffs));
+		}
 		if(hero.pointsInTalent(PUMP_ATTACK)>0 && Random.Int(5)==1 && context.allows(AttackProcChannel.MELEE_DAMAGE)){
 			dmg = Math.round(dmg * (1.0f + 1.0f*hero.pointsInTalent(PUMP_ATTACK)));
 			GLog.i("此一击积蓄了很强的力量，造成多倍伤害");
@@ -3119,7 +3264,7 @@ public enum Talent {
 		}
 		if (hero.pointsInTalent(Talent.OVERWHELMING) >= 1) {
 			float delay = hero.peekAttackDelay();
-			if (delay > 1) dmg *= 1 + Math.min(2, (delay - 1) * 0.33 * hero.pointsInTalent(Talent.OVERWHELMING));
+			if (delay > 1) dmg *= 1 + Math.min(4, (delay - 1) * 0.33 * hero.pointsInTalent(Talent.OVERWHELMING));
 		}
 		if( hero.pointsInTalent(JUSTICE_PUNISH)>=1 && (enemy.properties().contains(Char.Property.UNDEAD)|| enemy.properties().contains(Char.Property.DEMONIC))){
 			dmg*=1.1+0.1*hero.pointsInTalent(JUSTICE_PUNISH);
@@ -3128,7 +3273,7 @@ public enum Talent {
 			dmg*=1.35;
 		}
 		if(hero.hasTalent(Talent.RAGE_ATTACK)){
-			dmg*=1+hero.pointsInTalent(Talent.RAGE_ATTACK)*0.1;
+			dmg*=1+hero.pointsInTalent(Talent.RAGE_ATTACK)*0.15f;
 		}
 		if(hero.pointsInTalent(GOD_LEFTHAND)==2 && hero.pointsInTalent(GOD_RIGHTHAND)==2){
 			dmg*=1.6;
@@ -3150,7 +3295,10 @@ public enum Talent {
 				dmg*=1.5;
 			}
 		}
-		if(hero.hasTalent(LOVE_BACKSTAB) && !enemy.buffs(Charm.class).isEmpty()){
+		if(hero.hasTalent(LOVE_BACKSTAB)
+				&& context != null
+				&& context.delivery() != DamageTag.Delivery.NONE
+				&& !enemy.buffs(Charm.class).isEmpty()){
 			dmg*=1+0.15*hero.pointsInTalent(LOVE_BACKSTAB);
 		}
 		if(hero.pointsNegative(FEEBLE)>0){
@@ -3341,6 +3489,60 @@ public enum Talent {
 		if(attacker==hero){
 			dmg = onAttackProcMult(hero, enemy, dmg, context)
 					+ onAttackProcBonus(hero, enemy, context);
+
+			if (hero.hasTalent(ANGELS_TEMPTATION) && enemy.isAlive()
+					&& context.allows(AttackProcChannel.MELEE_SPECIAL)
+					&& hero.buff(AngelsTemptationCooldown.class) == null) {
+				// Levitation expiration grounds its target, so do not attach it to natural flyers.
+				if (!enemy.flying || enemy.buff(Levitation.class) != null) {
+					Buff.prolong(enemy, Levitation.class, hero.pointsInTalent(ANGELS_TEMPTATION));
+				}
+				Buff.affect(hero, AngelsTemptationCooldown.class, 5f);
+			}
+			int toxinRank = hero.pointsInTalent(TOXIC_BURST);
+			if (toxinRank > 0 && enemy.isAlive() && !(enemy instanceof Piranha)
+					&& context.delivery() != DamageTag.Delivery.NONE
+					&& hero.buff(ToxicBurstCooldown.class) == null
+					&& (toxinRank == 3 || !enemy.properties().contains(INORGANIC))) {
+				float duration = 3f + toxinRank;
+				Neurotoxin.apply(enemy, duration);
+				if (toxinRank >= 2) Buff.affect(enemy, Poison.class).set(duration);
+				if (toxinRank == 3) Buff.affect(enemy, Corrosion.class).set(duration, 1);
+				Buff.affect(hero, ToxicBurstCooldown.class, 25f);
+			}
+
+			SpiritBow bow = hero.belongings.getItem(SpiritBow.class);
+			boolean physicalRanged = context.delivery() == DamageTag.Delivery.RANGED
+					&& (context.weapon() instanceof MissileWeapon || context.weapon() instanceof SpiritBow);
+			if (hero.hasTalent(UNSEEN_ARROW) && physicalRanged && enemy instanceof Mob
+					&& ((Mob) enemy).surprisedBy(hero)
+					&& enemy.buff(AmbushBlindnessTracker.class) == null) {
+				Buff.affect(enemy, AmbushBlindnessTracker.class);
+				Buff.affect(enemy, Blindness.class,
+						unseenArrowBlindDuration(hero.pointsInTalent(UNSEEN_ARROW)));
+			}
+			if (bow != null && bow.sniperSpecial && hero.hasTalent(POWERFUL_FOLLOWUP)
+					&& enemy.isAlive()) {
+				Buff.affect(enemy, Bleeding.class).set(Math.max(1,
+						(int) Math.ceil(dmg * powerfulFollowupBleedRatio(
+								hero.pointsInTalent(POWERFUL_FOLLOWUP)))));
+				switch (bow.augment) {
+					case NONE:
+						Buff.prolong(enemy, Cripple.class, 2f);
+						break;
+					case SPEED:
+						Buff.prolong(enemy, Vertigo.class, 2f);
+						break;
+					case DAMAGE:
+						Ballistica trajectory = new Ballistica(hero.pos, enemy.pos, Ballistica.STOP_TARGET);
+						if (!trajectory.path.isEmpty()) {
+							trajectory = new Ballistica(trajectory.collisionPos,
+									trajectory.path.get(trajectory.path.size() - 1), Ballistica.PROJECTILE);
+							WandOfBlastWave.throwChar(enemy, trajectory, 2, false, true, hero);
+						}
+						break;
+				}
+			}
 		}
 		if(hero.buff(OneSword.OKU_OneSword.class)!=null && context.isActualMeleeWeapon()){
 			Buff.affect(enemy,OneSword.Kill.class);
@@ -3413,13 +3615,19 @@ public enum Talent {
 		if(hero.hasTalent(ASHES_BOW) && attacker.buffs(AshesBowCooldown.class).isEmpty() &&
 				(context.weapon() instanceof MissileWeapon
 						|| context.weapon() instanceof SpiritBow)){
-			Buff.affect(enemy, Burning.class).reignite(enemy,hero.pointsInTalent(ASHES_BOW));
+			if (hero.pointsInTalent(ASHES_BOW) == 1) {
+				Buff.affect(enemy, Burning.class).reignite(enemy, 2);
+			} else {
+				CursedBurning.apply(enemy, hero.pointsInTalent(ASHES_BOW));
+			}
 			Buff.affect(attacker,AshesBowCooldown.class,15);
 		}
 		if(hero.pointsInTalent(NIRVANA)==2 && !attacker.buffs(Burning.class).isEmpty()){
 			Buff.affect(enemy, Burning.class).extend(3);
 		}
-		if(hero.pointsInTalent(HAND_DESTRUCTION) * 0.05f > ((float)(enemy.HP)/(float)(enemy.HT)) && !enemy.isImmune(Grim.class) && enemy.resist(Grim.class)==1f && enemy!=hero){
+		int destructionPoints = hero.pointsInTalent(HAND_DESTRUCTION);
+		if(destructionPoints > 0 && (long) enemy.HP * 100 < (long) enemy.HT * (5 + destructionPoints * 5)
+				&& !enemy.isImmune(Grim.class) && enemy.resist(Grim.class)==1f && enemy!=hero){
 			enemy.sprite.emitter().burst( ShadowParticle.UP, 5 );
 			enemy.die(hero);
 		}
@@ -3622,10 +3830,101 @@ public enum Talent {
 		}
 	}
 
+	public static void onRangedAttackLanded(Hero hero, int cell, MissileWeapon projectile) {
+		if (hero == null || Dungeon.level == null || !hero.hasTalent(REJUVENATING_ARROW)
+				|| hero.buff(RejuvenatingArrowCooldown.class) != null
+				|| cell < 0 || cell >= Dungeon.level.length()
+				|| Actor.findChar(cell) != null) return;
+
+		SpiritBow bow = hero.belongings.getItem(SpiritBow.class);
+		if (bow != null && !(projectile instanceof SpiritBow.SpiritArrow)) return;
+
+		RejuvenatingStepsFurrow furrow = hero.buff(RejuvenatingStepsFurrow.class);
+		boolean canGrowHighGrass = Regeneration.regenOn()
+				&& (furrow == null || furrow.count() < 200);
+		int planted = 0;
+		for (int offset : PathFinder.NEIGHBOURS9) {
+			int targetCell = cell + offset;
+			if (!Dungeon.level.insideMap(targetCell)) continue;
+			int terrain = Dungeon.level.map[targetCell];
+			boolean canGrow = terrain == Terrain.EMPTY || terrain == Terrain.EMBERS
+					|| terrain == Terrain.EMPTY_DECO || terrain == Terrain.GRASS
+					|| terrain == Terrain.FURROWED_GRASS;
+			if (!canGrow || Dungeon.level.plants.get(targetCell) != null) continue;
+			Level.set(targetCell, canGrowHighGrass ? Terrain.HIGH_GRASS : Terrain.FURROWED_GRASS);
+			GameScene.updateMap(targetCell);
+			CellEmitter.get(targetCell).burst(LeafParticle.LEVEL_SPECIFIC, 4);
+			planted++;
+			if (canGrowHighGrass) {
+				if (furrow == null) furrow = Buff.affect(hero, RejuvenatingStepsFurrow.class);
+				furrow.countUp(1);
+			}
+		}
+		if (planted > 0) {
+			Buff.affect(hero, RejuvenatingArrowCooldown.class,
+					rejuvenatingArrowCooldown(hero.pointsInTalent(REJUVENATING_ARROW)));
+			Dungeon.observe();
+		}
+	}
+
+	public static void onHeroMoved(Hero hero, int oldPos) {
+		if (hero == null || Dungeon.level == null || Dungeon.level.map == null
+				|| hero.pos < 0 || hero.pos >= Dungeon.level.map.length
+				|| !isNatureGrass(Dungeon.level.map[hero.pos])) return;
+
+		if (hero.hasTalent(NATURAL_STRIDE) && hero.sprite != null && oldPos != hero.pos) {
+			hero.sprite.emitter().startDelayed(Speck.factory(Speck.GREEN_LIGHT), 0.02f, 6, 0.05f);
+		}
+
+		if (!hero.hasTalent(SEEKING_NATURE)
+				|| hero.buff(SeekingNatureCooldown.class) != null) return;
+
+		Buff.affect(hero, MindVision.class, seekingNatureDuration(hero.pointsInTalent(SEEKING_NATURE)));
+		for (int cell = 0; cell < Dungeon.level.length(); cell++) {
+			if (Dungeon.level.map[cell] == Terrain.HIGH_GRASS
+					&& Dungeon.level.mapped != null && cell < Dungeon.level.mapped.length) {
+				Dungeon.level.mapped[cell] = true;
+				GameScene.updateFog(cell, 0);
+			}
+		}
+		Buff.affect(hero, SeekingNatureCooldown.class, 50f);
+		Dungeon.observe();
+	}
+
+	private static boolean isNatureGrass(int terrain) {
+		return terrain == Terrain.HIGH_GRASS || terrain == Terrain.FURROWED_GRASS;
+	}
+
 	public static void onRangedAttackHit(Char attacker, Char target) {
 		if (hero != null && target == hero && attacker != hero
 				&& hero.hasTalent(NO_VIEWRAPE) && hero.distance(attacker) > 1) {
 			Buff.affect(attacker, Blindness.class, hero.pointsInTalent(NO_VIEWRAPE));
+		}
+	}
+
+	public static void onHeroAttackResolved(Hero hero, Char enemy, boolean sniperSpecial) {
+		if (!sniperSpecial || hero == null || enemy == null || enemy.isAlive()
+				|| !hero.hasTalent(SECOND_HUNT) || hero.buff(SecondHuntCooldown.class) != null
+				|| Dungeon.level == null) return;
+
+		Mob nearest = null;
+		int nearestDistance = Integer.MAX_VALUE;
+		for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
+			if (mob == enemy || !mob.isAlive() || mob.alignment != Char.Alignment.ENEMY
+					|| mob.pos < 0 || mob.pos >= Dungeon.level.heroFOV.length
+					|| !Dungeon.level.heroFOV[mob.pos]) continue;
+			int distance = Dungeon.level.distance(hero.pos, mob.pos);
+			if (distance < nearestDistance) {
+				nearest = mob;
+				nearestDistance = distance;
+			}
+		}
+		if (nearest != null) {
+			Buff.prolong(hero,
+					com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SnipersMark.class,
+					secondHuntMarkDuration(hero.pointsInTalent(SECOND_HUNT)))
+					.set(nearest.id(), secondHuntDamageBonus(hero.pointsInTalent(SECOND_HUNT)));
+			Buff.affect(hero, SecondHuntCooldown.class, 10f);
 		}
 	}
 
@@ -4049,15 +4348,16 @@ public enum Talent {
 			}
 		}
 		if(hero.hasTalent(Talent.MORONITY) && target!=hero ){
+			int duration = 3 + 2 * hero.pointsInTalent(Talent.MORONITY);
 			switch (Random.Int(3)){
 				case 0:
-					Buff.affect(target,Weakness.class,hero.pointsInTalent(Talent.MORONITY));
+					Buff.affect(target,Weakness.class,duration);
 					break;
 				case 1:
-					Buff.affect(target,Vulnerable.class,hero.pointsInTalent(Talent.MORONITY));
+					Buff.affect(target,Vulnerable.class,duration);
 					break;
 				case 2:
-					Buff.affect(target, Hex.class,hero.pointsInTalent(Talent.MORONITY));
+					Buff.affect(target, Hex.class,duration);
 					break;
 			}
 		}
@@ -4225,6 +4525,15 @@ public enum Talent {
 		}
 	}
 	public static void onEmenyDie(Char emeny,  Object cause ){
+		if (hero != null && hero.subClass.is(HeroSubClass.AU400)
+				&& hero.hasTalent(FLESH_PARTS)
+				&& isFleshPartsKillSource(hero, cause)) {
+			InstructionTool tool = hero.belongings.getItem(InstructionTool.class);
+			if (tool != null) {
+				tool.gainKillCharge(fleshPartsCharge(hero.pointsInTalent(FLESH_PARTS)),
+						1.5f + 0.5f * hero.pointsInTalent(FLESH_PARTS));
+			}
+		}
 		if (cause == hero || cause instanceof Weapon || cause instanceof Weapon.Enchantment){
 			if (hero.hasTalent(Talent.LETHAL_MOMENTUM)
 					&& Random.Float() < 0.34f + 0.33f* hero.pointsInTalent(Talent.LETHAL_MOMENTUM)){
@@ -4447,7 +4756,8 @@ public enum Talent {
 	public static void onMobDie(Mob mob,  Object cause ){
 
 		if(mob.properties().contains(INORGANIC) &&  hero.pointsInTalent(Talent.ENGINEER_REFIT)> Random.Int(8)
-				&& !((mob instanceof Wraith) || (mob instanceof Skeleton)) ){
+				&& !((mob instanceof Wraith) || (mob instanceof Skeleton)
+						|| (mob instanceof AlienatedPrismaticGuard)) ){
 			DM100 m= new DM100();
 			Buff.affect(m, Corruption.class);
 			GameScene.add( m );
@@ -4925,22 +5235,16 @@ public enum Talent {
 
 
 	public static ArrayList<Talent> getNegativeTalent(){
-		//版本限定
-		int xianding = 1;
-
-		ArrayList<Talent> Negatives=new ArrayList<>();
-		for(Talent t:negativeTalent.get(0)){
-			Negatives.add(t);
-		}
-		for(Talent t:negativeTalent.get(xianding)){
-			Negatives.add(t);
-		}
+		ArrayList<Talent> Negatives = currentNegativeTalentPool();
 		long seed=Dungeon.seed;
 		Random random = new Random();
 		random.pushGenerator(seed);
-
-		random.shuffle(Negatives);
-		return Negatives;
+		try {
+			random.shuffle(Negatives);
+			return Negatives;
+		} finally {
+			Random.popGenerator();
+		}
 		/*
 		ArrayList<Talent> Negatives=new ArrayList<>();
 		Collections.addAll(Negatives,ETERNAL_CURSE,EATER, FATE_DECISION,ENDLESS_MALICE,FEEBLE, MALNUTRITION,
@@ -4960,6 +5264,28 @@ public enum Talent {
 		 */
 	}
 
+	private static int negativeTalentGroupForDate(Calendar date) {
+		int today = negativeTalentDayNumber(
+				date.get(Calendar.YEAR),
+				date.get(Calendar.MONTH) + 1,
+				date.get(Calendar.DAY_OF_MONTH));
+		int start = negativeTalentDayNumber(2025, 1, 12);
+		return Math.floorMod(today - start, negativeTalent.size() - 1) + 1;
+	}
+
+	public static ArrayList<Talent> currentNegativeTalentPool() {
+		ArrayList<Talent> pool = new ArrayList<>(negativeTalent.get(0));
+		pool.addAll(negativeTalent.get(negativeTalentGroupForDate(GregorianCalendar.getInstance())));
+		return pool;
+	}
+
+	private static int negativeTalentDayNumber(int year, int month, int day) {
+		int adjustedYear = year - (month <= 2 ? 1 : 0);
+		int adjustedMonth = month + (month > 2 ? -3 : 9);
+		int dayOfYear = (153 * adjustedMonth + 2) / 5 + day - 1;
+		return 365 * adjustedYear + adjustedYear / 4 - adjustedYear / 100 + adjustedYear / 400 + dayOfYear;
+	}
+
 	public static  ArrayList< ArrayList<Talent>> negativeTalent = new ArrayList<>();
 	static {
 		for(int i = 0;i < 6;i++){
@@ -4967,16 +5293,14 @@ public enum Talent {
 			negativeTalent.add(negativetalent);
 		}
 		//通用负面天赋
-		Collections.addAll(negativeTalent.get(0),ENDLESS_MALICE,LAND_SWIMMING,EXPLOSION_MEAL,COWBOY,SHORTSIGHTED,PARASITISM,OUTCONTROL_MAGIC,
-				FULLFIGHTING,NO_DOOR,JUMP_FACE_SILICONE,DEEP_FEAR,BE_INCONSTANT);
+		Collections.addAll(negativeTalent.get(0),COWBOY,NO_DOOR,MAMBA_OUT,HANDON_GROUND,WEAKEN_CHALICE,JUMP_FACE_SILICONE,
+				FATE_DECISION,USURY,VIP_MEAL,MAL_CURSE,CHILL_WATER,WASH_HAND);
 		//版本限定负面天赋
-		Collections.addAll(negativeTalent.get(1),ETERNAL_CURSE,FATE_DECISION,MAMBA_OUT,HANDON_GROUND,BURNOUT_CHAMPION, FULLPASSION,
-				UPDRAFT,HAND_SLIP);
-		Collections.addAll(negativeTalent.get(2),EATER,MALNUTRITION,CHILL_WATER,UNBEAR_HUNGER,VIP_MEAL,WASH_HAND,THORNS_SPRANG,GRASS_MOB);
-		Collections.addAll(negativeTalent.get(3),DISASTER_CURSE,PHASECLAW,FIRE_WOOD,UNAVOIDABLE,MENTAL_COLLAPSE,WEAKEN_CHALICE,BAT_SERUM,
-				FEEBLE);
-		Collections.addAll(negativeTalent.get(4),MYOPIA,LIFE_SPORT,DUMP_TRUCK,PHOTOPHOBY,WINTER_SWIMMING,FAST_DIE,BONE_FIRE,JIULONGLA_COFFIN);
-		Collections.addAll(negativeTalent.get(5),HUNGRY_GHOST,UNABLE_REST,CURSEDMAN,USURY,STEAM_BEAN,ALCHEMY_ACCIDENT,SHELL_CRY,MAL_CURSE);
+		Collections.addAll(negativeTalent.get(1),MYOPIA,SHORTSIGHTED,PHOTOPHOBY,DEEP_FEAR,THORNS_SPRANG,GRASS_MOB,PARASITISM,FEEBLE);
+		Collections.addAll(negativeTalent.get(2),DISASTER_CURSE,PHASECLAW,STEAM_BEAN,FULLFIGHTING,BAT_SERUM,DUMP_TRUCK,ENDLESS_MALICE,ETERNAL_CURSE);
+		Collections.addAll(negativeTalent.get(3),ALCHEMY_ACCIDENT,OUTCONTROL_MAGIC,SHELL_CRY,CURSEDMAN,UNAVOIDABLE,BE_INCONSTANT,LAND_SWIMMING,WINTER_SWIMMING);
+		Collections.addAll(negativeTalent.get(4),EATER,UNBEAR_HUNGER,HUNGRY_GHOST,MALNUTRITION,EXPLOSION_MEAL,MENTAL_COLLAPSE,JIULONGLA_COFFIN,UNABLE_REST);
+		Collections.addAll(negativeTalent.get(5),FULLPASSION,LIFE_SPORT,FIRE_WOOD,BURNOUT_CHAMPION,UPDRAFT,HAND_SLIP,BONE_FIRE,FAST_DIE);
 
 	}
 
@@ -5287,8 +5611,10 @@ public enum Talent {
 				UNEXPECTED_STRIKE, CLOSING_STAGE, PERFECT_FINALE);
 		registerSubclassPool(pools, HeroSubClass.FREERUNNER,
 				FREERUNNER_AFTERIMAGE, MOMENTUM_RESERVE, WARMUP_PREPARATION);
-		registerSubclassPool(pools, HeroSubClass.SNIPER);
-		registerSubclassPool(pools, HeroSubClass.WARDEN);
+		registerSubclassPool(pools, HeroSubClass.SNIPER,
+				UNSEEN_ARROW, SECOND_HUNT, POWERFUL_FOLLOWUP);
+		registerSubclassPool(pools, HeroSubClass.WARDEN,
+				REJUVENATING_ARROW, NATURAL_STRIDE, SEEKING_NATURE);
 		registerSubclassPool(pools, HeroSubClass.CHAMPION,
 				WEAPON_ABILITY_MASTER, SKILLED_PARRY, ALTERNATING_WEAPONS);
 		registerSubclassPool(pools, HeroSubClass.MONK,
@@ -5299,8 +5625,10 @@ public enum Talent {
 		registerSubclassPool(pools, HeroSubClass.DARKSLIME);
 		registerSubclassPool(pools, HeroSubClass.TATTEKI_NINJA);
 		registerSubclassPool(pools, HeroSubClass.NINJA_MASTER);
-		registerSubclassPool(pools, HeroSubClass.AT400);
-		registerSubclassPool(pools, HeroSubClass.AU400);
+		registerSubclassPool(pools, HeroSubClass.AT400,
+				PRODUCTION_MANUFACTURING, STEEL_LEGION, ARMED_PROTOTYPE);
+		registerSubclassPool(pools, HeroSubClass.AU400,
+				FLESH_PARTS, HELLO_WORLD, FAST_ESCAPE);
 		registerSubclassPool(pools, HeroSubClass.RUNEMAGE);
 		registerSubclassPool(pools, HeroSubClass.COMBATMASTER);
 		registerSubclassPool(pools, HeroSubClass.ALCHEMIST);
@@ -5334,6 +5662,60 @@ public enum Talent {
 			}
 		}
 		return Collections.emptyList();
+	}
+
+	/**
+	 * Calculates the next drone production cost from the number of drones
+	 * currently in play. The discount is deliberately not persistent: removing
+	 * a drone makes room for another discounted production.
+	 */
+	public static int productionDroneChargeCost(int activeCount, int points) {
+		int count = Math.max(0, activeCount);
+		int discountedLimit = points <= 0 ? 0 : 2 + Math.min(3, points);
+		return points > 0 && count < discountedLimit ? 1 : count + 1;
+	}
+
+	public static int steelLegionArmorMin(int points) {
+		return points <= 0 ? 0 : 2 + Math.min(3, points);
+	}
+
+	public static int steelLegionArmorMax(int points) {
+		return points <= 0 ? 0 : 4 + 2 * Math.min(3, points);
+	}
+
+	public static int steelLegionHealth(int points) {
+		return points <= 0 ? 0 : 5 + 5 * Math.min(3, points);
+	}
+
+	public static float fleshPartsCharge(int points) {
+		return points <= 0 ? 0 : 0.25f + 0.25f * Math.min(3, points);
+	}
+
+	public static int fleshPartsOverflowHealing(int points, float overflow) {
+		return points <= 0 ? 0 : (int) Math.ceil(Math.max(0, overflow) * (1.5f + 0.5f * Math.min(3, points)));
+	}
+
+	public static int helloWorldVisionRange(int points) {
+		return points <= 0 ? 1 : 3 + Math.min(3, points);
+	}
+
+	static boolean isFleshPartsKillSource(Hero owner, Object cause) {
+		return owner != null && (cause == owner
+				|| cause != null && isFleshPartsKillSourceType(cause.getClass()));
+	}
+
+	static boolean isFleshPartsKillSourceType(Class<?> sourceType) {
+		return sourceType != null && (Weapon.class.isAssignableFrom(sourceType)
+				|| Weapon.Enchantment.class.isAssignableFrom(sourceType)
+				|| Wand.class.isAssignableFrom(sourceType)
+				|| ClericSpell.class.isAssignableFrom(sourceType)
+				|| ArmorAbility.class.isAssignableFrom(sourceType)
+				|| Bomb.class.isAssignableFrom(sourceType)
+				|| InstructionTool.Drone.class.isAssignableFrom(sourceType));
+	}
+
+	public static int fastEscapeCooldown(int points) {
+		return 25 - 5 * Math.max(0, Math.min(3, points));
 	}
 
 	public static void initSubclassTalents( Hero hero ){

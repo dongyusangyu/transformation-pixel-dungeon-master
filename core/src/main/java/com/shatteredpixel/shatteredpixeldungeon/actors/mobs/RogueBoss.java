@@ -60,6 +60,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SmokeParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.ScrollOfSublimation;
 import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
+import com.shatteredpixel.shatteredpixeldungeon.items.journal.GuidePage;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.remains.CloakScrap;
@@ -518,6 +519,7 @@ public class RogueBoss extends Mob implements PhysicalRangedAttack {
     public void die( Object cause ) {
 
         if(((PrisonNewBossLevel)Dungeon.level).state==PrisonNewBossLevel.State.WON){
+            GuidePage.dropMetamorphosisGuide(pos);
             if(!Statistics.subLimation[1]){
                 Statistics.subLimation[1] = true;
                 Dungeon.level.drop( new ScrollOfSublimation().type("ROGUE"), pos ).sprite.drop();

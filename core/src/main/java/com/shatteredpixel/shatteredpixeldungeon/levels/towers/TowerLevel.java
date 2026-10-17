@@ -22,11 +22,14 @@
 package com.shatteredpixel.shatteredpixeldungeon.levels.towers;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicEnergy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.MobSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Piranha;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
@@ -69,11 +72,66 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Music;
 import com.watabou.utils.Random;
+import com.watabou.utils.Bundle;
 import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
 
 public class TowerLevel extends RegularLevel {
+
+	private TowerChaosController chaosController;
+	private TowerConstructionController constructionController;
+
+	public TowerChaosController chaosController() { return chaosController; }
+	public TowerConstructionController constructionController() { return constructionController; }
+
+	@Override
+	public Actor addRespawner() {
+		Actor respawner = super.addRespawner();
+		if (feeling == Feeling.CHAOS && !(this instanceof TowerBossLevel)) {
+			if (chaosController == null) chaosController = new TowerChaosController();
+			Actor.add(chaosController);
+			chaosController.start();
+		}
+		if (feeling == Feeling.CONSTRUCTION && !(this instanceof TowerBossLevel)) {
+			if (constructionController == null) constructionController = new TowerConstructionController();
+			if (!Actor.all().contains(constructionController)) {
+				Actor.add(constructionController);
+				constructionController.start();
+			}
+		}
+		ChaosMagicEnergy.syncForCurrentFloor();
+		return respawner;
+	}
+
+	void resetChaosRespawner() {
+		((MobSpawner) super.addRespawner()).resetCooldown();
+	}
+
+	@Override
+	public float respawnCooldown() {
+		if (feeling == Feeling.CHAOS && !(this instanceof TowerBossLevel)
+				&& chaosController != null && chaosController.acceleratedSpawning()) {
+			return Math.max(5, Math.min(25, 5 * mobCount()));
+		}
+		return super.respawnCooldown();
+	}
+
+	@Override
+	public void storeInBundle(Bundle bundle) {
+		super.storeInBundle(bundle);
+		bundle.put("tower_chaos", chaosController);
+		bundle.put("tower_construction", constructionController);
+	}
+
+	@Override
+	public void restoreFromBundle(Bundle bundle) {
+		super.restoreFromBundle(bundle);
+		chaosController = bundle.contains("tower_chaos")
+				? (TowerChaosController) bundle.get("tower_chaos") : null;
+		constructionController = bundle.contains("tower_construction")
+				? (TowerConstructionController) bundle.get("tower_construction") : null;
+	}
 
 	@Override
 	public String tileName(int tile) {
@@ -251,7 +309,14 @@ public class TowerLevel extends RegularLevel {
 
 	@Override
 	protected Feeling randomLevelFeeling() {
-		return withLevelFeelingEffects(TowerGenerationRules.feelingForRoll(Random.Int(32)));
+		int roll = Random.Int(TowerGenerationRules.FEELING_ROLLS);
+		Feeling selected = TowerGenerationRules.feelingForRoll(roll);
+		// Use one NONE slot to double DARK without replacing other special feelings.
+		if (roll == 18 && Dungeon.isChallenged(Challenges.DARKNESS)
+				&& Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT)) {
+			selected = Feeling.DARK;
+		}
+		return withLevelFeelingEffects(selected);
 	}
 
 	@Override

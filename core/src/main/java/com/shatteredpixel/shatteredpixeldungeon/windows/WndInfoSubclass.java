@@ -26,33 +26,120 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon;
+import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentsPane;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.watabou.noosa.Image;
+import com.watabou.noosa.ui.Component;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 
 public class WndInfoSubclass extends WndTitledMessage {
 
+	private final PreviewHeader header;
+	private final TalentPreview preview;
+
 	public WndInfoSubclass(HeroClass cls, HeroSubClass subCls){
-		super( new HeroIcon(subCls), Messages.titleCase(subCls.title()), subCls.desc());
+		this(cls, subCls, new PreviewHeader(subCls));
+	}
+
+	private WndInfoSubclass(HeroClass cls, HeroSubClass subCls, PreviewHeader header) {
+		super(header, subCls.desc());
+		this.header = header;
 
 		ArrayList<LinkedHashMap<Talent, Integer>> talentList = new ArrayList<>();
 		Talent.initClassTalents(cls, talentList);
 		Talent.initSubclassTalents(subCls, talentList);
 
-		TalentsPane.TalentTierPane talentPane = new TalentsPane.TalentTierPane(talentList.get(2), 3, TalentButton.Mode.INFO);
-		talentPane.title.text( Messages.titleCase(Messages.get(WndHeroInfo.class, "talents")));
-		addToBottom(talentPane, 5, 0);
-		/*
-		talentPane.title.text( Messages.titleCase(Messages.get(WndHeroInfo.class, "talents")));
-		talentPane.setRect(0, height + 5, width, talentPane.height());
-		add(talentPane);
-		resize(width, (int) talentPane.bottom());
+		ArrayList<LinkedHashMap<Talent, Integer>> subclassOnly = new ArrayList<>();
+		Talent.initSubclassTalents(subCls, subclassOnly);
+		LinkedHashMap<Talent, Integer> extraTalents = new LinkedHashMap<>();
+		for (Talent talent : Talent.subclassTalentPool(subCls)) {
+			if (!subclassOnly.get(2).containsKey(talent)
+					&& !Talent.forbiddenInCatalogOrMetamorphosis(talent)) {
+				extraTalents.put(talent, 0);
+			}
+		}
+		LinkedHashMap<Talent, Integer> nativeTalents = talentList.get(2);
+		LinkedHashMap<Talent, Integer> metamorphosed = new LinkedHashMap<>(nativeTalents);
+		if (!extraTalents.isEmpty()) {
+			metamorphosed.keySet().removeAll(subclassOnly.get(2).keySet());
+			metamorphosed.putAll(extraTalents);
+		}
+		preview = new TalentPreview(nativeTalents, metamorphosed);
+		addToBottom(preview, 5, 0);
+		header.onToggle = () -> preview.showMetamorphosed(header.showingNew);
+		// The header is constructed before the window's input blocker.
+		header.toggle.givePointerPriority();
+	}
 
+	private static class PreviewHeader extends Component {
+		private final IconTitle title;
+		private final IconButton toggle;
+		private boolean showingNew;
+		private Runnable onToggle;
 
-		 */
+		private PreviewHeader(HeroSubClass subCls) {
+			title = new IconTitle(new HeroIcon(subCls), Messages.titleCase(subCls.title()));
+			add(title);
+			toggle = new IconButton(new ItemSprite(EXItemSpriteSheet.META_INFUSE)) {
+				@Override protected void onClick() {
+					showingNew = !showingNew;
+					Image previous = icon();
+					icon(new ItemSprite(showingNew ? ItemSpriteSheet.MASK : EXItemSpriteSheet.META_INFUSE));
+					previous.destroy();
+					if (onToggle != null) onToggle.run();
+				}
 
+				@Override protected String hoverText() {
+					return Messages.get(WndInfoSubclass.class, showingNew ? "show_native" : "show_metamorphosis");
+				}
+			};
+			add(toggle);
+		}
+
+		@Override protected void layout() {
+			title.setRect(x, y, width - 24, 0);
+			toggle.setRect(x + width - 20, y, 20, 20);
+			height = Math.max(title.height(), toggle.height());
+		}
+	}
+
+	private static class TalentPreview extends Component {
+		private final TalentsPane.TalentTierPane nativePane;
+		private final TalentsPane.TalentTierPane metamorphosedPane;
+
+		private TalentPreview(LinkedHashMap<Talent, Integer> nativeTalents,
+		                      LinkedHashMap<Talent, Integer> metamorphosed) {
+			nativePane = pane(nativeTalents);
+			add(nativePane);
+			metamorphosedPane = nativeTalents.equals(metamorphosed) ? nativePane : pane(metamorphosed);
+			if (metamorphosedPane != nativePane) add(metamorphosedPane);
+			showMetamorphosed(false);
+		}
+
+		private static TalentsPane.TalentTierPane pane(LinkedHashMap<Talent, Integer> talents) {
+			TalentsPane.TalentTierPane pane = new TalentsPane.TalentTierPane(talents, 3, TalentButton.Mode.INFO);
+			pane.title.text(Messages.titleCase(Messages.get(WndHeroInfo.class, "talents")));
+			return pane;
+		}
+
+		private void showMetamorphosed(boolean showNew) {
+			nativePane.visible = nativePane.active = !showNew || nativePane == metamorphosedPane;
+			if (nativePane != metamorphosedPane) {
+				metamorphosedPane.visible = metamorphosedPane.active = showNew;
+			}
+		}
+
+		@Override protected void layout() {
+			nativePane.setRect(x, y, width, 0);
+			metamorphosedPane.setRect(x, y, width, 0);
+			height = Math.max(nativePane.height(), metamorphosedPane.height());
+		}
 	}
 
 	@Override

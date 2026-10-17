@@ -124,6 +124,8 @@ public class DM200 extends Mob {
 			GameScene.add(Blob.seed(i, 20, ToxicGas.class));
 		}
 		GameScene.add(Blob.seed(trajectory.collisionPos, 100, ToxicGas.class));
+		com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury
+				.onCompletedCast(this, trajectory.collisionPos);
 
 	}
 

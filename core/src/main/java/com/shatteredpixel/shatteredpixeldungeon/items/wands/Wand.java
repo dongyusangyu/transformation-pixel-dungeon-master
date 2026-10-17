@@ -659,6 +659,7 @@ public abstract class Wand extends Item {
 
 	@Override
 	public int buffedLvl() {
+		if (chaosCastLevel != null) return chaosCastLevel;
 		int lvl = super.buffedLvl();
 		boolean sharedStaffLevel = staffOwner != null && staffOwner.wand() == this;
 		boolean sharedLevelAlreadyDegraded = sharedStaffLevel
@@ -754,6 +755,15 @@ public abstract class Wand extends Item {
 	}
 
 	public void wandUsed() {
+		if (wandUseFinished) return;
+		wandUseFinished = true;
+		if (chaosCastPending && (chaosCaster != hero || chaosFloor != Dungeon.level)) {
+			chaosCastPending = false;
+			chaosCastLevel = null;
+			chaosCaster = null;
+			chaosFloor = null;
+			return;
+		}
 		boolean staffCast = hero != null && isStaffWand(hero);
 		FocusedCasting focusedCasting = hero == null ? null : hero.buff(FocusedCasting.class);
 		boolean discountedStaffCast = staffCast && focusedCasting != null
@@ -801,6 +811,7 @@ public abstract class Wand extends Item {
 		}
 		
 
+		float chargeBeforeUse = curCharges + partialCharge;
 		if(hero.pointsInTalent(Talent.MAGIC_RECYCLING)>0 && hero.pointsInTalent(Talent.MAGIC_RECYCLING)*5+5>Random.Int(100)){
 			curCharges=curCharges;
 		}else if(hero.hasTalent(Talent.MARKSMAN ) && hero.buff(WandOfMagicMissile.MagicCharge.class) != null && !(this instanceof WandOfMagicMissile)){
@@ -878,8 +889,49 @@ public abstract class Wand extends Item {
 
 		Invisibility.dispel();
 		updateQuickslot();
-		curUser.spendAndNext( TIME_TO_ZAP + TwoHandedGreatsword.extraActionDelay(curUser) );
+		finishChaosCast(chargeBeforeUse);
+		int quickCasting = curUser.pointsInTalent(Talent.QUICK_CASTING);
+		float castTime = quickCasting >= 2 ? 0.5f : quickCasting == 1 ? 0.67f : TIME_TO_ZAP;
+		curUser.spendAndNext( castTime + TwoHandedGreatsword.extraActionDelay(curUser) );
 
+	}
+
+	private Integer chaosCastLevel;
+	private Hero chaosCaster;
+	private com.shatteredpixel.shatteredpixeldungeon.levels.Level chaosFloor;
+	private int chaosTarget;
+	private boolean chaosCastPending;
+	private boolean wandUseFinished;
+
+	public void beginChaosCast(Hero caster, int target) {
+		wandUseFinished = false;
+		chaosCastLevel = null;
+		chaosCaster = caster;
+		chaosFloor = Dungeon.level;
+		chaosTarget = target;
+		chaosCastPending = true;
+		if (com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.active() != null)
+			chaosCastLevel = buffedLvl();
+	}
+
+	public void finishChaosCast(float chargeBeforeUse) {
+		if (!chaosCastPending) return;
+		chaosCastPending = false;
+		wandUseFinished = true;
+		Integer castLevel = chaosCastLevel;
+		chaosCastLevel = null;
+		Hero caster = chaosCaster;
+		com.shatteredpixel.shatteredpixeldungeon.levels.Level castFloor = chaosFloor;
+		chaosCaster = null;
+		chaosFloor = null;
+		if (caster == null || caster != hero || castFloor != Dungeon.level) return;
+		com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController controller =
+				com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.active();
+		if (controller != null && castLevel != null)
+			controller.onWandCast(castLevel, Math.max(0, chargeBeforeUse - curCharges - partialCharge));
+		if (caster.buff(WildMagic.WildMagicTracker.class) == null)
+			com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury
+					.onCompletedCast(caster, chaosTarget);
 	}
 	
 	@Override
@@ -1150,6 +1202,7 @@ public abstract class Wand extends Item {
                         Talent.onToZap(curUser, target);
                     }
 					curUser.busy();
+					curWand.beginChaosCast(curUser, target);
 
 					//backup barrier logic
 					//This triggers before the wand zap, mostly so the barrier helps vs skeletons

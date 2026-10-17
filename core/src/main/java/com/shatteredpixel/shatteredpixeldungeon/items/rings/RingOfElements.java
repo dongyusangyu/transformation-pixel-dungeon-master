@@ -65,8 +65,16 @@ public class RingOfElements extends Ring {
 	}
 
 	public static final HashSet<Class> RESISTS = ElementalResistance.RESISTS;
-	
+
+	public static boolean resists(Class effect) {
+		return ElementalResistance.resists(effect);
+	}
+
 	public static float resist( Char target, Class effect ){
+		return resist(target, effect, false);
+	}
+
+	public static float resist( Char target, Class effect, boolean magical ){
 		float originalMonsterMultiplier = 1f;
 		if(hero !=null && target == hero && hero.pointsInTalent(Talent.ORIGINAL_MONSTER)>=2 && hero.buff(Sungrass.Health.class)!=null){
 			originalMonsterMultiplier = 0.67f;
@@ -77,11 +85,11 @@ public class RingOfElements extends Ring {
 			MagicFeather feather = Dungeon.hero.belongings.getItem(MagicFeather.class);
 			if (feather != null) {
 				magicFeatherMultiplier =
-						ElementalResistance.magicFeatherMultiplier(effect, feather.buffedLvl());
+						ElementalResistance.magicFeatherMultiplier(effect, feather.buffedLvl(), magical);
 			}
 		}
 
-		return ElementalResistance.resistanceMultiplier(effect, originalMonsterMultiplier, magicFeatherMultiplier,
+		return ElementalResistance.resistanceMultiplier(effect, magical, originalMonsterMultiplier, magicFeatherMultiplier,
 				getBuffedBonus(target, Resistance.class));
 	}
 	

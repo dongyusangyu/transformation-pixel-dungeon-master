@@ -97,14 +97,16 @@ public class HealthBar extends Component {
 	}
 
 	public void level(Char c){
-		float health = c.HP;
-		float shield = c.shielding();
-		float max = Math.max(health+shield, c.HT);
-		if (max <= 0) {
-			level(0, 0, 0);
-		} else {
-			level(health/max, (health+shield)/max,
-					c.estimatedTotalDOTDamage()/max);
+		if (c != null) {
+			float health = c.HP;
+			float shield = c.shielding();
+			float max = Math.max(health+shield, c.HT);
+			if (max <= 0) {
+				level(0, 0, 0);
+			} else {
+				level(health/max, (health+shield)/max,
+						c.estimatedTotalDOTDamage()/max);
+			}
 		}
 	}
 

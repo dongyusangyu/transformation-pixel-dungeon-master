@@ -229,7 +229,8 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
 
     @Override
     public float speed() {
-        return phase == Phase.TERMINAL ? 2f : 1f;
+        return (phase == Phase.TERMINAL ? 2f : 1f)
+                * com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwampEntanglement.movementMultiplier(this);
     }
 
     @Override
@@ -836,7 +837,8 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
     private void dealSkillDamage(Char target, int min, int max) {
         target.damage(Random.NormalIntRange(
                 Math.round(min * activeDamageMultiplier()),
-                Math.round(max * activeDamageMultiplier())), this);
+                Math.round(max * activeDamageMultiplier())), this,
+                DamageTag.MAGICAL);
     }
 
     static ArrayList<Char> playerSideTargetsInCells(int[] cells) {
@@ -858,7 +860,8 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
         for (Char target : playerSideTargetsInCells(cells)) {
             target.damage(Random.NormalIntRange(
                     Math.round(min * activeDamageMultiplier()),
-                    Math.round(max * activeDamageMultiplier())), this);
+                    Math.round(max * activeDamageMultiplier())), this,
+                    DamageTag.MAGICAL);
             if (target.isAlive()) markSkillHit(target);
             Infection.addStacks(target, target == Dungeon.hero && extraInfection ? 2 : 1);
         }

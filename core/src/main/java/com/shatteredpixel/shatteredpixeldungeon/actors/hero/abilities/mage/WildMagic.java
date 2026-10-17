@@ -133,6 +133,7 @@ public class WildMagic extends ArmorAbility {
 		Talent.onArmorAbility(hero, chargeUse(hero));
 		armor.updateQuickslot();
 
+		furyCastPerformed = false;
 		zapWand(wands, hero, target);
 
 	}
@@ -140,9 +141,13 @@ public class WildMagic extends ArmorAbility {
 	public static class WildMagicTracker extends FlavourBuff{};
 
 	Actor wildMagicActor = null;
+	private Wand resolvingWand;
+	private boolean resolvingWandFinished, resolvingWandSucceeded, furyCastPerformed;
 
 	private void zapWand( ArrayList<Wand> wands, Hero hero, int cell){
 		Wand cur = wands.remove(0);
+		resolvingWand = cur;
+		resolvingWandFinished = resolvingWandSucceeded = false;
 
 		Ballistica aim = new Ballistica(hero.pos, cell, cur.collisionProperties(cell));
 
@@ -150,6 +155,8 @@ public class WildMagic extends ArmorAbility {
 
 		float startTime = Game.timeTotal;
 		if (cur.tryToZap(hero, cell)) {
+			resolvingWandSucceeded = furyCastPerformed = true;
+			cur.beginChaosCast(hero, cell);
 			if (!cur.cursed) {
 				cur.fx(aim, new Callback() {
 					@Override
@@ -223,10 +230,16 @@ public class WildMagic extends ArmorAbility {
 	}
 
 	private void afterZap( Wand cur, ArrayList<Wand> wands, Hero hero, int target){
-		cur.partialCharge -= 0.5f * (float)Math.pow(0.67f, hero.pointsInTalent(Talent.CONSERVED_MAGIC));
-		if (cur.partialCharge < 0) {
-			cur.partialCharge++;
-			cur.curCharges--;
+		if (resolvingWand != cur || resolvingWandFinished) return;
+		resolvingWandFinished = true;
+		if (resolvingWandSucceeded) {
+			float chargeBeforeUse = cur.curCharges + cur.partialCharge;
+			cur.partialCharge -= 0.5f * (float)Math.pow(0.67f, hero.pointsInTalent(Talent.CONSERVED_MAGIC));
+			if (cur.partialCharge < 0) {
+				cur.partialCharge++;
+				cur.curCharges--;
+			}
+			cur.finishChaosCast(chargeBeforeUse);
 		}
 		if (wildMagicActor != null){
 			wildMagicActor.next();
@@ -251,6 +264,11 @@ public class WildMagic extends ArmorAbility {
 			});
 			hero.next();
 		} else {
+			if (furyCastPerformed) {
+				com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury
+						.onCompletedCast(hero, target);
+				furyCastPerformed = false;
+			}
 			if (hero.buff(WildMagicTracker.class) != null) {
 				hero.buff(WildMagicTracker.class).detach();
 			}

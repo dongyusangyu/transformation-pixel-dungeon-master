@@ -424,7 +424,7 @@ public class ElementalBlast extends ArmorAbility {
 
 						//*** Wand of Prismatic Light ***
 						} else if (finalWandCls == WandOfPrismaticLight.class){
-							Buff.prolong( hero, Light.class, effectMulti*50f);
+							Buff.prolong(hero, Light.class, Light.durationWithTalentBonus(hero, effectMulti*50f));
 
 						}
 

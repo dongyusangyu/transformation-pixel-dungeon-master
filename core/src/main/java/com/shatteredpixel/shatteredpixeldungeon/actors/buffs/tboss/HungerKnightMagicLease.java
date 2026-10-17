@@ -38,7 +38,7 @@ public class HungerKnightMagicLease extends Buff {
 
     @Override public int icon() { return BuffIndicator.WAND; }
 
-    @Override public void tintIcon(Image icon) { icon.hardlight(0xB34E59); }
+    @Override public void tintIcon(Image icon) { icon.hardlight(1f, 0f, 0f); }
 
     public static float capMovementSpeed(Char character, float speed) {
         return TowerBoss.towerRulesActive() && character != null

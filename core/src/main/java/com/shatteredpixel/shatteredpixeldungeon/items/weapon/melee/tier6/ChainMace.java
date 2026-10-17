@@ -18,6 +18,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -323,7 +324,7 @@ public class ChainMace extends MeleeWeapon implements WeaponSpecialAction {
 					return;
 				}
 				playLaunchFeedback();
-				dispatchAbilityStep(hero, ball, targets, 0, ball.pos, commandToken);
+				dispatchAbilityStep(hero, ball, targets, 0, ball.pos, 0, commandToken);
 			}
 		});
 	}
@@ -382,6 +383,10 @@ public class ChainMace extends MeleeWeapon implements WeaponSpecialAction {
 		return enemy && !aliveAfter;
 	}
 
+	static int bowlingKillsAfterAttack(int kills, boolean enemy, boolean aliveAfter) {
+		return kills + (countsForBowlingBadge(enemy, aliveAfter) ? 1 : 0);
+	}
+
 	private void dealThrowImpact(Hero hero, BallFollower ball, int cell) {
 		int impactDamage = rollThrowDamage(hero);
 		WandOfBlastWave.BlastWave.blast(cell);
@@ -396,8 +401,8 @@ public class ChainMace extends MeleeWeapon implements WeaponSpecialAction {
 				boolean enemy = ch.alignment == Char.Alignment.ENEMY;
 				int dealt = impactDamageFor(ch == hero, impactDamage);
 				if (dealt > 0) {
-					ch.damage(dealt, ball);
-					if (countsForBowlingBadge(enemy, ch.isAlive())) enemyKills++;
+					ch.damage(dealt, ball, DamageTag.PHYSICAL);
+					enemyKills = bowlingKillsAfterAttack(enemyKills, enemy, ch.isAlive());
 				}
 			}
 		}
@@ -408,19 +413,23 @@ public class ChainMace extends MeleeWeapon implements WeaponSpecialAction {
 
 	private void dispatchAbilityStep(final Hero hero, final BallFollower ball,
 			final int[] targetIDs, final int index, final int visualFrom,
-			final int commandToken) {
+			final int enemyKills, final int commandToken) {
 		if (!isCommandValid(hero, ball, commandToken)) {
 			abortCommand(hero, ball, true, commandToken);
 			return;
 		}
 		if (index >= targetIDs.length) {
+			if (qualifiesForBowlingBadge(enemyKills)) {
+				Badges.validateChainMaceSixTargets();
+			}
 			returnFollower(hero, ball, visualFrom, commandToken);
 			return;
 		}
 
 		Actor actor = Actor.findById(targetIDs[index]);
 		if (!(actor instanceof Char) || !isVisibleEnemy(hero, (Char) actor)) {
-			dispatchAbilityStep(hero, ball, targetIDs, index + 1, visualFrom, commandToken);
+			dispatchAbilityStep(hero, ball, targetIDs, index + 1, visualFrom,
+					enemyKills, commandToken);
 			return;
 		}
 
@@ -433,13 +442,17 @@ public class ChainMace extends MeleeWeapon implements WeaponSpecialAction {
 					return;
 				}
 				landFollower(ball, target.pos);
-				if (isVisibleEnemy(hero, target)) {
+				boolean attackedEnemy = isVisibleEnemy(hero, target);
+				if (attackedEnemy) {
 					if (hero.attack(target, 1f, sweepDamageBoost(buffedLvl()), Char.INFINITE_ACCURACY)) {
 						Sample.INSTANCE.play(Assets.Sounds.HIT_CRUSH, 1f, 0.9f);
 						playHitFeedback();
 					}
 				}
-				dispatchAbilityStep(hero, ball, targetIDs, index + 1, target.pos, commandToken);
+				int updatedKills = bowlingKillsAfterAttack(enemyKills, attackedEnemy,
+						target.isAlive());
+				dispatchAbilityStep(hero, ball, targetIDs, index + 1, target.pos,
+						updatedKills, commandToken);
 			}
 		});
 	}

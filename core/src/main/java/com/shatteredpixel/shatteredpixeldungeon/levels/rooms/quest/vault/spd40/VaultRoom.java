@@ -21,7 +21,12 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.spd40;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.quest.vault.VaultDM100;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.quest.vault.VaultSkeleton;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
 import com.watabou.utils.Point;
@@ -56,6 +61,37 @@ public abstract class VaultRoom extends StandardRoom {
 	@Override
 	public int sizeFactor() {
 		return 1;
+	}
+
+	protected Mob createMob(Level level) {
+		return createMob(level, false);
+	}
+
+	protected Mob createMob(Level level, boolean rejectLarge) {
+		boolean nextToEntry = false;
+		for (Room room : connected.keySet()) {
+			if (room.isEntrance()) {
+				nextToEntry = true;
+				break;
+			}
+		}
+
+		Mob enemy;
+		ArrayList<Class<? extends Mob>> rejected = new ArrayList<>();
+		do {
+			enemy = level.createMob();
+			boolean invalid = rejectLarge && Char.hasProp(enemy, Char.Property.LARGE);
+			if (nextToEntry && !(enemy instanceof VaultSkeleton || enemy instanceof VaultDM100)) {
+				invalid = true;
+			}
+			if (invalid) rejected.add(enemy.getClass());
+			else break;
+		} while (true);
+
+		for (Class<? extends Mob> cls : rejected) {
+			((VaultLevel) level).returnMob(cls);
+		}
+		return enemy;
 	}
 
 	private static ArrayList<Class<?extends VaultRoom>> rooms = new ArrayList<>();

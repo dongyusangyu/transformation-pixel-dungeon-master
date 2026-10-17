@@ -25,12 +25,57 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.CityPainter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTileSheet;
+import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 
 class TowerPainter extends CityPainter {
+
+	@Override
+	protected void paintTraps(Level level, ArrayList<Room> rooms) {
+		int before = level.traps.valueList().size();
+		super.paintTraps(level, rooms);
+		if (!(level instanceof TowerLevel) || level instanceof TowerBossLevel
+				|| level.feeling != Level.Feeling.CONSTRUCTION) return;
+
+		int extras = 4 * (level.traps.valueList().size() - before);
+		LinkedHashSet<Integer> candidates = new LinkedHashSet<>();
+		for (Room room : rooms) {
+			if (!(room instanceof StandardRoom) || room.isEntrance() || room.isExit()) continue;
+			for (Point point : room.trapPlaceablePoints()) {
+				int cell = level.pointToCell(point);
+				if (cell >= 0 && cell < level.length() && level.map[cell] == Terrain.EMPTY
+						&& level.traps.get(cell) == null && level.getTransition(cell) == null) {
+					candidates.add(cell);
+				}
+			}
+		}
+		ArrayList<Integer> cells = new ArrayList<>(candidates);
+		Random.shuffle(cells);
+		int index = 0;
+		for (int i = 0; i < extras && index < cells.size(); i++) {
+			int cell = cells.get(index++);
+			Trap trap = Random.Int(2) == 0 ? new RockfallTrap() : new PitfallTrap();
+			trap.visible = true;
+			level.setTrap(trap, cell);
+			level.map[cell] = Terrain.TRAP;
+		}
+		for (int i = 0; i < extras && index < cells.size(); i++) {
+			int cell = cells.get(index++);
+			Trap trap = new PitfallTrap();
+			trap.visible = true;
+			trap.active = false;
+			level.setTrap(trap, cell);
+			level.map[cell] = Terrain.INACTIVE_TRAP;
+		}
+	}
 
 	@Override
 	protected void decorate(Level level, ArrayList<Room> rooms) {

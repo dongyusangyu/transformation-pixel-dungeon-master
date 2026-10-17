@@ -412,7 +412,7 @@ public class WndBag extends WndTabbed {
 		return Icons.get( iconType(bag) );
 	}
 
-	static Icons iconType( Bag bag ) {
+	public static Icons iconType( Bag bag ) {
 		if (bag instanceof VelvetPouch) {
 			return Icons.SEED_POUCH;
 		} else if (bag instanceof ScrollHolder) {

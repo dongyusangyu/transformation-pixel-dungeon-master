@@ -29,6 +29,7 @@ import com.watabou.utils.Bundle;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 public class HeroRandomizer {
 
@@ -85,6 +86,18 @@ public class HeroRandomizer {
 				&& hero.randomSubClasses.length > 0
 				&& hero.randomArmorAbilities != null
 				&& hero.randomArmorAbilities.length > 0;
+	}
+
+	public static List<HeroClass> randomModeClasses() {
+		return new ArrayList<>(randomClassPool());
+	}
+
+	public static List<HeroSubClass> randomModeSubClasses() {
+		return new ArrayList<>(randomSubClassPool());
+	}
+
+	public static List<ArmorAbility> randomModeArmorAbilities() {
+		return new ArrayList<>(randomArmorAbilityPool());
 	}
 
 	public static HeroClass talentClass(Hero hero) {

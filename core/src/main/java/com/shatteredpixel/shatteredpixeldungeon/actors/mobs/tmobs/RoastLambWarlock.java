@@ -345,7 +345,9 @@ public class RoastLambWarlock extends Mob implements MagicalRangedAttack {
 		if (target == null || target == this) {
 			return;
 		}
-		target.damage(magicDamageRoll(), this, DamageTag.MAGICAL);
+        target.damage(magicDamageRoll(), this,
+                DamageTag.MAGICAL, DamageTag.RANGED, DamageTag.FIRE);
+        onRangedAttackHit(target);
 		if (target.isAlive()) {
 			Buff.affect(target, Burning.class).reignite(target);
 			Buff.affect(target, Cripple.class, 4f);

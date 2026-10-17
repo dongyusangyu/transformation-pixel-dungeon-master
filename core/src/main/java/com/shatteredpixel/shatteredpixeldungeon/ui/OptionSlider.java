@@ -80,6 +80,11 @@ public abstract class OptionSlider extends Component {
 		return selectedVal;
 	}
 
+	public void title(String text) {
+		title.text(text);
+		layout();
+	}
+
 	public void setSelectedValue(int val) {
 		this.selectedVal = val;
 		sliderNode.x = (int)(x + tickDist*(selectedVal-minVal)) + 0.5f;

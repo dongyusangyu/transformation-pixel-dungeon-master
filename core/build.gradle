@@ -7,8 +7,6 @@ dependencies {
     api project(':SPD-classes')
     implementation project(':services')
     testImplementation 'junit:junit:4.13.2'
-    testImplementation "com.badlogicgames.gdx:gdx-freetype:$gdxVersion"
-    testRuntimeOnly "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-desktop"
 }
 
 def messageResources = fileTree('src/main/assets/messages') {
@@ -36,6 +34,9 @@ tasks.register('verifyMessageEncoding') {
             } catch (java.nio.charset.CharacterCodingException failure) {
                 violations.add("${relativePath(resource)}：不是有效的 UTF-8 文本。")
             }
+        }
+        if (!violations.isEmpty()) {
+            throw new GradleException(violations.join('\n'))
         }
     }
 }

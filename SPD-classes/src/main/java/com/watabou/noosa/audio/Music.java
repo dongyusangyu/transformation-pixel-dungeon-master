@@ -29,6 +29,7 @@ import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 
 public enum Music {
 	
@@ -52,6 +53,7 @@ public enum Music {
 	String[] trackList;
 	float[] trackChances;
 	private final ArrayList<String> trackQueue = new ArrayList<>();
+	private final HashMap<String, com.badlogic.gdx.audio.Music> trackPlayers = new HashMap<>();
 	boolean shuffle = false;
 	
 	public synchronized void play( String assetName, boolean looping ) {
@@ -72,12 +74,13 @@ public enum Music {
 			assetName = assetName.replace(".ogg", ".mp3");
 		}
 		
-		if (isPlaying() && lastPlayed != null && lastPlayed.equals( assetName )) {
+		if (player != null && lastPlayed != null && lastPlayed.equals( assetName )) {
 			player.setVolume(volumeWithFade());
+			if (!paused) player.play();
 			return;
 		}
 		
-		stop();
+		reset();
 		
 		lastPlayed = assetName;
 		trackList = null;
@@ -116,8 +119,8 @@ public enum Music {
 	public synchronized void playTracks( String[] tracks, float[] chances, boolean shuffle){
 		trackGain = 1f;
 
-		if (tracks == null || tracks.length == 0 || tracks.length != chances.length){
-			stop();
+		if (tracks == null || chances == null || tracks.length == 0 || tracks.length != chances.length){
+			reset();
 			return;
 		}
 
@@ -128,7 +131,7 @@ public enum Music {
 			}
 		}
 
-		if (isPlaying() && this.trackList != null && tracks.length == trackList.length){
+		if (player != null && this.trackList != null && tracks.length == trackList.length){
 
 			//lists are considered the same if they are identical or merely shifted
 			// e.g. the regular title theme and the victory theme are considered equivalent
@@ -147,21 +150,29 @@ public enum Music {
 
 			if (sameList) {
 				player.setVolume(volumeWithFade());
+				if (!paused) player.play();
 				return;
 			}
 		}
 
-		stop();
+		reset();
 
 		lastPlayed = null;
 		trackList = tracks;
 		trackChances = chances;
 		trackQueue.clear();
 
-		for (int i = 0; i < trackList.length; i++){
-			if (Random.Float() < trackChances[i]){
-				trackQueue.add(trackList[i]);
+		try {
+			for (int i = 0; i < trackList.length; i++){
+				createPlayer(trackList[i]);
+				if (Random.Float() < trackChances[i]){
+					trackQueue.add(trackList[i]);
+				}
 			}
+		} catch (Exception e) {
+			Game.reportException(e);
+			reset();
+			trackQueue.clear();
 		}
 
 		this.looping = false;
@@ -256,12 +267,14 @@ public enum Music {
 		try {
 			fadeTime = fadeTotal = -1;
 
-			player = Gdx.audio.newMusic(Gdx.files.internal(track));
+			player = createPlayer(track);
 			player.setLooping(looping);
 			player.setVolume(volumeWithFade());
 			if (!paused) player.play();
 			if (listener != null) {
 				player.setOnCompletionListener(listener);
+			} else {
+				player.setOnCompletionListener(null);
 			}
 		} catch (Exception e){
 			Game.reportException(e);
@@ -272,7 +285,8 @@ public enum Music {
 	public synchronized void end() {
 		lastPlayed = null;
 		trackList = null;
-		stop();
+		trackQueue.clear();
+		reset();
 	}
 
 	private boolean paused = false;
@@ -298,9 +312,26 @@ public enum Music {
 
 	public synchronized void stop() {
 		if (player != null) {
-			player.dispose();
+			player.stop();
 			player = null;
 		}
+	}
+
+	public synchronized void reset() {
+		stop();
+		for (com.badlogic.gdx.audio.Music cached : trackPlayers.values()) {
+			cached.dispose();
+		}
+		trackPlayers.clear();
+	}
+
+	private com.badlogic.gdx.audio.Music createPlayer(String asset) {
+		com.badlogic.gdx.audio.Music cached = trackPlayers.get(asset);
+		if (cached == null) {
+			cached = Gdx.audio.newMusic(Gdx.files.internal(asset));
+			trackPlayers.put(asset, cached);
+		}
+		return cached;
 	}
 	
 	public synchronized void volume( float value ) {
@@ -338,7 +369,7 @@ public enum Music {
 	public synchronized void enable( boolean value ) {
 		enabled = value;
 		if (isPlaying() && !value) {
-			stop();
+			reset();
 		} else
 		if (!isPlaying() && value) {
 			if (trackList != null){

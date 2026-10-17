@@ -309,6 +309,8 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 					}
 				}
 			}
+			com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury
+					.onCompletedCast(this, enemy.pos);
 
 		}
 
@@ -438,10 +440,12 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 
 		@Override
 		public void damage(int dmg, Object src, DamageTag... damageTags) {
-			if (!isInvulnerable(src.getClass())
+			Class<?> sourceType = src == null ? Object.class
+					: src instanceof Class ? (Class<?>) src : src.getClass();
+			if (!isInvulnerable(sourceType)
 					&& !(src instanceof Bleeding)
 					&& buff(Sickle.HarvestBleedTracker.class) == null){
-				dmg = Math.round( dmg * resist( src.getClass() ));
+				dmg = damageAfterSourceResistance(dmg, src, damageTags);
 				if (dmg < 0){
 					return;
 				}
@@ -499,8 +503,10 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 
 		@Override
 		public void damage(int dmg, Object src, DamageTag... damageTags) {
-			if (!isInvulnerable(src.getClass()) && !(src instanceof Viscosity.DeferedDamage)){
-				dmg = Math.round( dmg * resist( src.getClass() ));
+			Class<?> sourceType = src == null ? Object.class
+					: src instanceof Class ? (Class<?>) src : src.getClass();
+			if (!isInvulnerable(sourceType) && !(src instanceof Viscosity.DeferedDamage)){
+				dmg = damageAfterSourceResistance(dmg, src, damageTags);
 				if (dmg >= 0) {
 					Buff.affect(this, Viscosity.DeferedDamage.class).prolong(dmg);
 					sprite.showStatus(CharSprite.WARNING, Messages.get(Viscosity.class, "deferred", dmg));

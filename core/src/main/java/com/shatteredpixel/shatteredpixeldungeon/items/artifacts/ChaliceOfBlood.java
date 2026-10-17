@@ -89,8 +89,9 @@ public class ChaliceOfBlood extends Artifact {
 
 			float deathChance = 0;
 
-			if (totalHeroHP < maxDmg) {
-				deathChance = (maxDmg - totalHeroHP) / (float) (maxDmg - minDmg);
+			if (totalHeroHP <= maxDmg) {
+				//Include damage equal to current HP as a lethal result.
+				deathChance = (maxDmg - (totalHeroHP-1)) / (float) ((maxDmg - minDmg)+1);
 				if (deathChance < 0.5f) {
 					deathChance = (float) Math.pow(2 * deathChance, 2) / 2f;
 				} else if (deathChance < 1f) {

@@ -39,6 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class TowerGenerationRules {
+	static final int FEELING_ROLLS = 36;
 	static final Class<? extends Item> GUARANTEED_SHOP_ITEM = ScrollOfExtraction.class;
 	static final Class<? extends Item> METAMORPHOSIS_ITEM = ScrollOfMetamorphosis.class;
 
@@ -72,8 +73,8 @@ public final class TowerGenerationRules {
 	}
 
 	static Level.Feeling feelingForRoll(int roll) {
-		if (roll < 0 || roll >= 32) {
-			throw new IllegalArgumentException("Tower feeling roll must be between 0 and 31");
+		if (roll < 0 || roll >= FEELING_ROLLS) {
+			throw new IllegalArgumentException("Tower feeling roll must be between 0 and 35");
 		}
 		switch (roll) {
 			case 0: return Level.Feeling.CHASM;
@@ -92,6 +93,8 @@ public final class TowerGenerationRules {
 			case 13: return Level.Feeling.THORNS;
 			case 14: return Level.Feeling.STATUES;
 			case 15: return Level.Feeling.ALCHEMY;
+			case 16: return Level.Feeling.CONSTRUCTION;
+			case 17: return Level.Feeling.SWAMP;
 			default: return Level.Feeling.NONE;
 		}
 	}
@@ -106,7 +109,7 @@ public final class TowerGenerationRules {
 	static float waterFill(Level.Feeling feeling) {
 		if (feeling == Level.Feeling.BARREN) return 0f;
 		if (feeling == Level.Feeling.GREAT_LAKE) return 0.75f;
-		return feeling == Level.Feeling.WATER ? 0.65f : 0.15f;
+		return feeling == Level.Feeling.WATER || feeling == Level.Feeling.SWAMP ? 0.65f : 0.15f;
 	}
 
 	static float grassFill(Level.Feeling feeling) {

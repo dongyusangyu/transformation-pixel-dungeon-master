@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
@@ -27,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.DronesSprite;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
@@ -43,6 +45,22 @@ public class AttackDrone  extends InstructionTool.Drone {
             defenseSkill = hero.lvl+5;
         }
 
+    }
+
+    protected final void applySteelLegion() {
+        if (hero == null || !hero.hasTalent(Talent.STEEL_LEGION)) return;
+        int points = hero.pointsInTalent(Talent.STEEL_LEGION);
+        steelLegionArmor = Random.NormalIntRange(Talent.steelLegionArmorMin(points),
+                Talent.steelLegionArmorMax(points));
+        HT += Talent.steelLegionHealth(points);
+        HP += Talent.steelLegionHealth(points);
+    }
+
+    private int steelLegionArmor;
+
+    @Override
+    public int drRoll() {
+        return super.drRoll() + steelLegionArmor;
     }
 
     private int dodgesUsed = 4;
@@ -63,6 +81,7 @@ public class AttackDrone  extends InstructionTool.Drone {
     public void storeInBundle(Bundle bundle) {
         super.storeInBundle(bundle);
         bundle.put(DODGES_USED, dodgesUsed);
+        bundle.put("steel_legion_armor", steelLegionArmor);
 
     }
 
@@ -70,6 +89,30 @@ public class AttackDrone  extends InstructionTool.Drone {
     public void restoreFromBundle(Bundle bundle) {
         super.restoreFromBundle(bundle);
         dodgesUsed = bundle.getInt(DODGES_USED);
+        steelLegionArmor = bundle.getInt("steel_legion_armor");
+    }
+
+    @Override
+    public void die(Object cause) {
+        if (Actor.findById(id()) != this) {
+            return;
+        }
+        int deathPos = pos;
+        boolean replace = hero != null && hero.hasTalent(Talent.ARMED_PROTOTYPE)
+                && hero.subClass.is(com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.AT400);
+        super.die(cause);
+        if (!replace || isAlive() || Actor.findById(id()) == this
+                || Dungeon.level == null || !Dungeon.level.insideMap(deathPos)
+                || Actor.findChar(deathPos) != null
+                || (!Dungeon.level.passable[deathPos] && !Dungeon.level.avoid[deathPos])) {
+            return;
+        }
+        InstructionTool.Drone replacement = Random.Int(100)
+                < 25 * hero.pointsInTalent(Talent.ARMED_PROTOTYPE)
+                ? new InstructionTool.Drone()
+                : new AuxiliaryDrone.ChaosDrone();
+        GameScene.add(replacement);
+        InstructionTool.Drone.appear(replacement, deathPos);
     }
 
     private abstract static class PhysicalRangedAttackDrone extends AttackDrone implements PhysicalRangedAttack {
@@ -100,6 +143,7 @@ public class AttackDrone  extends InstructionTool.Drone {
                 defenseSkill = hero.lvl+5;
             }
 
+            applySteelLegion();
         }
 
         @Override
@@ -157,6 +201,7 @@ public class AttackDrone  extends InstructionTool.Drone {
                 defenseSkill = hero.lvl+5;
             }
 
+            applySteelLegion();
         }
         @Override
         public int attackSkill(Char target) {
@@ -240,6 +285,7 @@ public class AttackDrone  extends InstructionTool.Drone {
                 defenseSkill = hero.lvl+5;
             }
 
+            applySteelLegion();
         }
         @Override
         public int damageRoll() {
@@ -292,6 +338,7 @@ public class AttackDrone  extends InstructionTool.Drone {
                 defenseSkill = hero.lvl+5;
             }
 
+            applySteelLegion();
         }
 
         @Override
@@ -346,7 +393,9 @@ public class AttackDrone  extends InstructionTool.Drone {
                 defenseSkill = hero.lvl+5;
             }
 
+            applySteelLegion();
         }
+
         @Override
         public int damageRoll() {
             int lvl = InstructionTool.Drone.getTool();

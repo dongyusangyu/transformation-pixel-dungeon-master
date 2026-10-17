@@ -120,6 +120,19 @@ import java.util.ArrayList;
 //helper class to contain all the cursed wand zapping logic, so the main wand class doesn't get huge.
 public class CursedWand {
 
+	/** Additional effects must not switch floors, exit the game, or open input dialogs. */
+	public static void additionalChaosEffect(Char user, int targetCell) {
+		if (Dungeon.hero == null || Dungeon.level == null || user == null
+				|| !user.isAlive() || user.sprite == null || user.sprite.parent == null
+				|| targetCell < 0 || targetCell >= Dungeon.level.length()) return;
+		Ballistica bolt = new Ballistica(user.pos, targetCell, Ballistica.MAGIC_BOLT);
+		CursedEffect effect;
+		do {
+			effect = randomValidEffect(null, user, bolt, false);
+		} while (effect instanceof AbortRetryFail || effect instanceof InterFloorTeleport);
+		effect.effect(null, user, bolt, false);
+	}
+
 	public static void cursedZap(final Item origin, final Char user, final Ballistica bolt, final Callback afterZap){
 
 		boolean positiveOnly = user == Dungeon.hero && Random.Float() < WondrousResin.positiveCurseEffectChance();

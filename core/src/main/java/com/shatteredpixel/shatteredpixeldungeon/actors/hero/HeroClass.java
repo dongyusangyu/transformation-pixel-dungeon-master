@@ -79,6 +79,7 @@ import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.AgentMinRuntimeL
 import com.shatteredpixel.shatteredpixeldungeon.custom.dict.DictBook;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.BackpackCleaner;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.BlobsEmitter;
+import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.BuffAffecter;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.CustomWand;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.CustomRatSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.CustomWeapon;
@@ -887,6 +888,7 @@ public enum HeroClass {
         //new EnemyAttributeModifier().collect();
 
         new MobAttributeViewer().collect();
+        new BuffAffecter().collect();
 
         new TerrainPlacer().collect();
 

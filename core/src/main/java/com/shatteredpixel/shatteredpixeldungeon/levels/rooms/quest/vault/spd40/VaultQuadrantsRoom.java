@@ -69,7 +69,7 @@ public class VaultQuadrantsRoom extends VaultRoom {
 		}
 
 		if (!spawnPositions.isEmpty()) {
-			Mob enemy = level.createMob();
+			Mob enemy = createMob(level);
 			Point enemyCorner = Random.element(spawnPositions);
 			enemy.pos = level.pointToCell(enemyCorner);
 			enemy.state = enemy.WANDERING;

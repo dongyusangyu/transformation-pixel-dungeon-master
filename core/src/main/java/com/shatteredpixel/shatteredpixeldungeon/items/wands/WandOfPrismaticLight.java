@@ -76,9 +76,11 @@ public class WandOfPrismaticLight extends DamageWand {
 		
 		if (Dungeon.level.viewDistance < 6 && curUser.buffs(Light.class).isEmpty()){
 			if (Dungeon.isChallenged(Challenges.DARKNESS)){
-				Buff.prolong( curUser, Light.class, 2f + buffedLvl());
+				Buff.prolong(curUser, Light.class,
+						Light.durationWithTalentBonus(curUser, 2f + buffedLvl()));
 			} else {
-				Buff.prolong( curUser, Light.class, 10f+buffedLvl()*5);
+				Buff.prolong(curUser, Light.class,
+						Light.durationWithTalentBonus(curUser, 10f + buffedLvl()*5));
 			}
 		}
 		

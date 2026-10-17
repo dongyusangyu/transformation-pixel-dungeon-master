@@ -447,6 +447,11 @@ public class AlchemyCarbine extends Crossbow implements WeaponSpecialAction {
 		}
 
 		@Override
+		public int proc(Char attacker, Char defender, int damage) {
+			return AlchemyCarbine.this.proc(attacker, defender, damage);
+		}
+
+		@Override
 		protected boolean beginProjectileLaunch(Hero user) {
 			enchantment = AlchemyCarbine.this.enchantment instanceof Crystal ? null : AlchemyCarbine.this.enchantment;
 			return phantomProjectile || AlchemyCarbine.this.consumeAmmo();

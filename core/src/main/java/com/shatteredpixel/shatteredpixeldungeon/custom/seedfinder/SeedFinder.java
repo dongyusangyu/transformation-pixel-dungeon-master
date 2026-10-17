@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroRandomizer;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
@@ -24,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
 import com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop;
 import com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
+import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap.Type;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -54,6 +56,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -61,6 +64,10 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class SeedFinder {
+
+    private static String text(String key, Object... args) {
+        return Messages.get(SeedFinder.class, key, args);
+    }
 
     static void matchImpRewards(java.util.List<String> queries, boolean[] matched, boolean allowQuoted) {
         ArrayList<Item> rewards = new ArrayList<>();
@@ -70,12 +77,9 @@ public class SeedFinder {
             rewards.addAll(Imp.Quest.rewardOptions);
         }
         for (Item reward : rewards) {
-            String name = previewTitle(reward).toLowerCase(java.util.Locale.ROOT);
             for (int j = 0; j < queries.size(); j++) {
-                String query = queries.get(j);
-                boolean quoted = allowQuoted && query.startsWith("\"") && query.endsWith("\"");
-                if (quoted ? name.equals(query.substring(1, query.length() - 1).toLowerCase(java.util.Locale.ROOT))
-                        : name.replace(" ", "").contains(query.toLowerCase(java.util.Locale.ROOT).replace(" ", ""))) {
+                String query = allowQuoted ? queries.get(j) : queries.get(j).replace("\"", "");
+                if (matchesItem(reward, query)) {
                     matched[j] = true;
                 }
             }
@@ -83,19 +87,18 @@ public class SeedFinder {
     }
 
     private static String previewTitle(Item item) {
-        String name = item instanceof Ring || item instanceof Wand ? item.trueName() : item.name();
+        return previewTitle(item, null, null);
+    }
+
+    private static String previewTitle(Item item, Weapon.Enchantment enchant, Armor.Glyph glyph) {
+        String name = new SeedItemCondition.Entry(item, enchant, glyph).name;
         if (item.level() != 0) name = Messages.format("%s %+d", name, item.level());
         if (item.quantity() > 1) name = Messages.format("%s x%d", name, item.quantity());
         return name;
     }
 
     private static boolean matchesItem(Item item, String query) {
-        String name = previewTitle(item).toLowerCase(java.util.Locale.ROOT);
-        query = query.toLowerCase(java.util.Locale.ROOT);
-        if (query.length() >= 2 && query.startsWith("\"") && query.endsWith("\"")) {
-            return name.equals(query.substring(1, query.length() - 1));
-        }
-        return name.replace(" ", "").contains(query.replace(" ", ""));
+        return new SeedItemCondition(query).matches(new SeedItemCondition.Entry(item));
     }
 
     static int bestChoiceMatch(boolean[] found, List<String> queries, List<List<Item>> groups, int group) {
@@ -115,7 +118,18 @@ public class SeedFinder {
     enum FINDING {STOP,CONTINUE}
     public enum Algorithm {SEQUENTIAL, RANDOM, GENETIC, PARTICLE_SWARM, SIMULATED_ANNEALING, HILL_CLIMB}
 
-    public static FINDING findingStatus = FINDING.STOP;
+    public static volatile FINDING findingStatus = FINDING.STOP;
+    private boolean fastEvaluation;
+    private boolean generatedFloors;
+    private volatile boolean cancelled;
+    private boolean reportingBestResult;
+    private SearchState finalSearchState;
+    private final AtomicLong fastSearched = new AtomicLong();
+    private final AtomicLong preciseSearched = new AtomicLong();
+    public void cancel() {
+        cancelled = true;
+        findingStatus = FINDING.STOP;
+    }
     public static final Object DUNGEON_LOCK = new Object();
 
     public static class Options {
@@ -130,6 +144,8 @@ public class SeedFinder {
     }
 
     public static class SearchState {
+        public long fastSearched;
+        public long preciseSearched;
         public long searched;
         public long qualified;
         public long elapsedMillis;
@@ -145,6 +161,8 @@ public class SeedFinder {
             builder.append(Messages.get(SeedFinder.class, "current_seed")).append(currentSeed == null ? "-" : currentSeed).append("\n");
             builder.append(Messages.get(SeedFinder.class, "algorithm")).append(algorithm == null ? "-" : Messages.get(SeedFinder.class, "algorithm_" + algorithm.toLowerCase())).append("\n");
             builder.append(Messages.get(SeedFinder.class, "searched")).append(searched).append("\n");
+            builder.append(text("fast_searched")).append(fastSearched).append("\n");
+            builder.append(text("precise_searched")).append(preciseSearched).append("\n");
             builder.append(Messages.get(SeedFinder.class, "elapsed")).append(elapsedMillis / 1000f).append(Messages.get(SeedFinder.class, "seconds")).append("\n");
             builder.append(Messages.get(SeedFinder.class, "qualified")).append(qualified).append("\n");
             builder.append(Messages.get(SeedFinder.class, "best_score")).append(bestScore).append("%\n");
@@ -162,12 +180,30 @@ public class SeedFinder {
         final int matched;
         final int total;
         final int score;
+        final HeroClass heroClass;
+        final boolean fastOnly;
+        final int deferred;
 
         MatchResult(String seed, int matched, int total) {
+            this(seed, matched, total, HeroClass.WARRIOR);
+        }
+
+        MatchResult(String seed, int matched, int total, HeroClass heroClass) {
+            this(seed, matched, total, heroClass, false);
+        }
+
+        MatchResult(String seed, int matched, int total, HeroClass heroClass, boolean fastOnly) {
+            this(seed, matched, total, heroClass, fastOnly, 0);
+        }
+
+        MatchResult(String seed, int matched, int total, HeroClass heroClass, boolean fastOnly, int deferred) {
             this.seed = seed;
             this.matched = matched;
             this.total = total;
             this.score = total <= 0 ? 100 : Math.min(100, Math.round(100f * matched / total));
+            this.heroClass = heroClass == null ? HeroClass.WARRIOR : heroClass;
+            this.fastOnly = fastOnly;
+            this.deferred = deferred;
         }
     }
 
@@ -220,6 +256,7 @@ public class SeedFinder {
     ArrayList<String> itemList;
     ArrayList<String> itemLists;
     ArrayList<String> talentLists;
+    private SeedQuery structuredQuery;
 
     private void addTextItems(String caption, ArrayList<HeapItem> items, StringBuilder builder) {
         if (!items.isEmpty()) {
@@ -232,10 +269,10 @@ public class SeedFinder {
                 if (((i instanceof Armor && ((Armor) i).hasGoodGlyph()) ||
                         (i instanceof Weapon && ((Weapon) i).hasGoodEnchant()) ||
                         (i instanceof Ring) || (i instanceof Wand)) && i.cursed)
-                    builder.append("- " + Messages.get(this, "cursed")).append(i.title().toLowerCase());
+                    builder.append("- " + Messages.get(this, "cursed")).append(previewTitle(i));
 
                 else
-                    builder.append("- ").append(i.title().toLowerCase());
+                    builder.append("- ").append(previewTitle(i));
 
                 if (h.type == Type.FOR_SALE)
                     builder.append("(").append(h.salePrice()).append(Messages.get(this, "gold")).append(")");
@@ -263,15 +300,20 @@ public class SeedFinder {
     }
 
     private void addTextQuest(String caption, ArrayList<Item> items, StringBuilder builder) {
+        addTextQuest(caption, items, builder, null, null);
+    }
+
+    private void addTextQuest(String caption, ArrayList<Item> items, StringBuilder builder,
+                              Weapon.Enchantment enchant, Armor.Glyph glyph) {
         if (!items.isEmpty()) {
             builder.append(caption).append(":\n");
 
             for (Item i : items) {
                 if (i.cursed)
-                    builder.append("- " + Messages.get(this, "cursed")).append(previewTitle(i).toLowerCase()).append("\n");
+                    builder.append("- " + Messages.get(this, "cursed")).append(previewTitle(i, enchant, glyph)).append("\n");
 
                 else
-                    builder.append("- ").append(previewTitle(i).toLowerCase()).append("\n");
+                    builder.append("- ").append(previewTitle(i, enchant, glyph)).append("\n");
             }
 
             builder.append("\n");
@@ -316,6 +358,177 @@ public class SeedFinder {
             return "NONE";
         }
         return logSeedItems(result.seed, floor, result.score);
+    }
+
+    public String findSeed(SeedQuery query) {
+        return findSeed(query, null);
+    }
+
+    public String findSeed(SeedQuery query, ProgressListener listener) {
+        if (cancelled) return text("cancelled");
+        if (query == null) {
+            return "NONE";
+        }
+        String error = validateQuery(query);
+        if (error != null) return error;
+        structuredQuery = query.copy();
+        itemList = new ArrayList<>(query.itemConditions());
+        talentLists = new ArrayList<>(query.negativeTalentConditions());
+        Options.randomMode = query.randomMode();
+        Options.condition = Condition.ALL;
+        findingStatus = FINDING.CONTINUE;
+        try {
+            MatchResult result = searchStructuredSeeds(query.floorLimit(), listener);
+            if (result == null || result.seed == null) {
+                return cancelled ? text("no_candidate") : text("no_match");
+            }
+            reportingBestResult = true;
+            if (result.fastOnly && !itemList.isEmpty()) {
+                long start = System.currentTimeMillis();
+                result = evaluateSeed(result.seed, query.floorLimit());
+                preciseSearched.incrementAndGet();
+                if (listener != null) listener.onProgress(buildState(fastSearched.get(),
+                        finalSearchState.qualified + (result.score >= SPDSettings.seedFinderThreshold() ? 1 : 0),
+                        finalSearchState.elapsedMillis + System.currentTimeMillis() - start, -1, result, Algorithm.RANDOM));
+            }
+            String prefix = cancelled ? text("cancelled_best") + "\n\n" : "";
+            if (query.baseClassMode() == SeedQuery.BaseClassMode.ALL) {
+                return prefix + logSeedProfiles(result.seed, query.floorLimit(), result.score, query);
+            }
+            return prefix + text("base_class") + result.heroClass.title() + "\n"
+                    + logSeedItems(result.seed, query.floorLimit(), result.score, result.heroClass);
+        } finally {
+            reportingBestResult = false;
+            structuredQuery = null;
+        }
+    }
+
+    public static String validateQuery(SeedQuery query) {
+        if (query == null) return text("query_missing");
+        if (query.itemConditions().isEmpty() && query.negativeTalentConditions().isEmpty()
+                && query.randomSubclassConditions().isEmpty() && query.randomArmorAbilityConditions().isEmpty()) {
+            return text("conditions_missing");
+        }
+        if (query.floorLimit() == 0 && !query.itemConditions().isEmpty()) {
+            return text("floor_missing");
+        }
+        if (!query.randomMode() && (!query.randomSubclassConditions().isEmpty() || !query.randomArmorAbilityConditions().isEmpty())) {
+            return text("random_conditions_require_mode");
+        }
+        String itemError = SeedItemValidator.validate(query.itemConditions());
+        if (itemError != null) return itemError;
+        List<String> pool = new ArrayList<>();
+        for (Talent talent : Talent.currentNegativeTalentPool()) pool.add(talent.title());
+        for (String wanted : query.negativeTalentConditions()) {
+            if (!"**".equals(wanted.trim()) && !SeedQueryMatcher.matchesSelected(pool, Collections.singletonList(wanted), false)) {
+                return text("negative_talent_not_in_pool", wanted);
+            }
+        }
+        return null;
+    }
+
+    private MatchResult searchStructuredSeeds(int floors, ProgressListener listener) {
+        long start = System.currentTimeMillis();
+        long deadline = start + Math.max(1, SPDSettings.seedFinderTimeLimit()) * 1000L;
+        int threshold = SPDSettings.seedFinderThreshold();
+        fastSearched.set(0);
+        preciseSearched.set(0);
+        AtomicReference<MatchResult> best = new AtomicReference<>();
+        long qualified = 0, lastUpdate = 0;
+        java.util.Random seeds = new java.util.Random();
+        // Profiles and real floors share one candidate evaluation; global Dungeon state cannot run in parallel.
+        while (!cancelled && findingStatus == FINDING.CONTINUE && !Thread.currentThread().isInterrupted()
+                && System.currentTimeMillis() < deadline) {
+            String seed = Long.toString(Math.floorMod(seeds.nextLong(), DungeonSeed.TOTAL_SEEDS));
+            MatchResult result = evaluateSeed(seed, floors);
+            fastSearched.incrementAndGet();
+            updateBest(best, result);
+            boolean verified = !result.fastOnly || itemList.isEmpty();
+            if (verified && result.score >= threshold) qualified++;
+            long now = System.currentTimeMillis();
+            if (listener != null && now - lastUpdate > 250) {
+                lastUpdate = now;
+                listener.onProgress(buildState(fastSearched.get(), qualified, now - start,
+                        Long.parseLong(seed), best.get(), Algorithm.RANDOM));
+            }
+            if (verified && result.score >= 100) break;
+        }
+        finalSearchState = buildState(fastSearched.get(), qualified,
+                System.currentTimeMillis() - start, -1, best.get(), Algorithm.RANDOM);
+        if (listener != null) listener.onProgress(finalSearchState);
+        return best.get();
+    }
+
+    public String viewSeed(SeedQuery query) {
+        if (cancelled) return text("cancelled");
+        if (query == null || query.seedText().isEmpty()) {
+            return "NONE";
+        }
+        Long parsedSeed = parseSeedText(query.seedText());
+        if (parsedSeed == null) {
+            return text("invalid_seed");
+        }
+        structuredQuery = query;
+        Options.randomMode = query.randomMode();
+        long seed = parsedSeed;
+        try {
+            return logSeedProfiles(Long.toString(seed), query.floorLimit(), -1, query);
+        } finally {
+            structuredQuery = null;
+        }
+    }
+
+    /** Parses only the seed formats exposed by the seed finder view action. */
+    public static Long parseSeedText(String seedText) {
+        if (seedText == null || seedText.trim().isEmpty()) {
+            return null;
+        }
+        String compact = seedText.trim().replaceAll("\\s+", "");
+        if (compact.matches("[A-Za-z]{3}-[A-Za-z]{3}-[A-Za-z]{3}")
+                || compact.matches("[A-Za-z]{9}")) {
+            try {
+                String formatted = DungeonSeed.formatText(compact.toUpperCase(Locale.ROOT));
+                return DungeonSeed.convertFromText(formatted);
+            } catch (IllegalArgumentException ignored) {
+                return null;
+            }
+        }
+        if (compact.matches("\\d+")) {
+            try {
+                long seed = Long.parseLong(compact);
+                return seed >= 0 && seed < DungeonSeed.TOTAL_SEEDS ? seed : null;
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private String logSeedProfiles(String seed, int floors, int matchScore, SeedQuery query) {
+        StringBuilder result = new StringBuilder();
+        for (HeroClass heroClass : classesForQuery(query)) {
+            if (cancelled && !reportingBestResult) { result.append("\n").append(text("cancelled")); break; }
+            if (result.length() > 0) {
+                result.append("\n\n");
+            }
+            result.append(text("base_class")).append(heroClass.title()).append("\n");
+            result.append(logSeedItems(seed, floors, matchScore, heroClass));
+        }
+        return result.toString();
+    }
+
+    private List<HeroClass> classesForQuery(SeedQuery query) {
+        ArrayList<HeroClass> classes = new ArrayList<>();
+        switch (query.baseClassMode()) {
+            case SPECIFIC:
+                classes.add(query.specificClass());
+                break;
+            case ANY:
+            case ALL:
+                classes.addAll(HeroRandomizer.randomModeClasses());
+                break;
+        }
+        return classes;
     }
 
     private MatchResult searchSeeds(int floor, ProgressListener listener) {
@@ -561,7 +774,8 @@ public class SeedFinder {
     private void updateBest(AtomicReference<MatchResult> best, MatchResult result) {
         while (true) {
             MatchResult current = best.get();
-            if (current != null && current.score >= result.score) {
+            if (current != null && ((!current.fastOnly && result.fastOnly)
+                    || current.fastOnly == result.fastOnly && current.score >= result.score)) {
                 return;
             }
             if (best.compareAndSet(current, result)) {
@@ -572,6 +786,8 @@ public class SeedFinder {
 
     private SearchState buildState(long searched, long qualified, long elapsed, long currentSeed, MatchResult best, Algorithm algorithm) {
         SearchState state = new SearchState();
+        state.fastSearched = fastSearched.get();
+        state.preciseSearched = preciseSearched.get();
         state.searched = searched;
         state.qualified = qualified;
         state.elapsedMillis = elapsed;
@@ -592,7 +808,7 @@ public class SeedFinder {
             if (m instanceof Statue && !(m instanceof ArmoredStatue)) {
                 Heap h = new Heap();
                 h.items = new LinkedList<>();
-                h.items.add(((Statue) m).weapon().identify());
+                h.items.add(((Statue) m).weapon());
                 h.type = Type.HEAP;
                 heaps.add(h);
             }
@@ -600,8 +816,8 @@ public class SeedFinder {
             else if (m instanceof ArmoredStatue) {
                 Heap h = new Heap();
                 h.items = new LinkedList<>();
-                h.items.add(((ArmoredStatue) m).armor().identify());
-                h.items.add(((ArmoredStatue) m).weapon().identify());
+                h.items.add(((ArmoredStatue) m).armor());
+                h.items.add(((ArmoredStatue) m).weapon());
                 h.type = Type.HEAP;
                 heaps.add(h);
             }
@@ -611,7 +827,7 @@ public class SeedFinder {
                 h.items = new LinkedList<>();
 
                 for (Item item : ((Mimic) m).items)
-                    h.items.add(item.identify());
+                    h.items.add(item);
 
                 if (m instanceof GoldenMimic) h.type = Type.HEAP;
                 else if (m instanceof CrystalMimic) h.type = Type.HEAP;
@@ -722,11 +938,46 @@ public class SeedFinder {
     }
 
     private MatchResult evaluateSeedLocked(String seed, int floors) {
+        generatedFloors = false;
+        if (structuredQuery == null) {
+            return evaluateSeedForClassLocked(seed, floors, HeroClass.WARRIOR);
+        }
+
+        List<HeroClass> classes = classesForQuery(structuredQuery);
+
+        MatchResult combined = null;
+        for (HeroClass heroClass : classes) {
+            MatchResult candidate = evaluateSeedForClassLocked(seed, floors, heroClass);
+            if (combined == null) {
+                combined = candidate;
+            } else if (structuredQuery.baseClassMode() == SeedQuery.BaseClassMode.ALL) {
+                combined = new MatchResult(seed, combined.matched + candidate.matched,
+                        combined.total + candidate.total, candidate.heroClass, combined.fastOnly || candidate.fastOnly,
+                        combined.deferred + candidate.deferred);
+            } else if (candidate.score > combined.score) {
+                combined = candidate;
+            }
+            if (structuredQuery.baseClassMode() == SeedQuery.BaseClassMode.ANY
+                    && combined.score == 100 && (!combined.fastOnly || itemList.isEmpty())) break;
+        }
+        if (generatedFloors && !reportingBestResult) preciseSearched.incrementAndGet();
+        return combined == null ? new MatchResult(seed, 0, 1) : combined;
+    }
+
+    private MatchResult evaluateSeedForClassLocked(String seed, int floors, HeroClass evaluationClass) {
         String oldSeed = SPDSettings.customSeed();
         int a = SPDSettings.challenges();
         boolean oldRandomMode = SPDSettings.randomMode();
+        HeroClass oldClass = GamesInProgress.selectedClass;
         int matched = 0;
-        int total = itemList.size() + talentLists.size();
+        int total = itemList.size() + (structuredQuery == null ? talentLists.size()
+                : SeedQueryMatcher.negativeConditionWeight(talentLists));
+        if (structuredQuery != null) {
+            total += randomConditionWeight(structuredQuery.randomSubclassConditions(),
+                    structuredQuery.requireAllRandomOptions());
+            total += randomConditionWeight(structuredQuery.randomArmorAbilityConditions(),
+                    structuredQuery.requireAllRandomOptions());
+        }
         try {
             SPDSettings.customSeed(seed);
             SPDSettings.challenges( Challenges.TEST_MODE);
@@ -737,8 +988,19 @@ public class SeedFinder {
 
             boolean[] talentFound = new boolean[talentLists.size()];
             boolean dungeonInitialized = false;
-            if(!talentLists.isEmpty() && Options.randomMode){
-                GamesInProgress.selectedClass = HeroClass.WARRIOR;
+            if (structuredQuery != null) {
+                if (!talentLists.isEmpty()) {
+                    matched += SeedQueryMatcher.matchedNegativeConditionScore(negativeTalentNames(), talentLists);
+                }
+                if (Options.randomMode && (!structuredQuery.randomSubclassConditions().isEmpty()
+                        || !structuredQuery.randomArmorAbilityConditions().isEmpty())) {
+                    Hero profile = new Hero();
+                    profile.heroClass = evaluationClass;
+                    HeroRandomizer.setupNewRun(profile, evaluationClass);
+                    matched += matchRandomProfileConditions(structuredQuery, profile);
+                }
+            } else if(!talentLists.isEmpty() && Options.randomMode){
+                GamesInProgress.selectedClass = evaluationClass;
                 Dungeon.init();
                 dungeonInitialized = true;
                 ArrayList<String> talentNames = randomModeTalentNames();
@@ -773,119 +1035,56 @@ public class SeedFinder {
                     }
                 }
             }
-            for (boolean found : talentFound) {
-                if (found) matched++;
-            }
+            if (structuredQuery == null) matched += countFound(talentFound);
             final int matchedTalents = matched;
 
-            if(itemList.isEmpty()){
-                return new MatchResult(seed, matched, total);
+            if (fastEvaluation) {
+                if (Math.round(100f * (matchedTalents + itemList.size()) / Math.max(1, total))
+                        < SPDSettings.seedFinderThreshold()) {
+                    return new MatchResult(seed, matchedTalents, total, evaluationClass, true);
+                }
+                return new MatchResult(seed, matchedTalents, total, evaluationClass, true, itemList.size());
             }
 
-            GamesInProgress.selectedClass = HeroClass.WARRIOR;
+            if (structuredQuery != null && !reportingBestResult
+                    && Math.round(100f * (matchedTalents + itemList.size()) / Math.max(1, total))
+                    < SPDSettings.seedFinderThreshold()) {
+                return new MatchResult(seed, matchedTalents, total, evaluationClass, true);
+            }
+
+            if(itemList.isEmpty()){
+                return new MatchResult(seed, matched, total, evaluationClass);
+            }
+
+            GamesInProgress.selectedClass = evaluationClass;
 
             if (!dungeonInitialized) {
                 Dungeon.init();
             }
 
-            boolean[] itemsFound = new boolean[itemList.size()];
-            Arrays.fill(itemsFound, false);
-			List<List<Item>> choiceGroups = new ArrayList<>();
-			boolean impRecorded = false;
-			boolean smithRecorded = false;
+            FloorGenerationTrace trace = new FloorGenerationTrace(itemList);
 
 
             for (int i = 0; i < floors; i++) {
+                generatedFloors = true;
                 Level l = Dungeon.newLevel();
 
                 ArrayList<Heap> heaps = new ArrayList<>(l.heaps.valueList());
                 heaps.addAll(getMobDrops(l));
 
-                if(Ghost.Quest.armor != null){
-                    for (int j = 0; j < itemList.size(); j++) {
-                        String wantingItem = itemList.get(j);
-                        boolean precise = wantingItem.startsWith("\"")&&wantingItem.endsWith("\"");
-                        if(precise){
-                            wantingItem = wantingItem.replaceAll(" ", "");
-                        }else{
-                            wantingItem = wantingItem.replaceAll("\"","");
-                        }
-                        if (!precise&&Ghost.Quest.armor.identify().title().toLowerCase().replaceAll(" ","").contains(wantingItem) || precise&& Ghost.Quest.armor.identify().title().toLowerCase().equals(wantingItem)) {
-                            itemsFound[j] = true;
-                        }
-                    }
-                }
-                if(Wandmaker.Quest.wand1 != null){
-                    for (int j = 0; j < itemList.size(); j++) {
-                        String wantingItem = itemList.get(j);
-                        String wand1 = Wandmaker.Quest.wand1.identify().title().toLowerCase();
-                        String wand2 = Wandmaker.Quest.wand2.identify().title().toLowerCase();
-                        boolean precise = wantingItem.startsWith("\"")&&wantingItem.endsWith("\"");
-                        if(precise){
-                            wantingItem = wantingItem.replaceAll("\"","");
-                            if (wand1.equals(wantingItem) || wand2.equals(wantingItem)) {
-                                itemsFound[j] = true;
-                            }
-                        }else{
-                            wantingItem = wantingItem.replaceAll(" ", "");
-                            wand1 = wand1.replaceAll(" ","");
-                            wand2 = wand2.replaceAll(" ","");
-                            if (wand1.contains(wantingItem) || wand2.contains(wantingItem)) {
-                                itemsFound[j] = true;
-                            }
-                        }
-                        if(Wandmaker.Quest.type() == 1 && Messages.get(this, "corpsedust").contains(wantingItem.replaceAll(" ",""))){
-                            itemsFound[j] = true;
-                        }else if(Wandmaker.Quest.type() == 2 && Messages.get(this, "embers").contains(wantingItem.replaceAll(" ",""))){
-                            itemsFound[j] = true;
-                        }else if(Wandmaker.Quest.type() == 3 && Messages.get(this, "rotberry").contains(wantingItem.replaceAll(" ",""))){
-                            itemsFound[j] = true;
-                        }
-                    }
-                }
-                if (!impRecorded) {
-                    if (!Imp.Quest.isOld() && !Imp.Quest.rewardOptions.isEmpty()) {
-                        choiceGroups.add(new ArrayList<>(Imp.Quest.rewardOptions));
-                        impRecorded = true;
-                    } else if (Imp.Quest.isOld() && Imp.Quest.reward != null) {
-                        choiceGroups.add(Collections.singletonList(Imp.Quest.reward));
-                        impRecorded = true;
-                    }
-                }
-                if (!smithRecorded && Blacksmith.Quest.smithRewards != null) {
-                    choiceGroups.add(new ArrayList<>(Blacksmith.Quest.smithRewards));
-                    if (Blacksmith.Quest.nextSmithRewards != null) {
-                        choiceGroups.add(new ArrayList<>(Blacksmith.Quest.nextSmithRewards));
-                    }
-                    smithRecorded = true;
-                }
-
-                for (Heap h : heaps) {
-                    for (Item item : h.items) {
-                        item.identify();
-                        String itemName = item.title().toLowerCase();
-
-                        for (int j = 0; j < itemList.size(); j++) {
-                            String wantingItem = itemList.get(j);
-                            boolean precise = wantingItem.startsWith("\"")&&wantingItem.endsWith("\"");
-                            if (!precise&&itemName.replaceAll(" ","").contains(wantingItem.replaceAll(" ",""))
-                                    || precise&& itemName.equals(wantingItem.replaceAll("\"", ""))) {
-                                itemsFound[j] = true;
-                            }
-                        }
-                    }
-                }
+                trace.recordFloor(heaps);
                 Dungeon.depth++;
-                int matchedItems = bestChoiceMatch(itemsFound, itemList, choiceGroups, 0);
-                if (matchedItems == itemList.size() || findingStatus == FINDING.STOP) {
-                    return new MatchResult(seed, matchedTalents + matchedItems, total);
+                int matchedItems = trace.matchedItems();
+                if (matchedItems == itemList.size() || !reportingBestResult && (cancelled || findingStatus == FINDING.STOP)) {
+                    return new MatchResult(seed, matchedTalents + matchedItems, total, evaluationClass);
                 }
             }
-            return new MatchResult(seed, matchedTalents + bestChoiceMatch(itemsFound, itemList, choiceGroups, 0), total);
+            return new MatchResult(seed, matchedTalents + trace.matchedItems(), total, evaluationClass);
         } finally {
             SPDSettings.challenges(a);
             SPDSettings.customSeed(oldSeed);
             SPDSettings.randomMode(oldRandomMode);
+            GamesInProgress.selectedClass = oldClass;
         }
     }
 
@@ -905,10 +1104,7 @@ public class SeedFinder {
 
     private ArrayList<String> randomModeTalentNames() {
         ArrayList<String> names = new ArrayList<>();
-        ArrayList<Talent> negatives = getNegativeTalent();
-        for (int i = 0; i < Math.min(8, negatives.size()); i++) {
-            names.add(negatives.get(i).title().toLowerCase());
-        }
+        names.addAll(negativeTalentNames());
         if (Dungeon.hero != null && Dungeon.hero.randomMode) {
             for (int tier = 1; tier <= Talent.MAX_TALENT_TIERS; tier++) {
                 for (Talent talent : HeroRandomizer.classTalents(Dungeon.hero, tier)) {
@@ -930,6 +1126,62 @@ public class SeedFinder {
             }
         }
         return names;
+    }
+
+    private ArrayList<String> negativeTalentNames() {
+        ArrayList<String> names = new ArrayList<>();
+        ArrayList<Talent> negatives = getNegativeTalent();
+        for (int i = 0; i < Math.min(8, negatives.size()); i++) {
+            names.add(negatives.get(i).title().toLowerCase());
+        }
+        return names;
+    }
+
+    private int matchRandomProfileConditions(SeedQuery query) {
+        return matchRandomProfileConditions(query, Dungeon.hero);
+    }
+
+    private int matchRandomProfileConditions(SeedQuery query, Hero profile) {
+        if (profile == null || !profile.randomMode) {
+            return 0;
+        }
+
+        ArrayList<String> subClassNames = new ArrayList<>();
+        if (profile.randomSubClasses != null) {
+            for (HeroSubClass subClass : profile.randomSubClasses) {
+                subClassNames.add(subClass.title());
+                subClassNames.add(subClass.name());
+            }
+        }
+
+        ArrayList<String> armorAbilityNames = new ArrayList<>();
+        if (profile.randomArmorAbilities != null) {
+            for (String ability : profile.randomArmorAbilities) {
+                armorAbilityNames.add(randomArmorAbilityName(ability));
+                armorAbilityNames.add(simpleClassName(ability));
+            }
+        }
+
+        return matchedSelectedConditions(subClassNames, query.randomSubclassConditions(), query.requireAllRandomOptions())
+                + matchedSelectedConditions(armorAbilityNames, query.randomArmorAbilityConditions(), query.requireAllRandomOptions());
+    }
+
+    private int randomConditionWeight(List<String> conditions, boolean requireAll) {
+        return SeedQueryMatcher.selectedConditionWeight(conditions, requireAll);
+    }
+
+    private boolean fastConditionsMatched(SeedQuery query, int matched) {
+        int required = SeedQueryMatcher.negativeConditionWeight(query.negativeTalentConditions())
+                + randomConditionWeight(query.randomSubclassConditions(), query.requireAllRandomOptions())
+                + randomConditionWeight(query.randomArmorAbilityConditions(), query.requireAllRandomOptions());
+        return required == 0 || matched >= required;
+    }
+
+    private int matchedSelectedConditions(List<String> actual, List<String> wanted, boolean requireAll) {
+        if (wanted.isEmpty()) {
+            return 0;
+        }
+        return SeedQueryMatcher.matchedSelectedConditionScore(actual, wanted, requireAll);
     }
 
     private boolean matchesTalent(String wantingTalent, ArrayList<String> candidates) {
@@ -976,6 +1228,15 @@ public class SeedFinder {
         }
     }
 
+    private void addGenerationOrderInfo(StringBuilder result) {
+        result.append("\n_----- ").append(text("generation_order")).append(" -----_\n\n");
+        result.append(text("artifact_generation_order")).append("\n");
+        appendGenerationOrder(result, Generator.Category.ARTIFACT);
+        result.append("\n").append(text("trinket_generation_order")).append("\n");
+        appendGenerationOrder(result, Generator.Category.TRINKET);
+        result.append("\n");
+    }
+
     private String randomArmorAbilityName(String abilityName) {
         try {
             Class<?> abilityClass = Class.forName(abilityName);
@@ -999,20 +1260,29 @@ public class SeedFinder {
 
     public String logSeedItems(String seed, int floors, int matchScore) {
         synchronized (DUNGEON_LOCK) {
-            return logSeedItemsLocked(seed, floors, matchScore);
+            return logSeedItemsLocked(seed, floors, matchScore, HeroClass.WARRIOR);
         }
     }
 
-    private String logSeedItemsLocked(String seed, int floors, int matchScore) {
+    private String logSeedItems(String seed, int floors, int matchScore, HeroClass heroClass) {
+        synchronized (DUNGEON_LOCK) {
+            return logSeedItemsLocked(seed, floors, matchScore, heroClass);
+        }
+    }
+
+    private String logSeedItemsLocked(String seed, int floors, int matchScore, HeroClass heroClass) {
         String oldSeed = SPDSettings.customSeed();
+        HeroClass oldClass = GamesInProgress.selectedClass;
         int a = SPDSettings.challenges();
         boolean oldRandomMode = SPDSettings.randomMode();
         try {
             SPDSettings.challenges( Challenges.TEST_MODE);
             SPDSettings.customSeed(seed);
-            SPDSettings.randomMode(Options.randomMode || oldRandomMode);
+            SPDSettings.randomMode(structuredQuery != null ? structuredQuery.randomMode() : (Options.randomMode || oldRandomMode));
+            Dungeon.hero = null;
+            Dungeon.daily = Dungeon.dailyReplay = false;
             Dungeon.initSeed();
-            GamesInProgress.selectedClass = HeroClass.WARRIOR;
+            GamesInProgress.selectedClass = heroClass == null ? HeroClass.WARRIOR : heroClass;
             Dungeon.init();
             StringBuilder result = new StringBuilder(Messages.get(this, "seed") + DungeonSeed.convertToCode(Dungeon.seed) + " \n(" + Dungeon.seed + ") " + Messages.get(this, "items") + ":\n");
             if (matchScore >= 0) {
@@ -1022,6 +1292,8 @@ public class SeedFinder {
 
             blacklist = Arrays.asList(Gold.class, Dewdrop.class, IronKey.class, GoldenKey.class, CrystalKey.class, EnergyCrystal.class,
                     CorpseDust.class, Embers.class, CeremonialCandle.class, Pickaxe.class);
+
+            addGenerationOrderInfo(result);
             result.append("\n_----- ").append(Messages.get(this, "talent") + " -----_\n\n");
 
             ArrayList<Talent> getNegativeTalent=getNegativeTalent();
@@ -1035,8 +1307,10 @@ public class SeedFinder {
             addRandomModeInfo(result);
 			boolean impShown = false;
 			boolean smithShown = false;
+            boolean ghostShown = false, wandmakerShown = false;
 
             for (int i = 0; i < floors; i++) {
+                if (cancelled && !reportingBestResult) { result.append("\n").append(text("cancelled")); break; }
                 result.append("\n_----- ").append(Long.toString(Dungeon.depth)).append(" ").append(Messages.get(this, "floor") + " -----_\n\n");
 
                 Level l = Dungeon.newLevel();
@@ -1052,20 +1326,21 @@ public class SeedFinder {
                 ArrayList<HeapItem> forSales = new ArrayList<>();
 
             // list quest rewards
-            if (Ghost.Quest.armor != null) {
+            if (!ghostShown && Ghost.Quest.armor != null) {
                 ArrayList<Item> rewards = new ArrayList<>();
-                rewards.add(Ghost.Quest.armor.identify());
-                rewards.add(Ghost.Quest.weapon.identify());
-                Ghost.Quest.complete();
+                rewards.add(Ghost.Quest.armor);
+                rewards.add(Ghost.Quest.weapon);
+                ghostShown = true;
 
-                addTextQuest("[ " + Messages.get(this, "sad_ghost_reward") + " ]", rewards, builder);
+                addTextQuest("[ " + Messages.get(this, "sad_ghost_reward") + " ]", rewards, builder,
+                        Ghost.Quest.enchant, Ghost.Quest.glyph);
             }
 
-            if (Wandmaker.Quest.wand1 != null) {
+            if (!wandmakerShown && Wandmaker.Quest.wand1 != null) {
                 ArrayList<Item> rewards = new ArrayList<>();
-                rewards.add(Wandmaker.Quest.wand1.identify());
-                rewards.add(Wandmaker.Quest.wand2.identify());
-                Wandmaker.Quest.complete();
+                rewards.add(Wandmaker.Quest.wand1);
+                rewards.add(Wandmaker.Quest.wand2);
+                wandmakerShown = true;
 
                 builder.append("[ " + Messages.get(this, "wandmaker_need") +" ]:\n ");
 
@@ -1091,18 +1366,18 @@ public class SeedFinder {
             }
             if (!impShown && Imp.Quest.isOld() && Imp.Quest.reward != null) {
                 ArrayList<Item> rewards = new ArrayList<>();
-                rewards.add(Imp.Quest.reward.identify());
-                Imp.Quest.complete();
+                rewards.add(Imp.Quest.reward);
 
                 addTextQuest("[ "+ Messages.get(this, "imp_reward") +" ]", rewards, builder);
                 impShown = true;
             }
             if (!smithShown && Blacksmith.Quest.smithRewards != null) {
                 addTextQuest("[ " + Messages.get(this, "blacksmith_reward", 1) + " ]",
-                        Blacksmith.Quest.smithRewards, builder);
+                        Blacksmith.Quest.smithRewards, builder, Blacksmith.Quest.smithEnchant, Blacksmith.Quest.smithGlyph);
                 if (Blacksmith.Quest.nextSmithRewards != null) {
                     addTextQuest("[ " + Messages.get(this, "blacksmith_reward", 2) + " ]",
-                            Blacksmith.Quest.nextSmithRewards, builder);
+                            Blacksmith.Quest.nextSmithRewards, builder,
+                            Blacksmith.Quest.nextSmithEnchant, Blacksmith.Quest.nextSmithGlyph);
                 }
                 smithShown = true;
             }
@@ -1112,8 +1387,6 @@ public class SeedFinder {
             // list items
             for (Heap h : heaps) {
                 for (Item item : h.items) {
-                    item.identify();
-
                     if (h.type == Type.FOR_SALE) forSales.add(new HeapItem(item, h));
                     else if (blacklist.contains(item.getClass())) continue;
                     else if (item instanceof Scroll) scrolls.add(new HeapItem(item, h));
@@ -1139,13 +1412,24 @@ public class SeedFinder {
 
                 Dungeon.depth++;
             }
-            SPDSettings.customSeed(seed);
             return result.toString();
         } finally {
+            GamesInProgress.selectedClass = oldClass;
             SPDSettings.challenges(a);
             SPDSettings.customSeed(oldSeed);
             SPDSettings.randomMode(oldRandomMode);
             //SPDSettings.customSeed(oldSeed);
+        }
+    }
+
+    private void appendGenerationOrder(StringBuilder result, Generator.Category category) {
+        List<String> order = Generator.seededGenerationOrder(category, category == Generator.Category.ARTIFACT ? 19 : 22);
+        if (order.isEmpty()) {
+            result.append(text("none")).append("\n");
+            return;
+        }
+        for (int i = 0; i < order.size(); i++) {
+            result.append(i + 1).append(". ").append(order.get(i)).append("\n");
         }
     }
 

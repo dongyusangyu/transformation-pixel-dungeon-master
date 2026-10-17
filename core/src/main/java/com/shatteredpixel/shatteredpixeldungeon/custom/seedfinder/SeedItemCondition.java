@@ -1,0 +1,95 @@
+package com.shatteredpixel.shatteredpixeldungeon.custom.seedfinder;
+
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** An unquoted upgrade requirement is a minimum, not a substring of the displayed level. */
+final class SeedItemCondition {
+    private static final Pattern LEVEL = Pattern.compile("\\+(\\d+)");
+    private static final Pattern QUANTITY = Pattern.compile("(?:x|×)(\\d+)$");
+    final String name;
+    final int minimumLevel;
+    final int minimumQuantity;
+    private final boolean quoted;
+
+    SeedItemCondition(String text) {
+        String value = SeedQueryMatcher.normalize(text);
+        quoted = value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"");
+        if (quoted) value = value.substring(1, value.length() - 1);
+        Matcher level = LEVEL.matcher(value);
+        minimumLevel = level.find() ? number(level.group(1)) : Integer.MIN_VALUE;
+        if (!quoted) value = level.replaceAll("");
+        Matcher quantity = QUANTITY.matcher(value);
+        minimumQuantity = !quoted && quantity.find() ? number(quantity.group(1)) : 1;
+        name = !quoted ? quantity.replaceAll("") : value;
+    }
+
+    boolean requiresPreciseGeneration() {
+        return minimumLevel > 2;
+    }
+
+    boolean matches(Entry item) {
+        return matchesIdentity(item) && item.quantity >= minimumQuantity;
+    }
+
+    boolean matchesIdentity(Entry item) {
+        if (quoted) return item.title.equals(name);
+        boolean named = item.name.contains(name) || matchesCategory(name, item.type);
+        return named && item.level >= minimumLevel;
+    }
+
+    static boolean matchesCategory(String name, Class<?> type) {
+        return name.equals("戒指") && Ring.class.isAssignableFrom(type)
+                || name.equals("法杖") && Wand.class.isAssignableFrom(type)
+                || name.equals("药剂") && Potion.class.isAssignableFrom(type)
+                || name.equals("卷轴") && Scroll.class.isAssignableFrom(type);
+    }
+
+    private static int number(String value) {
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException overflow) {
+            return Integer.MAX_VALUE;
+        }
+    }
+
+    /** Immutable observations avoid identifying items or reading stale global state later. */
+    static final class Entry {
+        final String name;
+        final String title;
+        final int level;
+        final int quantity;
+        final Class<? extends Item> type;
+
+        Entry(Item item) {
+            this(item, null, null);
+        }
+
+        Entry(Item item, Weapon.Enchantment rewardEnchant, Armor.Glyph rewardGlyph) {
+            String displayName = item.trueName();
+            if (item instanceof Weapon) {
+                Weapon weapon = (Weapon) item;
+                Weapon.Enchantment enchantment = rewardEnchant == null ? weapon.enchantment : rewardEnchant;
+                if (enchantment != null) displayName = enchantment.name(displayName);
+            } else if (item instanceof Armor) {
+                Armor armor = (Armor) item;
+                Armor.Glyph glyph = rewardGlyph == null ? armor.glyph : rewardGlyph;
+                if (glyph != null) displayName = glyph.name(displayName);
+            }
+            type = item.getClass();
+            name = SeedQueryMatcher.normalize(displayName);
+            level = item.level();
+            quantity = item.quantity();
+            title = name + (level == 0 ? "" : (level > 0 ? "+" : "") + level)
+                    + (quantity <= 1 ? "" : "x" + quantity);
+        }
+    }
+}

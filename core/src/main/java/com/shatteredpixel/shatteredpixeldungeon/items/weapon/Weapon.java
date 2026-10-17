@@ -139,6 +139,11 @@ abstract public class Weapon extends KindOfWeapon {
 	
 	public Augment augment = Augment.NONE;
 
+	// Keep the magical bonus separate from the weapon's physical hit for immunities.
+	public static final class MagicAugmentDamage {
+		private MagicAugmentDamage() {}
+	}
+
 	public static int magicDamageMinForTier(int tier) {
 		return Math.max(1, Math.min(5, tier));
 	}
@@ -312,7 +317,7 @@ abstract public class Weapon extends KindOfWeapon {
 		if (augment == Augment.MAGIC && attacker != defender && defender.isAlive() && !becameAlly
 				&& weaponTier() >= 1 && weaponTier() <= 5) {
 			defender.damage(Random.IntRange(weaponTier(), magicDamageMax()),
-					this, DamageTag.MAGICAL);
+					MagicAugmentDamage.class, DamageTag.MAGICAL);
 		}
 
 		//do not progress toward ID in the specific case of a missile weapon with no parent using

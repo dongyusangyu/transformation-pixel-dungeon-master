@@ -27,9 +27,15 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.Point;
 
 public class VaultLongRingsRoom extends VaultLongRoom {
+
+	@Override
+	public boolean canConnect(Room room) {
+		return super.canConnect(room) && !(room instanceof VaultEntranceRoom);
+	}
 
 	@Override
 	public void paint(Level level) {
@@ -52,7 +58,7 @@ public class VaultLongRingsRoom extends VaultLongRoom {
 
 		//two enemies
 		for (int n = 0; n < 2; n++) {
-			Mob enemy = level.createMob();
+			Mob enemy = createMob(level);
 			int[] wanderPositions = new int[20];
 			wanderPositions[0] = randomWander(level, -1);
 

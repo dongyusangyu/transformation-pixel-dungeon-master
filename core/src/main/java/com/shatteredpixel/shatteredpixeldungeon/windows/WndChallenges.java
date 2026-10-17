@@ -33,6 +33,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.CheckBox;
@@ -109,7 +110,7 @@ public class WndChallenges extends Window {
 						addInfoWindowToFront(ShatteredPixelDungeon.scene(),
 								new WndTitledMessage(Icons.get(Icons.CHALLENGE_COLOR),
 										Messages.titleCase(Messages.get(Challenges.class, challenge)),
-										Messages.get(Challenges.class, challenge+"_desc")));
+										challengeDescription(challenge)));
 
 						break;
 					}
@@ -299,6 +300,25 @@ public class WndChallenges extends Window {
 			}
 
 		}
+	}
+
+	private static String challengeDescription(String challenge) {
+		if (!"negative".equals(challenge)) {
+			return Messages.get(Challenges.class, challenge + "_desc");
+		}
+
+		return Messages.get(Challenges.class, challenge + "_desc", currentNegativeTalentGroup());
+	}
+
+	private static int currentNegativeTalentGroup() {
+		ArrayList<Talent> pool = Talent.getNegativeTalent();
+		for (int group = 1; group < Talent.negativeTalent.size(); group++) {
+			if (!Talent.negativeTalent.get(group).isEmpty()
+					&& pool.contains(Talent.negativeTalent.get(group).get(0))) {
+				return group;
+			}
+		}
+		return 1;
 	}
 }
 /*

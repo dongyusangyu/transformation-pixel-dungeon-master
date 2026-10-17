@@ -623,7 +623,8 @@ public abstract class Recipe {
 		// single recipe allowed to present it to the alchemy selector.
 		if (item instanceof CorpseDust) return true;
 
-		if (item instanceof Weapon && EternalPower.Recipe.isKineticWeapon(item)) {
+		if (item instanceof Weapon && !(item instanceof MissileWeapon)
+				&& EternalPower.Recipe.isKineticWeapon(item)) {
 			Weapon weapon = (Weapon) item;
 			return item.isIdentified() && !item.cursed && !weapon.hasCurseEnchant();
 		}

@@ -73,6 +73,10 @@ public class Journal {
 	}
 
 	public static void saveGlobal(boolean force){
+		//Never overwrite an existing journal with the in-memory defaults.
+		if (!loaded){
+			loadGlobal();
+		}
 		if (!force && !saveNeeded){
 			return;
 		}

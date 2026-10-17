@@ -19,11 +19,11 @@ public class MagicFeather extends Trinket{
         if (isIdentified()){
             return Messages.get(this, "stats_desc",
                     Messages.decimalFormat("#.##", (buffedLvl() * 7.5)+7.5),
-                    Messages.decimalFormat("#.##", (buffedLvl() * 15)+15));
+                    Messages.decimalFormat("#.##", (buffedLvl() * 7.5)+7.5));
         } else {
             return Messages.get(this, "typical_stats_desc",
                     Messages.decimalFormat("#.##", 7.5),
-                    Messages.decimalFormat("#.##", 15));
+                    Messages.decimalFormat("#.##", 7.5));
         }
     }
 }

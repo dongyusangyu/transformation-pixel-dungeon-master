@@ -74,6 +74,7 @@ import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 
@@ -144,7 +145,7 @@ public class SurfaceTownLevel extends Level {
 		Random.pushGenerator(Dungeon.seedCurDepth());
 		width = height = length = 0;
 		transitions = new ArrayList<>();
-		mobs = new HashSet<>();
+		mobs = Collections.synchronizedSet(new HashSet<Mob>());
 		heaps = new com.watabou.utils.SparseArray<>();
 		blobs = new HashMap<>();
 		plants = new com.watabou.utils.SparseArray<>();

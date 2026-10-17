@@ -25,6 +25,7 @@ import com.watabou.utils.BArray;
 import com.watabou.utils.PathFinder;
 
 public class Divine_Storm extends TargetedClericSpell {
+	@Override protected boolean isAttackSpell() { return true; }
 
     public static final Divine_Storm INSTANCE = new Divine_Storm();
 

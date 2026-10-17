@@ -150,7 +150,8 @@ public class GentlemanElf extends TowerBoss implements ElfWineCup.Listener {
 	@Override public int damageRoll() { return Random.NormalIntRange(20, 40); }
 	@Override public int drRoll() { return Random.NormalIntRange(0, 20); }
 	@Override public float speed() { return (phase == Phase.MIRROR_TEST || phase == Phase.BERSERK ? 1.6f : 0.8f)
-			* (cupBoostTime > 0 ? ElfCupEmpowerment.SPEED_MULTIPLIER : 1f); }
+			* (cupBoostTime > 0 ? ElfCupEmpowerment.SPEED_MULTIPLIER : 1f)
+			* com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwampEntanglement.movementMultiplier(this); }
 	@Override public float attackDelay() { return (phase == Phase.MIRROR_TEST || phase == Phase.BERSERK ? 0.5f : 1f)
 			/ (cupBoostTime > 0 ? ElfCupEmpowerment.SPEED_MULTIPLIER : 1f); }
 	@Override public int heal(int amount, boolean visual) {

@@ -32,6 +32,7 @@ import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
 
 public class Focus_Light extends TargetedClericSpell {
+	@Override protected boolean isAttackSpell() { return true; }
     public static final Focus_Light INSTANCE = new Focus_Light();
 
     @Override

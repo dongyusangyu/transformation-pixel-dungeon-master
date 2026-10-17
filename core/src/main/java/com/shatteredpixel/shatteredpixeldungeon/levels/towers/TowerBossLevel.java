@@ -423,7 +423,8 @@ public class TowerBossLevel extends TowerLevel {
 			@Override public Actor actorById(int id) {
 				if (boss.id() == id) return boss;
 				if (Dungeon.hero != null && Dungeon.hero.id() == id) return Dungeon.hero;
-				for (Mob mob : mobs) if (mob.id() == id) return mob;
+				// Damage previews run on the render thread while actors may add or remove mobs.
+				for (Mob mob : mobs.toArray(new Mob[0])) if (mob.id() == id) return mob;
 				return Actor.findById(id);
 			}
 			@Override public void warnBanquet(int turnsUntilResolution) {

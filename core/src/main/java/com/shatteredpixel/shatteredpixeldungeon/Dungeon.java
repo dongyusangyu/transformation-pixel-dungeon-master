@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Awareness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicEnergy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Dread;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
@@ -40,6 +41,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RevealedArea;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroRandomizer;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.cleric.PowerOfMany;
@@ -100,7 +102,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.ExtractionRaidLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
-import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossDeathAttribution;
+import com.shatteredpixel.shatteredpixeldungeon.levels.BossDeathAttribution;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerStyleSchedule;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretRoom;
@@ -937,6 +939,7 @@ public class Dungeon {
 		ActionIndicator1.reconcileActionState();
 
 		level.addRespawner();
+		ChaosMagicEnergy.syncForCurrentFloor();
 		
 		for(Mob m : level.mobs){
 			if (m.pos == hero.pos && !Char.hasProp(m, Char.Property.IMMOVABLE)){
@@ -948,7 +951,9 @@ public class Dungeon {
 					}
 				}
 			}
+			com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwampEntanglement.sync(m, level);
 		}
+		com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwampEntanglement.sync(hero, level);
 		
 		Light light = hero.buff( Light.class );
 		hero.viewDistance = light == null ? level.viewDistance : Math.max( Light.DISTANCE, level.viewDistance );
@@ -1007,7 +1012,7 @@ public class Dungeon {
 	}
 
 	public static int chasmDropDepthForLocation(int depth, int branch) {
-		return branch == VaultLevel.BRANCH ? depth : branch == TowerLevel.BRANCH ? Math.max(0, depth - 1) : depth + 1;
+		return branch == VaultLevel.BRANCH ? depth : branch == TowerLevel.BRANCH ? Math.max(1, depth - 1) : depth + 1;
 	}
 
 	public static int chasmDropKeyForLocation(int depth, int branch) {
@@ -1606,12 +1611,12 @@ public class Dungeon {
 		}
 
 		deathReportSubmitted = true;
-		String activeBossId = TowerBossDeathAttribution.activeBossId();
-		Class<?> rankingCause = TowerBossDeathAttribution.rankingCause(activeBossId);
-		boolean towerBossDeath = rankingCause != null;
-		if (towerBossDeath) {
+		Class<?> rankingCause = BossDeathAttribution.activeBossCause();
+		boolean bossDeath = rankingCause != null;
+		if (bossDeath) {
 			cause = rankingCause;
-			GLog.n(Messages.get(rankingCause, "hero_death"));
+			GLog.n(Messages.get(rankingCause,
+					Messages.canget(rankingCause, "hero_death") ? "hero_death" : "rankings_desc"));
 		}
 
 		updateLevelExplored();
@@ -1622,7 +1627,7 @@ public class Dungeon {
 			Rankings.INSTANCE.submit( false, cause );
 		}
 		AgentMinRewardTracker.writeEpisodeEndLog(false, Statistics.totalScore);
-		return !towerBossDeath;
+		return !bossDeath;
 	}
 	
 	public static void win( Object cause ) {
@@ -1664,6 +1669,10 @@ public class Dungeon {
 	}
 
 	private static void markVisitedNeighbourhood(int center) {
+		markVisitedNeighbourhood(center, 1);
+	}
+
+	private static void markVisitedNeighbourhood(int center, int radius) {
 		if (level == null || level.visited == null || level.heroFOV == null
 				|| level.visited.length != level.length() || level.heroFOV.length != level.length()
 				|| center < 0 || center >= level.length()) {
@@ -1671,14 +1680,14 @@ public class Dungeon {
 		}
 		int centerX = center % level.width();
 		int centerY = center / level.width();
-		for (int y = Math.max(0, centerY - 1); y <= Math.min(level.height() - 1, centerY + 1); y++) {
-			for (int x = Math.max(0, centerX - 1); x <= Math.min(level.width() - 1, centerX + 1); x++) {
+		for (int y = Math.max(0, centerY - radius); y <= Math.min(level.height() - 1, centerY + radius); y++) {
+			for (int x = Math.max(0, centerX - radius); x <= Math.min(level.width() - 1, centerX + radius); x++) {
 				int cell = x + y * level.width();
 				level.visited[cell] |= level.heroFOV[cell];
 			}
 		}
 	}
-	
+
 	public static void observe( int dist ) {
 
 		if (level == null) {
@@ -1803,6 +1812,22 @@ public class Dungeon {
 				}
 				GameScene.updateFog(ch.pos, dist);
 			}
+		}
+
+		if (hero.subClass.is(HeroSubClass.AU400)
+				&& hero.hasTalent(Talent.HELLO_WORLD)) {
+			int points = hero.pointsInTalent(Talent.HELLO_WORLD);
+			if (Dungeon.droneVison) {
+				for (Mob drone : level.mobs.toArray(new Mob[0])) {
+					if (!(drone instanceof AuxiliaryDrone)
+							|| drone instanceof AuxiliaryDrone.ScoutDrone
+							|| !drone.isAlive()
+							|| drone.pos < 0 || drone.pos >= level.length()) continue;
+					markVisitedNeighbourhood(drone.pos, Talent.helloWorldVisionRange(points));
+				}
+			}
+			// Old shared areas also need redrawing after sources move or location is disabled.
+			GameScene.updateFog();
 		}
 
 		GameScene.afterObserve();

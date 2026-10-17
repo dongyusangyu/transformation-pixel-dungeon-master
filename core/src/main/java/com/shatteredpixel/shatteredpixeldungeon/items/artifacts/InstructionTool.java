@@ -165,19 +165,16 @@ public class InstructionTool extends Artifact {
             if (reachedMaxDrones()){
                 GLog.w( Messages.get(InstructionTool.class, "max_drone") );
                 return;
-            } else if((drone != null && drone.size()+1>charge) || charge<1){
+            }
+            int activeCount = drone == null ? 0 : drone.size();
+            int chargeUse = Talent.productionDroneChargeCost(activeCount,
+                    hero.pointsInTalent(Talent.PRODUCTION_MANUFACTURING));
+            if (charge < chargeUse) {
                 GLog.w( Messages.get(InstructionTool.class, "more_drone") );
                 return;
-            }else if(drone != null && drone.size()>=10){
-                GLog.w( Messages.get(InstructionTool.class, "max_drone") );
-                return;
-            }else{
-                int chargeuse=1;
-                if(drone!=null){
-                    chargeuse+=drone.size();
-                }
+            } else {
                 if(scrolls.isEmpty()){
-                    createDrone(chargeuse,null);
+                    createDrone(chargeUse,null);
                 }else{
                     ArrayList<String> Dronestext = new ArrayList<String>();
                     for(Class s:scrolls){
@@ -189,17 +186,13 @@ public class InstructionTool extends Artifact {
                         @Override
                         protected void onSelect(int index) {
                             ArrayList<Drone> drone = getDroneAlly();
-                            if(drone!=null){
-                                createDrone(drone.size()+1,scrolls.get(index));
-                            }else{
-                                createDrone(1,scrolls.get(index));
-                            }
+                            int count = drone == null ? 0 : drone.size();
+                            createDrone(Talent.productionDroneChargeCost(count,
+                                    hero.pointsInTalent(Talent.PRODUCTION_MANUFACTURING)), scrolls.get(index));
 
                         }
                     });
                 }
-                //createDrone(chargeuse);
-
             }
         }else if(action.equals(AC_ENTER)){
             if (!isEquipped(hero) && !hero.hasTalent(Talent.QUICK_TOOL)){
@@ -260,6 +253,13 @@ public class InstructionTool extends Artifact {
             if (cell == null) return;
             Char drone = Actor.findChar(cell);
             if(drone!=null && drone instanceof InstructionTool.Drone){
+                if (hero != null && hero.subClass.is(HeroSubClass.AU400)
+                        && hero.hasTalent(Talent.FAST_ESCAPE)
+                        && hero.buff(Talent.FastEscapeCooldown.class) == null
+                        && tryFastEscape(hero, (Drone) drone)) {
+                    Buff.affect(hero, Talent.FastEscapeCooldown.class,
+                            Talent.fastEscapeCooldown(hero.pointsInTalent(Talent.FAST_ESCAPE)));
+                }
                 if(drone.HP>drone.HT*4/5){
                     InstructionTool.this.charging(1);
                     updateQuickslot();
@@ -279,6 +279,22 @@ public class InstructionTool extends Artifact {
         }
     };
 
+    private boolean tryFastEscape(Hero owner, Drone drone) {
+        int targetPos = drone.pos;
+        if (!(drone instanceof AuxiliaryDrone) || Dungeon.level == null
+                || !Dungeon.level.insideMap(targetPos) || targetPos == owner.pos
+                || (!Dungeon.level.passable[targetPos] && !Dungeon.level.avoid[targetPos])
+                || Actor.findChar(targetPos) != drone) {
+            return false;
+        }
+        int oldPos = owner.pos;
+        drone.pos = oldPos;
+        ScrollOfTeleportation.appear(owner, targetPos);
+        Dungeon.observe();
+        GameScene.updateFog();
+        return owner.pos == targetPos;
+    }
+
     public static int droneCount(){
         int count = 0;
         for (Char ch : Actor.chars()){
@@ -296,6 +312,10 @@ public class InstructionTool extends Artifact {
     public Mob createDrone(int chargeUse,Class s){
         if (reachedMaxDrones()){
             GLog.w(Messages.get(InstructionTool.class, "max_drone"));
+            return null;
+        }
+        if (chargeUse > charge) {
+            GLog.w(Messages.get(InstructionTool.class, "more_drone"));
             return null;
         }
         ArrayList<Integer> respawnPoints = new ArrayList<>();
@@ -411,14 +431,39 @@ public class InstructionTool extends Artifact {
 
     public void charging(float amount){
         partialCharge += amount;
-        if(partialCharge>1){
-            charge+=Math.min((int)partialCharge,chargeCap-charge);
-            if(charge>=charge){
-                partialCharge=0;
-            }else{
-                partialCharge-=(int)partialCharge;
-            }
+        while (partialCharge >= 1f && charge < chargeCap) {
+            charge++;
+            partialCharge -= 1f;
         }
+        if (charge >= chargeCap) {
+            partialCharge = 0;
+        }
+        updateQuickslot();
+    }
+
+    public void gainKillCharge(float amount, float overflowMultiplier) {
+        if (amount <= 0 || Dungeon.hero == null) return;
+
+        float capacity = Math.max(0, chargeCap - charge - partialCharge);
+        float applied = Math.min(amount, capacity);
+        partialCharge += applied;
+        float overflow = amount - applied;
+        int oldCharge = charge;
+        while (partialCharge >= 1f && charge < chargeCap) {
+            charge++;
+            partialCharge -= 1f;
+        }
+        if (charge >= chargeCap) {
+            overflow += partialCharge;
+            partialCharge = 0;
+        }
+        if (overflow > 0) {
+            Dungeon.hero.heal((int) Math.ceil(overflow * overflowMultiplier));
+        }
+        if (charge > oldCharge && Dungeon.hero.sprite != null) {
+            Dungeon.hero.sprite.centerEmitter().burst(EnergyParticle.FACTORY, 10);
+        }
+        updateQuickslot();
     }
 
 
@@ -1085,7 +1130,10 @@ public class InstructionTool extends Artifact {
                 }else if(drone != null && drone.size()>=10) {
                     desc += Messages.get(InstructionTool.class, "usecharge3");
                 }else{
-                    desc += Messages.get(this, "usecharge",drone.size(),drone.size()+1);
+                    int activeCount = drone.size();
+                    int nextCharge = Talent.productionDroneChargeCost(activeCount,
+                            hero.pointsInTalent(Talent.PRODUCTION_MANUFACTURING));
+                    desc += Messages.get(this, "usecharge",activeCount,nextCharge);
                 }
             }
 

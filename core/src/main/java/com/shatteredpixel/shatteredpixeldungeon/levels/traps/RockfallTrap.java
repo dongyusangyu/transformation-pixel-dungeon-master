@@ -53,7 +53,7 @@ public class RockfallTrap extends Trap {
 		shape = DIAMOND;
 		
 		canBeHidden = false;
-		avoidsHallways = true;
+		avoidsClosedSpaces = true;
 	}
 	
 	@Override
@@ -97,22 +97,7 @@ public class RockfallTrap extends Trap {
 
 			Char ch = Actor.findChar( cell );
 
-			if (ch != null && ch.isAlive()){
-				if (ch instanceof Mob) {
-					Buff.prolong(ch, Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);
-				}
-				int damage = Random.NormalIntRange(5+scalingDepth(), 10+scalingDepth()*2);
-				damage -= ch.drRoll();
-				ch.damage( Math.max(damage, 0) , this, DamageTag.PHYSICAL);
-
-				if (ch.isActive()) {
-					Buff.prolong(ch, Paralysis.class, Paralysis.DURATION);
-				} else if (!ch.isAlive() && ch == Dungeon.hero){
-					Dungeon.fail( this );
-					GLog.n( Messages.get(this, "ondeath") );
-					if (reclaimed) Badges.validateDeathFromFriendlyMagic();
-				}
-			}
+			affectChar(ch, Paralysis.DURATION);
 		}
 		
 		if (seen){
@@ -120,5 +105,22 @@ public class RockfallTrap extends Trap {
 			Sample.INSTANCE.play(Assets.Sounds.ROCKS);
 		}
 
+	}
+
+	public void affectChar(Char ch, float paralysisDuration) {
+		if (ch == null || !ch.isAlive()) return;
+		if (ch instanceof Mob) {
+			Buff.prolong(ch, Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);
+		}
+		int depth = scalingDepth();
+		int damage = Random.NormalIntRange(5 + depth, 10 + depth * 2) - ch.drRoll();
+		ch.damage(Math.max(damage, 0), this, DamageTag.PHYSICAL);
+		if (ch.isActive()) {
+			Buff.prolong(ch, Paralysis.class, paralysisDuration);
+		} else if (!ch.isAlive() && ch == Dungeon.hero) {
+			Dungeon.fail(this);
+			GLog.n(Messages.get(this, "ondeath"));
+			if (reclaimed) Badges.validateDeathFromFriendlyMagic();
+		}
 	}
 }

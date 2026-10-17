@@ -3,10 +3,10 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Daze;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hex;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow;
@@ -95,12 +95,15 @@ public class HungerKnightPressure extends Buff {
     }
 
     private void applyRed() {
-        switch (Random.Int(5)) {
-            case 0: Buff.prolong(target, Daze.class, 10f); break;
-            case 1: Buff.prolong(target, Blindness.class, 10f); break;
-            case 2: Buff.prolong(target, Slow.class, 10f); break;
-            case 3: Buff.prolong(target, Weakness.class, 10f); break;
-            default: Buff.prolong(target, Amok.class, 10f); break;
+        Buff.prolong(target, redEffectForRoll(Random.Int(4)), 10f);
+    }
+
+    static Class<? extends FlavourBuff> redEffectForRoll(int roll) {
+        switch (Math.floorMod(roll, 4)) {
+            case 0: return Daze.class;
+            case 1: return Blindness.class;
+            case 2: return Slow.class;
+            default: return Weakness.class;
         }
     }
 

@@ -10,7 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword;
-import com.shatteredpixel.shatteredpixeldungeon.effects.particles.BloodParticle;
+import com.shatteredpixel.shatteredpixeldungeon.effects.particles.EnergyParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
@@ -31,7 +31,7 @@ public class Routine extends ArmorAbility {
         Buff.prolong(hero, preOverLoad.class, 3);
         hero.sprite.operate(hero.pos);
         Sample.INSTANCE.play(Assets.Sounds.LIGHTNING);
-        hero.sprite.emitter().burst(BloodParticle.BURST, 10);
+        hero.sprite.centerEmitter().burst(EnergyParticle.FACTORY, 10);
         armor.charge -= chargeUse(hero);
         Talent.onArmorAbility(hero, chargeUse(hero));
         armor.updateQuickslot();

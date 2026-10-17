@@ -124,8 +124,13 @@ public class VaultLevel extends CityLevel {
 
 	public boolean allowsTeleportCell(Char ch, int cell) {
 		if (ch == null) return true;
+		return insideMap(cell) && allowsArenaTeleportCell(cell) && !sealedTeleportCells()[cell];
+	}
+
+	private boolean allowsArenaTeleportCell(int cell) {
 		for (Room room : rooms()) if (room instanceof VaultFinalRoom) {
 			VaultFinalRoom arena = (VaultFinalRoom) room;
+			if (arena.isLockedRewardCell(this, cell)) return false;
 			boolean combat = arena.isCombatCell(this, cell);
 			if (locked) return combat;
 			if (!arena.elementalWasSummoned()) return !combat;
@@ -133,12 +138,61 @@ public class VaultLevel extends CityLevel {
 		return true;
 	}
 
+	private boolean[] sealedTeleportCells() {
+		boolean[] sealed = new boolean[length()];
+		for (Room room : rooms()) {
+			// The arena has its own entry lock and combat/reward teleport rules.
+			if (room instanceof VaultFinalRoom) continue;
+			int roomWidth = room.width(), roomHeight = room.height();
+			boolean[] reachable = new boolean[roomWidth * roomHeight];
+			int[] queue = new int[reachable.length];
+			int head = 0, tail = 0;
+			// Room connections are not saved. Read actual boundary openings instead.
+			for (int y = 0; y < roomHeight; y++) {
+				for (int x = 0; x < roomWidth; x++) {
+					int cell = room.left + x + (room.top + y) * width();
+					if ((x == 0 || x == roomWidth-1 || y == 0 || y == roomHeight-1)
+							&& (passable[cell] || avoid[cell])) {
+						int local = x + y * roomWidth;
+						reachable[local] = true;
+						queue[tail++] = local;
+					}
+				}
+			}
+			while (head < tail) {
+				int local = queue[head++];
+				int x = local % roomWidth, y = local / roomWidth;
+				for (int dy = -1; dy <= 1; dy++) {
+					for (int dx = -1; dx <= 1; dx++) {
+						int nx = x + dx, ny = y + dy;
+						if (nx < 0 || nx >= roomWidth || ny < 0 || ny >= roomHeight) continue;
+						int next = nx + ny * roomWidth;
+						int cell = room.left + nx + (room.top + ny) * width();
+						if (!reachable[next] && (passable[cell] || avoid[cell])) {
+							reachable[next] = true;
+							queue[tail++] = next;
+						}
+					}
+				}
+			}
+			for (int y = 1; y < roomHeight-1; y++) {
+				for (int x = 1; x < roomWidth-1; x++) {
+					if (!reachable[x + y * roomWidth]) {
+						sealed[room.left + x + (room.top + y) * width()] = true;
+					}
+				}
+			}
+		}
+		return sealed;
+	}
+
 	@Override public int randomRespawnCell(Char ch) {
 		if (ch == null) return super.randomRespawnCell(null);
+		boolean[] sealed = sealedTeleportCells();
 		ArrayList<Integer> candidates = new ArrayList<>();
 		for (int cell = 0; cell < length(); cell++) {
 			if (passable[cell] && !solid[cell] && !pit[cell] && !secret[cell]
-					&& Actor.findChar(cell) == null && allowsTeleportCell(ch, cell)
+					&& Actor.findChar(cell) == null && !sealed[cell] && allowsArenaTeleportCell(cell)
 					&& (!Char.hasProp(ch, Char.Property.LARGE) || openSpace[cell])) candidates.add(cell);
 		}
 		return candidates.isEmpty() ? -1 : Random.element(candidates);
@@ -426,6 +480,10 @@ public class VaultLevel extends CityLevel {
 		if (loot instanceof Ring){
 			//rings in the vault get 20% of ID for each defeated enemy. See Mob.destroy()
 			loot.levelKnown = loot.cursedKnown = true;
+		} else if (loot instanceof Wand && Dungeon.hero != null && Dungeon.hero.randomMode) {
+			//Only the randomized type remains unknown until the first normal cast.
+			loot.levelKnown = loot.cursedKnown = true;
+			((Wand) loot).curChargeKnown = true;
 		} else {
 			loot.identify(false);
 		}
@@ -631,6 +689,26 @@ public class VaultLevel extends CityLevel {
 			}
 			Random.popGenerator();
 		}
+
+		//Give the entrance route one predictable recovery item without changing
+		//the random stream used by the rest of the vault.
+		Random.pushGenerator(Random.Long());
+		int tries = 1000;
+		int cell;
+		Room adjacentRoom;
+		do {
+			cell = randomDropCell();
+			adjacentRoom = room(cell);
+			tries--;
+		} while ((adjacentRoom == null || !adjacentRoom.connected.containsKey(roomEntrance)) && tries > 0);
+		if (adjacentRoom != null && adjacentRoom.connected.containsKey(roomEntrance)) {
+			drop( new PotionOfHealing(), cell ).type = Heap.Type.HEAP;
+			if (map[cell] == Terrain.HIGH_GRASS || map[cell] == Terrain.FURROWED_GRASS) {
+				map[cell] = Terrain.GRASS;
+				losBlocking[cell] = false;
+			}
+		}
+		Random.popGenerator();
 
 	}
 

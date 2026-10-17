@@ -155,7 +155,9 @@ public class Notes {
 		TREASURE_FLOOR,
 		THORNS_FLOOR,
 		STATUES_FLOOR,
-		ALCHEMY_FLOOR;
+		ALCHEMY_FLOOR,
+		CONSTRUCTION_FLOOR,
+		SWAMP_FLOOR;
 
 		public Level.Feeling feeling(){
 			switch (this){
@@ -175,6 +177,8 @@ public class Notes {
 				case THORNS_FLOOR: return Level.Feeling.THORNS;
 				case STATUES_FLOOR: return Level.Feeling.STATUES;
 				case ALCHEMY_FLOOR: return Level.Feeling.ALCHEMY;
+				case CONSTRUCTION_FLOOR: return Level.Feeling.CONSTRUCTION;
+				case SWAMP_FLOOR: return Level.Feeling.SWAMP;
 				default: return null;
 			}
 		}
@@ -607,6 +611,8 @@ public class Notes {
 		for (Bundlable rec : bundle.getCollection( RECORDS ) ) {
 			records.add( (Record) rec );
 		}
+		// Quest state is restored before notes; repair stale records in existing saves.
+		if (Imp.Quest.isCompleted()) removeAll(Landmark.IMP);
 	}
 
 	public static boolean add( Landmark landmark ) {
@@ -649,6 +655,11 @@ public class Notes {
 
 	public static boolean remove( Landmark landmark, int depth, int branch ) {
 		return records.remove(new LandmarkRecord(landmark, depth, branch));
+	}
+
+	public static boolean removeAll(Landmark landmark) {
+		return records.removeIf(rec -> rec instanceof LandmarkRecord
+				&& ((LandmarkRecord) rec).landmark == landmark);
 	}
 	
 	public static boolean add( Key key ){

@@ -31,10 +31,33 @@ public class CloudSyncService {
     private static final AtomicLong restoreRequests = new AtomicLong();
     private static final AtomicLong uploadRequests = new AtomicLong();
     private static final AtomicLong aggregateRequests = new AtomicLong();
+    private static CloudHttpClient http = CloudHttpClient.create();
 
     public interface Callback {
         void onSuccess();
         void onFailure();
+
+        default void onUploadComplete(UploadResult result) { onSuccess(); }
+        default void onFailure(UploadFailure failure) { onFailure(); }
+    }
+
+    public enum UploadFailure {
+        NETWORK, SERVER_BUSY, SERVER_ERROR, REQUEST_REJECTED, INVALID_RESPONSE, STALE, LOCAL_DATA
+    }
+
+    public static final class UploadResult {
+        public final boolean rankingsAccepted;
+        public final boolean aggregateRefreshed;
+        public final boolean blacklisted;
+        public final UploadFailure aggregateFailure;
+
+        private UploadResult(boolean rankingsAccepted, boolean aggregateRefreshed,
+                             boolean blacklisted, UploadFailure aggregateFailure) {
+            this.rankingsAccepted = rankingsAccepted;
+            this.aggregateRefreshed = aggregateRefreshed;
+            this.blacklisted = blacklisted;
+            this.aggregateFailure = aggregateFailure;
+        }
     }
 
     public enum RestoreFailure {
@@ -43,7 +66,9 @@ public class CloudSyncService {
         NOT_ALLOWED,
         INVALID_RESPONSE,
         STALE,
-        NETWORK
+        NETWORK,
+        SERVER_BUSY,
+        SERVER_ERROR
     }
 
     public interface RestoreCallback {
@@ -52,6 +77,7 @@ public class CloudSyncService {
     }
 
     public static void uploadLocalData(Callback callback){
+        try {
         Badges.loadGlobal();
         Journal.loadGlobal();
         Badges.saveGlobal(true);
@@ -73,10 +99,37 @@ public class CloudSyncService {
             }
 
             @Override
+            public void onUploadComplete(UploadResult result) {
+                fetchAggregate(new Callback() {
+                    @Override public void onSuccess() {
+                        callback.onUploadComplete(new UploadResult(result.rankingsAccepted, true,
+                                result.blacklisted, null));
+                    }
+
+                    @Override public void onFailure() {
+                        onFailure(UploadFailure.NETWORK);
+                    }
+
+                    @Override public void onFailure(UploadFailure failure) {
+                        callback.onUploadComplete(new UploadResult(result.rankingsAccepted, false,
+                                result.blacklisted, failure));
+                    }
+                });
+            }
+
+            @Override
             public void onFailure() {
                 callback.onFailure();
             }
+
+            @Override public void onFailure(UploadFailure failure) {
+                callback.onFailure(failure);
+            }
         });
+        } catch (Exception error) {
+            ShatteredPixelDungeon.reportException(error);
+            fail(callback, UploadFailure.LOCAL_DATA);
+        }
     }
 
     public static void syncServerData(Callback callback){
@@ -118,12 +171,19 @@ public class CloudSyncService {
                 + "&device_ip=" + encode(deviceKey())
                 + "&prepare_restore=1"
                 + "&t=" + System.currentTimeMillis());
-        request.setTimeOut(15000);
-        Gdx.net.sendHttpRequest(request, new Net.HttpResponseListener() {
+        http.send(request, false, () -> restoreIsCurrent(context), new CloudHttpClient.Listener() {
             @Override
-            public void handleHttpResponse(Net.HttpResponse httpResponse) {
+            public void onResponse(int status, String body) {
                 try {
-                    Bundle response = read(httpResponse.getResultAsString());
+                    if (status == 403 || status == 404) {
+                        restoreFail(callback, status == 403 ? RestoreFailure.NOT_ALLOWED : RestoreFailure.NOT_FOUND);
+                        return;
+                    }
+                    if (!CloudHttpClient.successful(status)) {
+                        restoreFail(callback, restoreNetworkFailure(CloudHttpClient.failureForStatus(status)));
+                        return;
+                    }
+                    Bundle response = read(body);
                     if (!response.getBoolean("ok")){
                         restoreFail(callback, restoreFailure(response));
                         return;
@@ -153,46 +213,42 @@ public class CloudSyncService {
             }
 
             @Override
-            public void failed(Throwable t) {
-                restoreFail(callback, RestoreFailure.NETWORK);
-            }
-
-            @Override
-            public void cancelled() {
-                restoreFail(callback, RestoreFailure.NETWORK);
+            public void onFailure(CloudHttpClient.Failure failure) {
+                restoreFail(callback, restoreNetworkFailure(failure));
             }
         });
     }
 
     private static void fetchAggregate(Callback callback){
         long requestID = aggregateRequests.incrementAndGet();
+        long restoreID = restoreRequests.get();
+        String expectedUUID = playerUUID();
         Net.HttpRequest request = new Net.HttpRequest(Net.HttpMethods.GET);
         request.setUrl(SERVER_URL + "/api/aggregate?t=" + System.currentTimeMillis());
-        request.setTimeOut(15000);
-        Gdx.net.sendHttpRequest(request, new Net.HttpResponseListener() {
+        http.send(request, true, () -> requestID == aggregateRequests.get()
+                && restoreID == restoreRequests.get() && expectedUUID.equals(playerUUID()), new CloudHttpClient.Listener() {
             @Override
-            public void handleHttpResponse(Net.HttpResponse httpResponse) {
+            public void onResponse(int status, String body) {
                 try {
-                    Bundle response = read(httpResponse.getResultAsString());
+                    if (!CloudHttpClient.successful(status)) {
+                        fail(callback, uploadFailure(CloudHttpClient.failureForStatus(status)));
+                        return;
+                    }
+                    Bundle response = read(body);
                     if (response.getBoolean("ok") && response.contains("aggregate")){
                         applyAggregateOnGameThread(response.getBundle("aggregate"), requestID, callback);
                     } else {
-                        fail(callback);
+                        fail(callback, UploadFailure.INVALID_RESPONSE);
                     }
                 } catch (Exception e){
                     ShatteredPixelDungeon.reportException(e);
-                    fail(callback);
+                    fail(callback, UploadFailure.INVALID_RESPONSE);
                 }
             }
 
             @Override
-            public void failed(Throwable t) {
-                fail(callback);
-            }
-
-            @Override
-            public void cancelled() {
-                fail(callback);
+            public void onFailure(CloudHttpClient.Failure failure) {
+                fail(callback, uploadFailure(failure));
             }
         });
     }
@@ -205,44 +261,45 @@ public class CloudSyncService {
         request.setUrl(SERVER_URL + path);
         request.setHeader("Content-Type", "application/json; charset=utf-8");
         request.setContent(payload.toString());
-        request.setTimeOut(15000);
-        Gdx.net.sendHttpRequest(request, new Net.HttpResponseListener() {
+        http.send(request, true, () -> requestID == uploadRequests.get() && restoreID == restoreRequests.get()
+                && expectedUUID.equals(playerUUID()), new CloudHttpClient.Listener() {
             @Override
-            public void handleHttpResponse(Net.HttpResponse httpResponse) {
+            public void onResponse(int status, String body) {
                 try {
-                    Bundle response = read(httpResponse.getResultAsString());
+                    if (!CloudHttpClient.successful(status)) {
+                        fail(callback, uploadFailure(CloudHttpClient.failureForStatus(status)));
+                        return;
+                    }
+                    Bundle response = read(body);
                     if (response.getBoolean("ok")){
                         Gdx.app.postRunnable(() -> {
                             try {
                                 if (requestID != uploadRequests.get() || restoreID != restoreRequests.get()
                                         || !expectedUUID.equals(playerUUID())) {
-                                    callback.onFailure();
+                                    callback.onFailure(UploadFailure.STALE);
                                     return;
                                 }
                                 applyUploadResponse(response, expectedUUID);
-                                callback.onSuccess();
+                                callback.onUploadComplete(new UploadResult(
+                                        !response.contains("rankings_accepted") || response.getBoolean("rankings_accepted"),
+                                        false, response.getBoolean("blacklisted"), null));
                             } catch (Exception e) {
                                 ShatteredPixelDungeon.reportException(e);
-                                callback.onFailure();
+                                callback.onFailure(UploadFailure.INVALID_RESPONSE);
                             }
                         });
                     } else {
-                        fail(callback);
+                        fail(callback, UploadFailure.REQUEST_REJECTED);
                     }
                 } catch (Exception e){
                     ShatteredPixelDungeon.reportException(e);
-                    fail(callback);
+                    fail(callback, UploadFailure.INVALID_RESPONSE);
                 }
             }
 
             @Override
-            public void failed(Throwable t) {
-                fail(callback);
-            }
-
-            @Override
-            public void cancelled() {
-                fail(callback);
+            public void onFailure(CloudHttpClient.Failure failure) {
+                fail(callback, uploadFailure(failure));
             }
         });
     }
@@ -257,9 +314,6 @@ public class CloudSyncService {
         if (uuid == null) throw new IllegalArgumentException("Invalid upload identity");
         SPDSettings.cloudPlayerUUID(uuid);
         // Upload responses are acknowledgements, never permission to restore personal data.
-        if (response.contains("rankings_accepted") && !response.getBoolean("rankings_accepted")) {
-            throw new IllegalArgumentException("Outdated rankings; explicit restore or reset required");
-        }
     }
 
     private static void applyAggregateOnGameThread(Bundle aggregate, long requestID, Callback callback){
@@ -312,8 +366,7 @@ public class CloudSyncService {
                         restoreToken,
                         currentDeviceID,
                         context,
-                        callback,
-                        1
+                        callback
                 );
             } catch (Exception e){
                 ShatteredPixelDungeon.reportException(e);
@@ -381,8 +434,7 @@ public class CloudSyncService {
                         restoreToken,
                         currentDeviceID,
                         context,
-                        callback,
-                        1
+                        callback
                 );
             }
         } catch (Exception e){
@@ -419,8 +471,7 @@ public class CloudSyncService {
             String restoreToken,
             String currentDeviceID,
             RestoreContext context,
-            RestoreCallback callback,
-            int retriesRemaining
+            RestoreCallback callback
     ){
         if (context.requestID != restoreRequests.get()) {
             restoreFail(callback, RestoreFailure.STALE);
@@ -435,12 +486,21 @@ public class CloudSyncService {
         request.setUrl(SERVER_URL + "/api/restore/commit");
         request.setHeader("Content-Type", "application/json; charset=utf-8");
         request.setContent(payload.toString());
-        request.setTimeOut(15000);
-        Gdx.net.sendHttpRequest(request, new Net.HttpResponseListener() {
+        http.send(request, true, () -> restoreIsCurrent(context), new CloudHttpClient.Listener() {
             @Override
-            public void handleHttpResponse(Net.HttpResponse httpResponse) {
+            public void onResponse(int status, String body) {
                 try {
-                    Bundle commitResponse = read(httpResponse.getResultAsString());
+                    if (!CloudHttpClient.successful(status)) {
+                        // Only a definitive token rejection invalidates a persisted restore.
+                        if (status == 409 && "restore_commit_failed".equals(read(body).getString("error"))) {
+                            discardPendingRestore(restoreToken);
+                            restoreFail(callback, RestoreFailure.INVALID_RESPONSE);
+                        } else {
+                            restoreFail(callback, restoreNetworkFailure(CloudHttpClient.failureForStatus(status)));
+                        }
+                        return;
+                    }
+                    Bundle commitResponse = read(body);
                     String committedUUID = CloudRestoreIdentity.resolveRestoredUUID(
                             restoredUUID,
                             commitResponse.getString("player_uuid")
@@ -456,73 +516,18 @@ public class CloudSyncService {
                                 callback
                         );
                     } else {
-                        discardPendingRestore(restoreToken);
                         restoreFail(callback, RestoreFailure.INVALID_RESPONSE);
                     }
                 } catch (Exception e){
                     ShatteredPixelDungeon.reportException(e);
-                    retryCommitOrKeepPending(
-                            response,
-                            restoredUUID,
-                            restoreDeviceKey,
-                            restoreToken,
-                            currentDeviceID,
-                            context,
-                            callback,
-                            retriesRemaining
-                    );
+                    restoreFail(callback, RestoreFailure.INVALID_RESPONSE);
                 }
             }
 
             @Override
-            public void failed(Throwable t) {
-                retryCommitOrKeepPending(
-                        response,
-                        restoredUUID,
-                        restoreDeviceKey,
-                        restoreToken,
-                        currentDeviceID,
-                        context,
-                        callback,
-                        retriesRemaining
-                );
-            }
-
-            @Override
-            public void cancelled() {
-                failed(null);
-            }
-        });
-    }
-
-    private static void retryCommitOrKeepPending(
-            Bundle response,
-            String restoredUUID,
-            String restoreDeviceKey,
-            String restoreToken,
-            String currentDeviceID,
-            RestoreContext context,
-            RestoreCallback callback,
-            int retriesRemaining
-    ){
-        Gdx.app.postRunnable(() -> {
-            try {
-                Badges.saveGlobal();
-                Journal.saveGlobal();
-                if (!context.isCurrent()) {
-                    discardPendingRestore(restoreToken);
-                    callback.onFailure(RestoreFailure.STALE);
-                    return;
-                }
-                if (retriesRemaining > 0) {
-                    commitRestore(response, restoredUUID, restoreDeviceKey, restoreToken,
-                            currentDeviceID, context, callback, retriesRemaining - 1);
-                } else {
-                    callback.onFailure(RestoreFailure.NETWORK);
-                }
-            } catch (Exception e) {
-                ShatteredPixelDungeon.reportException(e);
-                callback.onFailure(RestoreFailure.INVALID_RESPONSE);
+            public void onFailure(CloudHttpClient.Failure failure) {
+                if (failure == CloudHttpClient.Failure.STALE) discardPendingRestore(restoreToken);
+                restoreFail(callback, restoreNetworkFailure(failure));
             }
         });
     }
@@ -672,8 +677,41 @@ public class CloudSyncService {
         });
     }
 
-    private static void fail(Callback callback){
-        Gdx.app.postRunnable(callback::onFailure);
+    private static void fail(Callback callback, UploadFailure failure){
+        Gdx.app.postRunnable(() -> callback.onFailure(failure));
+    }
+
+    private static boolean restoreIsCurrent(RestoreContext context) {
+        try {
+            Badges.saveGlobal();
+            Journal.saveGlobal();
+            return context.isCurrent();
+        } catch (Exception error) {
+            ShatteredPixelDungeon.reportException(error);
+            return false;
+        }
+    }
+
+    private static UploadFailure uploadFailure(CloudHttpClient.Failure failure) {
+        switch (failure) {
+            case BUSY: return UploadFailure.SERVER_BUSY;
+            case SERVER: return UploadFailure.SERVER_ERROR;
+            case REJECTED: return UploadFailure.REQUEST_REJECTED;
+            case STALE: return UploadFailure.STALE;
+            case INVALID_RESPONSE: return UploadFailure.INVALID_RESPONSE;
+            default: return UploadFailure.NETWORK;
+        }
+    }
+
+    private static RestoreFailure restoreNetworkFailure(CloudHttpClient.Failure failure) {
+        switch (failure) {
+            case BUSY: return RestoreFailure.SERVER_BUSY;
+            case SERVER: return RestoreFailure.SERVER_ERROR;
+            case STALE: return RestoreFailure.STALE;
+            case INVALID_RESPONSE:
+            case REJECTED: return RestoreFailure.INVALID_RESPONSE;
+            default: return RestoreFailure.NETWORK;
+        }
     }
 
     private static void restoreFail(RestoreCallback callback, RestoreFailure failure){

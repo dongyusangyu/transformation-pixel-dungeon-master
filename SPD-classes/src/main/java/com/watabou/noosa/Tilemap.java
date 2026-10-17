@@ -104,6 +104,7 @@ public class Tilemap extends Visual {
 	}
 
 	public synchronized void updateMapCell(int cell){
+		if (data == null || mapWidth <= 0 || cell < 0 || cell >= size) return;
 		updated.union( cell % mapWidth, cell / mapWidth );
 	}
 

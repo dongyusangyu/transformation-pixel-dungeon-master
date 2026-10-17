@@ -38,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Warlock;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.SpellSprite;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.BronzeWatch;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfSirensSong;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -64,7 +65,7 @@ public class Endure extends ArmorAbility {
 		if (hero.buff(EndureTracker.class) != null){
 			hero.buff(EndureTracker.class).detach();
 		}
-		Buff.prolong(hero, EndureTracker.class, 12f);
+		Buff.affect(hero, EndureTracker.class);
 
 		Combo combo = hero.buff(Combo.class);
 		if (combo != null){
@@ -89,30 +90,49 @@ public class Endure extends ArmorAbility {
 
 		public int damageBonus = 0;
 		public int hitsLeft = 0;
+		private double recordedDamage = 0;
+		private int remainingBonus = 0;
+
+		@Override
+		public boolean act() {
+			// Only the hero resuming their turn ends enduring, not a shortened buff timer.
+			if (enduring) {
+				spend(TICK);
+				return true;
+			}
+			return super.act();
+		}
 
 		@Override
 		public int icon() {
-			return enduring ? BuffIndicator.NONE : BuffIndicator.ARMOR;
+			return BuffIndicator.ARMOR;
 		}
 
 		@Override
 		public void tintIcon(Image icon) {
-			icon.hardlight(1, 0, 0);
+			if (enduring) icon.hardlight(0.3f, 0.7f, 1f);
+			else icon.hardlight(1, 0, 0);
 		}
 
 		@Override
 		public float iconFadePercent() {
-			return Math.max(0, (10f - visualcooldown()) / 10f);
+			return enduring ? 0 : Math.max(0, (10f - visualcooldown()) / 10f);
+		}
+
+		@Override
+		public String iconTextDisplay() {
+			return enduring ? "" : super.iconTextDisplay();
 		}
 
 		@Override
 		public String desc() {
-			return Messages.get(this, "desc", damageBonus, hitsLeft);
+		return Messages.get(this, "desc", damageBonus, hitsLeft);
 		}
 
 		public float adjustDamageTaken(float damage){
 			if (enduring) {
-				damageBonus += damage/2;
+				recordedDamage += Math.max(0, damage) / 2.0;
+				damageBonus = (int) Math.min(Integer.MAX_VALUE, Math.round(recordedDamage));
 
 				float damageMulti = 0.5f;
 				if (Dungeon.hero.hasTalent(Talent.SHRUG_IT_OFF)){
@@ -131,7 +151,7 @@ public class Endure extends ArmorAbility {
 			}
 
 			enduring = false;
-			damageBonus *= 1f + 0.15f*Dungeon.hero.pointsInTalent(Talent.SUSTAINED_RETRIBUTION);
+			double bonus = recordedDamage * (1 + 0.15 * Dungeon.hero.pointsInTalent(Talent.SUSTAINED_RETRIBUTION));
 
 			int nearby = 0;
 			for (Char ch : Actor.chars()){
@@ -139,26 +159,35 @@ public class Endure extends ArmorAbility {
 					nearby ++;
 				}
 			}
-			damageBonus *= 1f + (nearby*0.05f*Dungeon.hero.pointsInTalent(Talent.EVEN_THE_ODDS));
+			bonus *= 1 + nearby * 0.05 * Dungeon.hero.pointsInTalent(Talent.EVEN_THE_ODDS);
 
 			hitsLeft = 1+Dungeon.hero.pointsInTalent(Talent.SUSTAINED_RETRIBUTION);
-			damageBonus /= hitsLeft;
+			remainingBonus = (int) Math.min(Integer.MAX_VALUE, Math.round(bonus));
+			updateDamageBonus();
 
-			if (damageBonus > 0) {
-				target.sprite.centerEmitter().start( Speck.factory( Speck.SCREAM ), 0.3f, 3 );
-				Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
-				SpellSprite.show(target, SpellSprite.BERSERK);
+			if (remainingBonus > 0) {
+				// Start a fresh retaliation window, retaining the watch's normal duration penalty.
+				timeToNow();
+				spend(Math.max(0, BronzeWatch.adjustDuration(target, 10f) * target.resist(EndureTracker.class) - 1));
+				BuffIndicator.refreshHero();
+				if (target.sprite != null) {
+					target.sprite.centerEmitter().start( Speck.factory( Speck.SCREAM ), 0.3f, 3 );
+					Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
+					SpellSprite.show(target, SpellSprite.BERSERK);
+				}
 			} else {
 				detach();
 			}
 		}
 
 		public float damageFactor(float damage){
-			if (enduring){
+			if (enduring || hitsLeft <= 0){
 				return damage;
 			} else {
 				int bonusDamage = damageBonus;
+				remainingBonus -= bonusDamage;
 				hitsLeft--;
+				updateDamageBonus();
 
 				if (hitsLeft <= 0){
 					detach();
@@ -167,9 +196,16 @@ public class Endure extends ArmorAbility {
 			}
 		}
 
+		private void updateDamageBonus() {
+			// Distribute the remaining total without discarding remainders on small hits.
+			damageBonus = hitsLeft <= 0 ? 0 : remainingBonus / hitsLeft + (remainingBonus % hitsLeft > 0 ? 1 : 0);
+		}
+
 		public static String ENDURING       = "enduring";
 		public static String DAMAGE_BONUS   = "damage_bonus";
 		public static String HITS_LEFT      = "hits_left";
+		private static final String RECORDED_DAMAGE = "recorded_damage";
+		private static final String REMAINING_BONUS = "remaining_bonus";
 
 		@Override
 		public void storeInBundle(Bundle bundle) {
@@ -177,6 +213,8 @@ public class Endure extends ArmorAbility {
 			bundle.put(ENDURING, enduring);
 			bundle.put(DAMAGE_BONUS, damageBonus);
 			bundle.put(HITS_LEFT, hitsLeft);
+			bundle.put(RECORDED_DAMAGE, recordedDamage);
+			bundle.put(REMAINING_BONUS, remainingBonus);
 		}
 
 		@Override
@@ -185,6 +223,11 @@ public class Endure extends ArmorAbility {
 			enduring = bundle.getBoolean(ENDURING);
 			damageBonus = bundle.getInt(DAMAGE_BONUS);
 			hitsLeft = bundle.getInt(HITS_LEFT);
+			recordedDamage = bundle.contains(RECORDED_DAMAGE) ? bundle.getDouble(RECORDED_DAMAGE) : damageBonus;
+			// Older retaliation saves stored a per-hit bonus instead of a remaining total.
+			remainingBonus = bundle.contains(REMAINING_BONUS) ? bundle.getInt(REMAINING_BONUS)
+					: (int) Math.min(Integer.MAX_VALUE, (long) damageBonus * hitsLeft);
+			if (!enduring) updateDamageBonus();
 		}
 	};
 

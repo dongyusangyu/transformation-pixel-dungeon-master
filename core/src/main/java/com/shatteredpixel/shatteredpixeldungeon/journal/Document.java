@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.watabou.noosa.Image;
@@ -216,6 +217,8 @@ public enum Document {
 					return new ItemSprite( ItemSpriteSheet.SCROLL_SUBLITION );
 				case "tran1":
 					return new ItemSprite( ItemSpriteSheet.SCROLL_META );
+				case GUIDE_METAMORPHOSIS_PRISM:
+					return new ItemSprite(EXItemSpriteSheet.META_INFUSE);
 			}
 		}
 	}
@@ -258,6 +261,7 @@ public enum Document {
 	public static final String GUIDE_DIEING         = "Dieing";
 
 	public static final String GUIDE_SEARCHING      = "Searching";
+	public static final String GUIDE_METAMORPHOSIS_PRISM = "Metamorphosis_Prism";
 
 	public static final String KING_ATTRITION       = "attrition";
 
@@ -268,6 +272,7 @@ public enum Document {
 		ADVENTURERS_GUIDE.pagesStates.put(GUIDE_INTRO,          debug ? READ : NOT_FOUND);
 		ADVENTURERS_GUIDE.pagesStates.put("tran",              NOT_FOUND);
 		ADVENTURERS_GUIDE.pagesStates.put("tran1",             NOT_FOUND);
+		ADVENTURERS_GUIDE.pagesStates.put(GUIDE_METAMORPHOSIS_PRISM, NOT_FOUND);
 		ADVENTURERS_GUIDE.pagesStates.put(GUIDE_EXAMINING,      debug ? READ : NOT_FOUND);
 		ADVENTURERS_GUIDE.pagesStates.put(GUIDE_SURPRISE_ATKS,  debug ? READ : NOT_FOUND);
 		ADVENTURERS_GUIDE.pagesStates.put(GUIDE_IDING,          debug ? READ : NOT_FOUND);

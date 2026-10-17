@@ -65,6 +65,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Berserk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosNegativeTalent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Combo;
@@ -246,7 +247,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
-import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossDeathAttribution;
+import com.shatteredpixel.shatteredpixeldungeon.levels.BossDeathAttribution;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.mobs.DeferredScorpio;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.WeakFloorRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
@@ -288,13 +289,16 @@ import java.util.Objects;
 
 public class Hero extends Char {
 	private boolean directAttackDamageInProgress;
+	private boolean directAttackReductionPending;
 
 	public void beginDirectAttackDamage() {
 		directAttackDamageInProgress = true;
+		directAttackReductionPending = true;
 	}
 
 	public void endDirectAttackDamage() {
 		directAttackDamageInProgress = false;
+		directAttackReductionPending = false;
 	}
 
 	public boolean directAttackDamageInProgress() {
@@ -441,7 +445,7 @@ public class Hero extends Char {
 		if(pointsInTalent(Talent.STRENGTH_TRAIN)==2){
 			strBonus +=1;
 		}
-		if (TowerBoss.towerRulesActive() && buff(PlagueFrailty.class) != null) {
+		if (buff(PlagueFrailty.class) != null && TowerBoss.towerRulesActive()) {
 			strBonus -= PlagueFrailty.strengthPenalty(this);
 		}
 		if(hasTalent(Talent.FALSEHOOD_POWER)){
@@ -641,25 +645,32 @@ public class Hero extends Char {
 	}
 
 	public int pointsNegative( Talent talent ){
+		ChaosNegativeTalent temporary = buff(ChaosNegativeTalent.class);
+		int temporaryStrength = temporary != null && temporary.matches(talent) ? 2 : 0;
 		for (LinkedHashMap<Talent, Integer> tier : talents){
 			for (Talent f : tier.keySet()){
                 int talentlvl = tier.get(f);
                 if(f == talent && Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT)){
                     talentlvl/=2;
                 }
-				if (f == talent) return 2-talentlvl;
+				if (f == talent) return Math.max(temporaryStrength, 2-talentlvl);
 			}
 		}
-		return 0;
+		return temporaryStrength;
 	}
 
 	public void upgradeTalent( Talent talent ){
+		int previousResourceRank = rawTalentPoints(talent);
+		if (Dungeon.isChallenged(Challenges.WEAKENED_TALENT)) previousResourceRank /= 2;
 		for (LinkedHashMap<Talent, Integer> tier : talents){
 			for (Talent f : tier.keySet()){
 				if (f == talent) tier.put(talent, tier.get(talent)+1);
 			}
 		}
-		Talent.onTalentUpgraded(this, talent);
+		// These resource rewards are for acquisition, not for upgrading an active first rank.
+		boolean repeatResourceUpgrade = (talent == Talent.ROCK_SOLID || talent == Talent.RECONSTRUCT_CRYSTAL)
+				&& previousResourceRank > 0;
+		Talent.onTalentUpgraded(this, repeatResourceUpgrade ? null : talent);
 	}
 
 	public int talentPointsSpent(int tier){
@@ -1487,6 +1498,13 @@ public class Hero extends Char {
 		}else if(this.pointsInTalent(Talent.RUSH)==2){
 			speed*=1.75;
 		}
+		if (hasTalent(Talent.NATURAL_STRIDE)
+				&& Dungeon.level != null
+				&& pos >= 0 && pos < Dungeon.level.length()
+				&& (Dungeon.level.map[pos] == Terrain.HIGH_GRASS
+				|| Dungeon.level.map[pos] == Terrain.FURROWED_GRASS)) {
+			speed *= Talent.naturalStrideSpeedMultiplier(pointsInTalent(Talent.NATURAL_STRIDE));
+		}
 		if (this.pointsInTalent(Talent.OVERLOAD_CHARGE)==1 && (this.buff(Recharging.class)!=null || this.buff(ArtifactRecharge.class)!=null)){
 			speed*=1.5;
 		}else if(this.pointsInTalent(Talent.OVERLOAD_CHARGE)==2 && (this.buff(Recharging.class)!=null || this.buff(ArtifactRecharge.class)!=null)){
@@ -1534,6 +1552,7 @@ public class Hero extends Char {
 		}
 		speed *= Exhilaration.encounterMovementMultiplier(this);
 		speed = HungerKnightMagicLease.capMovementSpeed(this, speed);
+		speed *= com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwampEntanglement.movementMultiplier(this);
 		return speed;
 		
 	}
@@ -2756,6 +2775,9 @@ public class Hero extends Char {
 
 	@Override
 	public void damage(int dmg, Object src, DamageTag... damageTags) {
+		//Consume the pre-armor reduction only for this hit, not recursive damage calls.
+		boolean reducedInAttack = directAttackReductionPending;
+		directAttackReductionPending = false;
 		boolean unavoidable = Arrays.asList(damageTags).contains(DamageTag.UNAVOIDABLE);
 		DamageTag[] resolvedDamageTags = damageTags;
 		if (!unavoidable && (buff(TimekeepersHourglass.timeStasis.class) != null
@@ -2785,11 +2807,11 @@ public class Hero extends Char {
 		}
 
 		Endure.EndureTracker endure = buff(Endure.EndureTracker.class);
-		if (!unavoidable && !(src instanceof Char)){
-			//reduce damage here if it isn't coming from a character (if it is we already reduced it)
-			if (endure != null){
-				dmg = Math.round(endure.adjustDamageTaken(dmg));
-			}
+		if (!reducedInAttack && endure != null){
+			//Only the primary attack hit has already been reduced before armor.
+			dmg = Math.round(endure.adjustDamageTaken(dmg));
+		}
+		if (!unavoidable && !reducedInAttack){
 			//the same also applies to challenge scroll damage reduction
 			if (buff(ScrollOfChallenge.ChallengeArena.class) != null){
 				dmg *= 0.67f;
@@ -3608,7 +3630,7 @@ public class Hero extends Char {
 			}
 		});
 
-		if (TowerBossDeathAttribution.activeBossId() != null) {
+		if (BossDeathAttribution.activeBossCause() != null) {
 			Dungeon.fail(cause);
 		}
 		if (cause instanceof Hero.Doom) {
@@ -3645,6 +3667,7 @@ public class Hero extends Char {
 		super.move( step, travelling);
 		com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.MountainGuard
 				.onHeroMoved(this, oldPos, pos);
+		Talent.onHeroMoved(this, oldPos);
 		AgentMinRewardTracker.onHeroMove(oldPos, pos, travelling);
 		
 		if (!flying && travelling) {
@@ -3664,6 +3687,13 @@ public class Hero extends Char {
 				Sample.INSTANCE.play( Assets.Sounds.STEP, 1, Random.Float( 0.96f, 1.05f ) );
 			}
 		}
+	}
+
+	@Override
+	protected void onAttackResolved(Char enemy, boolean hit, int damageDealt, DamageTag... damageTags) {
+		super.onAttackResolved(enemy, hit, damageDealt, damageTags);
+		SpiritBow bow = belongings.getItem(SpiritBow.class);
+		Talent.onHeroAttackResolved(this, enemy, hit && bow != null && bow.sniperSpecial);
 	}
 	
 	@Override
@@ -3999,7 +4029,7 @@ public class Hero extends Char {
 					Buff.affect(this, Hunger.class).affectHunger(TIME_TO_SEARCH - (2 * HUNGER_FOR_SEARCH));
 				} else {
 					if(hero.hasTalent(Talent.QUICK_SEARCH)){
-						Buff.affect(this, Hunger.class).affectHunger(-1);
+						Buff.affect(this, Hunger.class).affectHunger(pointsInTalent(Talent.QUICK_SEARCH) == 2 ? 0 : -1);
 					}else{
 						Buff.affect(this, Hunger.class).affectHunger(TIME_TO_SEARCH - HUNGER_FOR_SEARCH);
 					}

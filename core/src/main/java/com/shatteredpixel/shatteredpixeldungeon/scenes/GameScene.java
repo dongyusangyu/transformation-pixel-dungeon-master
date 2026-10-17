@@ -88,6 +88,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerConstructionController;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -162,6 +163,7 @@ import com.watabou.noosa.NoosaScript;
 import com.watabou.noosa.NoosaScriptNoLighting;
 import com.watabou.noosa.PointerArea;
 import com.watabou.noosa.SkinnedBlock;
+import com.watabou.noosa.Tilemap;
 import com.watabou.noosa.Visual;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.noosa.particles.Emitter;
@@ -226,6 +228,7 @@ public class GameScene extends PixelScene {
 
 	private Group terrain;
 	private Group customTiles;
+	private ArrayList<CustomTilemap> customTilemaps = new ArrayList<>();
 	private Group customTerrain;
 	private Group levelVisuals;
 	private Group levelWallVisuals;
@@ -441,6 +444,8 @@ public class GameScene extends PixelScene {
 			cell.restoreVisuals();
 			targetedCells.add(cell);
 		}
+		TowerConstructionController construction = TowerConstructionController.active();
+		if (construction != null) construction.restoreWarnings();
 
 		statuses = new Group();
 		add( statuses );
@@ -1190,15 +1195,21 @@ public class GameScene extends PixelScene {
 	}
 
 	public void addCustomTile( CustomTilemap visual){
-		customTiles.add( visual.create() );
+		Tilemap tilemap = visual.create();
+		customTiles.add( tilemap );
+		customTilemaps.add( visual );
 	}
 
 	public void addCustomTerrain( CustomTilemap visual){
-		customTerrain.add( visual.create() );
+		Tilemap tilemap = visual.create();
+		customTerrain.add( tilemap );
+		customTilemaps.add( visual );
 	}
 
 	public void addCustomWall( CustomTilemap visual){
-		customWalls.add( visual.create() );
+		Tilemap tilemap = visual.create();
+		customWalls.add( tilemap );
+		customTilemaps.add( visual );
 	}
 
 	private void addHeapSprite( Heap heap ) {
@@ -1411,7 +1422,7 @@ public class GameScene extends PixelScene {
 	}
 
 	public static TargetedCell targetedCell(Actor owner, int pos, int color, float delay) {
-		if (scene == null) return null;
+		if (scene == null || scene.targetedCells == null) return null;
 		TargetedCell cell = new TargetedCell(pos, color, delay).ownedBy(owner);
 		synchronized (TargetedCell.cells) {
 			if (!TargetedCell.cells.containsKey(pos)) TargetedCell.cells.put(pos, cell);
@@ -1574,6 +1585,9 @@ public class GameScene extends PixelScene {
 			scene.terrainFeatures.updateMap();
 			scene.raisedTerrain.updateMap();
 			scene.walls.updateMap();
+			for (CustomTilemap visual : scene.customTilemaps){
+				visual.updateMap();
+			}
 			updateFog();
 		}
 	}
@@ -1586,6 +1600,9 @@ public class GameScene extends PixelScene {
 			scene.terrainFeatures.updateMapCell( cell );
 			scene.raisedTerrain.updateMapCell( cell );
 			scene.walls.updateMapCell( cell );
+			for (CustomTilemap visual : scene.customTilemaps){
+				visual.updateMapCell( cell );
+			}
 			//update adjacent cells too
 			updateFog( cell, 1 );
 		}
@@ -1749,6 +1766,8 @@ public class GameScene extends PixelScene {
 					}
 				}
 			}
+			TowerConstructionController construction = TowerConstructionController.active();
+			if (construction != null) construction.restoreWarnings();
 		}
 	}
 

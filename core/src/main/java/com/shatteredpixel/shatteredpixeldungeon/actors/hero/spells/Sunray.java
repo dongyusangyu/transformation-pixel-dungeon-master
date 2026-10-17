@@ -47,6 +47,7 @@ import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Random;
 
 public class Sunray extends TargetedClericSpell {
+	@Override protected boolean isAttackSpell() { return true; }
 
 	public static final Sunray INSTANCE = new Sunray();
 

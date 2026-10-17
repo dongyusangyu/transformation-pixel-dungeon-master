@@ -726,6 +726,19 @@ public class CityBossLevel extends Level {
 		}
 
 		@Override
+		public boolean allowWater(int tileX, int tileY) {
+			if (super.allowWater(tileX, tileY)){
+				return true;
+			} else {
+				//allow curtain tails
+				int i = tileX + tileY*tileW;
+				int[] map = Dungeon.level.map;
+				return i > tileW*32 && (map[i] == Terrain.EMPTY || map[i] == Terrain.EMPTY_DECO)
+						&& map[i-tileW] == Terrain.WALL_DECO;
+			}
+		}
+
+		@Override
 		public String name(int tileX, int tileY) {
 			int cell = (this.tileX + tileX) + (this.tileY + tileY)*tileW;
 

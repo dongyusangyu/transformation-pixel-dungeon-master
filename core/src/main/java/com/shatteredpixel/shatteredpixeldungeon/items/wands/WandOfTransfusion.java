@@ -31,6 +31,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Beam;
@@ -125,9 +126,14 @@ public class WandOfTransfusion extends DamageWand {
 				Buff.affect(curUser, Barrier.class).setShield((5 + buffedLvl()));
 				curUser.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(5+buffedLvl()), FloatingText.SHIELDING);
 				
-				//charms living enemies
-				if (!ch.properties().contains(Char.Property.UNDEAD)) {
-					Charm charm = Buff.affect(ch, Charm.class, Charm.DURATION/2f);
+				//charms living enemies, and undead enemies with Love Backstab rank 3
+				boolean extendedCharm = curUser != null
+						&& curUser.pointsInTalent(Talent.LOVE_BACKSTAB) >= 2;
+				boolean charmsUndead = curUser != null
+						&& curUser.pointsInTalent(Talent.LOVE_BACKSTAB) >= 3;
+				if (!ch.properties().contains(Char.Property.UNDEAD) || charmsUndead) {
+					Charm charm = Buff.affect(ch, Charm.class,
+							extendedCharm ? Charm.DURATION : Charm.DURATION/2f);
 					charm.object = curUser.id();
 					charm.ignoreHeroAllies = true;
 					ch.sprite.centerEmitter().start( Speck.factory( Speck.HEART ), 0.2f, 3 );

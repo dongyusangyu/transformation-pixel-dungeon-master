@@ -22,9 +22,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.watabou.utils.Bundle;
+
+import java.util.Set;
 
 /** Common marker and lifecycle surface for bosses selected by a tower boss level. */
 public abstract class TowerBoss extends Mob implements Char.DamagePreviewModifier {
@@ -50,8 +53,10 @@ public abstract class TowerBoss extends Mob implements Char.DamagePreviewModifie
 
     public static boolean towerRulesActive() {
         if (Dungeon.branch == TowerLevel.BRANCH && Dungeon.depth >= 1) return true;
-        if (Dungeon.level == null || Dungeon.level.mobs == null) return false;
-        for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
+        Level level = Dungeon.level;
+        Set<Mob> mobs = level == null ? null : level.mobs;
+        if (mobs == null) return false;
+        for (Mob mob : mobs.toArray(new Mob[0])) {
             if (mob instanceof TowerBoss && ((TowerBoss) mob).standaloneEncounter) return true;
         }
         return false;

@@ -36,6 +36,7 @@ import com.watabou.noosa.Image;
 import com.watabou.noosa.ui.Component;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 
 public class TalentsPane extends ScrollPane {
@@ -192,7 +193,12 @@ public class TalentsPane extends ScrollPane {
 			if (mode == TalentButton.Mode.UPGRADE) setupStars();
 
 			buttons = new ArrayList<>();
-			for (Talent talent : talents.keySet()){
+			ArrayList<Talent> displayOrder = new ArrayList<>(talents.keySet());
+			if (tier == 3) {
+				displayOrder.sort(Comparator.comparing(talent -> talent == Talent.BOSS_TALENT_SLOT_5
+						|| Talent.bossTalentSlot(talent) == Talent.BOSS_TALENT_SLOT_5));
+			}
+			for (Talent talent : displayOrder){
 				TalentButton btn = new TalentButton(tier, talent, talents.get(talent), mode){
 					@Override
 					public void upgradeTalent() {

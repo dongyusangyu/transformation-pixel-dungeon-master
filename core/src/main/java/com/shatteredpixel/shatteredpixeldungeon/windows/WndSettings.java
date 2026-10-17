@@ -939,15 +939,6 @@ public class WndSettings extends WndTabbed {
 		RedButton btnExportData;
 		RedButton btnImportData;
 		ColorBlock sep2;
-		OptionSlider optSeedThreshold;
-		OptionSlider optSeedTime;
-		OptionSlider optSeedAlgorithm;
-		RenderedTextBlock txtSeedThreshold;
-		RenderedTextBlock txtSeedTime;
-		RenderedTextBlock txtSeedAlgorithm;
-		CheckBox chkSeedThreads;
-		private static final int[] SEED_TIME_LIMITS = {60, 300, 600, 1800, 3600};
-		private static final String[] SEED_TIME_NAMES = {"1min", "5min", "10min", "30min", "1h"};
 
 		@Override
 		protected void createChildren() {
@@ -1056,62 +1047,6 @@ public class WndSettings extends WndTabbed {
 			sep2 = new ColorBlock(1, 1, 0xFF000000);
 			add(sep2);
 
-			optSeedThreshold = new OptionSlider(Messages.get(this, "seed_threshold"), "10%", "100%", 1, 10) {
-				@Override
-				protected void onChange() {
-					SPDSettings.seedFinderThreshold(getSelectedValue() * 10);
-					updateSeedThresholdText();
-				}
-			};
-			optSeedThreshold.setSelectedValue(Math.max(1, SPDSettings.seedFinderThreshold() / 10));
-			add(optSeedThreshold);
-
-			optSeedTime = new OptionSlider(Messages.get(this, "seed_time"), "1m", "1h", 0, SEED_TIME_LIMITS.length - 1) {
-				@Override
-				protected void onChange() {
-					SPDSettings.seedFinderTimeLimit(SEED_TIME_LIMITS[getSelectedValue()]);
-					updateSeedTimeText();
-				}
-			};
-			optSeedTime.setSelectedValue(seedTimeIndex());
-			add(optSeedTime);
-
-			optSeedAlgorithm = new OptionSlider(Messages.get(this, "seed_algorithm"),
-					Messages.get(SeedFinder.class, "algorithm_sequential"), Messages.get(SeedFinder.class, "algorithm_hill_climb"),
-					0, SeedFinder.Algorithm.values().length - 1) {
-				@Override
-				protected void onChange() {
-					SPDSettings.seedFinderAlgorithm(getSelectedValue());
-					updateSeedAlgorithmText();
-				}
-			};
-			optSeedAlgorithm.setSelectedValue(SPDSettings.seedFinderAlgorithm());
-			add(optSeedAlgorithm);
-
-			txtSeedThreshold = PixelScene.renderTextBlock(6);
-			txtSeedThreshold.hardlight(0xBBBBBB);
-			add(txtSeedThreshold);
-			updateSeedThresholdText();
-
-			txtSeedTime = PixelScene.renderTextBlock(6);
-			txtSeedTime.hardlight(0xBBBBBB);
-			add(txtSeedTime);
-			updateSeedTimeText();
-
-			txtSeedAlgorithm = PixelScene.renderTextBlock(6);
-			txtSeedAlgorithm.hardlight(0xBBBBBB);
-			add(txtSeedAlgorithm);
-			updateSeedAlgorithmText();
-
-			chkSeedThreads = new CheckBox(Messages.get(this, "seed_threads")){
-				@Override
-				protected void onClick() {
-					super.onClick();
-					SPDSettings.seedFinderThreads(checked());
-				}
-			};
-			chkSeedThreads.checked(SPDSettings.seedFinderThreads());
-			add(chkSeedThreads);
 
 
 			// 导出全局数据到剪贴板按钮
@@ -1181,33 +1116,6 @@ public class WndSettings extends WndTabbed {
 			sep2.y = pos + GAP;
 			pos = sep2.y + 1;
 
-			if (width > 200) {
-				optSeedThreshold.setRect(0, pos + GAP, width/2 - GAP/2, SLIDER_HEIGHT);
-				optSeedTime.setRect(width/2 + GAP/2, pos + GAP, width/2 - GAP/2, SLIDER_HEIGHT);
-				txtSeedThreshold.maxWidth((int)(width/2 - GAP/2));
-				txtSeedThreshold.setPos(0, optSeedThreshold.bottom() + GAP);
-				txtSeedTime.maxWidth((int)(width/2 - GAP/2));
-				txtSeedTime.setPos(width/2 + GAP/2, optSeedTime.bottom() + GAP);
-				pos = Math.max(txtSeedThreshold.bottom(), txtSeedTime.bottom());
-
-				optSeedAlgorithm.setRect(0, pos + GAP, width/2 - GAP/2, SLIDER_HEIGHT);
-				txtSeedAlgorithm.maxWidth((int)(width/2 - GAP/2));
-				txtSeedAlgorithm.setPos(width/2 + GAP/2, pos + GAP);
-				chkSeedThreads.setRect(width/2 + GAP/2, txtSeedAlgorithm.bottom() + GAP, width/2 - GAP/2, BTN_HEIGHT);
-				pos = Math.max(optSeedAlgorithm.bottom(), chkSeedThreads.bottom());
-			} else {
-				optSeedThreshold.setRect(0, pos + GAP, width, SLIDER_HEIGHT);
-				txtSeedThreshold.maxWidth((int)width);
-				txtSeedThreshold.setPos(0, optSeedThreshold.bottom() + GAP);
-				optSeedTime.setRect(0, txtSeedThreshold.bottom() + GAP, width, SLIDER_HEIGHT);
-				txtSeedTime.maxWidth((int)width);
-				txtSeedTime.setPos(0, optSeedTime.bottom() + GAP);
-				optSeedAlgorithm.setRect(0, txtSeedTime.bottom() + GAP, width, SLIDER_HEIGHT);
-				txtSeedAlgorithm.maxWidth((int)width);
-				txtSeedAlgorithm.setPos(0, optSeedAlgorithm.bottom() + GAP);
-				chkSeedThreads.setRect(0, txtSeedAlgorithm.bottom() + GAP, width, BTN_HEIGHT);
-				pos = chkSeedThreads.bottom();
-			}
 
 			// 导出导入按钮布局
 			btnExportData.setRect(0, pos + GAP, width/2 - GAP/2, BTN_HEIGHT);
@@ -1216,35 +1124,6 @@ public class WndSettings extends WndTabbed {
 
 			height = pos;
 
-		}
-
-		private int seedTimeIndex() {
-			int timeLimit = SPDSettings.seedFinderTimeLimit();
-			for (int i = 0; i < SEED_TIME_LIMITS.length; i++) {
-				if (timeLimit <= SEED_TIME_LIMITS[i]) {
-					return i;
-				}
-			}
-			return SEED_TIME_LIMITS.length - 1;
-		}
-
-		private void updateSeedAlgorithmText() {
-			if (txtSeedAlgorithm != null) {
-				SeedFinder.Algorithm algorithm = SeedFinder.Algorithm.values()[SPDSettings.seedFinderAlgorithm()];
-				txtSeedAlgorithm.text(Messages.get(this, "seed_selected") + Messages.get(SeedFinder.class, "algorithm_" + algorithm.name().toLowerCase()));
-			}
-		}
-
-		private void updateSeedThresholdText() {
-			if (txtSeedThreshold != null) {
-				txtSeedThreshold.text(Messages.get(this, "seed_selected_threshold") + SPDSettings.seedFinderThreshold() + "%");
-			}
-		}
-
-		private void updateSeedTimeText() {
-			if (txtSeedTime != null) {
-				txtSeedTime.text(Messages.get(this, "seed_selected_time") + SEED_TIME_NAMES[seedTimeIndex()]);
-			}
 		}
 
 		private void showRestoreInput() {

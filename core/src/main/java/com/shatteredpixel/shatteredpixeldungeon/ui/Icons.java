@@ -107,6 +107,8 @@ public enum Icons {
 	STAIRS_THORNS,
 	STAIRS_STATUES,
 	STAIRS_ALCHEMY,
+	STAIRS_CONSTRUCTION,
+	STAIRS_SWAMP,
 	WELL_HEALTH,
 	WELL_AWARENESS,
 	SACRIFICE_ALTAR,
@@ -120,7 +122,7 @@ public enum Icons {
 	ALERT,
 	LOST,
 	INVESTIGATE,
-	DEPTH,      //depth icons have three variants, for regular, seeded, daily, and daily replay runs
+	DEPTH,      //original dungeon variants stay above; tower variants use four lower rows
 	DEPTH_CHASM,
 	DEPTH_WATER,
 	DEPTH_GRASS,
@@ -137,6 +139,8 @@ public enum Icons {
 	DEPTH_THORNS,
 	DEPTH_STATUES,
 	DEPTH_ALCHEMY,
+	DEPTH_CONSTRUCTION,
+	DEPTH_SWAMP,
 	CHAL_COUNT,
 	REDCHAL_COUNT,
 	COIN_SML,
@@ -378,6 +382,12 @@ public enum Icons {
 			case STAIRS_ALCHEMY:
 				icon.frame( icon.texture.uvRectBySize( 64, 128, 15, 16 ) );
 				break;
+			case STAIRS_CONSTRUCTION:
+				icon.frame( icon.texture.uvRectBySize( 144, 128, 15, 16 ) );
+				break;
+			case STAIRS_SWAMP:
+				icon.frame( icon.texture.uvRectBySize( 160, 128, 15, 16 ) );
+				break;
 			case WELL_HEALTH:
 				icon.frame( icon.texture.uvRectBySize( 128, 64, 16, 16 ) );
 				break;
@@ -413,55 +423,26 @@ public enum Icons {
 				icon.frame( icon.texture.uvRectBySize( 16, 88, 8, 8 ) );
 				break;
 			case DEPTH:
-				icon.frame( icon.texture.uvRectBySize( 32 + runTypeOfsX(), 80 + runTypeOfsY(), 6, 7 ) );
-				break;
 			case DEPTH_CHASM:
-				icon.frame( icon.texture.uvRectBySize( 40 + runTypeOfsX(), 80 + runTypeOfsY(), 7, 7 ) );
-				break;
 			case DEPTH_WATER:
-				icon.frame( icon.texture.uvRectBySize( 48 + runTypeOfsX(), 80 + runTypeOfsY(), 7, 7 ) );
-				break;
 			case DEPTH_GRASS:
-				icon.frame( icon.texture.uvRectBySize( 56 + runTypeOfsX(), 80 + runTypeOfsY(), 7, 7 ) );
-				break;
 			case DEPTH_DARK:
-				icon.frame( icon.texture.uvRectBySize( 64 + runTypeOfsX(), 80 + runTypeOfsY(), 7, 7 ) );
-				break;
 			case DEPTH_LARGE:
-				icon.frame( icon.texture.uvRectBySize( 72 + runTypeOfsX(), 80 + runTypeOfsY(), 7, 7 ) );
-				break;
 			case DEPTH_TRAPS:
-				icon.frame( icon.texture.uvRectBySize( 80 + runTypeOfsX(), 80 + runTypeOfsY(), 7, 7 ) );
-				break;
 			case DEPTH_SECRETS:
-				icon.frame( icon.texture.uvRectBySize( 88 + runTypeOfsX(), 80 + runTypeOfsY(), 7, 7 ) );
-				break;
 			case DEPTH_SKY_ISLAND:
-				icon.frame( icon.texture.uvRectBySize( towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
-				break;
 			case DEPTH_BARREN:
-				icon.frame( icon.texture.uvRectBySize( 8 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
-				break;
 			case DEPTH_CHAOS:
-				icon.frame( icon.texture.uvRectBySize( 16 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
-				break;
 			case DEPTH_RESTAURANT:
-				icon.frame( icon.texture.uvRectBySize( 48 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
-				break;
 			case DEPTH_GREAT_LAKE:
-				icon.frame( icon.texture.uvRectBySize( 40 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
-				break;
 			case DEPTH_TREASURE:
-				icon.frame( icon.texture.uvRectBySize( 24 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
-				break;
 			case DEPTH_THORNS:
-				icon.frame( icon.texture.uvRectBySize( 64 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
-				break;
 			case DEPTH_STATUES:
-				icon.frame( icon.texture.uvRectBySize( 56 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
-				break;
 			case DEPTH_ALCHEMY:
-				icon.frame( icon.texture.uvRectBySize( 32 + towerRunTypeOfsX(), 144 + runTypeOfsY(), 7, 7 ) );
+			case DEPTH_CONSTRUCTION:
+			case DEPTH_SWAMP:
+				int[] frame = smallFeelingFrame(type, Dungeon.daily, Dungeon.dailyReplay, Dungeon.customSeedText);
+				icon.frame( icon.texture.uvRectBySize( frame[0], frame[1], frame[2], frame[3] ) );
 				break;
 			case CHAL_COUNT:
 				icon.frame( icon.texture.uvRectBySize( 160, 80, 7, 7 ) );
@@ -560,21 +541,44 @@ public enum Icons {
 		return Assets.Interfaces.icons();
 	}
 
-	private static int runTypeOfsX(){
-		return Dungeon.daily ? 64 : 0;
+	static int[] smallFeelingFrame(Icons type, boolean daily, boolean dailyReplay, String customSeedText) {
+		int slot = smallFeelingSlot(type);
+		if (slot < 8) {
+			boolean alternateRow = daily ? dailyReplay : !customSeedText.isEmpty();
+			return new int[]{32 + slot * 8 + (daily ? 64 : 0), alternateRow ? 88 : 80,
+					type == DEPTH ? 6 : 7, 7};
+		}
+		return new int[]{(slot - 8) * 8, smallFeelingRow(daily, dailyReplay, customSeedText), 7, 7};
 	}
 
-	private static int towerRunTypeOfsX(){
-		return Dungeon.daily ? 72 : 0;
+	private static int smallFeelingRow(boolean daily, boolean dailyReplay, String customSeedText) {
+		if (daily) return dailyReplay ? 168 : 160;
+		return customSeedText.isEmpty() ? 144 : 152;
 	}
 
-
-	private static int runTypeOfsY(){
-		if ((Dungeon.daily && Dungeon.dailyReplay)
-				|| (!Dungeon.daily && !Dungeon.customSeedText.isEmpty())){
-			return 8;
-		} else {
-			return 0;
+	private static int smallFeelingSlot(Icons type) {
+		// The first eight glyphs retain their original upper-atlas layout.
+		switch (type) {
+			case DEPTH: return 0;
+			case DEPTH_CHASM: return 1;
+			case DEPTH_WATER: return 2;
+			case DEPTH_GRASS: return 3;
+			case DEPTH_DARK: return 4;
+			case DEPTH_LARGE: return 5;
+			case DEPTH_TRAPS: return 6;
+			case DEPTH_SECRETS: return 7;
+			case DEPTH_SKY_ISLAND: return 8;
+			case DEPTH_BARREN: return 9;
+			case DEPTH_CHAOS: return 10;
+			case DEPTH_TREASURE: return 11;
+			case DEPTH_ALCHEMY: return 12;
+			case DEPTH_GREAT_LAKE: return 13;
+			case DEPTH_RESTAURANT: return 14;
+			case DEPTH_STATUES: return 15;
+			case DEPTH_THORNS: return 16;
+			case DEPTH_CONSTRUCTION: return 17;
+			case DEPTH_SWAMP: return 18;
+			default: throw new IllegalArgumentException("Not a floor icon: " + type);
 		}
 	}
 	
@@ -654,6 +658,10 @@ public enum Icons {
 				return DEPTH_STATUES;
 			case ALCHEMY:
 				return DEPTH_ALCHEMY;
+			case CONSTRUCTION:
+				return DEPTH_CONSTRUCTION;
+			case SWAMP:
+				return DEPTH_SWAMP;
 		}
 	}
 
@@ -697,6 +705,10 @@ public enum Icons {
 				return STAIRS_STATUES;
 			case ALCHEMY:
 				return STAIRS_ALCHEMY;
+			case CONSTRUCTION:
+				return STAIRS_CONSTRUCTION;
+			case SWAMP:
+				return STAIRS_SWAMP;
 		}
 	}
 }

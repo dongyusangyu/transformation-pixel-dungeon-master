@@ -32,6 +32,8 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.particles.PitfallParticl
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
@@ -50,7 +52,10 @@ public class PitfallTrap extends Trap {
 	@Override
 	public void activate() {
 		
-		if( Dungeon.bossLevel() || Dungeon.depth <= 0 || Dungeon.depth > 25 || Dungeon.branch != 0){
+		boolean towerFloor = Dungeon.branch == TowerLevel.BRANCH && Dungeon.depth > 1
+				&& Dungeon.level instanceof TowerLevel && !(Dungeon.level instanceof TowerBossLevel);
+		if (!towerFloor && (Dungeon.bossLevel() || Dungeon.depth <= 0
+				|| Dungeon.depth > 25 || Dungeon.branch != 0)) {
 			GLog.w(Messages.get(this, "no_pit"));
 			return;
 		}

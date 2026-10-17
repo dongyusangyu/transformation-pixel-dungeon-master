@@ -136,7 +136,7 @@ public class RightClickMenu extends Component {
 		height += 2;
 		height += 13*buttons.length;
 
-		width = icon.width + 2 + titleText.width()+bg.marginVer();
+		width = icon.width() + 2 + titleText.width()+bg.marginVer();
 		for (RedButton button : buttons){
 			if (width < button.reqWidth()+bg.marginHor()){
 				width = button.reqWidth()+bg.marginHor();

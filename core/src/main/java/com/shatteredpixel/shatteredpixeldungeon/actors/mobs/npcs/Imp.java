@@ -246,7 +246,7 @@ public class Imp extends NPC {
 			completed = true;
 			Quest.score = score;
 			Statistics.questScores[3] += score;
-			Notes.remove(Notes.Landmark.IMP);
+			Notes.removeAll(Notes.Landmark.IMP);
 		}
 		
 		public static void reset() {
@@ -448,7 +448,7 @@ public class Imp extends NPC {
 			completed = true;
 
 			Statistics.questScores[3] = 4000;
-			Notes.remove( Notes.Landmark.IMP );
+			Notes.removeAll( Notes.Landmark.IMP );
 		}
 		
 		public static boolean isCompleted() {

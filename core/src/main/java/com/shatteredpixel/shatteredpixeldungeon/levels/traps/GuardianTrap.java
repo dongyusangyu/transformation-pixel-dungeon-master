@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.StatueSprite;
@@ -40,6 +41,15 @@ public class GuardianTrap extends Trap {
 	{
 		color = RED;
 		shape = STARS;
+	}
+
+	@Override
+	public boolean preservesTerrain() {
+		return Dungeon.level != null
+				&& pos >= 0 && pos < Dungeon.level.length()
+				&& Dungeon.level.map[pos] != Terrain.SECRET_TRAP
+				&& Dungeon.level.map[pos] != Terrain.TRAP
+				&& Dungeon.level.map[pos] != Terrain.INACTIVE_TRAP;
 	}
 
 	@Override

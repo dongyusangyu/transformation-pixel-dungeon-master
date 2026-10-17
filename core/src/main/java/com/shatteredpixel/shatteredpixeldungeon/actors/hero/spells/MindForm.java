@@ -149,6 +149,7 @@ public class MindForm extends ClericSpell {
 					else
 						QuickSlotButton.target(Actor.findChar(cell));
 
+					wand.beginChaosCast(hero, cell);
 					wand.fx(shot, new Callback() {
 						public void call() {
 							wand.onZap(shot);

@@ -5,7 +5,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
-import com.watabou.noosa.Image;
 import com.watabou.utils.Bundle;
 
 import java.util.LinkedHashSet;
@@ -42,9 +41,7 @@ public class HungerKnightTalentSeal extends Buff {
         return Messages.get(this, "desc", names.toString());
     }
 
-    @Override public int icon() { return BuffIndicator.DEGRADE; }
-
-    @Override public void tintIcon(Image icon) { icon.hardlight(0x88649E); }
+    @Override public int icon() { return BuffIndicator.NEGATIVE_TALENT; }
 
     public static boolean isSealed(Hero hero, Talent talent) {
         if (hero == null || talent == null) return false;

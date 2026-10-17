@@ -46,6 +46,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
+import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAggression;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -82,7 +83,7 @@ public class WandOfLivingEarth extends DamageWand {
 	public void onZap(Ballistica bolt) {
 		Char ch = Actor.findChar(bolt.collisionPos);
 		int damage = damageRoll(ch);
-		int armorToAdd = damage;
+		int armorToAdd = damage * (curUser.hasTalent(Talent.ROCK_SOLID) ? 2 : 1);
 
 		EarthGuardian guardian = null;
 		for (Mob m : Dungeon.level.mobs){
@@ -170,6 +171,9 @@ public class WandOfLivingEarth extends DamageWand {
 				Dungeon.level.occupyCell(guardian);
 			}
 
+			if (curUser.pointsInTalent(Talent.ROCK_SOLID) >= 2) {
+				Buff.prolong(guardian, StoneOfAggression.Aggression.class, 10f);
+			}
 			guardian.sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + buffedLvl()/2);
 			buff.detach();
 			Sample.INSTANCE.play( Assets.Sounds.HIT_MAGIC, 1, 0.9f * Random.Float(0.87f, 1.15f) );
@@ -298,7 +302,9 @@ public class WandOfLivingEarth extends DamageWand {
 		}
 
 		private int armorToGuardian(){
-			return 8 + wandLevel*4;
+			int threshold = 8 + wandLevel*4;
+			return target instanceof Hero && ((Hero) target).hasTalent(Talent.ROCK_SOLID)
+					? threshold * 2 : threshold;
 		}
 
 		public int absorb( int damage ) {

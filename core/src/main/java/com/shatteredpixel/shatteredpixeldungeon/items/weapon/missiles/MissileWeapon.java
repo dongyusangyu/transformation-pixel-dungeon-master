@@ -42,6 +42,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RevealedArea;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.AgentMinDatasetRecorder;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
@@ -443,6 +444,31 @@ abstract public class MissileWeapon extends Weapon {
 		return thisAssigned && otherAssigned && setID == other.setID;
 	}
 
+	/** Identifies all backpack missiles in the same independently tracked set. */
+	public static void identifyMatchingBackpackSet(MissileWeapon source) {
+		if (source == null || Dungeon.hero == null || Dungeon.hero.belongings == null
+				|| !source.hasAssignedSetID()) {
+			return;
+		}
+		identifyMatchingBackpackSet(Dungeon.hero.belongings.backpack, source);
+	}
+
+	private static void identifyMatchingBackpackSet(Bag bag, MissileWeapon source) {
+		if (bag == null) return;
+		for (Item item : bag.items.toArray(new Item[0])) {
+			if (item instanceof MissileWeapon) {
+				MissileWeapon missile = (MissileWeapon) item;
+				if (missile != source && missile.hasAssignedSetID()
+						&& missile.setID == source.setID) {
+					missile.identify();
+					Badges.validateItemLevelAquired(missile);
+				}
+			} else if (item instanceof Bag) {
+				identifyMatchingBackpackSet((Bag) item, source);
+			}
+		}
+	}
+
 	@Override
 	protected void onCollectedByMerge(Item destination, int sourceQuantityBefore,
 			int destinationQuantityBefore) {
@@ -810,6 +836,7 @@ abstract public class MissileWeapon extends Weapon {
 	}
 
 	protected void triggerSeerShot(int cell) {
+		Talent.onRangedAttackLanded(curUser, cell, this);
 		if (curUser.hasTalent(Talent.SEER_SHOT)
 				&& curUser.heroClass != HeroClass.HUNTRESS
 				&& curUser.buff(Talent.SeerShotCooldown.class) == null

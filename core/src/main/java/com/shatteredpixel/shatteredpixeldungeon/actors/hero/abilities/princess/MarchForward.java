@@ -28,7 +28,7 @@ public class MarchForward extends ArmorAbility {
 
         Buff.affect(hero, Forward.class).set(1+(hero.pointsInTalent(Talent.DELAY_TACTIC)+1)/2);
         hero.sprite.operate(hero.pos);
-        Sample.INSTANCE.play(Assets.Sounds.HEALTH_WARN);
+        Sample.INSTANCE.play(Assets.Sounds.CHARGEUP);
         hero.sprite.emitter().burst(BloodParticle.BURST, 10);
         armor.charge -= chargeUse(hero);
         Talent.onArmorAbility(hero, chargeUse(hero));

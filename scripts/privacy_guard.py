@@ -15,7 +15,18 @@ PRIVATE_NAMES = {
 }
 PRIVATE_DIRECTORIES = {
     ".private", "node_modules", "__pycache__", "cloud_data", "cloud_snapshots",
-    "deployment_reports", ".codex-artifacts", ".playwright-cli",
+    "deployment_reports", ".codex-artifacts", ".playwright-cli", ".superpowers",
+    ".codex-tmp", ".gradle", "output", "build", "__macosx",
+}
+ENCODING_TEST = (
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/"
+    "messages/MessageEncodingRegressionTest.java"
+)
+ROOT_DOCUMENTS = {"AGENTS.md", "README.md", "PRIVACY.md"}
+SCRATCH_NAMES = {
+    "%tmp", "customkeys.txt", "items_changed_zh.txt", "items_missing_ko.txt",
+    "missing.json", "SyncRaidGrassAtlas.java", "RepackFloorSmallIcons.java",
+    "CLOUD_SYNC_PROTOCOL.md",
 }
 SECRET_PATTERN = (
     r"github_pat_[A-Za-z0-9_]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|"
@@ -30,6 +41,18 @@ def forbidden_path(path):
     if not lowered:
         return False
     name = lowered[-1]
+    if len(parts) == 1 and name.endswith(".md") and parts[0] not in ROOT_DOCUMENTS:
+        return True
+    if name.endswith((".log", ".tmp", ".temp", ".hprof", ".dmp")):
+        return True
+    if parts[-1] in SCRATCH_NAMES or name.startswith(("items_changed_", "items_missing_")):
+        return True
+    if lowered[0].startswith((".tmp", ".gradle-", ".codex-build-")):
+        return True
+    if "src/test/" in "/".join(parts) and "/".join(parts) != ENCODING_TEST:
+        return True
+    if lowered[0] in {"scripts", "server"} and name.startswith("test_"):
+        return True
     if any(part in PRIVATE_DIRECTORIES for part in lowered):
         return True
     if name in PRIVATE_NAMES or (name.startswith(".env") and name != ".env.example"):
@@ -38,7 +61,7 @@ def forbidden_path(path):
         return True
     if any(marker in name for marker in (".sqlite3-", ".sqlite-", ".db-")):
         return True
-    if lowered[0] in {"docs", "tools", "pixel-art", ".idea", "tmp", "pw_stage"}:
+    if lowered[0] in {"docs", "tool", "tools", "pixel-art", ".idea", "tmp", "pw_stage"}:
         return True
     if lowered[0] == "server" and name.startswith(("deploy_", "analyze_")):
         return True
@@ -46,7 +69,7 @@ def forbidden_path(path):
 
 
 def git(*arguments):
-    return subprocess.check_output(["git", *arguments])
+    return subprocess.check_output(["git", "-c", "core.quotePath=false", *arguments])
 
 
 def scan(revision=None, history=False):

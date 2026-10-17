@@ -50,7 +50,7 @@ public class VaultEnemyCenterRoom extends VaultRoom {
 			door.set( Door.Type.REGULAR );
 		}
 
-		Mob enemy = level.createMob();
+		Mob enemy = createMob(level);
 
 		int[] wanderPositions;
 		Point c = center();

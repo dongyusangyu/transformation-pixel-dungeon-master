@@ -79,7 +79,7 @@ public class VaultHallwayRoom extends VaultLongRoom {
 			level.drop(i, lootPositions.get(0));
 		}
 
-		Mob enemy = level.createMob();
+		Mob enemy = createMob(level);
 		if (wide()) {
 			enemy.setupStealthGameplayWanderPositions(
 					new int[]{level.pointToCell(new Point(left + 2, c.y)),

@@ -152,8 +152,10 @@ import com.watabou.utils.SparseArray;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Set;
 
 public abstract class Level implements Bundlable {
 	
@@ -174,7 +176,9 @@ public abstract class Level implements Bundlable {
 		TREASURE,
 		THORNS,
 		STATUES,
-		ALCHEMY;
+		ALCHEMY,
+		CONSTRUCTION,
+		SWAMP;
 
 		public String title(){
 			return Messages.get(this, name()+"_title");
@@ -223,7 +227,8 @@ public abstract class Level implements Bundlable {
 	//when a boss level has become locked.
 	public boolean locked = false;
 	
-	public HashSet<Mob> mobs;
+	// Shared by the actor and render threads; iterate a toArray snapshot outside the monitor.
+	public Set<Mob> mobs;
 	public HashSet<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot> sweeperReboots = new HashSet<>();
 
 	public boolean registerSweeperReboot(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot record) {
@@ -331,7 +336,7 @@ public abstract class Level implements Bundlable {
 
 			transitions = new ArrayList<>();
 
-			mobs = new HashSet<>();
+			mobs = Collections.synchronizedSet(new HashSet<Mob>());
 			heaps = new SparseArray<>();
 			blobs = new HashMap<>();
 			plants = new SparseArray<>();
@@ -402,10 +407,10 @@ public abstract class Level implements Bundlable {
 
 	protected Feeling randomNormalLevelFeeling() {
 		// Only one fallback atmosphere override can apply per floor.
-		if (Random.Float() < 1 / 7
+		if (Random.Float() < 1 / 7f
 				&& Dungeon.isChallenged(Challenges.DARKNESS)
 				&& Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT)) {
-			return Feeling.DARK;
+			return withLevelFeelingEffects(Feeling.DARK);
 		} else if (Random.Float() < MossyClump.overrideNormalLevelChance()) {
 			return MossyClump.getNextFeeling();
 		} else if (Random.Float() < TrapMechanism.overrideNormalLevelChance()) {
@@ -481,7 +486,7 @@ public abstract class Level implements Bundlable {
 
 		setSize( bundle.getInt(WIDTH), bundle.getInt(HEIGHT));
 		
-		mobs = new HashSet<>();
+		mobs = Collections.synchronizedSet(new HashSet<Mob>());
 		heaps = new SparseArray<>();
 		blobs = new HashMap<>();
 		plants = new SparseArray<>();
@@ -1525,6 +1530,7 @@ public abstract class Level implements Bundlable {
 	}
 	
 	public void occupyCell( Char ch ){
+		com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwampEntanglement.sync(ch, this);
 		claimHuntressBossPlant(ch);
 
 		if (!ch.isImmune(Web.class) && Blob.volumeAt(ch.pos, Web.class) > 0){
@@ -1557,7 +1563,8 @@ public abstract class Level implements Bundlable {
 				if (ch.buff(Burning.class) != null){
 					ch.buff(Burning.class).act();
 				}
-				if (ch.buff(Ooze.class) != null){
+				if (ch.buff(Ooze.class) != null
+						&& !com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwampEntanglement.isSwamp(this)){
 					ch.buff(Ooze.class).act();
 				}
 			}
@@ -1610,12 +1617,12 @@ public abstract class Level implements Bundlable {
 	private void pressCell( int cell, boolean hard ) {
 
 		Trap trap = traps.get(cell);
-		if (trap == null || !trap.triggersOnEntry()) {
+		if (trap == null || (!trap.triggersOnEntry() && !trap.preservesTerrain())) {
 			trap = null;
 		} else if (!trap.visible) {
 			if (hard) {
 				GLog.i(Messages.get(Level.class, "hidden_trap", trap.name()));
-			} else {
+			} else if (!trap.preservesTerrain()) {
 				trap = null;
 			}
 		}
@@ -1714,13 +1721,17 @@ public abstract class Level implements Bundlable {
 	private static boolean[] modifiableBlocking;
 
 	private void markNeighbourhood(boolean[] array, int center) {
+		markNeighbourhood(array, center, 1);
+	}
+
+	private void markNeighbourhood(boolean[] array, int center, int radius) {
 		if (array == null || array.length != length() || center < 0 || center >= length()) {
 			return;
 		}
 		int centerX = center % width();
 		int centerY = center / width();
-		for (int y = Math.max(0, centerY - 1); y <= Math.min(height() - 1, centerY + 1); y++) {
-			for (int x = Math.max(0, centerX - 1); x <= Math.min(width() - 1, centerX + 1); x++) {
+		for (int y = Math.max(0, centerY - radius); y <= Math.min(height() - 1, centerY + radius); y++) {
+			for (int x = Math.max(0, centerX - radius); x <= Math.min(width() - 1, centerX + radius); x++) {
 				array[x + y * width()] = true;
 			}
 		}
@@ -1934,7 +1945,7 @@ public abstract class Level implements Bundlable {
 			}
 
 			for (Mob m : mobs){
-				if (m.pos < 0 || m.pos >= length()) {
+				if (!m.isAlive() || m.pos < 0 || m.pos >= length()) {
 					continue;
 				}
 				if (m instanceof WandOfWarding.Ward
@@ -1942,14 +1953,43 @@ public abstract class Level implements Bundlable {
 						|| m instanceof SpiritHawk.HawkAlly
 						|| m instanceof AuxiliaryDrone.ScoutDrone
 						|| m.buff(PowerOfMany.PowerBuff.class) != null){
-					if (m.fieldOfView == null || m.fieldOfView.length != length()){
+					boolean needsFieldOfView = m.fieldOfView == null || m.fieldOfView.length != length();
+					if (needsFieldOfView){
 						m.fieldOfView = new boolean[length()];
-						Dungeon.level.updateFieldOfView( m, m.fieldOfView );
+					}
+					if (m instanceof AuxiliaryDrone.ScoutDrone) {
+						((AuxiliaryDrone.ScoutDrone) m).updateVisionDistance();
+						updateFieldOfView(m, m.fieldOfView);
+					} else if (needsFieldOfView) {
+						updateFieldOfView(m, m.fieldOfView);
 					}
 					BArray.or(heroMindFov, m.fieldOfView, heroMindFov);
 				}else if((m instanceof InstructionTool.Drone && Dungeon.droneVison) || m instanceof SlimeMucus){
 					if(m.pos >= 0 && m.pos < length())heroMindFov[m.pos]=true;
 
+				}
+			}
+
+			if (Dungeon.droneVison && c instanceof Hero
+					&& ((Hero) c).subClass.is(HeroSubClass.AU400)
+					&& ((Hero) c).hasTalent(Talent.HELLO_WORLD)) {
+				int points = ((Hero) c).pointsInTalent(Talent.HELLO_WORLD);
+				for (Mob m : mobs.toArray(new Mob[0])) {
+					if (!(m instanceof AuxiliaryDrone)
+							|| m instanceof AuxiliaryDrone.ScoutDrone
+							|| !m.isAlive()
+							|| m.pos < 0 || m.pos >= length()) continue;
+					if (m.fieldOfView == null || m.fieldOfView.length != length()) {
+						m.fieldOfView = new boolean[length()];
+					}
+					int oldViewDistance = m.viewDistance;
+					m.viewDistance = Talent.helloWorldVisionRange(points);
+					try {
+						updateFieldOfView(m, m.fieldOfView);
+					} finally {
+						m.viewDistance = oldViewDistance;
+					}
+					BArray.or(heroMindFov, m.fieldOfView, heroMindFov);
 				}
 			}
 

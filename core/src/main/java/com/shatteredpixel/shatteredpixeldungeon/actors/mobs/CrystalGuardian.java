@@ -187,7 +187,8 @@ public class CrystalGuardian extends Mob{
 	public float speed() {
 		//crystal guardians take up to 4 turns when moving through an enclosed space
 		if (!Dungeon.level.openSpace[pos]) {
-			return Math.max(0.25f, super.speed() / 4f);
+			return Math.max(0.25f * com.shatteredpixel.shatteredpixeldungeon.actors.buffs
+					.SwampEntanglement.movementMultiplier(this), super.speed() / 4f);
 		}
 		return super.speed();
 	}

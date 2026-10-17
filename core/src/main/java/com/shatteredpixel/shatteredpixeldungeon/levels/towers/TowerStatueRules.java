@@ -66,7 +66,6 @@ public final class TowerStatueRules {
 			trap.set(cell);
 			trap.hide();
 			level.setTrap(trap, cell);
-			Level.set(cell, Terrain.SECRET_TRAP, level);
 		}
 	}
 

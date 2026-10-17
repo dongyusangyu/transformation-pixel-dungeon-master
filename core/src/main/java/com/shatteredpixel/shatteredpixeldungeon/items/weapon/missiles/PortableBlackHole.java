@@ -70,6 +70,8 @@ public class PortableBlackHole extends MissileWeapon {
 				super.quantity(quantity() + moved);
 				other.quantity(other.quantity() - moved);
 			}
+			levelKnown = levelKnown || other.levelKnown;
+			cursedKnown = cursedKnown || other.cursedKnown;
 			return this;
 		}
 		return super.merge(other);

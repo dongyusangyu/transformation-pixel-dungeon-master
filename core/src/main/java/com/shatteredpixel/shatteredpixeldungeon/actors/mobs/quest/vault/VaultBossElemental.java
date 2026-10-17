@@ -49,7 +49,6 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.particles.FlameParticle;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SnowParticle;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SparkParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
-import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.AntiMagic;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking;
@@ -185,6 +184,7 @@ public class VaultBossElemental extends Mob {
 		e.pos(sprite, 4, 4, 24, 24);
 		if (form == ElementalForm.FIRE){
 			e.burst(FlameParticle.FACTORY, 50);
+			Sample.INSTANCE.play(Assets.Sounds.BURNING, 2f);
 
 			for (Buff b : buffs()){
 				if (b instanceof Chill || b instanceof Frost){
@@ -193,6 +193,7 @@ public class VaultBossElemental extends Mob {
 			}
 		} else if (form == ElementalForm.FROST){
 			e.burst(MagicMissile.MagicParticle.FACTORY, 50);
+			Sample.INSTANCE.play(Assets.Sounds.SHATTER, 2f);
 
 			for (Buff b : buffs()){
 				if (b instanceof Burning){
@@ -201,6 +202,7 @@ public class VaultBossElemental extends Mob {
 			}
 		} else if (form == ElementalForm.SHOCK){
 			e.burst(SparkParticle.FACTORY, 50);
+			Sample.INSTANCE.play(Assets.Sounds.LIGHTNING, 2f);
 		}
 
 		//don't want to follow through now that form changed, so force a new sp attack instead
@@ -226,33 +228,51 @@ public class VaultBossElemental extends Mob {
 
 	@Override
 	protected boolean act() {
+		if (Dungeon.level != null
+				&& (fieldOfView == null || fieldOfView.length != Dungeon.level.length())) {
+			fieldOfView = new boolean[Dungeon.level.length()];
+			Dungeon.level.updateFieldOfView(this, fieldOfView);
+		}
+
+		Char currentEnemy = enemy;
+		if (currentEnemy == null || !currentEnemy.isAlive()) {
+			currentEnemy = chooseEnemy();
+			enemy = currentEnemy;
+		}
+		if (currentEnemy == null) {
+			TargetedCell.clear(this);
+			spTargetCell = -1;
+			spend(TICK);
+			return true;
+		}
+
 		if (spTargetCell != -1 && paralysed == 0){
-			if (sprite != null && (sprite.visible || enemy.sprite.visible)) {
+			if (sprite != null && (sprite.visible || currentEnemy.sprite.visible)) {
 				sprite.zap( spTargetCell );
-				lastEnemyPos = enemy.pos;
+				lastEnemyPos = currentEnemy.pos;
 				return false;
 			} else {
 				zap();
-				lastEnemyPos = enemy.pos;
+				lastEnemyPos = currentEnemy.pos;
 				return true;
 			}
 		}
 
 		spAttackCooldown--;
 		envAttackCooldown--;
-		if (state == HUNTING && paralysed == 0){
+		if (state == HUNTING && paralysed == 0 && currentEnemy != null){
 			if (spAttackCooldown <= 0){
 				spend(GameMath.gate(attackDelay(), (int)Math.ceil(Dungeon.hero.cooldown()), 3*attackDelay()));
 				if (form == ElementalForm.FIRE){
-					setupFireBall(enemy);
+					setupFireBall(currentEnemy);
 				} else if (form == ElementalForm.FROST){
-					setupFrostCone(enemy);
+					setupFrostCone(currentEnemy);
 				} else if (form == ElementalForm.SHOCK){
-					setupLightningBolt(enemy);
+					setupLightningBolt(currentEnemy);
 				}
 
 				Dungeon.hero.interrupt();
-				lastEnemyPos = enemy.pos;
+				lastEnemyPos = currentEnemy.pos;
 				return true;
 			} else if (envAttackCooldown <= 0){
 				spend(TICK);
@@ -264,15 +284,15 @@ public class VaultBossElemental extends Mob {
 					setupLightningChase();
 				}
 				//not an actual attack, do nothing
-				sprite.operate(enemy.pos);
+				sprite.operate(currentEnemy.pos);
 				envAttackCooldown = Random.NormalIntRange( 10, 15 );
 				//shock form gets faster abilities
 				if (form == ElementalForm.SHOCK){
-					spAttackCooldown = (int) (spAttackCooldown*0.67f);
+					envAttackCooldown = (int) (envAttackCooldown*0.67f);
 				}
 
 				Dungeon.hero.interrupt();
-				lastEnemyPos = enemy.pos;
+				lastEnemyPos = currentEnemy.pos;
 				return true;
 			}
 		}
@@ -305,6 +325,8 @@ public class VaultBossElemental extends Mob {
 		} else if (form == ElementalForm.SHOCK){
 			doLightningBolt(spTargetCell);
 		}
+		com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury
+				.onCompletedCast(this, spTargetCell);
 
 		spAttackCooldown = Random.NormalIntRange( 6, 10 );
 		//shock form gets faster abilities
@@ -345,8 +367,7 @@ public class VaultBossElemental extends Mob {
 	@Override
 	public void damage(int dmg, Object src, DamageTag... damageTags) {
 		if (src == null) src = Void.class;
-		boolean magic = DamageTag.of(damageTags).contains(DamageTag.MAGICAL)
-				|| (src != null && AntiMagic.RESISTS.contains(src instanceof Class ? src : src.getClass()));
+		boolean magic = DamageTag.of(damageTags).contains(DamageTag.MAGICAL);
 		//fire form is resistant to magic and weak to thrown weapons
 		if (form == ElementalForm.FIRE){
 			if (magic){
@@ -627,6 +648,12 @@ public class VaultBossElemental extends Mob {
 	 **************************/
 
 	public void setupFireBall( Char enemy ){
+		if (enemy == null) {
+			TargetedCell.clear(this);
+			spTargetCell = -1;
+			return;
+		}
+
 		//aim at direction enemy is moving
 		if (Dungeon.level.adjacent(enemy.pos, lastEnemyPos)){
 			spTargetCell = enemy.pos + (enemy.pos - lastEnemyPos);
@@ -900,6 +927,11 @@ public class VaultBossElemental extends Mob {
 	 ***************************/
 
 	public void setupFrostCone( Char enemy ){
+		if (enemy == null) {
+			TargetedCell.clear(this);
+			spTargetCell = -1;
+			return;
+		}
 
 		spTargetCell = enemy.pos;
 		Ballistica core = new Ballistica(pos, enemy.pos, Ballistica.WONT_STOP);
@@ -1210,7 +1242,7 @@ public class VaultBossElemental extends Mob {
 		private static String TARGET_CELL = "target_cell";
 		private static String DISTANCE = "distance";
 
-		private static String FULL_VORTEX = "full_fortex";
+		private static String FULL_VORTEX = "full_vortex";
 		private static String ALT_DIR = "alt_direction";
 
 		@Override
@@ -1240,6 +1272,11 @@ public class VaultBossElemental extends Mob {
 	private int lightningOfs;
 
 	public void setupLightningBolt(Char enemy){
+		if (enemy == null) {
+			TargetedCell.clear(this);
+			spTargetCell = -1;
+			return;
+		}
 
 		spTargetCell = enemy.pos;
 		lightningOfs = Random.Int(2);

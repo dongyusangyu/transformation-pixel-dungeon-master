@@ -147,8 +147,7 @@ public class Feint extends ArmorAbility {
 		});
 
 		for (Mob m : Dungeon.level.mobs.toArray( new Mob[0] )){
-			if ((m.isTargeting(hero) && m.state == m.HUNTING) ||
-					(m.alignment == Char.Alignment.ENEMY && m.state != m.PASSIVE && m.state != m.SLEEPING && Dungeon.level.distance(m.pos, image.pos) <= 2)){
+			if (shouldRedirectToAfterImage(m, hero, Dungeon.level.distance(m.pos, image.pos) <= 2)){
 				m.aggro(image);
 			}
 		}
@@ -156,6 +155,12 @@ public class Feint extends ArmorAbility {
 		armor.charge -= chargeUse(hero);
 		Talent.onArmorAbility(hero, chargeUse(hero));
 		Item.updateQuickslot();
+	}
+
+	static boolean shouldRedirectToAfterImage(Mob mob, Hero hero, boolean nearby) {
+		if (mob.state == mob.SLEEPING) return false;
+		return (mob.isTargeting(hero) && mob.state == mob.HUNTING)
+				|| (mob.alignment == Char.Alignment.ENEMY && mob.state != mob.PASSIVE && nearby);
 	}
 
 	@Override

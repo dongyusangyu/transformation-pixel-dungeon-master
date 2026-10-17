@@ -79,6 +79,8 @@ public interface RangedAttack {
 
 	default void onRangedAttackHit(Char target) {
 		Talent.onRangedAttackHit(rangedAttackMob(), target);
+		com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury
+				.onCompletedAttack(rangedAttackMob(), target);
 	}
 
 	default Mob rangedAttackMob() {

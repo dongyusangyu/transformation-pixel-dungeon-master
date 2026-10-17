@@ -100,8 +100,8 @@ public class EntranceRoom extends StandardRoom {
 	}
 
 	public static void placeEarlyGuidePages(Level level, Room r){
-		//use a separate generator here so meta progression doesn't affect levelgen
-		Random.pushGenerator();
+		//Keep guide placement reproducible without consuming the floor's RNG stream.
+		Random.pushGenerator(Dungeon.seedCurDepth() ^ 0x4755494445504147L);
 
 		//places the first guidebook page on floor 1
 		if (Dungeon.depth == 1 &&

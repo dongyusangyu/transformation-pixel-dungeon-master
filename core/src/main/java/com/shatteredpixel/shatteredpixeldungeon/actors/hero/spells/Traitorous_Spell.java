@@ -22,6 +22,7 @@ import com.watabou.utils.Callback;
 import com.watabou.utils.PathFinder;
 
 public class Traitorous_Spell extends TargetedClericSpell {
+	@Override protected boolean isAttackSpell() { return true; }
     public static final Traitorous_Spell INSTANCE = new Traitorous_Spell();
     @Override
     public int icon() {

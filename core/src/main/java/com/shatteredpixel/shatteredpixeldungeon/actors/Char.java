@@ -43,6 +43,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Combo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
@@ -88,6 +89,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SnipersMark;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Speed;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Stamina;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Suffering;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwampEntanglement;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Virtue;
@@ -280,6 +282,7 @@ public abstract class Char extends Actor {
 	
 	@Override
 	protected boolean act() {
+		SwampEntanglement.sync(this, Dungeon.level);
 		if (fieldOfView == null || fieldOfView.length != Dungeon.level.length()){
 			fieldOfView = new boolean[Dungeon.level.length()];
 		}
@@ -607,7 +610,7 @@ public abstract class Char extends Actor {
 
 			//enemy endure
 			endure = enemy.buff(Endure.EndureTracker.class);
-			if (!bypassDefenses && endure != null){
+			if (endure != null){
 				dmg = endure.adjustDamageTaken(dmg);
 			}
 
@@ -665,7 +668,6 @@ public abstract class Char extends Actor {
 				if (enemy instanceof Hero && alignment == Alignment.ENEMY) {
 					com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.MountainGuard
 						.onHeroPreArmorAttack((Hero) enemy, this, effectiveDamage);
-					((Hero) enemy).beginDirectAttackDamage();
 				}
 				effectiveDamage = Math.max(effectiveDamage - dr, 0);
 
@@ -715,10 +717,13 @@ public abstract class Char extends Actor {
 
 			boolean hostilePhysicalAttack = this instanceof Hero && enemy.alignment == Alignment.ENEMY;
 			int primaryHealthBefore = enemy.HP + enemy.shielding();
+			if (enemy instanceof Hero) {
+				((Hero) enemy).beginDirectAttackDamage();
+			}
 			try {
 				enemy.damage(effectiveDamage, this, resolvedAttackTags);
 			} finally {
-				if (enemy instanceof Hero && alignment == Alignment.ENEMY) {
+				if (enemy instanceof Hero) {
 					((Hero) enemy).endDirectAttackDamage();
 				}
 			}
@@ -1148,6 +1153,7 @@ public abstract class Char extends Actor {
 			Char enemy, int healthBefore, DamageTag... damageTags) {
 		int damageDealt = resolvedAttackDamage(enemy, healthBefore);
 		onAttackResolved(enemy, true, damageDealt, damageTags);
+		ChaosMagicFury.onCompletedAttack(this, enemy);
 		if (crystalAttackWear != null) crystalAttackWear.consume(this);
 		return damageDealt;
 	}
@@ -1228,6 +1234,9 @@ public abstract class Char extends Actor {
 		}
 		speed = com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightMagicLease
 				.capMovementSpeed(this, speed);
+		// Heroes apply terrain after their equipment modifiers and final movement cap.
+		if (!(this instanceof Hero)) speed *=
+				SwampEntanglement.movementMultiplier(this);
 
 
 		return speed;
@@ -1274,13 +1283,18 @@ public abstract class Char extends Actor {
 				|| overridesDamagePreviewHooks() && !(this instanceof DamagePreviewModifier)) return 0f;
 
 		HashSet<Buff> activeBuffs = buffs();
-		ArrayList<Buff> orderedBuffs = new ArrayList<>(activeBuffs);
+		ArrayList<DOTPreviewBuff> orderedBuffs = new ArrayList<>(activeBuffs.size());
+		// The actor thread can advance buff times while the render thread previews damage.
+		for (Buff buff : activeBuffs) {
+			orderedBuffs.add(new DOTPreviewBuff(buff));
+		}
 		orderedBuffs.sort((first, second) -> {
-			int cooldownOrder = Float.compare(first.cooldown(), second.cooldown());
-			return cooldownOrder != 0 ? cooldownOrder : Integer.compare(first.id(), second.id());
+			int cooldownOrder = Float.compare(first.cooldown, second.cooldown);
+			return cooldownOrder != 0 ? cooldownOrder : Integer.compare(first.id, second.id);
 		});
 		float shieldLeft = 0f;
-		for (Buff buff : orderedBuffs) {
+		for (DOTPreviewBuff preview : orderedBuffs) {
+			Buff buff = preview.buff;
 			if (buff instanceof ShieldBuff) {
 				shieldLeft += Math.max(0, ((ShieldBuff) buff).shielding());
 			}
@@ -1288,8 +1302,9 @@ public abstract class Char extends Actor {
 
 		float hpLeft = Math.max(0, HP);
 		float hpDamage = 0f;
-		for (Buff buff : orderedBuffs) {
-			if (!total && buff.cooldown() > TICK + 0.0001f) continue;
+		for (DOTPreviewBuff preview : orderedBuffs) {
+			Buff buff = preview.buff;
+			if (!total && preview.cooldown > TICK + 0.0001f) continue;
 
 			Buff.DamageEvent[] events;
 			if (total && buff instanceof Buff.TotalDamage) {
@@ -1308,7 +1323,7 @@ public abstract class Char extends Actor {
 
 			for (Buff.DamageEvent event : events) {
 				if (event == null || hpLeft <= 0) continue;
-				DamageTag[] tags = effectiveDamageTags(event.tags());
+				DamageTag[] tags = event.tags();
 				float damage = estimateDamageEvent(event, tags);
 				if (damage <= 0) continue;
 
@@ -1326,6 +1341,18 @@ public abstract class Char extends Actor {
 			}
 		}
 		return Math.max(0f, Math.min(HP, hpDamage));
+	}
+
+	private static final class DOTPreviewBuff {
+		final Buff buff;
+		final float cooldown;
+		final int id;
+
+		DOTPreviewBuff(Buff buff) {
+			this.buff = buff;
+			cooldown = buff.cooldown();
+			id = buff.id();
+		}
 	}
 
 	private boolean overridesDamagePreviewHooks() {
@@ -1354,9 +1381,13 @@ public abstract class Char extends Actor {
 
 		if (!unavoidable && isInvulnerable(srcClass)) return 0f;
 		float damage = event.damage();
+		if (!unavoidable && isMagicDamageBlocked(tagSet)) return 0f;
 		if (!unavoidable && !resistanceResolved) {
-			if (isImmune(srcClass)) return 0f;
+			if (isImmuneToDamage(srcClass, tagSet)) return 0f;
 			damage *= resist(srcClass);
+			if (tagSet.contains(DamageTag.MAGICAL) && !RingOfElements.resists(srcClass)) {
+				damage *= RingOfElements.resist(this, srcClass, true);
+			}
 		}
 		if (damage <= 0) return 0f;
 
@@ -1464,7 +1495,14 @@ public abstract class Char extends Actor {
 		EnumSet<DamageTag> tags = EnumSet.noneOf(DamageTag.class);
 		Class<?> sourceClass = sourceClass(source);
 
-		if (AntiMagic.RESISTS.contains(sourceClass)) {
+		boolean registeredMagicalSource = false;
+		for (Class sourceType : AntiMagic.RESISTS) {
+			if (sourceType.isAssignableFrom(sourceClass)) {
+				registeredMagicalSource = true;
+				break;
+			}
+		}
+		if (registeredMagicalSource) {
 			tags.add(DamageTag.MAGICAL);
 		} else {
 			tags.add(DamageTag.PHYSICAL);
@@ -1493,33 +1531,6 @@ public abstract class Char extends Actor {
 		return tags.toArray(new DamageTag[0]);
 	}
 
-	static DamageTag[] resolveDamageTagsForFeeling(Level.Feeling feeling, DamageTag... damageTags) {
-		if (feeling != Level.Feeling.CHAOS) {
-			return damageTags;
-		}
-
-		EnumSet<DamageTag> tags = DamageTag.of(damageTags);
-		boolean physical = tags.contains(DamageTag.PHYSICAL);
-		boolean magical = tags.contains(DamageTag.MAGICAL);
-		if (physical == magical) {
-			return damageTags;
-		}
-
-		if (physical) {
-			tags.remove(DamageTag.PHYSICAL);
-			tags.add(DamageTag.MAGICAL);
-		} else {
-			tags.remove(DamageTag.MAGICAL);
-			tags.add(DamageTag.PHYSICAL);
-		}
-		return tags.toArray(new DamageTag[0]);
-	}
-
-	protected final DamageTag[] effectiveDamageTags(DamageTag... damageTags) {
-		return resolveDamageTagsForFeeling(
-				Dungeon.level == null ? null : Dungeon.level.feeling, damageTags);
-	}
-
 	static boolean shouldConsumeHarvestBleedTracker(DamageTag... damageTags) {
 		EnumSet<DamageTag> tags = DamageTag.of(damageTags);
 		return tags.contains(DamageTag.MELEE) && !tags.contains(DamageTag.RANGED);
@@ -1531,11 +1542,6 @@ public abstract class Char extends Actor {
 			return;
 		}
 
-		// Keep the delivery tags from the attack itself.  Floor-specific damage
-		// transformations may change the effective damage type, but they should
-		// not turn a physical Vorpal hit into a magical one.
-		DamageTag[] originalDamageTags = damageTags;
-		damageTags = effectiveDamageTags(damageTags);
 		EnumSet<DamageTag> tags = DamageTag.of(damageTags);
 		boolean unavoidable = tags.contains(DamageTag.UNAVOIDABLE);
 		Class<?> srcClass = sourceClass(src);
@@ -1640,15 +1646,20 @@ public abstract class Char extends Actor {
 				? ((Char) src).buff(Vorpal.VorpalTracker.class) : null;
 		int vorpalDamage = -1;
 		if (vorpal != null
-				&& vorpal.matches((Char) src, this, originalDamageTags)) {
+				&& vorpal.matches((Char) src, this, damageTags)) {
 			vorpal.detach();
 			vorpalDamage = Math.round(damage);
 		}
 
-		if (!unavoidable && !tags.contains(DamageTag.CURSED_FIRE_RESOLVED) && isImmune( srcClass )) {
+		if (!unavoidable && isMagicDamageBlocked(tags)) {
+			damage = 0;
+		} else if (!unavoidable && !tags.contains(DamageTag.CURSED_FIRE_RESOLVED) && isImmuneToDamage(srcClass, tags)) {
 			damage = 0;
 		} else if (!unavoidable && !tags.contains(DamageTag.CURSED_FIRE_RESOLVED)) {
 			damage *= resist( srcClass );
+			if (tags.contains(DamageTag.MAGICAL) && !RingOfElements.resists(srcClass)) {
+				damage *= RingOfElements.resist(this, srcClass, true);
+			}
 		}
 		dmg = Math.round(damage);
 
@@ -2037,6 +2048,43 @@ public abstract class Char extends Actor {
 		return false;
 	}
 
+	private boolean isMagicDamageBlocked(EnumSet<DamageTag> tags) {
+		return tags.contains(DamageTag.MAGICAL)
+				&& (buff(ChampionEnemy.AntiMagic.class) != null || buff(MagicImmune.class) != null);
+	}
+
+	private boolean isImmuneToDamage(Class effect, EnumSet<DamageTag> tags) {
+		boolean physicalOnly = tags.contains(DamageTag.PHYSICAL) && !tags.contains(DamageTag.MAGICAL);
+		return isImmune(effect, !physicalOnly);
+	}
+
+	/**
+	 * Applies the source-side resistance portion of a hit for damage overrides
+	 * that convert the hit into another effect instead of calling super.damage.
+	 * The explicit magic tag is still authoritative, while status duration
+	 * callers continue to use resist(Class) directly.
+	 */
+	protected int damageAfterSourceResistance(int damage, Object source, DamageTag... damageTags) {
+		if (damage <= 0) return Math.max(0, damage);
+
+		EnumSet<DamageTag> tags = DamageTag.of(damageTags);
+		if (tags.contains(DamageTag.UNAVOIDABLE)) return damage;
+		if (isMagicDamageBlocked(tags)) return 0;
+
+		Class<?> sourceType = sourceClass(source);
+		if (!tags.contains(DamageTag.CURSED_FIRE_RESOLVED)
+				&& isImmuneToDamage(sourceType, tags)) {
+			return 0;
+		}
+		if (tags.contains(DamageTag.CURSED_FIRE_RESOLVED)) return damage;
+
+		float adjusted = damage * resist(sourceType);
+		if (tags.contains(DamageTag.MAGICAL) && !RingOfElements.resists(sourceType)) {
+			adjusted *= RingOfElements.resist(this, sourceType, true);
+		}
+		return Math.max(0, Math.round(adjusted));
+	}
+
 	public synchronized boolean add( Buff buff ) {
 		if (this instanceof Hero && buff(ImmortalShieldAffecter.Purification.class) != null
 				&& !(buff instanceof ImmortalShieldAffecter.Purification)
@@ -2231,11 +2279,19 @@ public abstract class Char extends Actor {
 	protected final HashSet<Class> immunities = new HashSet<>();
 	
 	public boolean isImmune(Class effect ){
+		return isImmune(effect, true);
+	}
+
+	private boolean isImmune(Class effect, boolean includeMagicImmunities){
 		HashSet<Class> immunes = new HashSet<>(immunities);
 		for (Property p : properties()){
 			immunes.addAll(p.immunities());
 		}
 		for (Buff b : buffs()){
+			if (!includeMagicImmunities
+					&& (b instanceof ChampionEnemy.AntiMagic || b instanceof MagicImmune)) {
+				continue;
+			}
 			immunes.addAll(b.immunities());
 		}
 		if (glyphLevel(Brimstone.class) >= 0){

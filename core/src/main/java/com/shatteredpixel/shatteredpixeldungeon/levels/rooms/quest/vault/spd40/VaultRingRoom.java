@@ -41,7 +41,7 @@ public class VaultRingRoom extends VaultRoom {
 			door.set( Door.Type.REGULAR );
 		}
 
-		Mob enemy = level.createMob();
+		Mob enemy = createMob(level);
 
 		int[] wanderPositions;
 		if (Random.Int(2) == 0) {

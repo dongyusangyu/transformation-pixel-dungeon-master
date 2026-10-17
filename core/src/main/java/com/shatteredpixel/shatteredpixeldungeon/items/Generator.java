@@ -938,6 +938,43 @@ public class Generator {
 		}
 	}
 
+	/**
+	 * Returns the current deterministic deck order without changing the live deck.
+	 * This is used by the seed finder before floor generation starts.
+	 */
+	public static ArrayList<String> seededGenerationOrder(Category cat, int count) {
+		ArrayList<String> result = new ArrayList<>();
+		if (cat == null || count <= 0 || cat.defaultProbs == null || cat.seed == null || cat.classes == null) {
+			return result;
+		}
+		float[] remaining = cat.probs == null ? cat.defaultProbs.clone() : cat.probs.clone();
+		Random.pushGenerator(cat.seed);
+		try {
+			for (int i = 0; i < cat.dropped; i++) Random.Long();
+			for (int i = 0; i < count; i++) {
+				float[] available = remaining.clone();
+				if (cat == Category.ARTIFACT) {
+					for (int j = 0; j < cat.classes.length; j++) {
+						if (claimedArtifacts.contains(cat.classes[j])) available[j] = 0;
+					}
+				}
+				int selected = Random.chances(effectiveProbs(available));
+				if (selected < 0) {
+					if (cat == Category.ARTIFACT) break;
+					remaining = cat.defaultProbs.clone();
+					selected = Random.chances(effectiveProbs(remaining));
+				}
+				if (selected < 0 || selected >= cat.classes.length) break;
+				remaining[selected]--;
+				Item item = (Item) Reflection.newInstance(cat.classes[selected]);
+				result.add(item.trueName());
+			}
+		} finally {
+			Random.popGenerator();
+		}
+		return result;
+	}
+
 	public static Item randomUsingDefaults(){
 		return randomUsingDefaults(Random.chances( effectiveProbs(defaultCatProbs) ));
 	}

@@ -48,6 +48,13 @@ final class ElementalResistance {
 	}
 
 	static boolean resists(Class effect) {
+		return resists(effect, false);
+	}
+
+	static boolean resists(Class effect, boolean magical) {
+		if (magical) {
+			return true;
+		}
 		for (Class resistedEffect : RESISTS) {
 			if (resistedEffect.isAssignableFrom(effect)) {
 				return true;
@@ -57,12 +64,22 @@ final class ElementalResistance {
 	}
 
 	static float magicFeatherMultiplier(Class effect, int featherLevel) {
-		return resists(effect) ? 1.15f + 0.15f * featherLevel : 1f;
+		return magicFeatherMultiplier(effect, featherLevel, false);
+	}
+
+	static float magicFeatherMultiplier(Class effect, int featherLevel, boolean magical) {
+		return resists(effect, magical) ? 1.075f + 0.075f * featherLevel : 1f;
 	}
 
 	static float resistanceMultiplier(Class effect, float originalMonsterMultiplier,
 									  float magicFeatherMultiplier, int ringBonus) {
-		if (resists(effect)) {
+		return resistanceMultiplier(effect, false, originalMonsterMultiplier,
+				magicFeatherMultiplier, ringBonus);
+	}
+
+	static float resistanceMultiplier(Class effect, boolean magical, float originalMonsterMultiplier,
+									  float magicFeatherMultiplier, int ringBonus) {
+		if (resists(effect, magical)) {
 			return originalMonsterMultiplier * magicFeatherMultiplier
 					* (float)Math.pow(0.825, ringBonus);
 		}

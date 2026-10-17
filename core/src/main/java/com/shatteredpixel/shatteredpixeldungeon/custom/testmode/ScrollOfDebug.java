@@ -88,11 +88,12 @@ public class ScrollOfDebug extends TestItem {
         CHANGES(null, "", "Gives a history of changes to Scroll of Debug."),
         // generation commands.
         GIVE(Item.class,
-                "<item> [+<level>] [x<quantity>] [-f|--force] [<method> [<args..>] ]",
+                "<item> [+<level>] [x<quantity>] [-f|--force] [identify|--identify] [<method> [<args..>] ]",
                 "Creates and puts into your inventory the generated item",
                 "Any method specified will be called prior to collection.",
                 "Specifying _level_ will set the level of the item to the indicated amount using Item#level. This is the method called when restoring items from a save file. If it's not giving you want you want, please try passing \"upgrade\" <level> as your method.",
-                "_--force_ (or _-f_ for short) will disable all on-pickup logic (specifically Item#doPickUp) that may be affecting how the item gets collected into your inventory."),
+                "_--force_ (or _-f_ for short) will disable all on-pickup logic (specifically Item#doPickUp) that may be affecting how the item gets collected into your inventory.",
+                "Generated items keep their natural identification state by default. Use _identify_ or _--identify_ to identify the item before collection."),
         SPAWN(Mob.class,
                 "<mob> [x<quantity>|(-p|--place)] [<method>]",
                 "Creates the indicated mob and places them on the depth.",
@@ -694,11 +695,26 @@ public class ScrollOfDebug extends TestItem {
                     });
                     return false; // game selectors do not stack well
                 case GIVE: Item item = (Item)o;
-                    item.identify();
                     // todo add enchants/glyphs for weapons/armor?
                     // process modifiers left to right (so later ones have higher precedence)
                     boolean collect = false;
-                    for(int i=2; i < input.length; i++) {
+                    boolean identify = false;
+                    int methodIndex = input.length;
+                    for (int i = 2; i < input.length; i++) {
+                        if (isGiveIdentificationOption(input[i])) {
+                            identify = true;
+                        } else if (input[i].startsWith("--force") || input[i].equalsIgnoreCase("-f")
+                                || input[i].matches("[\\-x+]\\d+")) {
+                            continue;
+                        } else {
+                            methodIndex = i;
+                            break;
+                        }
+                    }
+                    if (identify) {
+                        item.identify();
+                    }
+                    for(int i=2; i < methodIndex; i++) {
                         if(input[i].startsWith("--force") || input[i].equalsIgnoreCase("-f")) {
                             collect = true;
                         }
@@ -713,13 +729,10 @@ public class ScrollOfDebug extends TestItem {
                                     break;
                             }
                         }
-                        else {
-                            if(!executeMethod(item,input,i)) {
-                                GLog.w(Messages.get(this, "unrecognized_option", input[i]));
-                                return interpret("help", input[0]);
-                            }
-                            break;
-                        }
+                    }
+                    if (methodIndex < input.length && !executeMethod(item,input,methodIndex)) {
+                        GLog.w(Messages.get(this, "unrecognized_option", input[methodIndex]));
+                        return interpret("help", input[0]);
                     }
                     Item toPickUp = collect ? new Item() {
                         // create wrapper item that simulates doPickUp while actually just calling collect.
@@ -985,6 +998,10 @@ public class ScrollOfDebug extends TestItem {
             return true;
         } catch(Exception e) {/*not a valid match*/}
         return false;
+    }
+
+    static boolean isGiveIdentificationOption(String option) {
+        return option.equalsIgnoreCase("identify") || option.equalsIgnoreCase("--identify");
     }
     // shortcut methods that interpret input to get the arguments needed
     <T> boolean executeMethod(T obj, Class<? super T> cls, String[] input, int startIndex) {

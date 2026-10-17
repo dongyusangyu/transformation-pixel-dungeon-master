@@ -39,6 +39,14 @@ public class Light extends FlavourBuff {
 
 	public static final float DURATION	= 250f;
 	public static final int DISTANCE	= 6;
+
+	// Apply at grant sites, not attachTo: restoring a saved buff must not add time.
+	public static float durationWithTalentBonus(Char target, float duration) {
+		if (target instanceof Hero && duration > 0) {
+			duration += 10f * ((Hero) target).pointsInTalent(Talent.ANGEL_STANCE);
+		}
+		return duration;
+	}
 	
 	@Override
 	public boolean attachTo( Char target ) {

@@ -47,7 +47,6 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ImpSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
-import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndError;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
@@ -343,7 +342,7 @@ public class EscapeCrystal extends Item {
 				Item item = testToolQuickslots[slot];
 				if (item != null && hero.belongings.contains(item)) Dungeon.quickslot.setSlot(slot, item);
 			}
-			QuickSlotButton.reset();
+			updateQuickslot();
 			Dungeon.gold = Dungeon.energy = 0;
 		} catch (RuntimeException exception) {
 			restoreHeroBelongings(hero, null);
@@ -363,7 +362,7 @@ public class EscapeCrystal extends Item {
 		Bundle quickslots = snapshot.getBundle(QUICKSLOTS);
 		Dungeon.quickslot.restoreRankingSnapshot(quickslots, hero.belongings);
 		Dungeon.quickslot.restorePlaceholders(quickslots);
-		QuickSlotButton.reset();
+		updateQuickslot();
 		Dungeon.gold = snapshot.getInt(GOLD);
 		Dungeon.energy = snapshot.getInt(ENERGY);
 		for (com.watabou.utils.Bundlable value : snapshot.getCollection("class_resources")) {

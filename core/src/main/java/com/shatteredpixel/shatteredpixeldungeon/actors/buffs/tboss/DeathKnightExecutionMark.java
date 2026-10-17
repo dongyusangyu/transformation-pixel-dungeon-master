@@ -72,9 +72,9 @@ public class DeathKnightExecutionMark extends Buff {
         BuffIndicator.refreshBoss();
     }
 
-    @Override public int icon() { return BuffIndicator.MARK; }
+    @Override public int icon() { return BuffIndicator.CORRUPT; }
 
-    @Override public void tintIcon(Image icon) { icon.hardlight(0xB83B4B); }
+    @Override public void tintIcon(Image icon) { icon.hardlight(0.502f, 0.051f, 0.051f); }
 
     @Override public String iconTextDisplay() { return Integer.toString(displayedStacks); }
 

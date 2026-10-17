@@ -118,6 +118,18 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
         fastCooldown = bundle.getInt(FAST);
     }
 
+    @Override
+    public void move(int step, boolean travelling) {
+        int oldPos = pos;
+        super.move(step, travelling);
+        if (pos != oldPos && hero != null && (this instanceof ScoutDrone
+                || (Dungeon.droneVison && hero.subClass.is(HeroSubClass.AU400)
+                && hero.hasTalent(Talent.HELLO_WORLD)))) {
+            Dungeon.observe();
+            GameScene.updateFog();
+        }
+    }
+
     public static class ScoutDrone extends AuxiliaryDrone {
         {
             spriteClass = DronesSprite.ScoutDroneSprite.class;
@@ -126,12 +138,14 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
             defenseSkill=5;
             flying = true;
             properties.add(Property.INORGANIC);
-            if (Dungeon.hero != null) {
-                int lvl = InstructionTool.Drone.getTool();
-                viewDistance = 3+lvl/3;
-            } else {
-                viewDistance = 3;
-            }
+            updateVisionDistance();
+        }
+
+        public void updateVisionDistance() {
+            int lvl = Dungeon.hero == null ? 0 : InstructionTool.Drone.getTool();
+            int talentBonus = hero == null ? 0 : Math.min(3, Math.max(0,
+                    hero.pointsInTalent(Talent.HELLO_WORLD)));
+            viewDistance = 3 + lvl / 3 + talentBonus;
         }
         public ScoutDrone(){
             super();
@@ -148,6 +162,7 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
 
         @Override
         protected boolean act() {
+            updateVisionDistance();
             boolean result = super.act();
             if(result){
                 for (Mob mob : Dungeon.level.mobs.toArray( new Mob[0] )) {

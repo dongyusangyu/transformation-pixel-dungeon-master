@@ -44,6 +44,7 @@ import com.watabou.utils.Random;
 import java.util.ArrayList;
 
 public class Blade_Star extends TargetedClericSpell {
+	@Override protected boolean isAttackSpell() { return true; }
 
     public static final Blade_Star INSTANCE = new Blade_Star();
 

@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Sample;
 
 public class Purifying_Evil extends TargetedClericSpell{
+	@Override protected boolean isAttackSpell() { return true; }
     public static final Purifying_Evil INSTANCE = new Purifying_Evil();
 
     @Override

@@ -423,6 +423,7 @@ public class SpiritBow extends Weapon {
 			Char enemy = Actor.findChar( cell );
 			if (enemy == null || enemy == curUser) {
 				parent = null;
+				Talent.onRangedAttackLanded(curUser, cell, this);
 				Splash.at( cell, 0xCC99FFFF, 1 );
 			} else {
 				if (!curUser.shoot( enemy, this )) {

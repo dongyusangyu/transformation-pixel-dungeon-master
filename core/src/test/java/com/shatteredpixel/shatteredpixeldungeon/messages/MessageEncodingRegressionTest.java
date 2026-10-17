@@ -1,11 +1,15 @@
 package com.shatteredpixel.shatteredpixeldungeon.messages;
 
-import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.TowerPlagueAndIllusionRegressionTest;
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Preferences;
+import com.badlogic.gdx.files.FileHandle;
+import com.watabou.utils.GameSettings;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
 import java.nio.ByteBuffer;
+import java.lang.reflect.Proxy;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -24,15 +28,32 @@ public class MessageEncodingRegressionTest {
     private static final Pattern UNICODE_ESCAPE = Pattern.compile(
             Pattern.quote(Character.toString((char) 92) + "u") + "[0-9a-fA-F]{4}");
     private static Languages previousLanguage;
+    private static com.badlogic.gdx.Files previousFiles;
 
     @BeforeClass public static void resources() {
-        TowerPlagueAndIllusionRegressionTest.initializeHeadlessGameResources();
+        previousFiles = Gdx.files;
+        Gdx.files = (com.badlogic.gdx.Files) Proxy.newProxyInstance(
+                com.badlogic.gdx.Files.class.getClassLoader(), new Class[]{com.badlogic.gdx.Files.class},
+                (proxy, method, args) -> args != null && args.length > 0 && args[0] instanceof String
+                        ? new FileHandle(Paths.get("src/main/assets", (String) args[0]).toFile()) : null);
+        Preferences preferences = (Preferences) Proxy.newProxyInstance(
+                Preferences.class.getClassLoader(), new Class[]{Preferences.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("contains")) return false;
+                    if (method.getName().startsWith("get") && args != null && args.length > 1) {
+                        return args[1];
+                    }
+                    return null;
+                });
+        GameSettings.set(preferences);
         previousLanguage = Messages.lang();
         Messages.setup(Languages.CHI_SMPL);
     }
 
     @AfterClass public static void restoreLanguage() {
         Messages.setup(previousLanguage);
+        Gdx.files = previousFiles;
+        GameSettings.set(null);
     }
 
     @Test public void allMessageFilesAreStrictUtf8() throws Exception {

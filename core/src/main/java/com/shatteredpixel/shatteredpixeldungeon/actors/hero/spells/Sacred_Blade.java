@@ -37,6 +37,7 @@ import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
 
 public class Sacred_Blade extends TargetedClericSpell {
+	@Override protected boolean isAttackSpell() { return true; }
 
     public static Sacred_Blade INSTANCE = new Sacred_Blade();
 

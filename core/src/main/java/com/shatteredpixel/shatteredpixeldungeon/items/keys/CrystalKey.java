@@ -22,6 +22,10 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.keys;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 
 public class CrystalKey extends Key {
@@ -37,6 +41,15 @@ public class CrystalKey extends Key {
 	public CrystalKey( int depth ) {
 		super();
 		this.depth = depth;
+	}
+
+	@Override
+	public boolean doPickUp(Hero hero, int pos) {
+		if (hero.hasTalent(Talent.WANT_ALL)
+				&& depth == Dungeon.depth && branch == Dungeon.branch) {
+			Buff.affect(hero, SkeletonKey.KeyReplacementTracker.class).setupCrystalKeysForDepth();
+		}
+		return super.doPickUp(hero, pos);
 	}
 	
 }

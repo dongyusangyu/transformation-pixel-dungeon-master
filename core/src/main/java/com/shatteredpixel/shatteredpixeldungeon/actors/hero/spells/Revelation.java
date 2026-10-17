@@ -65,6 +65,24 @@ public class Revelation  extends ClericSpell {
 
         public static float DURATION = 5f;
 
+        private float displayDuration = DURATION;
+
+        public void setDisplayDuration(float duration) {
+            displayDuration = Math.max(displayDuration, duration);
+        }
+
+        @Override
+        public void storeInBundle(com.watabou.utils.Bundle bundle) {
+            super.storeInBundle(bundle);
+            bundle.put("display_duration", displayDuration);
+        }
+
+        @Override
+        public void restoreFromBundle(com.watabou.utils.Bundle bundle) {
+            super.restoreFromBundle(bundle);
+            displayDuration = Math.max(DURATION, bundle.getFloat("display_duration"));
+        }
+
         private Emitter particles;
 
         {
@@ -96,7 +114,7 @@ public class Revelation  extends ClericSpell {
 
         @Override
         public float iconFadePercent() {
-            return Math.max(0, (DURATION - visualcooldown()) / DURATION);
+            return Math.max(0, (displayDuration - visualcooldown()) / displayDuration);
         }
 
     }

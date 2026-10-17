@@ -37,6 +37,7 @@ public class GreaterHaste extends Buff {
 	}
 
 	private int left;
+	private int displayDuration = 1;
 
 	@Override
 	public boolean act() {
@@ -56,10 +57,12 @@ public class GreaterHaste extends Buff {
 
 	public void set(int time){
 		left = BronzeWatch.adjustDuration(target, time);
+		displayDuration = Math.max(1, left);
 	}
 
 	public void extend( float duration ) {
 		left += Math.round(BronzeWatch.adjustDuration(target, duration));
+		displayDuration = Math.max(displayDuration, left);
 	}
 
 	@Override
@@ -74,9 +77,7 @@ public class GreaterHaste extends Buff {
 
 	@Override
 	public float iconFadePercent() {
-		//currently tied to the lethal haste talent, as that's the only source
-		float duration = 1 + 2*Dungeon.hero.pointsInTalent(Talent.LETHAL_HASTE);
-		return Math.max(0, (duration - left) / duration);
+		return Math.max(0, (displayDuration - left) / (float) displayDuration);
 	}
 
 	@Override
@@ -95,12 +96,15 @@ public class GreaterHaste extends Buff {
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle( bundle );
 		bundle.put( LEFT, left );
+		bundle.put("display_duration", displayDuration);
 	}
 
 	@Override
 	public void restoreFromBundle( Bundle bundle ) {
 		super.restoreFromBundle(bundle);
 		left = bundle.getInt( LEFT );
+		displayDuration = Math.max(1, bundle.contains("display_duration")
+				? bundle.getInt("display_duration") : left);
 	}
 
 }

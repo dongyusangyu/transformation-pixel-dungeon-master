@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrapMechanism;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -253,6 +254,18 @@ public abstract class RegularPainter extends Painter {
 		if (l.feeling == Level.Feeling.SECRETS){
 			//pull the value of extra secret doors toward 50% on secrets level feel
 			hiddenDoorChance = (0.5f + hiddenDoorChance)/2f;
+		}
+
+		//门都没有只调整普通门转为隐藏门的概率；不要额外消耗随机数，
+		//也不要影响后续的房间连通性校验。
+		if (Dungeon.hero != null) {
+			int noDoorPoints = Dungeon.hero.pointsNegative(Talent.NO_DOOR);
+			if (noDoorPoints == 2) {
+				hiddenDoorChance *= 2f;
+			} else if (noDoorPoints == 1) {
+				hiddenDoorChance *= 1.5f;
+			}
+			hiddenDoorChance = Math.min(1f, hiddenDoorChance);
 		}
 		return hiddenDoorChance;
 	}
@@ -508,8 +521,8 @@ public abstract class RegularPainter extends Painter {
 		//no more than one trap every 5 valid tiles.
 		nTraps = Math.min(nTraps, validCells.size()/5);
 
-		//for traps that want to avoid being in hallways
-		ArrayList<Integer> validNonHallways = new ArrayList<>();
+		//For traps that need open space rather than an enclosed corridor.
+		ArrayList<Integer> validOpenSpace = new ArrayList<>();
 
 		//temporarily use the passable array for the next step
 		for (int i = 0; i < l.length(); i++){
@@ -519,7 +532,7 @@ public abstract class RegularPainter extends Painter {
 		for (int i : validCells){
 			if ((l.passable[i+PathFinder.CIRCLE4[0]] || l.passable[i+PathFinder.CIRCLE4[2]])
 					&& (l.passable[i+PathFinder.CIRCLE4[1]] || l.passable[i+PathFinder.CIRCLE4[3]])){
-				validNonHallways.add(i);
+				validOpenSpace.add(i);
 			}
 		}
 
@@ -535,14 +548,19 @@ public abstract class RegularPainter extends Painter {
 			Trap trap = Reflection.newInstance(trapClasses[Random.chances( trapChances )]);
 
 			Integer trapPos;
-			if (trap.avoidsHallways && !validNonHallways.isEmpty()){
-				trapPos = Random.element(validNonHallways);
+			if (trap.avoidsClosedSpaces && !validOpenSpace.isEmpty()){
+				trapPos = Random.element(validOpenSpace);
 			} else {
 				trapPos = Random.element(validCells);
 			}
 			//removes the integer object, not at the index
 			validCells.remove(trapPos);
-			validNonHallways.remove(trapPos);
+			validOpenSpace.remove(trapPos);
+			if (trap.avoidsClosedSpaces) {
+				for (int j = 0; j < PathFinder.CIRCLE4.length; j++) {
+					validOpenSpace.remove((Integer) (trapPos + PathFinder.CIRCLE4[j]));
+				}
+			}
 
 			revealInc += revealedChance;
 			boolean revealRandomDistortionTrap = randomModeRevealsDistortionTrap(trap);

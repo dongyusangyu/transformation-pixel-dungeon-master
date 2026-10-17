@@ -67,6 +67,7 @@ import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 
 public class ShopRoom extends SpecialRoom {
 
@@ -392,7 +393,7 @@ public class ShopRoom extends SpecialRoom {
 	protected static Bag ChooseBag(Belongings pack){
 
 		//generate a hashmap of all valid bags.
-		HashMap<Bag, Integer> bags = new HashMap<>();
+		HashMap<Bag, Integer> bags = new LinkedHashMap<>();
 		Bag backpack = pack == null ? null : pack.backpack;
 		if (shouldOfferBag(backpack, VelvetPouch.class, Dungeon.LimitedDrops.VELVET_POUCH)) {
 			bags.put(new VelvetPouch(), 1);

@@ -57,7 +57,7 @@ public class GrimTrap extends Trap {
 		shape = LARGE_DOT;
 		
 		canBeHidden = false;
-		avoidsHallways = true;
+		avoidsClosedSpaces = true;
 	}
 
 	@Override
@@ -72,7 +72,8 @@ public class GrimTrap extends Trap {
 
 			@Override
 			protected boolean act() {
-				Actor.remove(this);
+				// Keep the scheduler paused until the visible missile calls next().
+				Actor.removeButKeepCurrent(this);
 				Char target = Actor.findChar(pos);
 
 				//find the closest char that can be aimed at

@@ -37,8 +37,8 @@ public class DictSpriteSheet {
             case VAULT_FROST: return new Image(new com.shatteredpixel.shatteredpixeldungeon.sprites.ElementalSprite.Frost());
             case VAULT_SHOCK: return new Image(new com.shatteredpixel.shatteredpixeldungeon.sprites.ElementalSprite.Shock());
             case VAULT_BOSS: return new Image(Assets.Sprites.VAULT_BOSS_ELEMENTAL, 0, 0, 31, 30);
-            case VAULT_SENTRY: return new Image(Assets.Sprites.SENTRY, 0, 0, 8, 15);
-            case VAULT_LASER: return new Image(Assets.Sprites.SENTRY, 8, 0, 8, 15);
+            case VAULT_SENTRY: return new Image(Assets.Sprites.SENTRY, 8, 0, 8, 15);
+            case VAULT_LASER: return new Image(Assets.Sprites.SENTRY, 16, 0, 8, 15);
             case VAULT_MIRROR: return new Image(Assets.Sprites.VAULT_MIRROR, 0, 0, 16, 23);
 
             case AREA_SEWER:
@@ -166,9 +166,9 @@ public class DictSpriteSheet {
             case EYE:
                 return new Image(Assets.Sprites.EYE, 0, 0, 16, 18);
             case SCORPIO:
-                return new Image(Assets.Sprites.SCORPIO, 0, 0, 18, 17);
+                return new Image(Assets.Sprites.SCORPIO, 0, 0, 17, 17);
             case AICDIC:
-                return new Image(Assets.Sprites.SCORPIO, 0, 17, 18, 17);
+                return new Image(Assets.Sprites.SCORPIO, 0, 17, 17, 17);
             case LARVA:
                 return new Image(Assets.Sprites.LARVA, 36, 0, 12, 8);
             case FIST_1:
@@ -287,6 +287,8 @@ public class DictSpriteSheet {
                 return new Image(Assets.Sprites.DEATH_KNIGHT, 0, 0, 32, 32);
             case TOWER_GENTLEMAN_ELF:
                 return new Image(Assets.Sprites.GENTLEMAN_ELF, 0, 0, 32, 32);
+            case TOWER_ELF_WINECUP:
+                return new Image(Assets.Sprites.ELF_WINE_CUP, 0, 0, 16, 16);
             case TOWER_HUNGER_KNIGHT:
                 return new Image(Assets.Sprites.HUNGER_KNIGHT, 0, 0, 32, 32);
 
@@ -314,6 +316,8 @@ public class DictSpriteSheet {
                 return new Image(Assets.Interfaces.BUFFS_LARGE, 144, 64,16,16);
             case BUFF_REASON:
                 return new BuffIcon(BuffIndicator.REASON, true);
+            case LOCK:
+                return new BuffIcon(BuffIndicator.LOCKED_FLOOR, true);
 
         }
         return new ItemSprite(ItemSpriteSheet.SOMETHING);
@@ -442,6 +446,7 @@ public class DictSpriteSheet {
     public static final int TOWER_HUNGER_KNIGHT             = 924 + 10000;
     public static final int TOWER_SWEEPER                   = 925 + 10000;
     public static final int TOWER_SWEEPER_TYRANT            = 926 + 10000;
+    public static final int TOWER_ELF_WINECUP             = 927 + 10000;
 
     public static final int SAD_GHOST       = 800 + 10000;
     public static final int WAND_MAKER      = 801 + 10000;
@@ -481,6 +486,7 @@ public class DictSpriteSheet {
     public static final int VAULT_SENTRY = 16011;
     public static final int VAULT_LASER = 16012;
     public static final int VAULT_MIRROR = 16013;
+    public static final int LOCK = 16014;
 
     public static final int RANDOM_MODE   = -1;
 }

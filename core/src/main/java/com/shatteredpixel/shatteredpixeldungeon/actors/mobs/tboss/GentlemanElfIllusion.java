@@ -34,7 +34,10 @@ public class GentlemanElfIllusion extends Mob {
 	@Override public int damageRoll() { return Random.NormalIntRange(15, 25); }
 	@Override public int drRoll() { return Random.NormalIntRange(0, 20); }
 	@Override public float speed() {
-		return Dungeon.hero != null && Dungeon.hero.isAlive() ? Math.max(0.1f, Dungeon.hero.speed()) : 1.6f;
+		float speed = Dungeon.hero != null && Dungeon.hero.isAlive()
+				? Math.max(0.1f, Dungeon.hero.speed() / com.shatteredpixel.shatteredpixeldungeon
+						.actors.buffs.SwampEntanglement.movementMultiplier(Dungeon.hero)) : 1.6f;
+		return speed * com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwampEntanglement.movementMultiplier(this);
 	}
 	@Override public float attackDelay() { return 0.5f; }
 	@Override protected int modifyFinalDamage(int damage, Object source, DamageTag... tags) {

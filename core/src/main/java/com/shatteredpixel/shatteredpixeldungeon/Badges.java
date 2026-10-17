@@ -289,6 +289,7 @@ public class Badges {
 		//ALLOY
 		BACK1    					( alloys),
 		BACK2    					( alloys+1),
+        RESEARCHER_6                ( alloys+15, BadgeType.SECRET ),
 
 		CHAMPION_4  				( alloys+5),
         BETTER_TALENT  				( alloys+6),
@@ -300,6 +301,7 @@ public class Badges {
 		PESTILENCE_KNIGHT_CLERIC    ( alloys+12 ),
 		DEATH_KNIGHT_FRIAR          ( alloys+13 ),
 		GENTLEMAN_ELF_FREEMAN       ( alloys+14 ),
+
 
         ;
 
@@ -862,6 +864,29 @@ public class Badges {
 	}
 
 	//several badges all tie into catalog completion
+	static List<Badge> researcherBadgesForProgress(int totalSeen, int totalThings) {
+		List<Badge> badges = new ArrayList<>();
+		if (totalSeen >= 40) {
+			badges.add(Badge.RESEARCHER_1);
+		}
+		if (totalSeen >= 80) {
+			badges.add(Badge.RESEARCHER_2);
+		}
+		if (totalSeen >= 160) {
+			badges.add(Badge.RESEARCHER_3);
+		}
+		if (totalSeen >= 320) {
+			badges.add(Badge.RESEARCHER_4);
+		}
+		if (totalSeen >= 640) {
+			badges.add(Badge.RESEARCHER_5);
+		}
+		if (totalThings > 0 && totalSeen == totalThings) {
+			badges.add(Badge.RESEARCHER_6);
+		}
+		return badges;
+	}
+
 	public static void validateCatalogBadges(){
 
 		int totalSeen = 0;
@@ -887,27 +912,13 @@ public class Badges {
 		}
 
 		//overall unlock badges
-		Badge badge = null;
-		if (totalSeen >= 40) {
-			badge = Badge.RESEARCHER_1;
+		List<Badge> researcherBadges = researcherBadgesForProgress(totalSeen, totalThings);
+		for (int i = 0; i < researcherBadges.size() - 1; i++) {
+			unlock(researcherBadges.get(i));
 		}
-		if (totalSeen >= 80) {
-			unlock(badge);
-			badge = Badge.RESEARCHER_2;
+		if (!researcherBadges.isEmpty()) {
+			displayBadge(researcherBadges.get(researcherBadges.size() - 1));
 		}
-		if (totalSeen >= 160) {
-			unlock(badge);
-			badge = Badge.RESEARCHER_3;
-		}
-		if (totalSeen >= 320) {
-			unlock(badge);
-			badge = Badge.RESEARCHER_4;
-		}
-		if (totalSeen == totalThings) {
-			unlock(badge);
-			badge = Badge.RESEARCHER_5;
-		}
-		displayBadge( badge );
 
 		//specific task badges
 
@@ -1573,7 +1584,7 @@ public class Badges {
 				{Badge.FOOD_EATEN_1, Badge.FOOD_EATEN_2, Badge.FOOD_EATEN_3, Badge.FOOD_EATEN_4, Badge.FOOD_EATEN_5},
 				{Badge.ITEMS_CRAFTED_1, Badge.ITEMS_CRAFTED_2, Badge.ITEMS_CRAFTED_3, Badge.ITEMS_CRAFTED_4, Badge.ITEMS_CRAFTED_5},
 				{Badge.BOSS_SLAIN_1, Badge.BOSS_SLAIN_2, Badge.BOSS_SLAIN_3, Badge.BOSS_SLAIN_4},
-				{Badge.RESEARCHER_1, Badge.RESEARCHER_2, Badge.RESEARCHER_3, Badge.RESEARCHER_4, Badge.RESEARCHER_5},
+				{Badge.RESEARCHER_1, Badge.RESEARCHER_2, Badge.RESEARCHER_3, Badge.RESEARCHER_4, Badge.RESEARCHER_5, Badge.RESEARCHER_6},
 				{Badge.HIGH_SCORE_1, Badge.HIGH_SCORE_2, Badge.HIGH_SCORE_3, Badge.HIGH_SCORE_4, Badge.HIGH_SCORE_5},
 				{Badge.GAMES_PLAYED_1, Badge.GAMES_PLAYED_2, Badge.GAMES_PLAYED_3, Badge.GAMES_PLAYED_4, Badge.GAMES_PLAYED_5},
 				{Badge.CHAMPION_1, Badge.CHAMPION_2, Badge.CHAMPION_3},

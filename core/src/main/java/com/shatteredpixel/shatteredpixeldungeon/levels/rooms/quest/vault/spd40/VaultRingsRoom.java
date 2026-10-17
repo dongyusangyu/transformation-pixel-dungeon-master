@@ -48,14 +48,7 @@ public class VaultRingsRoom extends VaultRoom {
 			door.set( Door.Type.REGULAR );
 		}
 
-		Mob enemy;
-		ArrayList<Class<?extends Mob>> toReturn = new ArrayList<>();
-		do {
-			enemy = level.createMob();
-			if (Char.hasProp(enemy, Char.Property.LARGE)){
-				toReturn.add(enemy.getClass());
-			}
-		} while (Char.hasProp(enemy, Char.Property.LARGE));
+		Mob enemy = createMob(level, true);
 		do {
 			enemy.pos = level.pointToCell(random(1));
 		} while (level.map[enemy.pos] == Terrain.WALL);
@@ -75,10 +68,6 @@ public class VaultRingsRoom extends VaultRoom {
 		};
 		Random.shuffle(wanderPositions);
 		enemy.setupStealthGameplayWanderPositions(wanderPositions, 0);
-
-		for (Class<?extends Mob> cls : toReturn){
-			((VaultLevel) level).returnMob(cls);
-		}
 
 	}
 

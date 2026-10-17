@@ -558,7 +558,7 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 	@Override
 	public void aggro(Char ch) {
 		if (ch != null && ch.alignment != alignment || !(ch instanceof Larva || ch instanceof YogRipper || ch instanceof YogEye || ch instanceof YogScorpio)) {
-			for (Mob mob : (Iterable<Mob>) Dungeon.level.mobs.clone()) {
+			for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
 				if (mob != ch && Dungeon.level.distance(pos, mob.pos) <= 4 && mob.alignment == alignment &&
 						(mob instanceof Larva || mob instanceof YogRipper || mob instanceof YogEye || mob instanceof YogScorpio)) {
 					mob.aggro(ch);
@@ -567,13 +567,12 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 		}
 	}
 
-	@SuppressWarnings("unchecked")
 	@Override
 	public void die( Object cause ) {
         Badges.validateBossSlain(Badges.BossIdentity.YOG_DZEWA);
 
 		Bestiary.skipCountingEncounters = true;
-		for (Mob mob : (Iterable<Mob>)Dungeon.level.mobs.clone()) {
+		for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
 			if (mob instanceof Larva || mob instanceof YogRipper || mob instanceof YogEye || mob instanceof YogScorpio) {
 				mob.die( cause );
 			}

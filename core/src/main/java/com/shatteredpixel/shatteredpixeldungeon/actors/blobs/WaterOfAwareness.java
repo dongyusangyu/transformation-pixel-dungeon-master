@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Identification;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes.Landmark;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -110,6 +111,9 @@ public class WaterOfAwareness extends WellWater {
 			return null;
 		} else {
 			item.identify();
+			if (item instanceof MissileWeapon) {
+				MissileWeapon.identifyMatchingBackpackSet((MissileWeapon) item);
+			}
 			Badges.validateItemLevelAquired( item );
 			GLog.p(Messages.get(ScrollOfIdentify.class, "it_is"), item.title());
 			

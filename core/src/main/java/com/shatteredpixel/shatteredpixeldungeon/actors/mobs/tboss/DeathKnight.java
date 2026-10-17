@@ -192,7 +192,8 @@ public class DeathKnight extends TowerBoss {
     @Override
     public float speed() {
         float phaseSpeed = phase == Phase.DEATH_DUEL ? 3f : 2f;
-        return Math.max(1f, super.speed() * phaseSpeed);
+        return Math.max(com.shatteredpixel.shatteredpixeldungeon.actors.buffs
+                .SwampEntanglement.movementMultiplier(this), super.speed() * phaseSpeed);
     }
 
     @Override

@@ -433,7 +433,7 @@ public class DivineWoodStaff extends MeleeWeapon implements WeaponSpecialAction 
 
 	public static class WoodPower extends FlavourBuff {
 		public static final int MAX_EXTRA_DISTANCE = 15;
-		public static final float DURATION = 3f;
+		public static final float DURATION = 5f;
 		private static final String EXTRA_DISTANCE = "extra_distance";
 		private static final String INITIAL_DURATION = "initial_duration";
 		private int extraDistance;

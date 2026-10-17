@@ -84,7 +84,14 @@ public abstract class ClericSpell {
 		return HeroIcon.NONE;
 	}
 
+	protected boolean isAttackSpell() {
+		return false;
+	}
+
 	public void onSpellCast(HolyTome tome, Hero hero){
+		if (isAttackSpell()) com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury.onCompletedCast(
+				hero, this instanceof TargetedClericSpell
+						? ((TargetedClericSpell) this).chaosTargetCell : hero.pos);
 		Invisibility.dispel();
 		if (hero.hasTalent(Talent.SATIATED_SPELLS) && hero.buff(Talent.SatiatedSpellsTracker.class) != null){
 			int amount = 1 + 2*hero.pointsInTalent(Talent.SATIATED_SPELLS);

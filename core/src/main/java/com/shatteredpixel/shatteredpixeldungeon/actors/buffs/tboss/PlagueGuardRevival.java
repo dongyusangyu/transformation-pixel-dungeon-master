@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.PlagueGuard;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.TowerBoss;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
+import com.watabou.noosa.Image;
 import com.watabou.utils.Bundle;
 
 /** Encounter-owned countdown for a plague guard's next revival. */
@@ -50,7 +51,9 @@ public class PlagueGuardRevival extends Buff {
         return true;
     }
 
-    @Override public int icon() { return BuffIndicator.RECHARGING; }
+    @Override public int icon() { return BuffIndicator.TIME; }
+
+    @Override public void tintIcon(Image icon) { icon.hardlight(0x587B32); }
 
     @Override
     public String iconTextDisplay() {

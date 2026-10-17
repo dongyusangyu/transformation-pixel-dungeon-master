@@ -41,6 +41,7 @@ import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
 
 public class Judgement extends ClericSpell {
+	@Override protected boolean isAttackSpell() { return true; }
 
 	public static Judgement INSTANCE = new Judgement();
 

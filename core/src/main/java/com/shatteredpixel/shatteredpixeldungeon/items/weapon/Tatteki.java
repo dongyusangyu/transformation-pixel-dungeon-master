@@ -62,6 +62,11 @@ public class Tatteki extends Weapon {
 
     public static final String AC_SHOOT		= "SHOOT";
     public static final String AC_LOAD		= "LOAD";
+
+    static String firingSoundAsset() {
+        return Assets.Sounds.BLAST;
+    }
+
     {
         image = ItemSpriteSheet.TATTEKI;
 
@@ -121,10 +126,14 @@ public class Tatteki extends Weapon {
         public int icon() {
             return BuffIndicator.FIX;
         }
+        /*
         @Override
         public String iconTextDisplay() {
             return Integer.toString(left);
         }
+
+         */
+
         @Override
         public String desc() {
             return Messages.get(this, "desc");
@@ -490,7 +499,7 @@ public class Tatteki extends Weapon {
         }
         @Override
         public void throwSound() {
-            Sample.INSTANCE.play( Assets.Sounds.ATK_BULLET, 1, Random.Float(0.87f, 1.15f) );
+            Sample.INSTANCE.play( Tatteki.firingSoundAsset(), 1, Random.Float(0.87f, 1.15f) );
         }
 
         @Override

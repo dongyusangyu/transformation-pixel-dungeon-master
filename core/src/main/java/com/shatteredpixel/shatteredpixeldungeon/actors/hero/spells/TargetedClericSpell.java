@@ -32,6 +32,7 @@ public abstract class TargetedClericSpell extends ClericSpell {
 
 	private boolean targetSelectionActive;
 	private int targetSelectionToken;
+	protected int chaosTargetCell = -1;
 
 	@Override
 	public void onCast(HolyTome tome, Hero hero ){
@@ -44,7 +45,10 @@ public abstract class TargetedClericSpell extends ClericSpell {
 			public void onSelect(Integer cell) {
 				if (!isCurrentTargetSelection(request)) return;
 				finishTargetSelection(request, cell);
-				if (cell != null) onTargetSelected(tome, hero, cell);
+				if (cell != null) {
+					chaosTargetCell = cell;
+					onTargetSelected(tome, hero, cell);
+				}
 			}
 
 			@Override

@@ -32,7 +32,7 @@ public class Susceptible extends FlavourBuff {
 
     @Override
     public int icon() {
-        return BuffIndicator.VULNERABLE;
+        return BuffIndicator.POISON;
     }
 
     @Override

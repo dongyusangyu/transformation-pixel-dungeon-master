@@ -60,6 +60,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ItemSlot;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollingGridPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollingListPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentButton;
@@ -74,6 +75,7 @@ import com.watabou.noosa.Visual;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.noosa.ui.Component;
 import com.watabou.utils.DeviceCompat;
+import com.watabou.utils.RectF;
 
 import java.text.NumberFormat;
 import java.util.ArrayList;
@@ -89,6 +91,7 @@ public class WndRanking extends WndTabbed {
 	private String gameID;
 	private Rankings.Record record;
 	private boolean fromHeroHall;
+	private StatsTab statsTab;
 
 	public WndRanking( final Rankings.Record rec ) {
 		this(rec, false);
@@ -133,6 +136,7 @@ public class WndRanking extends WndTabbed {
 	}
 
 	private void createControls() {
+		statsTab = new StatsTab();
 
 		if (Dungeon.hero != null) {
 			Icons[] icons =
@@ -148,7 +152,7 @@ public class WndRanking extends WndTabbed {
 
 			 */
 			Group[] pages =
-					{new StatsTab(), new TalentsTab(), new ItemsTab(), new BadgesTab(), new ChallengesTab()};
+					{statsTab, new TalentsTab(), new ItemsTab(), new BadgesTab(), new ChallengesTab()};
 
 			for (int i = 0; i < pages.length; i++) {
 
@@ -167,9 +171,26 @@ public class WndRanking extends WndTabbed {
 
 			select(0);
 		} else {
-			StatsTab tab = new StatsTab();
-			add(tab);
+			add(statsTab);
 
+		}
+	}
+
+	@Override
+	public void offset(int xOffset, int yOffset) {
+		super.offset(xOffset, yOffset);
+		refreshStatsPane();
+	}
+
+	@Override
+	public void onSafeInsetsChanged(RectF insets) {
+		super.onSafeInsetsChanged(insets);
+		refreshStatsPane();
+	}
+
+	private void refreshStatsPane() {
+		if (statsTab != null) {
+			statsTab.statsPane.setSize(statsTab.statsPane.width(), statsTab.statsPane.height());
 		}
 	}
 
@@ -194,9 +215,14 @@ public class WndRanking extends WndTabbed {
 	private class StatsTab extends Group {
 
 		private int GAP	= 4;
+		private final ScrollPane statsPane;
 
 		public StatsTab() {
 			super();
+			camera = WndRanking.this.camera;
+			Component content = new Component();
+			statsPane = new ScrollPane(content);
+			add(statsPane);
 
 			String heroClass = record.heroClass.name();
 			if (Dungeon.hero != null){
@@ -208,7 +234,7 @@ public class WndRanking extends WndTabbed {
 			title.label( Messages.get(this, "title", record.herolevel, heroClass ).toUpperCase( Locale.ENGLISH ) );
 			title.color(Window.TITLE_COLOR);
 			title.setRect( 0, 0, WIDTH, 0 );
-			add( title );
+			content.add( title );
 
 			if (Dungeon.hero != null && Dungeon.seed != -1){
 				GAP--;
@@ -219,33 +245,34 @@ public class WndRanking extends WndTabbed {
 			RenderedTextBlock date = PixelScene.renderTextBlock(record.date, 7);
 			date.hardlight(0xCCCCCC);
 			date.setPos(0, pos);
-			add(date);
+			content.add(date);
 
 			RenderedTextBlock version = PixelScene.renderTextBlock(record.version, 7);
 			version.hardlight(0xCCCCCC);
 			version.setPos(WIDTH-version.width(), pos);
-			add(version);
+			content.add(version);
 
 			pos = date.bottom()+5;
 
 			NumberFormat num = NumberFormat.getInstance(Messages.locale());
 
 			if (Dungeon.hero == null){
-				pos = statSlot( this, Messages.get(this, "score"), num.format( record.score ), pos );
+				pos = statSlot( content, Messages.get(this, "score"), num.format( record.score ), pos );
 				pos += GAP;
 
 				Image errorIcon = Icons.WARNING.get();
 				errorIcon.y = pos;
-				add(errorIcon);
+				content.add(errorIcon);
 
 				RenderedTextBlock errorText = PixelScene.renderTextBlock(Messages.get(WndRanking.class, "error"), 6);
 				errorText.maxWidth((int)(WIDTH-errorIcon.width()-GAP));
 				errorText.setPos(errorIcon.width()+GAP, pos + (errorIcon.height()-errorText.height())/2);
-				add(errorText);
+				content.add(errorText);
+				pos = Math.max(errorIcon.y + errorIcon.height(), errorText.bottom());
 
 			} else {
 
-				pos = statSlot(this, Messages.get(this, "score"), num.format(Statistics.totalScore), pos);
+				pos = statSlot(content, Messages.get(this, "score"), num.format(Statistics.totalScore), pos);
 
 				IconButton scoreInfo = new IconButton(Icons.get(Icons.INFO)) {
 					@Override
@@ -256,37 +283,37 @@ public class WndRanking extends WndTabbed {
 				};
 				scoreInfo.setSize(16, 16);
 				scoreInfo.setPos(WIDTH - scoreInfo.width(), pos - 10 - GAP);
-				add(scoreInfo);
+				content.add(scoreInfo);
 
 				pos += GAP;
 
 				int strBonus = Dungeon.hero.STR() - Dungeon.hero.STR;
 				if (strBonus > 0)
-					pos = statSlot(this, Messages.get(this, "str"), Dungeon.hero.STR + " + " + strBonus, pos);
+					pos = statSlot(content, Messages.get(this, "str"), Dungeon.hero.STR + " + " + strBonus, pos);
 				else if (strBonus < 0)
-					pos = statSlot(this, Messages.get(this, "str"), Dungeon.hero.STR + " - " + -strBonus, pos);
+					pos = statSlot(content, Messages.get(this, "str"), Dungeon.hero.STR + " - " + -strBonus, pos);
 				else
-					pos = statSlot(this, Messages.get(this, "str"), Integer.toString(Dungeon.hero.STR), pos);
-				pos = statSlot(this, Messages.get(this, "duration"), num.format((int) Statistics.duration), pos);
+					pos = statSlot(content, Messages.get(this, "str"), Integer.toString(Dungeon.hero.STR), pos);
+				pos = statSlot(content, Messages.get(this, "duration"), num.format((int) Statistics.duration), pos);
 				if (Dungeon.newCycle) {
-					pos = statSlot(this, Messages.get(this, "depth"),
+					pos = statSlot(content, Messages.get(this, "depth"),
 							Dungeon.displayDepthLabel(Statistics.deepestTowerFloor, TowerLevel.BRANCH), pos);
 				} else if (Statistics.highestAscent == 0) {
-					pos = statSlot(this, Messages.get(this, "depth"), num.format(Statistics.deepestFloor), pos);
+					pos = statSlot(content, Messages.get(this, "depth"), num.format(Statistics.deepestFloor), pos);
 				} else {
-					pos = statSlot(this, Messages.get(this, "ascent"), num.format(Statistics.highestAscent), pos);
+					pos = statSlot(content, Messages.get(this, "ascent"), num.format(Statistics.highestAscent), pos);
 				}
 				if (Dungeon.seed != -1) {
 					if (Dungeon.daily) {
 						if (Dungeon.dailyReplay) {
-							pos = statSlot(this, Messages.get(this, "replay_for"), "_" + Dungeon.customSeedText + "_", pos);
+							pos = statSlot(content, Messages.get(this, "replay_for"), "_" + Dungeon.customSeedText + "_", pos);
 						} else {
-							pos = statSlot(this, Messages.get(this, "daily_for"), "_" + Dungeon.customSeedText + "_", pos);
+							pos = statSlot(content, Messages.get(this, "daily_for"), "_" + Dungeon.customSeedText + "_", pos);
 						}
 					} else if (!Dungeon.customSeedText.isEmpty()) {
-						pos = statSlot(this, Messages.get(this, "custom_seed"), "_" + Dungeon.customSeedText + "_", pos);
+						pos = statSlot(content, Messages.get(this, "custom_seed"), "_" + Dungeon.customSeedText + "_", pos);
 					} else {
-						pos = statSlot(this, Messages.get(this, "seed"), DungeonSeed.convertToCode(Dungeon.seed), pos);
+						pos = statSlot(content, Messages.get(this, "seed"), DungeonSeed.convertToCode(Dungeon.seed), pos);
 					}
 				} else {
 					pos += GAP + 5;
@@ -296,7 +323,7 @@ public class WndRanking extends WndTabbed {
 
 				if (record.randomMode || Dungeon.hero.randomMode) {
 					float randomInfoTop = pos;
-					pos = statSlot(this, Messages.get(this, "random_mode"), Messages.get(this, "random_mode_on"), pos);
+					pos = statSlot(content, Messages.get(this, "random_mode"), Messages.get(this, "random_mode_on"), pos);
 					IconButton randomInfo = new IconButton(Icons.get(Icons.INFO)) {
 						@Override
 						protected void onClick() {
@@ -306,16 +333,19 @@ public class WndRanking extends WndTabbed {
 					};
 					randomInfo.setSize(16, 16);
 					randomInfo.setPos(WIDTH - randomInfo.width(), randomInfoTop - 3);
-					add(randomInfo);
+					content.add(randomInfo);
 				}
 
-				pos = statSlot(this, Messages.get(this, "enemies"), num.format(Statistics.enemiesSlain), pos);
-				pos = statSlot(this, Messages.get(this, "gold"), num.format(Statistics.goldCollected), pos);
-				pos = statSlot(this, Messages.get(this, "food"), num.format(Statistics.foodEaten), pos);
-				pos = statSlot(this, Messages.get(this, "alchemy"), num.format(Statistics.itemsCrafted), pos);
+				pos = statSlot(content, Messages.get(this, "enemies"), num.format(Statistics.enemiesSlain), pos);
+				pos = statSlot(content, Messages.get(this, "gold"), num.format(Statistics.goldCollected), pos);
+				pos = statSlot(content, Messages.get(this, "food"), num.format(Statistics.foodEaten), pos);
+				pos = statSlot(content, Messages.get(this, "alchemy"), num.format(Statistics.itemsCrafted), pos);
 			}
 
-			int buttontop = HEIGHT - 16 - (record.newCycle ? 0 : 18);
+			ArrayList<RedButton> actions = new ArrayList<>();
+			if (Dungeon.hero != null && !record.newCycle) {
+				actions.add(createHeroHallButton());
+			}
 
 			if (Dungeon.hero != null && Dungeon.seed != -1 && !Dungeon.daily &&
 					(DeviceCompat.isDebug() || Badges.isUnlocked(Badges.Badge.VICTORY))){
@@ -344,8 +374,7 @@ public class WndRanking extends WndTabbed {
 					icon.hardlight(1f, 1.5f, 0.67f);
 				}
 				btnSeed.icon(icon);
-				btnSeed.setRect(0, buttontop, 115, 16);
-				add(btnSeed);
+				actions.add(btnSeed);
 			}
 
 			if (RankingRestart.canBegin(record)
@@ -378,10 +407,19 @@ public class WndRanking extends WndTabbed {
 					}
 				};
 				restart.icon(Icons.get(Icons.STAIRS));
-				restart.setRect(0, HEIGHT - 16, WIDTH, 16);
-				add(restart);
+				actions.add(restart);
 			}
 
+			float actionTop = HEIGHT;
+			for (int i = actions.size() - 1; i >= 0; i--) {
+				RedButton action = actions.get(i);
+				actionTop -= 18;
+				action.setRect(0, actionTop, WIDTH, 18);
+				add(action);
+				actionTop -= 2;
+			}
+			content.setSize(WIDTH, pos);
+			statsPane.setRect(0, 0, WIDTH, actionTop);
 		}
 
 		private float statSlot( Group parent, String label, String value, float pos ) {
@@ -709,48 +747,50 @@ public class WndRanking extends WndTabbed {
 			scoreInfo.setPos(WIDTH - scoreInfo.width(), 10);
 			add(scoreInfo);
 
-			if (!record.newCycle) {
-				final RedButton heroHall = new RedButton(Messages.get(
-						StatsTab.class, fromHeroHall ? "remove_from_hero_hall" : "copy_to_hero_hall")) {
-					@Override
-					protected void onClick() {
-						super.onClick();
-						if (fromHeroHall) {
-							ShatteredPixelDungeon.scene().addToFront(new WndOptions(
-									new ItemSprite(EXItemSpriteSheet.HERO_HALL),
-									Messages.get(StatsTab.class, "remove_title"),
-									Messages.get(StatsTab.class, "remove_desc"),
-									Messages.get(StatsTab.class, "remove_confirm"),
-									Messages.get(StatsTab.class, "remove_cancel")) {
-							@Override
-							protected void onSelect(int index) {
-								super.onSelect(index);
-								if (index == 0 && Rankings.INSTANCE.removeFromHeroHall(record)) {
-									WndRanking.this.hide();
-									ShatteredPixelDungeon.switchNoFade(HeroHallScene.class);
-								} else if (index == 0) {
-									ShatteredPixelDungeon.scene().addToFront(
-											new WndMessage(Messages.get(StatsTab.class, "hero_hall_save_failed")));
-								}
+		}
+	}
+
+	private RedButton createHeroHallButton() {
+		RedButton heroHall = new RedButton(Messages.get(
+				StatsTab.class, fromHeroHall ? "remove_from_hero_hall" : "copy_to_hero_hall")) {
+			@Override
+			protected void onClick() {
+				super.onClick();
+				if (fromHeroHall) {
+					ShatteredPixelDungeon.scene().addToFront(new WndOptions(
+							new ItemSprite(EXItemSpriteSheet.HERO_HALL),
+							Messages.get(StatsTab.class, "remove_title"),
+							Messages.get(StatsTab.class, "remove_desc"),
+							Messages.get(StatsTab.class, "remove_confirm"),
+							Messages.get(StatsTab.class, "remove_cancel")) {
+						@Override
+						protected void onSelect(int index) {
+							super.onSelect(index);
+							if (index == 0 && Rankings.INSTANCE.removeFromHeroHall(record)) {
+								WndRanking.this.hide();
+								ShatteredPixelDungeon.switchNoFade(HeroHallScene.class);
+							} else if (index == 0) {
+								ShatteredPixelDungeon.scene().addToFront(
+										new WndMessage(Messages.get(StatsTab.class, "hero_hall_save_failed")));
 							}
-						});
-						} else if (Rankings.INSTANCE.addToHeroHall(record)) {
-							text(Messages.get(StatsTab.class, "in_hero_hall"));
-							enable(false);
-						} else if (!Rankings.INSTANCE.isInHeroHall(record)) {
-							ShatteredPixelDungeon.scene().addToFront(
-									new WndMessage(Messages.get(StatsTab.class, "hero_hall_save_failed")));
 						}
-					}
-				};
-				heroHall.icon(new ItemSprite(EXItemSpriteSheet.HERO_HALL));
-				heroHall.setRect(0, title.bottom() + 12, WIDTH, 18);
-				if (!fromHeroHall && Rankings.INSTANCE.isInHeroHall(record)) {
-					heroHall.text(Messages.get(StatsTab.class, "in_hero_hall"));
-					heroHall.enable(false);
+					});
+				} else if (Rankings.INSTANCE.addToHeroHall(record)) {
+					text(Messages.get(StatsTab.class, "in_hero_hall"));
+					enable(false);
+				} else if (!Rankings.INSTANCE.isInHeroHall(record)) {
+					ShatteredPixelDungeon.scene().addToFront(
+							new WndMessage(Messages.get(StatsTab.class, "hero_hall_save_failed")));
 				}
-				add(heroHall);
 			}
+		};
+		heroHall.icon(new ItemSprite(EXItemSpriteSheet.HERO_HALL));
+		if (!fromHeroHall && Rankings.INSTANCE.isInHeroHall(record)) {
+			heroHall.text(Messages.get(StatsTab.class, "in_hero_hall"));
+			heroHall.enable(false);
+		}
+		return heroHall;
+	}
 
 			/*
 			IconButton game = new IconButton(Icons.get(Icons.INFO)) {
@@ -789,12 +829,6 @@ public class WndRanking extends WndTabbed {
 			add(wc);
 
 			 */
-
-		}
-
-	}
-
-
 
 	private class ItemButton extends Button {
 

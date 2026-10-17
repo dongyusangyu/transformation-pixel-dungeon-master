@@ -99,18 +99,32 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 	public void extend( float duration ) {
 		left += BronzeWatch.adjustDuration(target, duration);
 	}
+
+	void extendForSwampEntry() {
+		left += 3f;
+	}
+
+	private boolean cleansingWater() {
+		return target != null && !target.flying && Dungeon.level != null
+				&& Dungeon.level.water != null && target.pos >= 0
+				&& target.pos < Dungeon.level.water.length && Dungeon.level.water[target.pos]
+				&& !SwampEntanglement.isSwamp(Dungeon.level);
+	}
+
 	@Override
 	public boolean act() {
+		if (target == null) return true;
+		boolean potentOoze = hero != null && hero.hasTalent(Talent.POTENT_OOZE);
 		//washing away happens before debuff effects if debuff has gotten to act
 		//史莱姆
-		if (acted && Dungeon.level.water[target.pos] && !target.flying && !hero.hasTalent(Talent.POTENT_OOZE)){
+		if (acted && cleansingWater() && !potentOoze){
 			detach();
 		} else if (target.isAlive()) {
-			if(target instanceof Hero && hero.subClass.is(HeroSubClass.DARKSLIME)){
+			if(target instanceof Hero && ((Hero) target).subClass.is(HeroSubClass.DARKSLIME)){
 				detach();
 				return true;
 			}
-			if(hero.hasTalent(Talent.POTENT_OOZE) && acted && Dungeon.level.water[target.pos] && !target.flying){
+			if(potentOoze && acted && cleansingWater()){
 				left -=4 - 1*hero.pointsInTalent(Talent.POTENT_OOZE);
 			}
 			acted = true;
@@ -135,7 +149,7 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 		} else {
 			detach();
 		}
-		if (Dungeon.level.water[target.pos] && !target.flying && !hero.hasTalent(Talent.POTENT_OOZE)){
+		if (cleansingWater() && !potentOoze){
 			detach();
 		}
 		return true;
@@ -146,7 +160,7 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 	@Override
 	public Buff.DamageEvent[] totalDamage() {
 		int ticks = (int)Math.ceil(left / TICK);
-		if (Dungeon.level != null && target != null && Dungeon.level.water[target.pos] && !target.flying) {
+		if (cleansingWater()) {
 			if (hero == null || !hero.hasTalent(Talent.POTENT_OOZE)) ticks = Math.min(1, ticks);
 			else ticks = (int)Math.ceil(left / (TICK + 4 - hero.pointsInTalent(Talent.POTENT_OOZE)));
 		}
@@ -156,13 +170,11 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 	@Override
 	public Buff.DamageEvent[] nextTurnDamage() {
 		if (target == null || !target.isAlive()) return new Buff.DamageEvent[0];
-		if (target instanceof Hero && hero != null && hero.subClass.is(HeroSubClass.DARKSLIME)) {
+		if (target instanceof Hero && ((Hero) target).subClass.is(HeroSubClass.DARKSLIME)) {
 			return new Buff.DamageEvent[0];
 		}
-		boolean wet = Dungeon.level != null && target.pos >= 0
-				&& target.pos < Dungeon.level.length() && Dungeon.level.water[target.pos];
 		boolean potentOoze = hero != null && hero.hasTalent(Talent.POTENT_OOZE);
-		if (acted && wet && !target.flying && !potentOoze) return new Buff.DamageEvent[0];
+		if (acted && cleansingWater() && !potentOoze) return new Buff.DamageEvent[0];
 
 		float expectedDamage;
 		if (Dungeon.scalingDepth() > 5) {

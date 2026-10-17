@@ -37,6 +37,7 @@ import com.watabou.utils.Random;
 import java.util.ArrayList;
 
 public class Holy_Grenade extends TargetedClericSpell {
+	@Override protected boolean isAttackSpell() { return true; }
     public static final Holy_Grenade INSTANCE = new Holy_Grenade();
 
     @Override

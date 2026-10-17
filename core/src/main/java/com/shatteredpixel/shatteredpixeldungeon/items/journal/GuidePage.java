@@ -21,11 +21,31 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.journal;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 
 public class GuidePage extends DocumentPage {
+
+	public static void dropMetamorphosisGuide(int cell) {
+		Journal.loadGlobal();
+		String page = Document.GUIDE_METAMORPHOSIS_PRISM;
+		if (Document.ADVENTURERS_GUIDE.isPageFound(page)) return;
+		// A repeated victory callback must not duplicate a still-uncollected page.
+		for (Heap heap : Dungeon.level.heaps.valueList()) {
+			for (Item item : heap.items) {
+				if (item instanceof GuidePage && page.equals(((GuidePage) item).page())) return;
+			}
+		}
+		GuidePage guide = new GuidePage();
+		guide.page(page);
+		Heap heap = Dungeon.level.drop(guide, cell);
+		if (heap.sprite != null) heap.sprite.drop();
+	}
 	
 	{
 		image = ItemSpriteSheet.GUIDE_PAGE;

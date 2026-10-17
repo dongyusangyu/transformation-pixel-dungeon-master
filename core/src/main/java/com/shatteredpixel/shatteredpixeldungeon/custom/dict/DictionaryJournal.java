@@ -269,12 +269,13 @@ public enum DictionaryJournal {
         MOBS.d.put("tower_sweeper",                    DictSpriteSheet.TOWER_SWEEPER);
         MOBS.d.put("tower_sweeper_tyrant",             DictSpriteSheet.TOWER_SWEEPER_TYRANT);
         MOBS.d.put("tower_pestilence_knight",          DictSpriteSheet.TOWER_PESTILENCE_KNIGHT);
+        MOBS.d.put("tower_plague_guard",               DictSpriteSheet.STATUE);
         MOBS.d.put("tower_death_knight",               DictSpriteSheet.TOWER_DEATH_KNIGHT);
         MOBS.d.put("tower_gentleman_elf",              DictSpriteSheet.TOWER_GENTLEMAN_ELF);
-        MOBS.d.put("tower_elf_wine_cup",               DictSpriteSheet.TOWER_GENTLEMAN_ELF);
+        MOBS.d.put("tower_elf_wine_cup",               DictSpriteSheet.TOWER_ELF_WINECUP);
         MOBS.d.put("tower_gentleman_elf_illusion",      DictSpriteSheet.TOWER_GENTLEMAN_ELF);
         MOBS.d.put("tower_hunger_knight",              DictSpriteSheet.TOWER_HUNGER_KNIGHT);
-        MOBS.d.put("tower_plague_guard",               DictSpriteSheet.TOWER_PESTILENCE_KNIGHT);
+
 
 
         //ring
@@ -373,7 +374,7 @@ public enum DictionaryJournal {
         WEAPONS.d.put("weapon_ench2",       ItemSpriteSheet.STONE_ENCHANT);
         WEAPONS.d.put("weapon_ench3",       ItemSpriteSheet.STONE_ENCHANT);
 
-        WEAPONS.d.put("weapon_ench4",       ItemSpriteSheet.STONE_ENCHANT);
+        WEAPONS.d.put("weapon_ench4",       ItemSpriteSheet.CURSE_INFUSE);
         WEAPONS.d.put("weapon_ench5",       DictSpriteSheet.BUFF_ENCH_5);
         //missile
         WEAPONS.d.put("missile_dart",       ItemSpriteSheet.DART);
@@ -451,7 +452,7 @@ public enum DictionaryJournal {
         DOCUMENTS.d.put("info_surface",     DictSpriteSheet.AREA_SURFACE);
         DOCUMENTS.d.put("info_feeling",     DictSpriteSheet.AREA_HALL);
         DOCUMENTS.d.put("info_chasm",       DictSpriteSheet.CHASM);
-        DOCUMENTS.d.put("info_lck_floor",   DictSpriteSheet.LOCKED_FLOOR);
+        DOCUMENTS.d.put("info_lck_floor",   DictSpriteSheet.LOCK);
         DOCUMENTS.d.put("info_ranking",     ItemSpriteSheet.AMULET);
         DOCUMENTS.d.put("info_bones",       ItemSpriteSheet.REMAINS);
         DOCUMENTS.d.put("fight_mech",       ItemSpriteSheet.DAGGER);

@@ -47,6 +47,7 @@ public class Levitation extends FlavourBuff {
 	public boolean attachTo( Char target ) {
 		if (super.attachTo( target )) {
 			target.flying = true;
+			Buff.detach(target, SwampEntanglement.class);
 			Roots.detach( target, Roots.class );
 			if(hero !=null && target instanceof Hero && hero.pointsNegative(Talent.UPDRAFT)>1 && target.buffs(Burning.class).isEmpty()){
 				Buff.affect(hero, Burning.class).reignite(hero,DURATION);

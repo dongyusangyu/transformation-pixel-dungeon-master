@@ -321,9 +321,10 @@ public class RingOfWealth extends Ring {
 
 		static int level(int generatedLevel, int wealthLevel) {
 			int minimumLevel = (wealthLevel + 1) / 2;
-			int maximumLevel = Dungeon.rulesVersion >= Dungeon.CURRENT_RULES_VERSION
-					&& Dungeon.branch == TowerLevel.BRANCH && Dungeon.depth >= 1 ? 3 : 10;
-			return Math.min(maximumLevel, Math.max(generatedLevel, minimumLevel));
+			int dropLevel = Math.max(generatedLevel, minimumLevel);
+			return Dungeon.rulesVersion >= Dungeon.CURRENT_RULES_VERSION
+					&& Dungeon.branch == TowerLevel.BRANCH && Dungeon.depth >= 1
+					? Math.min(3, dropLevel) : dropLevel;
 		}
 	}
 

@@ -63,6 +63,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.ScrollOfSublimation;
 import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
+import com.shatteredpixel.shatteredpixeldungeon.items.journal.GuidePage;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
@@ -228,6 +229,7 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 
 	@Override
 	public void die( Object cause ) {
+		GuidePage.dropMetamorphosisGuide(pos);
 
 		if(!Statistics.subLimation[1]){
 			Dungeon.level.drop( new ScrollOfSublimation().type("TENGU"), pos ).sprite.drop();

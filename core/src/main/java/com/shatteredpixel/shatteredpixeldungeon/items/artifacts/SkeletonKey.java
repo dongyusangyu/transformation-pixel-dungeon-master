@@ -48,6 +48,7 @@ import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
@@ -578,78 +579,131 @@ public class SkeletonKey extends Artifact {
 	public static class KeyReplacementTracker extends Buff {
 
 		public int[] ironKeysNeeded, goldenKeysNeeded, crystalKeysNeeded;
+		private int[] towerIronKeysNeeded, towerGoldenKeysNeeded, towerCrystalKeysNeeded;
 
 		{
 			revivePersists = true;
-			ironKeysNeeded = new int[26];
-			Arrays.fill(ironKeysNeeded, -1);
-			goldenKeysNeeded = new int[26];
-			Arrays.fill(goldenKeysNeeded, -1);
-			crystalKeysNeeded = new int[26];
-			Arrays.fill(crystalKeysNeeded, -1);
+			ironKeysNeeded = newKeyArray(26);
+			goldenKeysNeeded = newKeyArray(26);
+			crystalKeysNeeded = newKeyArray(26);
+			towerIronKeysNeeded = newKeyArray(31);
+			towerGoldenKeysNeeded = newKeyArray(31);
+			towerCrystalKeysNeeded = newKeyArray(31);
+		}
+
+		private static int[] newKeyArray(int length) {
+			int[] result = new int[length];
+			Arrays.fill(result, -1);
+			return result;
+		}
+
+		private void ensureTowerArrays() {
+			if (towerIronKeysNeeded == null || towerIronKeysNeeded.length != 31) {
+				towerIronKeysNeeded = newKeyArray(31);
+			}
+			if (towerGoldenKeysNeeded == null || towerGoldenKeysNeeded.length != 31) {
+				towerGoldenKeysNeeded = newKeyArray(31);
+			}
+			if (towerCrystalKeysNeeded == null || towerCrystalKeysNeeded.length != 31) {
+				towerCrystalKeysNeeded = newKeyArray(31);
+			}
+		}
+
+		private boolean tracksCurrentLocation() {
+			if (Dungeon.depth < 0) return false;
+			if (Dungeon.branch == TowerLevel.BRANCH) {
+				ensureTowerArrays();
+				return Dungeon.depth < towerIronKeysNeeded.length;
+			}
+			return Dungeon.branch == 0 && Dungeon.depth < ironKeysNeeded.length;
+		}
+
+		private int[] ironKeysForLocation() {
+			return Dungeon.branch == TowerLevel.BRANCH ? towerIronKeysNeeded : ironKeysNeeded;
+		}
+
+		private int[] goldenKeysForLocation() {
+			return Dungeon.branch == TowerLevel.BRANCH ? towerGoldenKeysNeeded : goldenKeysNeeded;
+		}
+
+		private int[] crystalKeysForLocation() {
+			return Dungeon.branch == TowerLevel.BRANCH ? towerCrystalKeysNeeded : crystalKeysNeeded;
 		}
 
 		public void setupKeysForDepth(){
-			if (Dungeon.branch != 0 || Dungeon.depth < 0 || Dungeon.depth >= ironKeysNeeded.length) return;
-			ironKeysNeeded[Dungeon.depth] = 0;
-			goldenKeysNeeded[Dungeon.depth] = 0;
-			crystalKeysNeeded[Dungeon.depth] = 0;
+			if (!tracksCurrentLocation() || Dungeon.level == null) return;
+			int[] ironKeys = ironKeysForLocation();
+			int[] goldenKeys = goldenKeysForLocation();
+			ironKeys[Dungeon.depth] = 0;
+			goldenKeys[Dungeon.depth] = 0;
+			setupCrystalKeysForDepth();
 
 			for (Heap h : Dungeon.level.heaps.valueList()){
 				if (h.type == Heap.Type.LOCKED_CHEST){
-					goldenKeysNeeded[Dungeon.depth]++;
-				} else if (h.type == Heap.Type.CRYSTAL_CHEST){
-					crystalKeysNeeded[Dungeon.depth]++;
+					goldenKeys[Dungeon.depth]++;
 				}
 			}
 
 			for (int i = 0; i < Dungeon.level.length(); i++){
 				if (Dungeon.level.map[i] == Terrain.LOCKED_DOOR){
-					ironKeysNeeded[Dungeon.depth]++;
-				} else if (Dungeon.level.map[i] == Terrain.CRYSTAL_DOOR){
-					crystalKeysNeeded[Dungeon.depth]++;
+					ironKeys[Dungeon.depth]++;
 				}
 			}
 		}
 
+		public void setupCrystalKeysForDepth() {
+			if (!tracksCurrentLocation() || Dungeon.level == null) return;
+			int needed = 0;
+			for (Heap heap : Dungeon.level.heaps.valueList()) {
+				if (heap.type == Heap.Type.CRYSTAL_CHEST) needed++;
+			}
+			for (int terrain : Dungeon.level.map) {
+				if (terrain == Terrain.CRYSTAL_DOOR) needed++;
+			}
+			crystalKeysForLocation()[Dungeon.depth] = needed;
+		}
+
 		//used if a level was reset, e.g. via unblessed ankh vs. boss
 		public void clearDepth(){
-			if (Dungeon.branch != 0 || Dungeon.depth < 0 || Dungeon.depth >= ironKeysNeeded.length) return;
-			ironKeysNeeded[Dungeon.depth] = -1;
-			goldenKeysNeeded[Dungeon.depth] = -1;
-			crystalKeysNeeded[Dungeon.depth] = -1;
+			if (!tracksCurrentLocation()) return;
+			ironKeysForLocation()[Dungeon.depth] = -1;
+			goldenKeysForLocation()[Dungeon.depth] = -1;
+			crystalKeysForLocation()[Dungeon.depth] = -1;
 		}
 
 		public void processIronLockOpened(){
-			if (Dungeon.branch != 0 || Dungeon.depth < 0 || Dungeon.depth >= ironKeysNeeded.length) return;
-			if (ironKeysNeeded[Dungeon.depth] == -1){
+			if (!tracksCurrentLocation()) return;
+			int[] ironKeys = ironKeysForLocation();
+			if (ironKeys[Dungeon.depth] == -1){
 				setupKeysForDepth();
 			}
-			ironKeysNeeded[Dungeon.depth] -= 1;
+			ironKeys[Dungeon.depth] -= 1;
 			processExcessKeys();
 		}
 
 		public void processGoldLockOpened(){
-			if (Dungeon.branch != 0 || Dungeon.depth < 0 || Dungeon.depth >= goldenKeysNeeded.length) return;
-			if (goldenKeysNeeded[Dungeon.depth] == -1){
+			if (!tracksCurrentLocation()) return;
+			int[] goldenKeys = goldenKeysForLocation();
+			if (goldenKeys[Dungeon.depth] == -1){
 				setupKeysForDepth();
 			}
-			goldenKeysNeeded[Dungeon.depth] -= 1;
+			goldenKeys[Dungeon.depth] -= 1;
 			processExcessKeys();
 		}
 
 		public void processCrystalLockOpened(){
-			if (Dungeon.branch != 0 || Dungeon.depth < 0 || Dungeon.depth >= crystalKeysNeeded.length) return;
-			if (crystalKeysNeeded[Dungeon.depth] == -1){
+			if (!tracksCurrentLocation()) return;
+			int[] crystalKeys = crystalKeysForLocation();
+			if (crystalKeys[Dungeon.depth] == -1){
 				setupKeysForDepth();
 			}
-			crystalKeysNeeded[Dungeon.depth] -= 1;
+			crystalKeys[Dungeon.depth] -= 1;
 			processExcessKeys();
 		}
 
 		public void processExcessKeys(){
-			if (Dungeon.branch != 0 || Dungeon.depth < 0 || Dungeon.depth >= ironKeysNeeded.length) return;
-			int keysNeeded = ironKeysNeeded[Dungeon.depth];
+			if (!tracksCurrentLocation()) return;
+			int keysNeeded = ironKeysForLocation()[Dungeon.depth];
 			boolean removed = false;
 			if (keysNeeded >= 0) {
 				while (Notes.keyCount(new IronKey(Dungeon.depth)) > keysNeeded) {
@@ -657,14 +711,14 @@ public class SkeletonKey extends Artifact {
 					removed = true;
 				}
 			}
-			keysNeeded = goldenKeysNeeded[Dungeon.depth];
+			keysNeeded = goldenKeysForLocation()[Dungeon.depth];
 			if (keysNeeded >= 0) {
 				while (Notes.keyCount(new GoldenKey(Dungeon.depth)) > keysNeeded) {
 					Notes.remove(new GoldenKey(Dungeon.depth));
 					removed = true;
 				}
 			}
-			keysNeeded = crystalKeysNeeded[Dungeon.depth];
+			keysNeeded = crystalKeysForLocation()[Dungeon.depth];
 			if (keysNeeded >= 0) {
 				while (Notes.keyCount(new CrystalKey(Dungeon.depth)) > keysNeeded) {
 					Notes.remove(new CrystalKey(Dungeon.depth));
@@ -680,6 +734,9 @@ public class SkeletonKey extends Artifact {
 		public static String IRON_NEEDED = "iron_needed";
 		public static String GOLDEN_NEEDED = "golden_needed";
 		public static String CRYSTAL_NEEDED = "crystal_needed";
+		public static String TOWER_IRON_NEEDED = "tower_iron_needed";
+		public static String TOWER_GOLDEN_NEEDED = "tower_golden_needed";
+		public static String TOWER_CRYSTAL_NEEDED = "tower_crystal_needed";
 
 		@Override
 		public void storeInBundle(Bundle bundle) {
@@ -687,6 +744,9 @@ public class SkeletonKey extends Artifact {
 			bundle.put(IRON_NEEDED, ironKeysNeeded);
 			bundle.put(GOLDEN_NEEDED, goldenKeysNeeded);
 			bundle.put(CRYSTAL_NEEDED, crystalKeysNeeded);
+			bundle.put(TOWER_IRON_NEEDED, towerIronKeysNeeded);
+			bundle.put(TOWER_GOLDEN_NEEDED, towerGoldenKeysNeeded);
+			bundle.put(TOWER_CRYSTAL_NEEDED, towerCrystalKeysNeeded);
 		}
 
 		@Override
@@ -695,6 +755,12 @@ public class SkeletonKey extends Artifact {
 			ironKeysNeeded = bundle.getIntArray(IRON_NEEDED);
 			goldenKeysNeeded = bundle.getIntArray(GOLDEN_NEEDED);
 			crystalKeysNeeded = bundle.getIntArray(CRYSTAL_NEEDED);
+			if (bundle.contains(TOWER_IRON_NEEDED)) {
+				towerIronKeysNeeded = bundle.getIntArray(TOWER_IRON_NEEDED);
+				towerGoldenKeysNeeded = bundle.getIntArray(TOWER_GOLDEN_NEEDED);
+				towerCrystalKeysNeeded = bundle.getIntArray(TOWER_CRYSTAL_NEEDED);
+			}
+			ensureTowerArrays();
 		}
 
 	}

@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Resurrection;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Necronomicon;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfElements;
@@ -45,6 +46,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfTenacity;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.RatSkull;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Corrupting;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
@@ -67,6 +69,7 @@ public class Statue extends Mob {
 	}
 	
 	protected Weapon weapon;
+	private boolean weaponDropped;
 
 	public boolean levelGenStatue = true;
 	
@@ -97,17 +100,20 @@ public class Statue extends Mob {
 	}
 
 	private static final String WEAPON	= "weapon";
+	private static final String WEAPON_DROPPED = "weapon_dropped";
 	
 	@Override
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle( bundle );
 		bundle.put( WEAPON, weapon );
+		bundle.put( WEAPON_DROPPED, weaponDropped );
 	}
 	
 	@Override
 	public void restoreFromBundle( Bundle bundle ) {
 		super.restoreFromBundle( bundle );
 		weapon = (Weapon)bundle.get( WEAPON );
+		weaponDropped = bundle.getBoolean( WEAPON_DROPPED );
 	}
 	
 	@Override
@@ -176,6 +182,8 @@ public class Statue extends Mob {
 	
 	@Override
 	public void die( Object cause ) {
+		if (weaponDropped) return;
+
 		if (!this.buffs(Resurrection.REsurrection.class).isEmpty() && !this.properties().contains(BOSS)) {
 			Buff b = this.buff(Resurrection.REsurrection.class);
 			b.detach();
@@ -186,49 +194,63 @@ public class Statue extends Mob {
 			return;
 		}
 
-		if(hero.hasTalent(Talent.WEALTH_STATUE) ){
-			int max_item=25;
-			if(hero.heroClass== HeroClass.FREEMAN){
-				max_item+=13;
-			}
-			if(Dungeon.talent_item<max_item){
-				Ring reward;
-				if(Random.Int(3)==0){
-					reward = (Ring)Generator.random( Generator.Category.RING );
-				}else{
-					switch(Random.Int(7)){
-						case 0: default:
-							reward = new RingOfAccuracy();
-							break;
-						case 1:
-							reward = new RingOfElements();
-							break;
-						case 2:
-							reward = new RingOfEvasion();
-							break;
-						case 3:
-							reward = new RingOfForce();
-							break;
-						case 4:
-							reward = new RingOfMight();
-							break;
-						case 5:
-							reward = new RingOfTenacity();
-					}
-				}
-
-				if(this instanceof GuardianTrap.Guardian){
-					reward.level(hero.pointsInTalent(Talent.WEALTH_STATUE));
-				}else{
-					reward.level(hero.pointsInTalent(Talent.WEALTH_STATUE)+1);
-				}
-				Dungeon.level.drop( reward , pos ).sprite.drop();
-				Dungeon.talent_item+=1;
-			}
-
+		if (Necronomicon.resolveSoulBoundDeath(this, cause)
+				== Necronomicon.SoulBoundDeathResult.INTERCEPTED_DEATH) {
+			return;
 		}
-		weapon.identify(false);
-		Dungeon.level.drop( weapon, pos ).sprite.drop();
+
+		// Corruption resolves the lethal hit before die() in the normal damage path.
+		// If a pending tracker reaches this method, the conversion still owns the
+		// death and the original statue weapon must not be dropped here.
+		if (buff(Corrupting.CorruptingTracker.class) == null) {
+			weaponDropped = true;
+
+			if(hero.hasTalent(Talent.WEALTH_STATUE) ){
+				int max_item=25;
+				if(hero.heroClass== HeroClass.FREEMAN){
+					max_item+=13;
+				}
+				if(Dungeon.talent_item<max_item){
+					Ring reward;
+					if(Random.Int(3)==0){
+						reward = (Ring)Generator.random( Generator.Category.RING );
+					}else{
+						switch(Random.Int(7)){
+							case 0: default:
+								reward = new RingOfAccuracy();
+								break;
+							case 1:
+								reward = new RingOfElements();
+								break;
+							case 2:
+								reward = new RingOfEvasion();
+								break;
+							case 3:
+								reward = new RingOfForce();
+								break;
+							case 4:
+								reward = new RingOfMight();
+								break;
+							case 5:
+								reward = new RingOfTenacity();
+						}
+					}
+
+					if(this instanceof GuardianTrap.Guardian){
+						reward.level(hero.pointsInTalent(Talent.WEALTH_STATUE));
+					}else{
+						reward.level(hero.pointsInTalent(Talent.WEALTH_STATUE)+1);
+					}
+					Dungeon.level.drop( reward , pos ).sprite.drop();
+					Dungeon.talent_item+=1;
+				}
+
+			}
+			if (weapon != null) {
+				weapon.identify(false);
+				Dungeon.level.drop( weapon, pos ).sprite.drop();
+			}
+		}
 		super.die( cause );
 	}
 
@@ -286,7 +308,10 @@ public class Statue extends Mob {
 		} else {
 			statue = new Statue();
 		}
+		//Keep statue weapon rolls from changing the dungeon generation stream.
+		Random.pushGenerator(Random.Long());
 		statue.createWeapon(useDecks);
+		Random.popGenerator();
 		return statue;
 	}
 	

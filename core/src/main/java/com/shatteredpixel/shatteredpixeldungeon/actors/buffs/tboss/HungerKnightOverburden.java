@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.Overburden;
+import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.watabou.utils.Bundle;
 
 /** Hunger-Knight-owned backpack pressure; only the haste ring consumes it. */
@@ -12,6 +13,8 @@ public class HungerKnightOverburden extends Overburden {
 
     public void setOwnerId(int ownerId) { this.ownerId = ownerId; }
     public int ownerId() { return ownerId; }
+
+    @Override public int icon() { return BuffIndicator.HUNGER_OVERBURDEN; }
 
     public static HungerKnightOverburden attach(Hero hero, int ownerId) {
         if (hero == null) return null;

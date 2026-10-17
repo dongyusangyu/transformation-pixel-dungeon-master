@@ -9,9 +9,15 @@ import sqlite3
 import time
 import uuid
 from copy import deepcopy
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+
+if __package__:
+    from .cloud_write_gate import BoundedHTTPServer, connect_database, database_request, write_gate
+else:
+    from cloud_write_gate import BoundedHTTPServer, connect_database, database_request, write_gate
 
 
 def now_ms() -> int:
@@ -41,14 +47,23 @@ def valid_uuid(value: str) -> bool:
 class TalentCloudStore:
     def __init__(self, db_path: Path):
         self.db_path = db_path
+        self.write_lock_path = Path(str(db_path) + ".write.lock")
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
 
     def _connect(self):
-        return sqlite3.connect(self.db_path)
+        db = connect_database(self.db_path)
+        db.execute("PRAGMA busy_timeout=3000")
+        return db
+
+    @contextmanager
+    def _write_connection(self):
+        with write_gate(self.write_lock_path):
+            with self._connect() as db:
+                yield db
 
     def _init_db(self):
-        with self._connect() as db:
+        with self._write_connection() as db:
             db.execute(
                 """
                 CREATE TABLE IF NOT EXISTS player_cloud_data (
@@ -152,7 +167,7 @@ class TalentCloudStore:
 
     def upload(self, player_uuid: str, device_key: str, legacy_device_ip: str, global_data: dict, talent_stats: dict):
         timestamp = now_ms()
-        with self._connect() as db:
+        with self._write_connection() as db:
             db.execute("BEGIN IMMEDIATE")
             player_uuid, primary_device = self._resolve_player_uuid(db, player_uuid, device_key, legacy_device_ip)
             old_row = db.execute(
@@ -280,7 +295,7 @@ class TalentCloudStore:
             return
         if looks_like_ipv4(device_ip) or not looks_like_ipv4(local_ip):
             return
-        with self._connect() as db:
+        with self._write_connection() as db:
             db.execute("DELETE FROM player_cloud_data WHERE device_ip = ?", (local_ip,))
 
     def download(
@@ -291,7 +306,8 @@ class TalentCloudStore:
         consume_restore_permission: bool = False,
         prepare_restore: bool = False,
     ):
-        with self._connect() as db:
+        connection = self._write_connection() if (prepare_restore or consume_restore_permission) else self._connect()
+        with connection as db:
             if prepare_restore or consume_restore_permission:
                 db.execute("BEGIN IMMEDIATE")
             player_uuid = (player_uuid or "").strip()
@@ -365,7 +381,7 @@ class TalentCloudStore:
         if not valid_uuid(player_uuid) or not device_key or not token:
             return False
 
-        with self._connect() as db:
+        with self._write_connection() as db:
             db.execute("BEGIN IMMEDIATE")
             session = db.execute(
                 """
@@ -982,6 +998,7 @@ class CloudHandler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self._send_json({"ok": True})
 
+    @database_request
     def do_GET(self):
         parsed = urlparse(self.path)
         if parsed.path == "/api/aggregate":
@@ -1018,6 +1035,7 @@ class CloudHandler(BaseHTTPRequestHandler):
             return
         self._send_json({"ok": False, "error": "not_found"}, status=404)
 
+    @database_request
     def do_POST(self):
         parsed = urlparse(self.path)
         if parsed.path not in ("/api/upload", "/api/restore/commit"):
@@ -1027,6 +1045,8 @@ class CloudHandler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length", "0"))
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("invalid payload")
             if parsed.path == "/api/restore/commit":
                 committed = self.store.commit_restore(
                     payload.get("player_uuid") or "",
@@ -1058,13 +1078,13 @@ class CloudHandler(BaseHTTPRequestHandler):
                 "device_key": merged["device_key"],
                 "rankings_accepted": merged["rankings_accepted"],
             })
-        except Exception as exc:
+        except (ValueError, UnicodeDecodeError) as exc:
             self._send_json({"ok": False, "error": str(exc)}, status=400)
 
     def log_message(self, fmt, *args):
         print("%s - %s" % (self.address_string(), fmt % args))
 
-    def _send_json(self, payload, status=200):
+    def _send_json(self, payload, status=200, headers=None):
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1073,6 +1093,9 @@ class CloudHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Content-Length", str(len(body)))
+        if headers:
+            for key, value in headers:
+                self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -1085,7 +1108,7 @@ def main():
     args = parser.parse_args()
 
     CloudHandler.store = TalentCloudStore(Path(args.db))
-    server = ThreadingHTTPServer((args.host, args.port), CloudHandler)
+    server = BoundedHTTPServer((args.host, args.port), CloudHandler)
     print(f"Talent cloud backend listening on {args.host}:{args.port}")
     server.serve_forever()
 

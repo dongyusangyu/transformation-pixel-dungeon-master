@@ -40,7 +40,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
-import com.shatteredpixel.shatteredpixeldungeon.custom.dict.DictBook;
+import com.shatteredpixel.shatteredpixeldungeon.custom.dict.DictionaryPane;
 import com.shatteredpixel.shatteredpixeldungeon.custom.seedfinder.SeedFindScene;
 import com.shatteredpixel.shatteredpixeldungeon.custom.seedfinder.SeedFinder;
 import com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal;
@@ -266,7 +266,7 @@ public class WndJournal extends WndTabbed {
 
 					@Override
 					protected String hoverText() {
-						return Messages.get(dictionaryTab, "title");
+						return Messages.get("windows.wndjournal$dictionarytab.title");
 					}
 				}
 		};
@@ -343,11 +343,7 @@ public class WndJournal extends WndTabbed {
 
 	}
 
-	public static class DictionaryTab extends DictBook.DictTab {
-		@Override
-		public void layout() {
-			super.layout();
-		}
+	public static class DictionaryTab extends DictionaryPane {
 	}
 	
 	public static class GuideTab extends Component {
@@ -590,6 +586,14 @@ public class WndJournal extends WndTabbed {
 		}
 	}
 	
+	static ArrayList<Integer> recentTowerNoteFloors(int deepestFloor) {
+		ArrayList<Integer> floors = new ArrayList<>();
+		if (deepestFloor <= 0) return floors;
+		int firstFloor = Math.max(1, deepestFloor - 19);
+		for (int floor = deepestFloor; floor >= firstFloor; floor--) floors.add(floor);
+		return floors;
+	}
+
 	private static class NotesTab extends Component {
 		
 		private ScrollingGridPane grid;
@@ -647,7 +651,7 @@ public class WndJournal extends WndTabbed {
 						recs, Dungeon.branch == 0 && i == Dungeon.depth);
 			}
 
-			for (int i = Statistics.deepestTowerFloor; i > 0; i--){
+			for (int i : recentTowerNoteFloors(Statistics.deepestTowerFloor)){
 				addFloorRecords(Dungeon.displayDepthLabel(i, TowerLevel.BRANCH),
 						Notes.getRecords(i, TowerLevel.BRANCH),
 						Dungeon.branch == TowerLevel.BRANCH && i == Dungeon.depth);

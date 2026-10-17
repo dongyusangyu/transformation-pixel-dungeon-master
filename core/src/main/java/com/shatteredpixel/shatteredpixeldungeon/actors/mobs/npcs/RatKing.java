@@ -57,7 +57,8 @@ public class RatKing extends NPC {
 	
 	@Override
 	public float speed() {
-		return 2f;
+		return 2f * com.shatteredpixel.shatteredpixeldungeon.actors.buffs
+				.SwampEntanglement.movementMultiplier(this);
 	}
 	
 	@Override

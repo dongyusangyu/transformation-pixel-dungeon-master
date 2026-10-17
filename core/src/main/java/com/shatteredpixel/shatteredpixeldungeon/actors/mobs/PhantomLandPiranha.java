@@ -7,7 +7,6 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat;
@@ -31,14 +30,6 @@ public class PhantomLandPiranha extends LandPiranha{
         loot = PhantomMeat.class;
         lootChance = 1f;
 
-    }
-    @Override
-    public float speed() {
-        float speed=super.speed();
-        if(hero.pointsNegative(Talent.LAND_SWIMMING)<2 ){
-            speed*=0.5f;
-        }
-        return speed * AscensionChallenge.enemySpeedModifier(this);
     }
     @Override
     public void damage(int dmg, Object src, DamageTag... damageTags) {
