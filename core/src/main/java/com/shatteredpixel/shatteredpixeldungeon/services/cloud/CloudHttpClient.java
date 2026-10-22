@@ -10,11 +10,6 @@ import java.util.Map;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
-import java.util.function.IntSupplier;
-import java.util.function.LongSupplier;
-import java.util.function.Supplier;
 
 final class CloudHttpClient {
     private static final int MAX_ATTEMPTS = 3;
@@ -30,15 +25,21 @@ final class CloudHttpClient {
 
     interface ScheduledTask { void cancel(); }
     interface Scheduler { ScheduledTask schedule(Runnable runnable, long delayMillis); }
+    // Keep the transport usable below Android API 24 without library desugaring.
+    interface Network { Net get(); }
+    interface Dispatcher { void post(Runnable runnable); }
+    interface Guard { boolean isCurrent(); }
+    interface Clock { long now(); }
+    interface Jitter { int millis(); }
 
-    private final Supplier<Net> network;
-    private final Consumer<Runnable> dispatch;
+    private final Network network;
+    private final Dispatcher dispatch;
     private final Scheduler scheduler;
-    private final LongSupplier clock;
-    private final IntSupplier jitter;
+    private final Clock clock;
+    private final Jitter jitter;
 
-    CloudHttpClient(Supplier<Net> network, Consumer<Runnable> dispatch, Scheduler scheduler,
-                    LongSupplier clock, IntSupplier jitter) {
+    CloudHttpClient(Network network, Dispatcher dispatch, Scheduler scheduler,
+                    Clock clock, Jitter jitter) {
         this.network = network;
         this.dispatch = dispatch;
         this.scheduler = scheduler;
@@ -52,16 +53,18 @@ final class CloudHttpClient {
             thread.setDaemon(true);
             return thread;
         });
-        timer.setRemoveOnCancelPolicy(true);
         return new CloudHttpClient(() -> Gdx.net, runnable -> Gdx.app.postRunnable(runnable),
                 (runnable, delay) -> {
                     java.util.concurrent.ScheduledFuture<?> future = timer.schedule(runnable, delay, TimeUnit.MILLISECONDS);
-                    return () -> future.cancel(false);
+                    return () -> {
+                        future.cancel(false);
+                        timer.purge();
+                    };
                 }, () -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()),
                 () -> (int) (Math.random() * 251));
     }
 
-    void send(Net.HttpRequest template, boolean retryNetwork, BooleanSupplier current, Listener listener) {
+    void send(Net.HttpRequest template, boolean retryNetwork, Guard current, Listener listener) {
         new Call(template, retryNetwork, current, listener).attempt();
     }
 
@@ -76,13 +79,14 @@ final class CloudHttpClient {
         final Net.HttpRequest template;
         final Net net;
         final boolean retryNetwork;
-        final BooleanSupplier current;
+        final Guard current;
         final Listener listener;
-        final long started = clock.getAsLong();
+        final long started = clock.now();
         int attempts;
+        int lastStatus;
         boolean completed;
 
-        Call(Net.HttpRequest template, boolean retryNetwork, BooleanSupplier current, Listener listener) {
+        Call(Net.HttpRequest template, boolean retryNetwork, Guard current, Listener listener) {
             this.template = template;
             this.net = network.get();
             this.retryNetwork = retryNetwork;
@@ -92,8 +96,8 @@ final class CloudHttpClient {
 
         void attempt() {
             if (completed) return;
-            if (!current.getAsBoolean()) { fail(Failure.STALE); return; }
-            long remaining = REQUEST_BUDGET_MS - (clock.getAsLong() - started);
+            if (!current.isCurrent()) { fail(Failure.STALE); return; }
+            long remaining = REQUEST_BUDGET_MS - (clock.now() - started);
             if (remaining <= 0) { fail(Failure.NETWORK); return; }
             attempts++;
             Net.HttpRequest request = new Net.HttpRequest(template.getMethod());
@@ -108,15 +112,16 @@ final class CloudHttpClient {
                 if (!answered.compareAndSet(false, true)) return;
                 try {
                     net.cancelHttpRequest(request);
+                } catch (Exception ignored) {
+                    // Cancellation is best effort; the watchdog still owns completion.
                 } finally {
-                    dispatch.accept(() -> retry(Failure.NETWORK, -1, retryNetwork));
+                    dispatch.post(() -> retry(Failure.NETWORK, -1, retryNetwork));
                 }
             }, request.getTimeOut());
             try {
                 net.sendHttpRequest(request, new Net.HttpResponseListener() {
                     @Override public void handleHttpResponse(Net.HttpResponse response) {
-                        if (!answered.compareAndSet(false, true)) return;
-                        timeout.cancel();
+                        if (answered.get()) return;
                         final int status;
                         final String body;
                         final String retryAfter;
@@ -125,16 +130,23 @@ final class CloudHttpClient {
                             body = response.getResultAsString();
                             retryAfter = response.getHeader("Retry-After");
                         } catch (Exception error) {
-                            dispatch.accept(() -> fail(Failure.INVALID_RESPONSE));
+                            if (answered.compareAndSet(false, true)) {
+                                timeout.cancel();
+                                dispatch.post(() -> fail(Failure.INVALID_RESPONSE));
+                            }
                             return;
                         }
-                        dispatch.accept(() -> {
+                        if (!answered.compareAndSet(false, true)) return;
+                        timeout.cancel();
+                        dispatch.post(() -> {
                             if (completed) return;
-                            if (!current.getAsBoolean()) { fail(Failure.STALE); return; }
+                            if (!current.isCurrent()) { fail(Failure.STALE); return; }
+                            lastStatus = status;
                             if (status == 429 || status == 502 || status == 503 || status == 504) {
                                 retry(failureForStatus(status), retryAfterMillis(retryAfter), true);
                             } else {
                                 completed = true;
+                                if (!successful(status)) log(failureForStatus(status));
                                 listener.onResponse(status, body);
                             }
                         });
@@ -143,45 +155,50 @@ final class CloudHttpClient {
                     @Override public void failed(Throwable error) {
                         if (!answered.compareAndSet(false, true)) return;
                         timeout.cancel();
-                        dispatch.accept(() -> retry(Failure.NETWORK, -1, retryNetwork));
+                        dispatch.post(() -> retry(Failure.NETWORK, -1, retryNetwork));
                     }
 
                     @Override public void cancelled() {
                         if (!answered.compareAndSet(false, true)) return;
                         timeout.cancel();
-                        dispatch.accept(() -> fail(Failure.NETWORK));
+                        dispatch.post(() -> fail(Failure.NETWORK));
                     }
                 });
             } catch (Exception error) {
                 if (answered.compareAndSet(false, true)) {
                     timeout.cancel();
-                    dispatch.accept(() -> retry(Failure.NETWORK, -1, retryNetwork));
+                    dispatch.post(() -> retry(Failure.NETWORK, -1, retryNetwork));
                 }
             }
         }
 
         void retry(Failure failure, long retryAfter, boolean allowed) {
             if (completed) return;
-            if (!current.getAsBoolean()) { fail(Failure.STALE); return; }
-            long backoff = (1000L << (attempts - 1)) + Math.max(0, Math.min(250, jitter.getAsInt()));
+            if (!current.isCurrent()) { fail(Failure.STALE); return; }
+            long backoff = (1000L << (attempts - 1)) + Math.max(0, Math.min(250, jitter.millis()));
             long delay = Math.max(backoff, retryAfter);
             if (!allowed || attempts >= MAX_ATTEMPTS
-                    || delay >= REQUEST_BUDGET_MS - (clock.getAsLong() - started)) {
+                    || delay >= REQUEST_BUDGET_MS - (clock.now() - started)) {
                 fail(failure);
                 return;
             }
-            scheduler.schedule(() -> dispatch.accept(this::attempt), delay);
+            scheduler.schedule(() -> dispatch.post(this::attempt), delay);
         }
 
         void fail(Failure failure) {
             if (completed) return;
             completed = true;
+            log(failure);
+            listener.onFailure(failure);
+        }
+
+        void log(Failure failure) {
             if (Gdx.app != null) {
                 String path = template.getUrl().split("\\?", 2)[0];
                 Gdx.app.log("CloudSync", template.getMethod() + " " + path + " failed: " + failure
-                        + ", attempts=" + attempts + ", elapsed_ms=" + (clock.getAsLong() - started));
+                        + ", http_status=" + lastStatus + ", attempts=" + attempts
+                        + ", elapsed_ms=" + (clock.now() - started));
             }
-            listener.onFailure(failure);
         }
     }
 

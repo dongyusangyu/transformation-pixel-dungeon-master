@@ -3316,7 +3316,7 @@ public enum Talent {
 					cnt++;
 				}
 			}
-			dmg*=1+0.1f*hero.pointsInTalent(POISON_INBODY)*cnt;
+			dmg*=1+0.15f*hero.pointsInTalent(POISON_INBODY)*cnt;
 		}
 		if(hero.pointsNegative(PHOTOPHOBY)>0 && !hero.buffs(Light.class).isEmpty()){
 			dmg*=1-0.2*hero.pointsNegative(PHOTOPHOBY);
@@ -3490,27 +3490,6 @@ public enum Talent {
 			dmg = onAttackProcMult(hero, enemy, dmg, context)
 					+ onAttackProcBonus(hero, enemy, context);
 
-			if (hero.hasTalent(ANGELS_TEMPTATION) && enemy.isAlive()
-					&& context.allows(AttackProcChannel.MELEE_SPECIAL)
-					&& hero.buff(AngelsTemptationCooldown.class) == null) {
-				// Levitation expiration grounds its target, so do not attach it to natural flyers.
-				if (!enemy.flying || enemy.buff(Levitation.class) != null) {
-					Buff.prolong(enemy, Levitation.class, hero.pointsInTalent(ANGELS_TEMPTATION));
-				}
-				Buff.affect(hero, AngelsTemptationCooldown.class, 5f);
-			}
-			int toxinRank = hero.pointsInTalent(TOXIC_BURST);
-			if (toxinRank > 0 && enemy.isAlive() && !(enemy instanceof Piranha)
-					&& context.delivery() != DamageTag.Delivery.NONE
-					&& hero.buff(ToxicBurstCooldown.class) == null
-					&& (toxinRank == 3 || !enemy.properties().contains(INORGANIC))) {
-				float duration = 3f + toxinRank;
-				Neurotoxin.apply(enemy, duration);
-				if (toxinRank >= 2) Buff.affect(enemy, Poison.class).set(duration);
-				if (toxinRank == 3) Buff.affect(enemy, Corrosion.class).set(duration, 1);
-				Buff.affect(hero, ToxicBurstCooldown.class, 25f);
-			}
-
 			SpiritBow bow = hero.belongings.getItem(SpiritBow.class);
 			boolean physicalRanged = context.delivery() == DamageTag.Delivery.RANGED
 					&& (context.weapon() instanceof MissileWeapon || context.weapon() instanceof SpiritBow);
@@ -3543,6 +3522,26 @@ public enum Talent {
 						break;
 				}
 			}
+		}
+		if (hero.hasTalent(ANGELS_TEMPTATION) && enemy.isAlive()
+				&& context.allows(AttackProcChannel.MELEE_SPECIAL)
+				&& attacker.buff(AngelsTemptationCooldown.class) == null) {
+			// Levitation expiration grounds its target, so do not attach it to natural flyers.
+			if (!enemy.flying || enemy.buff(Levitation.class) != null) {
+				Buff.prolong(enemy, Levitation.class, hero.pointsInTalent(ANGELS_TEMPTATION));
+			}
+			Buff.affect(attacker, AngelsTemptationCooldown.class, 5f);
+		}
+		int toxinRank = hero.pointsInTalent(TOXIC_BURST);
+		if (toxinRank > 0 && enemy.isAlive() && !(enemy instanceof Piranha)
+				&& context.delivery() != DamageTag.Delivery.NONE
+				&& attacker.buff(ToxicBurstCooldown.class) == null
+				&& (toxinRank == 3 || !enemy.properties().contains(INORGANIC))) {
+			float duration = 3f + toxinRank;
+			Neurotoxin.apply(enemy, duration);
+			if (toxinRank >= 2) Buff.affect(enemy, Poison.class).set(duration);
+			if (toxinRank == 3) Buff.affect(enemy, Corrosion.class).set(duration, 1);
+			Buff.affect(attacker, ToxicBurstCooldown.class, 25f);
 		}
 		if(hero.buff(OneSword.OKU_OneSword.class)!=null && context.isActualMeleeWeapon()){
 			Buff.affect(enemy,OneSword.Kill.class);
@@ -4139,42 +4138,6 @@ public enum Talent {
 				b.Reduce();
 			}
 		}
-		if(dmg>4 && hero.hasTalent(Talent.YOG_LARVA)){
-			int maxcnt=Math.min(2,hero.pointsInTalent(Talent.YOG_LARVA));
-			for(int cnt=0;cnt<maxcnt;cnt++){
-				int spawnCell = findLarvaSpawnCell(hero);
-				if (spawnCell == -1) continue;
-				YogDzewa.Larva mob=new YogDzewa.Larva();
-				//YogFist.BurningFist mob=new YogFist.BurningFist();
-				//AllyBuff.affectAndLoot(mob, hero, ScrollOfSirensSong.Enthralled.class);
-				Buff.affect(mob,ScrollOfSirensSong.Enthralled.class);
-				mob.pos = spawnCell;
-				GameScene.add( mob );
-				ScrollOfTeleportation.appear( mob, spawnCell );
-				if(hero.pointsInTalent(Talent.YOG_LARVA)==3 && Random.Int(2)==1){
-					Class<?extends ChampionEnemy> buffCls;
-					int random = 6;
-					if(Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT) && Dungeon.isChallenged(Challenges.CHAMPION_ENEMIES)){
-						random = 10;
-					} else if(Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT) && Dungeon.isChallenged(Challenges.CHAMPION_ENEMIES)){
-						random = 8;
-					}
-					switch (Random.Int(random)){
-						case 0: default:    buffCls = ChampionEnemy.Blazing.class;      break;
-						case 1:             buffCls = ChampionEnemy.Projecting.class;   break;
-						case 2:             buffCls = ChampionEnemy.AntiMagic.class;    break;
-						case 3:             buffCls = ChampionEnemy.Giant.class;        break;
-						case 4:             buffCls = ChampionEnemy.Blessed.class;      break;
-						case 5:             buffCls = ChampionEnemy.Growing.class;      break;
-						case 6:				buffCls = ChampionEnemy.Corrosion.class;      break;
-						case 7:				buffCls = ChampionEnemy.Haste.class;      break;
-						case 8:				buffCls = ChampionEnemy.Holy.class;      break;
-						case 9:				buffCls = ChampionEnemy.Transform.class;      break;
-					}
-					Buff.affect(mob, buffCls);
-				}
-			}
-		}
 		if(src instanceof  Char && hero.hasTalent(Talent.DETOX_DAMAGE) && hero.pointsInTalent(Talent.DETOX_DAMAGE)*5>Random.Int(20)){
 			Buff.affect(hero, PotionOfCleansing.Cleanse.class, 1);
 			if(Random.Int(20)<3){
@@ -4247,6 +4210,41 @@ public enum Talent {
             }
         }
 
+		// Summoning uses damage after talent mitigation, including food immunity.
+		if(dmg>4 && hero.hasTalent(Talent.YOG_LARVA)){
+			int maxcnt=Math.min(2,hero.pointsInTalent(Talent.YOG_LARVA));
+			for(int cnt=0;cnt<maxcnt;cnt++){
+				int spawnCell = findLarvaSpawnCell(hero);
+				if (spawnCell == -1) continue;
+				YogDzewa.Larva mob=new YogDzewa.Larva();
+				Buff.affect(mob,ScrollOfSirensSong.Enthralled.class);
+				mob.pos = spawnCell;
+				GameScene.add( mob );
+				ScrollOfTeleportation.appear( mob, spawnCell );
+				if(hero.pointsInTalent(Talent.YOG_LARVA)==3 && Random.Int(2)==1){
+					Class<?extends ChampionEnemy> buffCls;
+					int random = 6;
+					if(Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT) && Dungeon.isChallenged(Challenges.CHAMPION_ENEMIES)){
+						random = 10;
+					} else if(Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT) && Dungeon.isChallenged(Challenges.CHAMPION_ENEMIES)){
+						random = 8;
+					}
+					switch (Random.Int(random)){
+						case 0: default:    buffCls = ChampionEnemy.Blazing.class;      break;
+						case 1:             buffCls = ChampionEnemy.Projecting.class;   break;
+						case 2:             buffCls = ChampionEnemy.AntiMagic.class;    break;
+						case 3:             buffCls = ChampionEnemy.Giant.class;        break;
+						case 4:             buffCls = ChampionEnemy.Blessed.class;      break;
+						case 5:             buffCls = ChampionEnemy.Growing.class;      break;
+						case 6:             buffCls = ChampionEnemy.Corrosion.class;    break;
+						case 7:             buffCls = ChampionEnemy.Haste.class;        break;
+						case 8:             buffCls = ChampionEnemy.Holy.class;         break;
+						case 9:             buffCls = ChampionEnemy.Transform.class;    break;
+					}
+					Buff.affect(mob, buffCls);
+				}
+			}
+		}
 		return Math.round(dmg);
 	}
 
@@ -4453,7 +4451,7 @@ public enum Talent {
 				}
 			}
 			if (removed > 0){
-				dmg = Math.round(dmg * (1f + removed * 0.1f * hero.pointsInTalent(PENETRATING_CAST)));
+				dmg = Math.round(dmg * (1f + removed * 0.15f * hero.pointsInTalent(PENETRATING_CAST)));
 			}
 		}
 		if (wand instanceof WandOfFrost){

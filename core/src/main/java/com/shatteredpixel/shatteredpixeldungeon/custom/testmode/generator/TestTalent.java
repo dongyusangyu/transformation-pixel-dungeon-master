@@ -19,7 +19,6 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
-import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollingGridPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentsPane;
@@ -29,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
 import com.shatteredpixel.shatteredpixeldungeon.journal.TalentCatalog;
 import com.watabou.noosa.ui.Component;
 import com.watabou.utils.Random;
+import com.watabou.utils.RectF;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -120,7 +120,7 @@ public class TestTalent  extends TestGenerator {
             add(pane);
             pane.setPos(0, top);
             pane.setSize(120, pane.content().height());
-            resize((int)pane.width(), (int)pane.bottom());
+            resize((int)pane.width(), (int)Math.ceil(pane.bottom()));
             pane.setPos(0, top);
         }
 
@@ -144,6 +144,12 @@ public class TestTalent  extends TestGenerator {
         public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
             if (pane != null) pane.setPos(pane.left(), pane.top());
+        }
+
+        @Override
+        public void onSafeInsetsChanged(RectF insets) {
+            super.onSafeInsetsChanged(insets);
+            offset(xOffset, yOffset);
         }
     }
 
@@ -212,7 +218,7 @@ public class TestTalent  extends TestGenerator {
             text.maxWidth(WIDTH);
             text.setPos(0, top);
             add(text);
-            int bottom=(int)text.bottom();
+            int bottom=(int)Math.ceil(text.bottom());
             resize(WIDTH, bottom+82);
             float x = 0;
             pane = new ScrollPane(new Component()){
@@ -267,6 +273,12 @@ public class TestTalent  extends TestGenerator {
             super.offset(xOffset, yOffset);
             // refresh the scrollbar pane
             if (pane != null) pane.setPos(pane.left(), pane.top());
+        }
+
+        @Override
+        public void onSafeInsetsChanged(RectF insets) {
+            super.onSafeInsetsChanged(insets);
+            offset(xOffset, yOffset);
         }
 
         @Override
@@ -456,7 +468,7 @@ public class TestTalent  extends TestGenerator {
             add( tfMesage );
 
             pos = tfMesage.bottom() + 2*MARGIN;
-            resize( WIDTH, (int)pos+80);
+            resize( WIDTH, (int)Math.ceil(pos+80));
 
             float x = 0;
             pane = new ScrollPane(new Component()){
@@ -503,6 +515,12 @@ public class TestTalent  extends TestGenerator {
         }
 
         @Override
+        public void onSafeInsetsChanged(RectF insets) {
+            super.onSafeInsetsChanged(insets);
+            offset(xOffset, yOffset);
+        }
+
+        @Override
         public void onBackPressed() {
             super.onBackPressed();
         }
@@ -526,6 +544,7 @@ public class TestTalent  extends TestGenerator {
     }
 
     public static class WndShowTalent extends Window{
+        private final ScrollPane pane;
         private static final int WIDTH		= 100;
         private static final int TTL_HEIGHT = 16;
         private static final int BUTTON_HEIGHT = 26;
@@ -555,7 +574,7 @@ public class TestTalent  extends TestGenerator {
 
 
             pos = tfMesage.bottom() + 2*MARGIN;
-            resize( WIDTH, (int)pos+80);
+            resize( WIDTH, (int)Math.ceil(pos+80));
             List<Talent> talents = new ArrayList<>();
             for (Talent talent : Talent.talentsByTierAndType(tier, type)) {
                 if (!Talent.forbiddenInCatalogOrMetamorphosis(talent)) {
@@ -563,7 +582,7 @@ public class TestTalent  extends TestGenerator {
                 }
             }
             float x = 0;
-            ScrollingGridPane pane = new ScrollingGridPane();
+            pane = new ScrollPane(new Component());
             add(pane);
             pane.setRect(0, pos,WIDTH,80);
             Component content = pane.content();
@@ -583,6 +602,23 @@ public class TestTalent  extends TestGenerator {
             content.setRect(0,0,WIDTH, pos+BUTTON_HEIGHT);
             pane.update();
         }
+        @Override
+        public boolean inheritsPreviousOffset() {
+            return false;
+        }
+
+        @Override
+        public void offset(int xOffset, int yOffset) {
+            super.offset(xOffset, yOffset);
+            if (pane != null) pane.setPos(pane.left(), pane.top());
+        }
+
+        @Override
+        public void onSafeInsetsChanged(RectF insets) {
+            super.onSafeInsetsChanged(insets);
+            offset(xOffset, yOffset);
+        }
+
         @Override
         public void onBackPressed() {
             super.onBackPressed();

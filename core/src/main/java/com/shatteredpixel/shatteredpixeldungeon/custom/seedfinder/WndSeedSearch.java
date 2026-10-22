@@ -64,6 +64,17 @@ public class WndSeedSearch extends Window {
         showText(initial);
     }
 
+    @Override
+    public boolean inheritsPreviousOffset() {
+        return false;
+    }
+
+    @Override
+    public void offset(int xOffset, int yOffset) {
+        super.offset(xOffset, yOffset);
+        pane.setPos(pane.left(), pane.top());
+    }
+
     public void progress(SeedFinder.SearchState state) {
         if (!running || !exists) return;
         lastState = state;

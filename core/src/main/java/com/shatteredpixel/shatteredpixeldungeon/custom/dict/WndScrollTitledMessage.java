@@ -15,6 +15,8 @@ public class WndScrollTitledMessage extends Window {
     protected static final int WIDTH_MAX    = 220;
     protected static final int GAP	= 2;
 
+    private final ScrollPane pane;
+
     public WndScrollTitledMessage(Image icon, String title, String message, float maxHeight ) {
 
         this( new IconTitle( icon, title ), message, maxHeight );
@@ -28,7 +30,7 @@ public class WndScrollTitledMessage extends Window {
         int width = WIDTH_MIN;
 
 
-        ScrollPane pane = new ScrollPane(new Component());
+        pane = new ScrollPane(new Component());
         Component content = pane.content();
         add(pane);
 
@@ -44,8 +46,19 @@ public class WndScrollTitledMessage extends Window {
         content.setSize(width,text.bottom()+2);
         resize( width, Math.min((int)maxHeight+1, (int)content.height() +1));
         content.setPos(0,0);
-        pane.setRect(0,0,width,(int)maxHeight+1);
+        pane.setRect(0,0,width,height);
 
 
+    }
+
+    @Override
+    public boolean inheritsPreviousOffset() {
+        return false;
+    }
+
+    @Override
+    public void offset(int xOffset, int yOffset) {
+        super.offset(xOffset, yOffset);
+        pane.setPos(pane.left(), pane.top());
     }
 }

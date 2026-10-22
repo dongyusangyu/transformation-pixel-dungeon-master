@@ -45,7 +45,6 @@ import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.tboss.HungerKnightSprite;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
-import com.watabou.utils.Callback;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 import com.watabou.utils.Reflection;
@@ -162,8 +161,6 @@ public class HungerKnight extends TowerBoss {
     private transient boolean restoreGrace;
     private transient boolean waitingForAttackCompletion;
     private transient boolean thrustResolving;
-    private transient boolean comboResolving;
-    private transient boolean comboCompletionHandled;
     private transient Skill resolvingSkill = Skill.NONE;
 
     public HungerKnight() {
@@ -941,7 +938,6 @@ public class HungerKnight extends TowerBoss {
         }
         Skill skill = pendingSkill;
         if (skill == Skill.THRUST && beginThrustResolution()) return false;
-        if (skill == Skill.COMBO && beginComboResolution()) return false;
         switch (skill) {
             case HEAVY:
                 resolveHeavy();
@@ -1102,89 +1098,23 @@ public class HungerKnight extends TowerBoss {
     }
 
     private void resolveCombo() {
-        Char target = Actor.findCharById(pendingTargetId);
-        if (!validTarget(target) || target.pos != pendingTargetCell) return;
+        Char target = comboTarget();
+        if (!isAlive() || target == null) return;
         approachForCombo(target, 3);
-        if (!canAttack(target)) return;
+        if (target != comboTarget() || !canAttack(target)) return;
         if (sprite instanceof HungerKnightSprite) ((HungerKnightSprite) sprite).thrust();
-        for (; comboStrikeIndex < 3 && validTarget(target) && canAttack(target);
-             comboStrikeIndex++) {
+        // Damage reactions may clear pending state; keep a separate, bounded attempt count.
+        for (int strike = comboStrikeIndex; strike < 3 && isAlive()
+                && pendingSkill == Skill.COMBO && paralysed <= 0 && state != SLEEPING
+                && target == comboTarget() && canAttack(target); strike++) {
+            comboStrikeIndex = strike + 1;
             skillAttack(target, 0.5f, Skill.COMBO);
         }
-    }
-
-    /**
-     * Starts the animated combo and returns true only when Actor processing must
-     * wait for its callback chain. Headless and detached-sprite paths resolve
-     * synchronously through {@link #resolveCombo()}.
-     */
-    private boolean beginComboResolution() {
-        Char target = comboTarget();
-        if (target == null) return false;
-        approachForCombo(target, 3);
-        if (!canAttack(target) || !comboSpriteReady()) return false;
-        comboResolving = true;
-        comboCompletionHandled = false;
-        playNextComboStrike();
-        return true;
     }
 
     private Char comboTarget() {
         Char target = Actor.findCharById(pendingTargetId);
         return validTarget(target) && target.pos == pendingTargetCell ? target : null;
-    }
-
-    private boolean comboSpriteReady() {
-        return sprite instanceof HungerKnightSprite && sprite.visible && sprite.parent != null;
-    }
-
-    private void playNextComboStrike() {
-        if (!comboResolving || comboCompletionHandled) return;
-        Char target = comboTarget();
-        if (comboStrikeIndex >= 3 || target == null || !canAttack(target)) {
-            finishComboResolution();
-            return;
-        }
-        if (!comboSpriteReady()) {
-            resolveRemainingComboWithoutAnimation(target);
-            finishComboResolution();
-            return;
-        }
-        final int expectedStrike = comboStrikeIndex;
-        ((HungerKnightSprite) sprite).thrust(new Callback() {
-            @Override
-            public void call() {
-                completeComboStrike(expectedStrike);
-            }
-        });
-    }
-
-    private void completeComboStrike(int expectedStrike) {
-        if (!comboResolving || comboCompletionHandled || comboStrikeIndex != expectedStrike) return;
-        Char target = comboTarget();
-        if (target != null && canAttack(target)) {
-            skillAttack(target, 0.5f, Skill.COMBO);
-            comboStrikeIndex++;
-        }
-        playNextComboStrike();
-    }
-
-    private void resolveRemainingComboWithoutAnimation(Char target) {
-        while (comboStrikeIndex < 3 && validTarget(target)
-                && target.pos == pendingTargetCell && canAttack(target)) {
-            skillAttack(target, 0.5f, Skill.COMBO);
-            comboStrikeIndex++;
-        }
-    }
-
-    private void finishComboResolution() {
-        if (!comboResolving || comboCompletionHandled) return;
-        comboCompletionHandled = true;
-        comboResolving = false;
-        clearPendingSkill();
-        finishBossAction();
-        spend(TICK);
-        next();
     }
 
     private void skillAttack(Char target, float multiplier, Skill skill) {
@@ -1371,8 +1301,6 @@ public class HungerKnight extends TowerBoss {
 
     private void cleanupEncounterEffects() {
         clearPendingSkill();
-        comboResolving = false;
-        comboCompletionHandled = true;
         if (sprite instanceof HungerKnightSprite) {
             ((HungerKnightSprite) sprite).cancelSpecialCallback();
         }

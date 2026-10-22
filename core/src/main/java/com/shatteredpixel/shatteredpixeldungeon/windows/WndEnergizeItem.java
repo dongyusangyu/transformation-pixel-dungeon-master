@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.Trinket;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.AlchemyScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -54,8 +55,10 @@ public class WndEnergizeItem extends WndInfoItem {
 			RedButton btnEnergize = new RedButton( Messages.get(this, "energize", item.energyVal()) ) {
 				@Override
 				protected void onClick() {
-					energizeAll( item );
-					hide();
+					confirmEnergize(item, () -> {
+						energizeAll(item);
+						hide();
+					});
 				}
 			};
 			btnEnergize.setRect( 0, pos + GAP, width, BTN_HEIGHT );
@@ -104,6 +107,23 @@ public class WndEnergizeItem extends WndInfoItem {
 		if (owner != null) {
 			owner.hide();
 			openItemSelector();
+		}
+	}
+
+	public static void confirmEnergize(Item item, Runnable onConfirm) {
+		if (item instanceof Trinket) {
+			ShatteredPixelDungeon.scene().addToFront(new WndOptions(
+					new ItemSprite(item), Messages.titleCase(item.name()),
+					Messages.get(WndEnergizeItem.class, "trinket_warn"),
+					Messages.get(WndEnergizeItem.class, "trinket_yes"),
+					Messages.get(WndEnergizeItem.class, "trinket_no")) {
+				@Override
+				protected void onSelect(int index) {
+					if (index == 0) onConfirm.run();
+				}
+			});
+		} else {
+			onConfirm.run();
 		}
 	}
 

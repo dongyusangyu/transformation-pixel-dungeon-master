@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.RectF;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -115,6 +116,12 @@ public class TowerMobPlacer extends TestItem {
         public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
             if (bossGrid != null) bossGrid.setPos(bossGrid.left(), bossGrid.top());
+        }
+
+        @Override
+        public void onSafeInsetsChanged(RectF insets) {
+            super.onSafeInsetsChanged(insets);
+            offset(xOffset, yOffset);
         }
 
         private static final int WIDTH = 140;

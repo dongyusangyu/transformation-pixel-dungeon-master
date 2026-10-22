@@ -15,6 +15,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.watabou.noosa.PointerArea;
 import com.watabou.noosa.ui.Component;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.RectF;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -127,6 +128,12 @@ public class MobPlacer extends TestItem {
             super.offset(xOffset, yOffset);
             if (mobGrid != null) mobGrid.setPos(mobGrid.left(), mobGrid.top());
             if (elitePane != null) elitePane.setPos(elitePane.left(), elitePane.top());
+        }
+
+        @Override
+        public void onSafeInsetsChanged(RectF insets) {
+            super.onSafeInsetsChanged(insets);
+            offset(xOffset, yOffset);
         }
 
         private static final int WIDTH = 140;

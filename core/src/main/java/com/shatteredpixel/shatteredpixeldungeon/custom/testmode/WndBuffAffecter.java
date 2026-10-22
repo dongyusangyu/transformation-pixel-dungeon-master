@@ -17,6 +17,7 @@ import com.watabou.noosa.Image;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Gizmo;
 import com.watabou.noosa.ui.Component;
+import com.watabou.utils.RectF;
 import java.util.*;
 import static com.shatteredpixel.shatteredpixeldungeon.custom.testmode.BuffAffecter.text;
 
@@ -148,6 +149,10 @@ public class WndBuffAffecter extends Window {
         super.offset(xOffset, yOffset);
         if (pane != null) pane.setPos(pane.left(), pane.top());
     }
+    @Override public void onSafeInsetsChanged(RectF insets) {
+        super.onSafeInsetsChanged(insets);
+        offset(xOffset, yOffset);
+    }
     private void updateSelection() {
         boolean usable=entry != null && entry.supported() && !advanced;
         for (Gizmo member:content.members) {
@@ -216,6 +221,10 @@ public class WndBuffAffecter extends Window {
         @Override public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
             if (pane != null) pane.setPos(pane.left(), pane.top());
+        }
+        @Override public void onSafeInsetsChanged(RectF insets) {
+            super.onSafeInsetsChanged(insets);
+            offset(xOffset, yOffset);
         }
         private void returnToSelector() {
             hide(); GameScene.show(new WndBuffAffecter(tool,selection));
@@ -302,6 +311,10 @@ public class WndBuffAffecter extends Window {
         @Override public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
             if (pane != null) pane.setPos(pane.left(), pane.top());
+        }
+        @Override public void onSafeInsetsChanged(RectF insets) {
+            super.onSafeInsetsChanged(insets);
+            offset(xOffset, yOffset);
         }
         private boolean validTarget() { return Dungeon.level==level && BuffAffecter.current(target); }
         private void refresh() {

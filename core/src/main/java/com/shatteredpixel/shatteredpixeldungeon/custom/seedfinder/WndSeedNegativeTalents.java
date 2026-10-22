@@ -74,6 +74,17 @@ public class WndSeedNegativeTalents extends Window {
         add(cancel);
     }
 
+    @Override
+    public boolean inheritsPreviousOffset() {
+        return false;
+    }
+
+    @Override
+    public void offset(int xOffset, int yOffset) {
+        super.offset(xOffset, yOffset);
+        pane.setPos(pane.left(), pane.top());
+    }
+
     private static String emphasize(String value) {
         return "_" + value + "_";
     }

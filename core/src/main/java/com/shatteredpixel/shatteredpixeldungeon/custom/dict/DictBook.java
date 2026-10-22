@@ -66,6 +66,7 @@ public class DictBook extends ChallengeItem {
     }
 
     public static class WndDict extends Window{
+        private final DictTab dt;
         public static final int WIDTH_P = 126;
         public static final int HEIGHT_P = 180;
 
@@ -78,10 +79,21 @@ public class DictBook extends ChallengeItem {
             int height = PixelScene.landscape() ? HEIGHT_L : HEIGHT_P;
             resize(width, height);
 
-            DictTab dt = new DictTab();
+            dt = new DictTab();
             add(dt);
             dt.setRect(0,0,width,height);
             dt.updateList();
+        }
+
+        @Override
+        public boolean inheritsPreviousOffset() {
+            return false;
+        }
+
+        @Override
+        public void offset(int xOffset, int yOffset) {
+            super.offset(xOffset, yOffset);
+            dt.setPos(dt.left(), dt.top());
         }
     }
 

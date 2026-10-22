@@ -21,6 +21,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.PointerArea;
 import com.watabou.noosa.ui.Component;
+import com.watabou.utils.RectF;
 
 public final class WndTestSpecialization {
 
@@ -72,6 +73,12 @@ public final class WndTestSpecialization {
 		public void offset(int xOffset, int yOffset) {
 			super.offset(xOffset, yOffset);
 			pane.setPos(pane.left(), pane.top());
+		}
+
+		@Override
+		public void onSafeInsetsChanged(RectF insets) {
+			super.onSafeInsetsChanged(insets);
+			offset(xOffset, yOffset);
 		}
 	}
 

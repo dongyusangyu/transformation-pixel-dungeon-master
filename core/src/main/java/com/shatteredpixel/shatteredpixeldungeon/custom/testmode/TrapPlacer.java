@@ -23,6 +23,7 @@ import com.watabou.noosa.Image;
 import com.watabou.noosa.NinePatch;
 import com.watabou.noosa.ui.Component;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.RectF;
 import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
@@ -488,6 +489,12 @@ public class TrapPlacer extends TestItem {
         public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
             trapPane.setPos(trapPane.left(), trapPane.top());
+        }
+
+        @Override
+        public void onSafeInsetsChanged(RectF insets) {
+            super.onSafeInsetsChanged(insets);
+            offset(xOffset, yOffset);
         }
 
         private class SelectionCell extends Component {

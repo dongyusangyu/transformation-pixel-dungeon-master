@@ -29,8 +29,11 @@ import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.AmuletScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.watabou.noosa.Game;
 
@@ -71,6 +74,21 @@ public class Amulet extends Item {
 	@Override
 	public boolean doPickUp(Hero hero, int pos) {
 		if (super.doPickUp( hero, pos )) {
+			Journal.loadGlobal();
+			String story = null;
+			switch (hero.heroClass) {
+				case FREEMAN:   story = "freeman"; break;
+				case SLIMEGIRL: story = "slimegril"; break;
+				case NINJA:     story = "ninja"; break;
+				case DM400:     story = "dm400"; break;
+				case PRINCESS:  story = "princess"; break;
+				case FRIAR:     story = "friar"; break;
+				default: break;
+			}
+			if (story != null && Document.HERO.findPage(story)) {
+				Journal.saveGlobal();
+				GameScene.flashForDocument(Document.HERO, story);
+			}
 			
 			if (!Statistics.amuletObtained) {
 				Statistics.amuletObtained = true;

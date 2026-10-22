@@ -224,9 +224,11 @@ public class Alchemize extends Spell {
 					RedButton btnEnergize = new RedButton(Messages.get(this, "energize", item.energyVal())) {
 						@Override
 						protected void onClick() {
-							WndEnergizeItem.energizeAll(item);
-							hide();
-							consumeAlchemize();
+							WndEnergizeItem.confirmEnergize(item, () -> {
+								WndEnergizeItem.energizeAll(item);
+								hide();
+								consumeAlchemize();
+							});
 						}
 					};
 					btnEnergize.setRect(0, pos + GAP, width, BTN_HEIGHT);

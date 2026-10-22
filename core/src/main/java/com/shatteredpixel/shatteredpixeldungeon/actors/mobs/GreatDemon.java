@@ -25,11 +25,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.GreatImp;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.journal.RegionLorePage;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
@@ -340,7 +343,14 @@ public class GreatDemon extends Mob implements PhysicalRangedAttack {
         Dungeon.level.reunseal();
         GameScene.bossSlain();
         Badges.validateBack();
-        //Dungeon.level.drop(new RegionLorePage.Backs(),pos).sprite.drop(pos);
+        Journal.loadGlobal();
+        if (!Document.BACKS.isPageFound("imp")) {
+            RegionLorePage.Backs page = new RegionLorePage.Backs();
+            page.page("imp");
+            int dropCell = GreatShoper.rewardDropCell(Dungeon.level, pos);
+            Heap heap = Dungeon.level.drop(page, dropCell);
+            if (heap.sprite != null) heap.sprite.drop(dropCell);
+        }
         super.die(cause);
         /*
         GreatImp lastBoss =new  GreatImp();

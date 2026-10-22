@@ -106,7 +106,12 @@ public class StoneOfAugmentation extends InventoryStone {
 			titlebar.setRect( 0, 0, WIDTH, 0 );
 			add( titlebar );
 			
-			RenderedTextBlock tfMesage = PixelScene.renderTextBlock( Messages.get(this, "choice"), 8 );
+			String message = Messages.get(this, "choice");
+			if ((toAugment instanceof Weapon && ((Weapon) toAugment).augment != Weapon.Augment.NONE)
+					|| (toAugment instanceof Armor && ((Armor) toAugment).augment != Armor.Augment.NONE)) {
+				message += "\n\n" + Messages.get(this, "already");
+			}
+			RenderedTextBlock tfMesage = PixelScene.renderTextBlock(message, 6);
 			tfMesage.maxWidth(WIDTH - MARGIN * 2);
 			tfMesage.setPos(MARGIN, titlebar.bottom() + MARGIN);
 			add( tfMesage );

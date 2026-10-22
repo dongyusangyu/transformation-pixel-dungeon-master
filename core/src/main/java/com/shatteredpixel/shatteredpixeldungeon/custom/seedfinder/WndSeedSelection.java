@@ -17,6 +17,8 @@ import java.util.Set;
 /** Scrollable selector used by the seed finder for global random-mode pools. */
 public class WndSeedSelection extends Window {
 
+    private final ScrollPane pane;
+
     private static String text(String key, Object... args) {
         return Messages.get(WndSeedSelection.class, key, args);
     }
@@ -44,7 +46,7 @@ public class WndSeedSelection extends Window {
         Set<String> selectedSet = new HashSet<>(selected == null ? new ArrayList<String>() : selected);
         ArrayList<CheckBox> boxes = new ArrayList<>();
         Component content = new Component();
-        ScrollPane pane = new ScrollPane(content);
+        pane = new ScrollPane(content);
         float top = heading.bottom() + 2;
         float buttonHeight = 16;
         for (String option : options) {
@@ -86,5 +88,16 @@ public class WndSeedSelection extends Window {
         };
         confirm.setRect(3, height - 18, width - 6, 16);
         add(confirm);
+    }
+
+    @Override
+    public boolean inheritsPreviousOffset() {
+        return false;
+    }
+
+    @Override
+    public void offset(int xOffset, int yOffset) {
+        super.offset(xOffset, yOffset);
+        pane.setPos(pane.left(), pane.top());
     }
 }

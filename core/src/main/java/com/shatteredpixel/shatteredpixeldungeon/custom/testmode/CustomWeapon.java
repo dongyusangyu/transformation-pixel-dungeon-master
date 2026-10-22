@@ -42,6 +42,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.ui.Component;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.RectF;
 import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
@@ -901,6 +902,12 @@ public class CustomWeapon extends MeleeWeapon {
             public void offset(int xOffset, int yOffset) {
                 super.offset(xOffset, yOffset);
                 if (list != null) list.setPos(list.left(), list.top());
+            }
+
+            @Override
+            public void onSafeInsetsChanged(RectF insets) {
+                super.onSafeInsetsChanged(insets);
+                offset(xOffset, yOffset);
             }
 
             public EnchantWindow(){

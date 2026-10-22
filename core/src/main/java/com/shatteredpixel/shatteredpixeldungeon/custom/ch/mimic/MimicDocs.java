@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.watabou.noosa.ui.Component;
+import com.watabou.utils.RectF;
 
 import java.util.ArrayList;
 
@@ -91,6 +92,23 @@ public class MimicDocs extends ChallengeItem {
             updateText();
         }
 
+        @Override
+        public boolean inheritsPreviousOffset() {
+            return false;
+        }
+
+        @Override
+        public void offset(int xOffset, int yOffset) {
+            super.offset(xOffset, yOffset);
+            sp.setPos(sp.left(), sp.top());
+        }
+
+        @Override
+        public void onSafeInsetsChanged(RectF insets) {
+            super.onSafeInsetsChanged(insets);
+            offset(xOffset, yOffset);
+        }
+
         private void updateText(){
             baseButton.text(M.L(MimicDocs.class, "base_button", baseLvl));
             abilityButton.text(M.L(MimicDocs.class, "ability_button", abilityLvl));
@@ -141,6 +159,7 @@ public class MimicDocs extends ChallengeItem {
             desc.text(sb.toString());
 
             sp.content().setSize(WIDTH, desc.height() + 2);
+            sp.setSize(sp.width(), sp.height());
         }
 
         private float healthModFactor(int modlevel){

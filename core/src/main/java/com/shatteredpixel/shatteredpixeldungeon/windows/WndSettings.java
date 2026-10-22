@@ -955,20 +955,32 @@ public class WndSettings extends WndTabbed {
 					super.onClick();
 					enable(false);
 					text(Messages.get(DataTab.class, "cloud_working"));
+					btnSyncData.enable(false);
 					CloudSyncService.uploadLocalData(new CloudSyncService.Callback() {
 						@Override
 						public void onSuccess() {
-							enable(true);
-							text(Messages.get(DataTab.class, "upload_data"));
-							updateCloudUUIDText();
+							if (DataTab.this.parent == null) return;
+							resetCloudButtons();
 							parent.add(new WndMessage(Messages.get(DataTab.class, "upload_success")));
 						}
 
 						@Override
+						public void onUploadComplete(CloudSyncService.UploadResult result) {
+							if (DataTab.this.parent == null) return;
+							resetCloudButtons();
+							parent.add(new WndMessage(uploadResultMessage(result)));
+						}
+
+						@Override
 						public void onFailure() {
-							enable(true);
-							text(Messages.get(DataTab.class, "upload_data"));
-							parent.add(new WndMessage(Messages.get(DataTab.class, "upload_failed")));
+							onFailure(CloudSyncService.UploadFailure.NETWORK);
+						}
+
+						@Override
+						public void onFailure(CloudSyncService.UploadFailure failure) {
+							if (DataTab.this.parent == null) return;
+							resetCloudButtons();
+							parent.add(new WndMessage(uploadFailureMessage(failure)));
 						}
 					});
 				}
@@ -1032,6 +1044,7 @@ public class WndSettings extends WndTabbed {
 							@Override protected void onSelect(int index) {
 								if (index != 0) return;
 								btnSyncData.enable(false);
+								btnUploadData.enable(false);
 								btnSyncData.text(Messages.get(DataTab.class, "cloud_working"));
 								CloudSyncService.resumePendingRestore(createRestoreCallback());
 							}
@@ -1171,6 +1184,7 @@ public class WndSettings extends WndTabbed {
 
 		private void restoreServerData(String requestedUUID) {
 			btnSyncData.enable(false);
+			btnUploadData.enable(false);
 			btnSyncData.text(Messages.get(DataTab.class, "cloud_working"));
 			CloudSyncService.syncServerData(requestedUUID, createRestoreCallback());
 		}
@@ -1179,14 +1193,19 @@ public class WndSettings extends WndTabbed {
 			return new CloudSyncService.RestoreCallback() {
 				@Override
 				public void onSuccess() {
-					resetRestoreButton();
-					updateCloudUUIDText();
+					if (parent == null) return;
+					resetCloudButtons();
 					parent.add(new WndMessage(Messages.get(DataTab.class, "sync_success")));
 				}
 
 				@Override
 				public void onFailure(CloudSyncService.RestoreFailure failure) {
-					resetRestoreButton();
+					if (parent == null) return;
+					resetCloudButtons();
+					if (failure == CloudSyncService.RestoreFailure.LOCAL_CONFLICT) {
+						showInterruptedRestoreConfirmation();
+						return;
+					}
 					String message;
 					switch (failure) {
 						case INVALID_UUID:
@@ -1201,6 +1220,12 @@ public class WndSettings extends WndTabbed {
 						case NETWORK:
 							message = Messages.get(DataTab.class, "sync_network_failed");
 							break;
+						case SERVER_BUSY:
+							message = Messages.get(DataTab.class, "cloud_server_busy");
+							break;
+						case SERVER_ERROR:
+							message = Messages.get(DataTab.class, "cloud_server_error");
+							break;
 						case STALE:
 							message = Messages.get(DataTab.class, "sync_stale");
 							break;
@@ -1208,15 +1233,66 @@ public class WndSettings extends WndTabbed {
 							message = Messages.get(DataTab.class, "sync_invalid_response");
 							break;
 					}
+					if (CloudSyncService.hasPendingRestore()) {
+						message += "\n\n" + Messages.get(DataTab.class, "sync_pending_retained");
+					}
 					parent.add(new WndMessage(message));
 				}
 			};
 		}
 
-		private void resetRestoreButton() {
+		private void showInterruptedRestoreConfirmation() {
+			ShatteredPixelDungeon.scene().addToFront(new WndOptions(
+					Icons.get(Icons.WARNING),
+					Messages.get(DataTab.class, "sync_interrupted_title"),
+					Messages.get(DataTab.class, "sync_interrupted_body"),
+					Messages.get(DataTab.class, "sync_confirm"),
+					Messages.get(DataTab.class, "sync_cancel")
+			) {
+				@Override protected void onSelect(int index) {
+					if (index != 0 || DataTab.this.parent == null) return;
+					btnSyncData.enable(false);
+					btnUploadData.enable(false);
+					btnSyncData.text(Messages.get(DataTab.class, "cloud_working"));
+					CloudSyncService.confirmInterruptedRestore(createRestoreCallback());
+				}
+			});
+		}
+
+		private void resetCloudButtons() {
+			btnUploadData.enable(true);
+			btnUploadData.text(Messages.get(DataTab.class, "upload_data"));
 			btnSyncData.enable(true);
 			btnSyncData.text(Messages.get(DataTab.class,
 					CloudSyncService.hasPendingRestore() ? "sync_pending" : "sync_data"));
+			updateCloudUUIDText();
+		}
+
+		private static String uploadResultMessage(CloudSyncService.UploadResult result) {
+			String message = Messages.get(DataTab.class, result.blacklisted ? "upload_blacklisted"
+					: result.aggregateRefreshed ? "upload_success" : "upload_saved");
+			if (!result.blacklisted && !result.rankingsAccepted) {
+				message += "\n\n" + Messages.get(DataTab.class, "upload_rankings_rejected");
+			}
+			if (!result.aggregateRefreshed) {
+				message += "\n\n" + Messages.get(DataTab.class, "upload_aggregate_failed")
+						+ "\n" + uploadFailureMessage(result.aggregateFailure);
+			}
+			return message;
+		}
+
+		private static String uploadFailureMessage(CloudSyncService.UploadFailure failure) {
+			String key;
+			switch (failure) {
+				case SERVER_BUSY: key = "cloud_server_busy"; break;
+				case SERVER_ERROR: key = "cloud_server_error"; break;
+				case REQUEST_REJECTED: key = "cloud_request_rejected"; break;
+				case INVALID_RESPONSE: key = "cloud_invalid_response"; break;
+				case STALE: key = "cloud_stale"; break;
+				case LOCAL_DATA: key = "cloud_local_failed"; break;
+				default: key = "cloud_network_failed"; break;
+			}
+			return Messages.get(DataTab.class, key);
 		}
 
 		private void updateCloudUUIDText() {

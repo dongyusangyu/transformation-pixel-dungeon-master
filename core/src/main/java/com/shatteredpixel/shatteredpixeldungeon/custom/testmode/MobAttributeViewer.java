@@ -19,6 +19,7 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
 import com.watabou.noosa.ui.Component;
 import com.watabou.utils.Reflection;
+import com.watabou.utils.RectF;
 
 import java.util.ArrayList;
 
@@ -141,6 +142,12 @@ public class MobAttributeViewer extends TestItem{
 
         public WndMobInfo(Char ch, String message){
             super(new CharTitle(ch), message);
+        }
+
+        @Override
+        public void onSafeInsetsChanged(RectF insets) {
+            super.onSafeInsetsChanged(insets);
+            offset(xOffset, yOffset);
         }
     }
 

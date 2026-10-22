@@ -112,6 +112,17 @@ public class WndSeedIconSelection extends Window {
         select(selectedIndex);
     }
 
+    @Override
+    public boolean inheritsPreviousOffset() {
+        return false;
+    }
+
+    @Override
+    public void offset(int xOffset, int yOffset) {
+        super.offset(xOffset, yOffset);
+        pane.setPos(pane.left(), pane.top());
+    }
+
     private void select(int index) {
         selectedIndex = index;
         for (int i = 0; i < buttons.size(); i++) buttons.get(i).selected(i == index);

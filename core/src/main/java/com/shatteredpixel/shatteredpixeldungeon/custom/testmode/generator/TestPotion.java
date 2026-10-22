@@ -126,6 +126,7 @@ import com.watabou.noosa.Image;
 import com.watabou.noosa.NinePatch;
 import com.watabou.noosa.ui.Component;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.RectF;
 import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
@@ -692,6 +693,12 @@ public class TestPotion extends TestGenerator {
         public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
             itemPane.setPos(itemPane.left(), itemPane.top());
+        }
+
+        @Override
+        public void onSafeInsetsChanged(RectF insets) {
+            super.onSafeInsetsChanged(insets);
+            offset(xOffset, yOffset);
         }
 
         private class SelectionCell extends Component {

@@ -8,6 +8,12 @@ import static java.util.Arrays.copyOfRange;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Badges;
+import com.shatteredpixel.shatteredpixeldungeon.Rankings;
+import com.shatteredpixel.shatteredpixeldungeon.Statistics;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
+import com.shatteredpixel.shatteredpixeldungeon.journal.SpecialPackageStats;
+import com.shatteredpixel.shatteredpixeldungeon.journal.TalentCatalog;
 // Commands
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
@@ -45,6 +51,7 @@ import com.watabou.noosa.ui.Component;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Callback;
 import com.watabou.utils.DeviceCompat;
+import com.watabou.utils.RectF;
 import com.watabou.utils.Reflection;
 
 import java.io.IOException;
@@ -78,6 +85,7 @@ public class ScrollOfDebug extends TestItem {
 
     /** this is where all the game files are supposed to be located. **/
     private static final String ROOT = "com.shatteredpixel.shatteredpixeldungeon";
+    private boolean accessDenied;
 
     private enum Command {
         HELP(null, // ...
@@ -605,6 +613,7 @@ public class ScrollOfDebug extends TestItem {
                     GLog.w(Messages.get(this, "class_not_found", input[1]));
                     return false;
                 }
+                if (!isDebugTargetAllowed(cls)) return denyAccess("restricted_access");
                 Object o =
                         storedVariable != null ? storedVariable : // use the variable if available.
                                 cls == Hero.class ? Dungeon.hero :
@@ -612,7 +621,7 @@ public class ScrollOfDebug extends TestItem {
                                                 canInstantiate(cls) ? Reflection.newInstance(cls) :
                                                         null;
                 if(!executeMethod(o, cls, input, 2)) {
-                    GLog.w(Messages.get(this, "method_not_found", cls, input[2]));
+                    if (!accessDenied) GLog.w(Messages.get(this, "method_not_found", cls, input[2]));
                     return false;
                 }
                 return true;
@@ -937,6 +946,71 @@ public class ScrollOfDebug extends TestItem {
     }
 
 
+    private boolean denyAccess(String message) {
+        accessDenied = true;
+        GLog.w(Messages.get(this, message));
+        return false;
+    }
+
+    private static boolean isDebugTargetAllowed(Class<?> type) {
+        // Keep game objects and ordinary data usable, without exposing reflection or file APIs.
+        return type.getName().startsWith(ROOT + ".")
+                || type == Object.class || type == String.class || type == Boolean.class
+                || type == Character.class || type == Byte.class || type == Short.class
+                || type == Integer.class || type == Long.class || type == Float.class || type == Double.class
+                || Collection.class.isAssignableFrom(type) || Map.class.isAssignableFrom(type)
+                || Map.Entry.class.isAssignableFrom(type) || type == Bundle.class
+                || type == com.watabou.utils.SparseArray.class || type == com.watabou.utils.Point.class
+                || type == com.watabou.utils.PointF.class || type == com.watabou.utils.Rect.class;
+    }
+
+    private static Class<?> statisticsOwner(Class<?> type) {
+        for (Class<?> parent = type; parent != null; parent = parent.getSuperclass()) {
+            for (Class<?> owner = parent; owner != null; owner = owner.getEnclosingClass()) {
+                if (owner == Statistics.class || owner == TalentCatalog.class || owner == Journal.class
+                        || owner == SpecialPackageStats.class || owner == Rankings.class || owner == Badges.class) {
+                    return owner;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isStatisticsRead(Class<?> owner, String method) {
+        if (Arrays.asList("toString", "name", "ordinal", "equals", "hashCode", "compareTo", "values", "valueOf")
+                .contains(method)) return true;
+        if (owner == Statistics.class) {
+            return method.equals("vaultMirrorPackageChoice") || method.equals("inferLegacySpecialPackageChoice");
+        } else if (owner == TalentCatalog.class) {
+            return Arrays.asList("entities", "entities2", "title", "next", "totalEntities", "totalSeen",
+                    "useCount", "appearanceCount", "useRate", "transformSpellCount", "serverUseCount",
+                    "serverAppearanceCount", "serverUseRate", "serverTransformSpellCount", "localStatsBundle")
+                    .contains(method);
+        } else if (owner == Journal.class) {
+            return method.equals("specialPackageStats");
+        } else if (owner == SpecialPackageStats.class) {
+            return Arrays.asList("count", "totalChoices", "choiceCounts").contains(method);
+        } else if (owner == Rankings.class) {
+            return Arrays.asList("totalNumber", "wonNumber", "isInHeroHall", "recordsForCycle", "heroHallRecords", "desc")
+                    .contains(method);
+        } else if (owner == Badges.class) {
+            return Arrays.asList("totalUnlocked", "isUnlocked", "allUnlocked", "showCompletionProgress", "title", "desc")
+                    .contains(method);
+        }
+        return false;
+    }
+
+    private boolean storeMethodResult(Object result, boolean statistics) {
+        if (storeLocation == null || result == null) return true;
+        // A live map/array would allow a later command to bypass the statistics owner checks.
+        if (statistics && !(result instanceof String || result instanceof Number || result instanceof Boolean
+                || result instanceof Character || statisticsOwner(result.getClass()) != null)) {
+            return denyAccess("statistics_variable");
+        }
+        Variable.put(storeLocation, result);
+        return true;
+    }
+
     // todo change return type to integer to indicate how many spaces were used, possibly add option to force all to be used. This would allow stacking.
     // variant that derives class from the object given
     <T> boolean executeMethod(T obj, String methodName, String... args) {
@@ -945,6 +1019,12 @@ public class ScrollOfDebug extends TestItem {
     // fixme there's no way to know how many arguments were actually used, which forces this to be the last command.
     /** dynamic method execution logic **/
     <T> boolean executeMethod(T obj, Class<? super T> cls, String methodName, String... args) {
+        accessDenied = false;
+        if (!isDebugTargetAllowed(cls) || obj != null && !isDebugTargetAllowed(obj.getClass())) {
+            return denyAccess("restricted_access");
+        }
+        Class<?> owner = statisticsOwner(obj == null ? cls : obj.getClass());
+        if (owner == null) owner = statisticsOwner(cls);
         ArrayList<Method> methods = new ArrayList<>();
         for(Method method : cls.getMethods()) {
             if(args.length > method.getParameterTypes().length) continue; // prevents arbitrary hiding.
@@ -952,13 +1032,17 @@ public class ScrollOfDebug extends TestItem {
         }
         Collections.sort(methods, (m1, m2) -> m2.getParameterTypes().length - m1.getParameterTypes().length );
         for(Method method : methods) {
+            Class<?> methodOwner = owner != null ? owner : statisticsOwner(method.getDeclaringClass());
+            if (methodOwner != null && !isStatisticsRead(methodOwner, method.getName())) {
+                return denyAccess("statistics_read_only");
+            }
             Object[] arguments; try { arguments = getArguments(method.getParameterTypes(), args); }
             catch (Exception e) { continue; }
             try {
                 Object result = method.invoke(obj, arguments);
                 if(result != null) {
                     printMethodOutput(cls,method,method.getModifiers(),result,arguments);
-                    if(storeLocation != null) Variable.put(storeLocation, result);
+                    return storeMethodResult(result, methodOwner != null);
                 }
                 return true;
             } catch (Exception e) {
@@ -983,6 +1067,8 @@ public class ScrollOfDebug extends TestItem {
                 }
             }
             if(field == null) return false;
+            boolean statistics = owner != null || statisticsOwner(field.getDeclaringClass()) != null;
+            if (statistics && args.length > 0) return denyAccess("statistics_read_only");
             Object result;
             if(args.length == 0) {
                 result = field.get(obj);
@@ -993,9 +1079,8 @@ public class ScrollOfDebug extends TestItem {
                 // fixme should not have to do this much wrangling
                 field.set(obj, result=getArguments(new Class[]{field.getType()}, args)[0]);
             } else throw new IllegalArgumentException();
-            if(storeLocation != null) Variable.put(storeLocation, result);
             printMethodOutput(cls,field,field.getModifiers(), result);
-            return true;
+            return storeMethodResult(result, statistics);
         } catch(Exception e) {/*not a valid match*/}
         return false;
     }
@@ -1016,12 +1101,18 @@ public class ScrollOfDebug extends TestItem {
     static void printMethodOutput(Class cls, Member m, int modifiers, Object result, Object... arguments) {
         String argsAsString = Arrays.deepToString(arguments);
         String argFormat = m instanceof Method ? "(%5$s):" : " =";
+        Object display = result;
+        if (result != null && result.getClass().isArray()) {
+            Object[] elements = new Object[Array.getLength(result)];
+            for (int i = 0; i < elements.length; i++) elements[i] = Array.get(result, i);
+            display = Arrays.deepToString(elements);
+        }
         GLog.w("%s%s%s"+argFormat+" %4$s",
                 cls.getSimpleName(),
                 Modifier.isStatic(modifiers) ? '.' : '#',
                 m.getName(),
                 // this displays arrays properly.
-                result.getClass().isArray() ? Arrays.deepToString((Object[])result) : result,
+                display,
                 // snip first and last brace
                 argsAsString.substring(1,argsAsString.length()-1)
         );
@@ -1096,12 +1187,18 @@ public class ScrollOfDebug extends TestItem {
                     j++; // for easier understanding.
                 }
 
+                Class<?> argumentClass = type == Hero.class || Class.class.isAssignableFrom(type)
+                        || type == Dungeon.level.getClass() ? null : getTrie().findClass(input[j], type);
+                if (argumentClass != null && !isDebugTargetAllowed(argumentClass)) {
+                    throw new IllegalArgumentException("Unsupported debug argument type");
+                }
                 args[i] =
                         type == Hero.class ? curUser :// autofill hero
                         Class.class.isAssignableFrom(type) ? getTrie().findClass(input[j++], Object.class) :
                         type == Dungeon.level.getClass() ? Dungeon.level : // level autofill
                         // blindly instantiate, any error indicates invalid method.
-                        Reflection.newInstanceUnhandled(getTrie().findClass(input[j++], type));
+                        Reflection.newInstanceUnhandled(argumentClass);
+                if (argumentClass != null) j++;
             }
             // todo determine the exact cases where this is reached.
             if (args[i] == null) throw new IllegalArgumentException("No argument for " + type.getName());
@@ -1247,11 +1344,11 @@ public class ScrollOfDebug extends TestItem {
                 text.maxWidth(width += 20);
             }
 
-            int height = (int)text.bottom();
+            int height = (int)Math.ceil(text.bottom());
             int maxHeight = Math.max(60, (int)(PixelScene.uiCamera.height * 0.7));
             boolean needScrollPane = height > maxHeight;
             if(needScrollPane) height = maxHeight;
-            resize((int)text.width() + (needScrollPane ? SCROLLBAR_GUTTER : 0), height);
+            resize((int)Math.ceil(text.width()) + (needScrollPane ? SCROLLBAR_GUTTER : 0), height);
             if(needScrollPane) {
                 add(scrollPane = new ScrollPane(new Component()) {
                     {
@@ -1285,6 +1382,12 @@ public class ScrollOfDebug extends TestItem {
             super.offset(xOffset, yOffset);
             // this prevents issues in the full ui mode.
             if(scrollPane != null) scrollPane.setSize(scrollPane.width(), scrollPane.height());
+        }
+
+        @Override
+        public void onSafeInsetsChanged(RectF insets) {
+            super.onSafeInsetsChanged(insets);
+            offset(xOffset, yOffset);
         }
     }
 

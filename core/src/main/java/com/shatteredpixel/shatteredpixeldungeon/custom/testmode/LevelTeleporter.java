@@ -48,6 +48,7 @@ import com.watabou.noosa.audio.Sample;
 import com.watabou.noosa.tweeners.AlphaTweener;
 import com.watabou.noosa.ui.Component;
 import com.watabou.utils.PathFinder;
+import com.watabou.utils.RectF;
 
 import java.util.ArrayList;
 
@@ -287,6 +288,12 @@ public class LevelTeleporter extends TestItem {
         public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
             refreshNestedPane();
+        }
+
+        @Override
+        public void onSafeInsetsChanged(RectF insets) {
+            super.onSafeInsetsChanged(insets);
+            offset(xOffset, yOffset);
         }
 
         private void refreshNestedPane() {

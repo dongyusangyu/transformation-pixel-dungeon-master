@@ -33,12 +33,15 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Viscosity;
+import com.shatteredpixel.shatteredpixeldungeon.items.journal.RegionLorePage;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAggression;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
@@ -490,8 +493,14 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
             b.detach();
         }
         int dropCell = rewardDropCell(Dungeon.level, pos);
+        Journal.loadGlobal();
+        if (!Document.BACKS.isPageFound("shopkeeper")) {
+            RegionLorePage.Backs page = new RegionLorePage.Backs();
+            page.page("shopkeeper");
+            Heap heap = Dungeon.level.drop(page, dropCell);
+            if (heap.sprite != null) heap.sprite.drop(dropCell);
+        }
         Dungeon.level.drop(new Gold().quantity(114514), dropCell).sprite.drop(dropCell);
-        //Dungeon.level.drop(new RegionLorePage.Backs(),pos).sprite.drop(pos);
         super.die(cause);
         /*
         GreatImp lastBoss =new  GreatImp();

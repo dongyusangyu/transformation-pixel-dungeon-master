@@ -18,7 +18,7 @@ import java.net.URLEncoder;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
-import java.nio.charset.StandardCharsets;
+import java.nio.charset.Charset;
 import java.security.MessageDigest;
 import java.util.Collections;
 import java.util.UUID;
@@ -28,6 +28,7 @@ public class CloudSyncService {
 
     private static final String SERVER_URL = "http://103.236.98.149:44141";
     private static final String PENDING_RESTORE_FILE = "cloud_restore_pending.dat";
+    private static final Charset UTF8 = Charset.forName("UTF-8");
     private static final AtomicLong restoreRequests = new AtomicLong();
     private static final AtomicLong uploadRequests = new AtomicLong();
     private static final AtomicLong aggregateRequests = new AtomicLong();
@@ -66,6 +67,7 @@ public class CloudSyncService {
         NOT_ALLOWED,
         INVALID_RESPONSE,
         STALE,
+        LOCAL_CONFLICT,
         NETWORK,
         SERVER_BUSY,
         SERVER_ERROR
@@ -78,54 +80,43 @@ public class CloudSyncService {
 
     public static void uploadLocalData(Callback callback){
         try {
-        Badges.loadGlobal();
-        Journal.loadGlobal();
-        Badges.saveGlobal(true);
-        Journal.saveGlobal(true);
+            Badges.loadGlobal();
+            Journal.loadGlobal();
+            Badges.saveGlobal(true);
+            Journal.saveGlobal(true);
 
-        Bundle payload = new Bundle();
-        payload.put("player_uuid", playerUUID());
-        payload.put("device_key", stableDeviceKey());
-        payload.put("device_ip", deviceKey());
-        payload.put("local_ip", localIp());
-        payload.put("version", Game.versionCode);
-        payload.put("global_data", SaveManager.loadGlobal());
-        payload.put("talent_stats", TalentCatalog.localStatsBundle());
+            Bundle payload = new Bundle();
+            payload.put("player_uuid", playerUUID());
+            payload.put("device_key", stableDeviceKey());
+            payload.put("device_ip", deviceKey());
+            payload.put("local_ip", localIp());
+            payload.put("version", Game.versionCode);
+            payload.put("global_data", SaveManager.loadGlobal());
+            payload.put("talent_stats", TalentCatalog.localStatsBundle());
 
-        post("/api/upload", payload, new Callback() {
-            @Override
-            public void onSuccess() {
-                fetchAggregate(callback);
-            }
+            post("/api/upload", payload, new Callback() {
+                @Override public void onSuccess() { fetchAggregate(callback); }
 
-            @Override
-            public void onUploadComplete(UploadResult result) {
-                fetchAggregate(new Callback() {
-                    @Override public void onSuccess() {
-                        callback.onUploadComplete(new UploadResult(result.rankingsAccepted, true,
-                                result.blacklisted, null));
-                    }
+                @Override public void onUploadComplete(UploadResult result) {
+                    fetchAggregate(new Callback() {
+                        @Override public void onSuccess() {
+                            callback.onUploadComplete(new UploadResult(result.rankingsAccepted, true,
+                                    result.blacklisted, null));
+                        }
 
-                    @Override public void onFailure() {
-                        onFailure(UploadFailure.NETWORK);
-                    }
+                        @Override public void onFailure() { onFailure(UploadFailure.NETWORK); }
 
-                    @Override public void onFailure(UploadFailure failure) {
-                        callback.onUploadComplete(new UploadResult(result.rankingsAccepted, false,
-                                result.blacklisted, failure));
-                    }
-                });
-            }
+                        @Override public void onFailure(UploadFailure failure) {
+                            callback.onUploadComplete(new UploadResult(result.rankingsAccepted, false,
+                                    result.blacklisted, failure));
+                        }
+                    });
+                }
 
-            @Override
-            public void onFailure() {
-                callback.onFailure();
-            }
+                @Override public void onFailure() { callback.onFailure(); }
 
-            @Override public void onFailure(UploadFailure failure) {
-                callback.onFailure(failure);
-            }
-        });
+                @Override public void onFailure(UploadFailure failure) { callback.onFailure(failure); }
+            });
         } catch (Exception error) {
             ShatteredPixelDungeon.reportException(error);
             fail(callback, UploadFailure.LOCAL_DATA);
@@ -225,8 +216,9 @@ public class CloudSyncService {
         String expectedUUID = playerUUID();
         Net.HttpRequest request = new Net.HttpRequest(Net.HttpMethods.GET);
         request.setUrl(SERVER_URL + "/api/aggregate?t=" + System.currentTimeMillis());
-        http.send(request, true, () -> requestID == aggregateRequests.get()
-                && restoreID == restoreRequests.get() && expectedUUID.equals(playerUUID()), new CloudHttpClient.Listener() {
+        CloudHttpClient.Guard current = () -> requestID == aggregateRequests.get()
+                && restoreID == restoreRequests.get() && expectedUUID.equals(playerUUID());
+        http.send(request, true, current, new CloudHttpClient.Listener() {
             @Override
             public void onResponse(int status, String body) {
                 try {
@@ -236,7 +228,7 @@ public class CloudSyncService {
                     }
                     Bundle response = read(body);
                     if (response.getBoolean("ok") && response.contains("aggregate")){
-                        applyAggregateOnGameThread(response.getBundle("aggregate"), requestID, callback);
+                        applyAggregateOnGameThread(response.getBundle("aggregate"), current, callback);
                     } else {
                         fail(callback, UploadFailure.INVALID_RESPONSE);
                     }
@@ -305,7 +297,7 @@ public class CloudSyncService {
     }
 
     private static Bundle read(String json) throws Exception {
-        return Bundle.read(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8.name())));
+        return Bundle.read(new ByteArrayInputStream(json.getBytes(UTF8)));
     }
 
     private static void applyUploadResponse(Bundle response, String expectedUUID){
@@ -316,11 +308,11 @@ public class CloudSyncService {
         // Upload responses are acknowledgements, never permission to restore personal data.
     }
 
-    private static void applyAggregateOnGameThread(Bundle aggregate, long requestID, Callback callback){
+    private static void applyAggregateOnGameThread(Bundle aggregate, CloudHttpClient.Guard current, Callback callback){
         Gdx.app.postRunnable(() -> {
             try {
-                if (requestID != aggregateRequests.get()) {
-                    callback.onSuccess();
+                if (!current.isCurrent()) {
+                    callback.onFailure(UploadFailure.STALE);
                     return;
                 }
                 TalentCatalog.restoreServerStats(aggregate);
@@ -328,7 +320,7 @@ public class CloudSyncService {
                 callback.onSuccess();
             } catch (Exception e){
                 ShatteredPixelDungeon.reportException(e);
-                callback.onFailure();
+                callback.onFailure(UploadFailure.LOCAL_DATA);
             }
         });
     }
@@ -380,6 +372,14 @@ public class CloudSyncService {
     }
 
     public static void resumePendingRestore(RestoreCallback callback){
+        resumePendingRestore(callback, false);
+    }
+
+    public static void confirmInterruptedRestore(RestoreCallback callback){
+        resumePendingRestore(callback, true);
+    }
+
+    private static void resumePendingRestore(RestoreCallback callback, boolean confirmLocalChanges){
         try {
             Badges.saveGlobal();
             Journal.saveGlobal();
@@ -412,9 +412,17 @@ public class CloudSyncService {
                 return;
             }
             if (!context.isCurrent()) {
-                discardPendingRestore(restoreToken);
-                restoreFail(callback, RestoreFailure.STALE);
-                return;
+                if (!pending.getBoolean("committed")) {
+                    discardPendingRestore(restoreToken);
+                    restoreFail(callback, RestoreFailure.STALE);
+                    return;
+                }
+                if (!confirmLocalChanges) {
+                    restoreFail(callback, RestoreFailure.LOCAL_CONFLICT);
+                    return;
+                }
+                // A committed snapshot is already authorized; new local data needs fresh user consent.
+                context = new RestoreContext(context.requestID, localDataFingerprint());
             }
             if (pending.getBoolean("committed")){
                 finishCommittedRestoreOnGameThread(
@@ -439,7 +447,7 @@ public class CloudSyncService {
             }
         } catch (Exception e){
             ShatteredPixelDungeon.reportException(e);
-			FileUtils.deleteBundleFile(PENDING_RESTORE_FILE);
+            // A local read/fingerprint error is not evidence that the persisted token is invalid.
             restoreFail(callback, RestoreFailure.INVALID_RESPONSE);
         }
     }
@@ -544,13 +552,13 @@ public class CloudSyncService {
         Gdx.app.postRunnable(() -> {
             boolean applying = false;
             try {
-                Badges.saveGlobal();
-                Journal.saveGlobal();
-                if (!context.isCurrent()) {
-                    discardPendingRestore(restoreToken);
+                if (context.requestID != restoreRequests.get()) {
                     callback.onFailure(RestoreFailure.STALE);
                     return;
                 }
+                Badges.saveGlobal();
+                Journal.saveGlobal();
+                // Persist authorization before testing local changes; never discard a committed snapshot.
                 savePendingRestore(
                         response,
                         restoredUUID,
@@ -560,6 +568,10 @@ public class CloudSyncService {
                         context,
                         true
                 );
+                if (!context.isCurrent()) {
+                    callback.onFailure(RestoreFailure.LOCAL_CONFLICT);
+                    return;
+                }
                 applying = true;
                 restoreLocalIdentity(restoredUUID, currentDeviceID);
                 applyRestoreResponse(response);
@@ -648,12 +660,12 @@ public class CloudSyncService {
     private static String localDataFingerprint() throws Exception {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         digest.update((playerUUID() + "\0" + String.valueOf(SPDSettings.cloudDeviceID()) + "\0")
-                .getBytes(StandardCharsets.UTF_8));
+                .getBytes(UTF8));
         for (String file : new String[]{Rankings.RANKINGS_FILE, Badges.BADGES_FILE, Journal.JOURNAL_FILE}) {
-            digest.update(file.getBytes(StandardCharsets.UTF_8));
+            digest.update(file.getBytes(UTF8));
             if (FileUtils.fileExists(file)) {
                 byte[] bytes = FileUtils.getFileHandle(file).readBytes();
-                digest.update((":" + bytes.length + ":").getBytes(StandardCharsets.UTF_8));
+                digest.update((":" + bytes.length + ":").getBytes(UTF8));
                 digest.update(bytes);
             } else {
                 digest.update((byte) 0);
@@ -758,7 +770,7 @@ public class CloudSyncService {
 
     private static String encode(String value){
         try {
-            return URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8.name());
+            return URLEncoder.encode(value == null ? "" : value, UTF8.name());
         } catch (Exception e) {
             return "";
         }

@@ -10,6 +10,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.watabou.noosa.audio.Sample;
+import com.watabou.utils.BArray;
+import com.watabou.utils.PathFinder;
 
 import java.util.ArrayList;
 
@@ -42,16 +44,10 @@ public class CursedFlameTrap extends Trap {
     static int[] affectedCells(Level level, int center, int size) {
         ArrayList<Integer> cells = new ArrayList<>();
         if (level == null || center < 0 || center >= level.length() || size <= 0) return new int[0];
-        int width = level.width();
-        int radius = size / 2;
-        int centerX = center % width;
-        int centerY = center / width;
-        for (int y = centerY - radius; y <= centerY + radius; y++) {
-            for (int x = centerX - radius; x <= centerX + radius; x++) {
-                if (x < 0 || y < 0 || x >= width || y >= level.height()) continue;
-                int cell = x + y * width;
-                if (CursedFlame.canIgnite(level, cell)) cells.add(cell);
-            }
+        PathFinder.buildDistanceMap(center, BArray.not(level.solid, null), size / 2);
+        for (int cell = 0; cell < level.length(); cell++) {
+            if (PathFinder.distance[cell] < Integer.MAX_VALUE
+                    && CursedFlame.canIgnite(level, cell)) cells.add(cell);
         }
         int[] result = new int[cells.size()];
         for (int i = 0; i < cells.size(); i++) result[i] = cells.get(i);

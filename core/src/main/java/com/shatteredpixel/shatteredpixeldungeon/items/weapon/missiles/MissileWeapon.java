@@ -638,7 +638,7 @@ abstract public class MissileWeapon extends Weapon {
 				protected boolean act() {
 					continuationActor = this;
 					launchNext();
-					Actor.remove(this);
+					Actor.removeButKeepCurrent(this);
 					return false;
 				}
 			});

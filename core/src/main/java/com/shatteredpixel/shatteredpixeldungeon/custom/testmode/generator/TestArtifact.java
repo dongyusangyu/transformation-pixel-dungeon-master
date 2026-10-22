@@ -268,7 +268,8 @@ public class TestArtifact extends TestGenerator {
 
         private void rebuildLevelSlider() {
             if (o_level != null) {
-                o_level.killAndErase();
+                remove(o_level);
+                o_level.destroy();
             }
             createLevelSlider();
         }
