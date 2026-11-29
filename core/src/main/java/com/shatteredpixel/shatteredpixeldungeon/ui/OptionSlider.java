@@ -43,6 +43,7 @@ public abstract class OptionSlider extends Component {
 	private int minVal;
 	private int maxVal;
 	private int selectedVal;
+	private String agentMinControlId;
 
 	private NinePatch sliderNode;
 	private NinePatch BG;
@@ -78,6 +79,35 @@ public abstract class OptionSlider extends Component {
 
 	public int getSelectedValue(){
 		return selectedVal;
+	}
+
+	public void agentMinControlId(String id) {
+		agentMinControlId = id;
+	}
+
+	public String agentMinControlId() {
+		return agentMinControlId;
+	}
+
+	public String agentMinControlText() {
+		return title.text();
+	}
+
+	public int minValue() {
+		return minVal;
+	}
+
+	public int maxValue() {
+		return maxVal;
+	}
+
+	public void agentMinSetValue(int value) {
+		if (agentMinControlId == null || !isVisible() || !isActive() || value < minVal || value > maxVal) {
+			throw new IllegalArgumentException("Unavailable slider value");
+		}
+		if (value == selectedVal) return;
+		setSelectedValue(value);
+		onChange();
 	}
 
 	public void title(String text) {

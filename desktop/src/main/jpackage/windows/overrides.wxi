@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Include>
+    <!-- Keep jpackage's upgrade and install defaults; only block downgrades. -->
+    <?ifdef JpAllowDowngrades ?>
+        <?undef JpAllowDowngrades ?>
+    <?endif?>
+</Include>

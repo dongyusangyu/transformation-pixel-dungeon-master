@@ -92,6 +92,7 @@ public class WandOfCorruption extends Wand {
 		Char ch = Actor.findChar(bolt.collisionPos);
 
 		if (ch != null){
+			if (ch.rejectsAttackDelivery(caster())) return;
 			
 			if (!(ch instanceof Mob)){
 				return;
@@ -144,11 +145,11 @@ public class WandOfCorruption extends Wand {
 				}
 			}
 
-			if (curUser instanceof Hero
-					&& ((Hero) curUser).hasTalent(Talent.ERODING_SOUL)
+			if (heroCaster() != null
+					&& heroCaster().hasTalent(Talent.ERODING_SOUL)
 					&& !enemy.properties().contains(Char.Property.UNDEAD)){
 				Buff.affect(enemy, ErodingSoul.class);
-				if (((Hero) curUser).pointsInTalent(Talent.ERODING_SOUL) > 1 && Random.Float() < 0.5f){
+				if (heroCaster().pointsInTalent(Talent.ERODING_SOUL) > 1 && Random.Float() < 0.5f){
 					debuffEnemy(enemy, CorruptionDebuffRules.MINOR_DEBUFFS);
 				}
 			}
@@ -196,7 +197,7 @@ public class WandOfCorruption extends Wand {
 		}
 		
 		if (!enemy.isImmune(Corruption.class)){
-			if (AllyBuff.affectAndLoot(enemy, curUser, Corruption.class)) {
+			if (AllyBuff.affectAndLoot(enemy, caster(), Corruption.class)) {
 				Corruption.corruptionHeal(enemy);
 			}
 		} else {
@@ -232,9 +233,10 @@ public class WandOfCorruption extends Wand {
 
 	@Override
 	public void fx(Ballistica bolt, Callback callback) {
-		MagicMissile.boltFromChar( curUser.sprite.parent,
+		if (!hasCastVisuals()) { callback.call(); return; }
+		MagicMissile.boltFromChar( caster().sprite.parent,
 				MagicMissile.SHADOW,
-				curUser.sprite,
+				caster().sprite,
 				bolt.collisionPos,
 				callback);
 		Sample.INSTANCE.play( Assets.Sounds.ZAP );

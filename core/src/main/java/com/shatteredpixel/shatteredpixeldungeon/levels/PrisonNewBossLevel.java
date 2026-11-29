@@ -227,50 +227,14 @@ public class PrisonNewBossLevel extends Level{
         return true;
     }
     private void setMapStart() {
-        transitions.add(new LevelTransition(this, ENTRANCE_POS, LevelTransition.Type.REGULAR_ENTRANCE));
-
-        Painter.fill(this, 0, 0, 32, 32, Terrain.WALL);
-
-        Painter.fill(this, 0, 0, 32, 32, Terrain.WALL);
-
-        Painter.fill(this, entranceRoom, Terrain.WALL);
-        Painter.fill(this, entranceRoom, 1, Terrain.EMPTY);
-
-        Painter.fill(this, startHallway, Terrain.WALL);
-        Painter.fill(this, startHallway, 1, Terrain.EMPTY);
-
-        //Painter.set(this, startHallway.left+1, startHallway.top, Terrain.DOOR);
-        Painter.set(this, startHallway.left+1, startHallway.top, Terrain.LOCKED_DOOR);
-
-        for (Rect r : startCells){
-            Painter.fill(this, r, Terrain.WALL);
-            Painter.fill(this, r, 1, Terrain.EMPTY);
-        }
-
-        Painter.set(this, startHallway.left, startHallway.top+5, Terrain.DOOR);
-        Painter.set(this, startHallway.right-1, startHallway.top+5, Terrain.DOOR);
-        Painter.set(this, startHallway.left, startHallway.top+11, Terrain.DOOR);
-        Painter.set(this, startHallway.right-1, startHallway.top+11, Terrain.DOOR);
-
-        Painter.fill(this, tenguCell, Terrain.WALL);
-        Painter.fill(this, tenguCell, 1, Terrain.EMPTY);
-
-        Painter.set(this, ENTRANCE_POS, Terrain.ENTRANCE);
-
-        Painter.set(this, tenguCell.left+4, tenguCell.top, Terrain.DOOR);
-
-        for (Point p : startTorches){
-            Painter.set(this, p, Terrain.WALL_DECO);
-        }
-
-        addCagesToCells();
-
-        //we set up the exit for consistently with other levels, even though it's in the walls
-        LevelTransition exit = new LevelTransition(this, pointToCell(levelExit), LevelTransition.Type.REGULAR_EXIT);
-        exit.right+=2;
-        exit.bottom+=3;
-        transitions.add(exit);
-
+        PrisonBossLevel.paintStart(map, width(), Dungeon.seedCurDepth(), true, (cell, type) -> {
+            LevelTransition transition = new LevelTransition(this, cell, type);
+            if (type == LevelTransition.Type.REGULAR_EXIT) {
+                transition.right += 2;
+                transition.bottom += 3;
+            }
+            transitions.add(transition);
+        });
     }
 
     @Override
@@ -439,21 +403,7 @@ public class PrisonNewBossLevel extends Level{
 
     //randomly places up to 5 cages on tiles that are aside walls (but not torches or doors!)
     public void addCagesToCells(){
-        Random.pushGenerator(Dungeon.seedCurDepth());
-        for (int i = 0; i < 5; i++){
-            int cell = randomPrisonCellPos();
-            boolean valid = false;
-            for (int j : PathFinder.NEIGHBOURS4){
-                if (map[cell+j] == Terrain.WALL){
-                    valid = true;
-                }
-            }
-            if (valid){
-                Painter.set(this, cell, Terrain.REGION_DECO);
-            }
-        }
-
-        Random.popGenerator();
+        PrisonBossLevel.addCagesToCells(map, width(), Random.seeded(Dungeon.seedCurDepth()));
     }
     private ArrayList<Item> storedItems = new ArrayList<>();
     private void clearEntities(Rect safeArea){
@@ -502,17 +452,11 @@ public class PrisonNewBossLevel extends Level{
 
     @Override
     protected void createItems() {
-        int pos;
-        do {
-            pos = randomPrisonCellPos();
-        } while (solid[pos]);
-        drop(new IronKey(Dungeon.depth), pos);
-        Item s=new Shuriken().quantity(3);
-        s.identify();
-        do {
-            pos = randomPrisonCellPos();
-        } while (solid[pos]);
-        drop(s, pos);
+        PrisonBossLevel.createItems(true, solid, width(), generationRandom,
+                cell -> drop(contentBuild == null ? new IronKey(Dungeon.depth)
+                        : contentBuild.takeLevelObjective(PrisonNewBossLevel.class, IronKey.class), cell),
+                cell -> drop(contentBuild == null ? new Shuriken().quantity(3).identify()
+                        : contentBuild.takeLevelObjective(PrisonNewBossLevel.class, Shuriken.class), cell));
     }
     private int randomPrisonCellPos(){
         Rect room = startCells[Random.Int(startCells.length)];

@@ -29,12 +29,12 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Transmuting;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.InventoryScroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
@@ -45,6 +45,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.CheckBox;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
@@ -54,6 +55,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollingGridPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.TalentChoiceWindow;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentsPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
@@ -161,7 +163,17 @@ public class ScrollOfMetamorphosis extends Scroll {
 		} );
 	}
 
-	public static class WndMetamorphChoose extends Window {
+	public abstract static class MetamorphWindow extends TalentChoiceWindow {
+		final Item scroll = curItem;
+
+		@Override
+		public boolean agentMinCliCurrent() {
+			return super.agentMinCliCurrent() && curUser == talentOwner
+					&& scroll instanceof ScrollOfMetamorphosis && curItem == scroll;
+		}
+	}
+
+	public static class WndMetamorphChoose extends MetamorphWindow {
 
 		public static WndMetamorphChoose INSTANCE;
 
@@ -200,11 +212,23 @@ public class ScrollOfMetamorphosis extends Scroll {
 			}
 
 			pane = new TalentsPane(TalentButton.Mode.METAMORPH_CHOOSE, talents);
+			pane.agentMinCliTalentOptions("selection.metamorph.source", cliOptions);
 			add(pane);
 			pane.setPos(0, top);
 			pane.setSize(120, pane.content().height());
 			resize((int)pane.width(), (int)pane.bottom());
 			pane.setPos(0, top);
+		}
+
+		@Override
+		public boolean agentMinCliCurrent() {
+			return super.agentMinCliCurrent() && INSTANCE == this
+					&& (identifiedByUse || hero.belongings.backpack.contains(scroll));
+		}
+
+		@Override
+		public boolean agentMinCliOptionEnabled(Button button) {
+			return super.agentMinCliOptionEnabled(button) && ((TalentButton) button).agentMinCliMetamorphTalentOwned();
 		}
 
 		@Override
@@ -236,7 +260,7 @@ public class ScrollOfMetamorphosis extends Scroll {
 	}
 
 
-	public static class WndMetamorphReplace extends Window {
+	public static class WndMetamorphReplace extends MetamorphWindow {
 
 		public static WndMetamorphReplace INSTANCE;
 
@@ -331,6 +355,7 @@ public class ScrollOfMetamorphosis extends Scroll {
 			top = text.bottom() + 2;
 
 			TalentsPane.TalentTierPane optionsPane = new TalentsPane.TalentTierPane(replaceOptions, tier, TalentButton.Mode.METAMORPH_REPLACE);
+			optionsPane.agentMinCliTalentOptions("selection.metamorph.candidate", cliOptions);
 			add(optionsPane);
 			optionsPane.title.text(" ");
 			optionsPane.setPos(0, top);
@@ -338,6 +363,17 @@ public class ScrollOfMetamorphosis extends Scroll {
 			resize((int)optionsPane.width(), (int)optionsPane.bottom());
 
 			resize(120, (int)optionsPane.bottom());
+		}
+
+		@Override
+		public boolean agentMinCliCurrent() {
+			return super.agentMinCliCurrent() && INSTANCE == this
+					&& tier > 0 && tier <= hero.talents.size() && hero.talents.get(tier - 1).containsKey(replacing);
+		}
+
+		@Override
+		public boolean agentMinCliOptionEnabled(Button button) {
+			return super.agentMinCliOptionEnabled(button) && !((TalentButton) button).agentMinCliMetamorphTalentOwned();
 		}
 
 		@Override
@@ -364,7 +400,7 @@ public class ScrollOfMetamorphosis extends Scroll {
 		}
 	}
 
-	public static class WndType extends Window {
+	public static class WndType extends MetamorphWindow {
 
 		private static final int WIDTH		= 120;
 		private static final int TTL_HEIGHT = 16;
@@ -375,10 +411,14 @@ public class ScrollOfMetamorphosis extends Scroll {
 
 		private boolean editable;
 		private ArrayList<RedButton> boxes;
+		private final int tier;
+		private final Talent source;
 
 		public WndType( int tier,Talent talent ) {
 
 			super();
+			this.tier = tier;
+			source = talent;
 
 			float pos = 0;
 
@@ -399,7 +439,8 @@ public class ScrollOfMetamorphosis extends Scroll {
 
 			for (Talent.TalentType type : ScrollOfMetamorphosis.commonTypes()) {
 
-				RedButton cb = new RedButton( Messages.titleCase(Messages.get(ScrollOfMetamorphosis.class, type.messageKey())) ){
+				String category = Messages.titleCase(Messages.get(ScrollOfMetamorphosis.class, type.messageKey()));
+				RedButton cb = new RedButton(category){
 					@Override
 					protected void onClick() {
 						hide();
@@ -414,8 +455,13 @@ public class ScrollOfMetamorphosis extends Scroll {
 
 				add( cb );
 				boxes.add( cb );
+				cb.agentMinControlId("selection.metamorph.category." + type.name());
+				cliOptions.add(cb);
 
 				IconButton info = new IconButton(Icons.get(Icons.INFO)){
+					@Override
+					public String agentMinControlText() { return category; }
+
 					@Override
 					protected void onClick() {
 						super.onClick();
@@ -423,12 +469,21 @@ public class ScrollOfMetamorphosis extends Scroll {
 					}
 				};
 				info.setRect(cb.right(), pos, 16, BTN_HEIGHT);
+				info.agentMinControlId("selection.metamorph.info." + type.name());
 				add(info);
+				cliOptions.add(info);
 
 				pos = cb.bottom();
 			}
 
 			resize( WIDTH, (int)pos );
+		}
+
+		@Override
+		public boolean agentMinCliCurrent() {
+			return super.agentMinCliCurrent() && tier > 0 && tier <= hero.talents.size()
+					&& hero.talents.get(tier - 1).containsKey(source)
+					&& (identifiedByUse || hero.belongings.backpack.contains(scroll));
 		}
 
 		@Override
@@ -448,10 +503,14 @@ public class ScrollOfMetamorphosis extends Scroll {
     }
     @Override
     public int value() {
+        return value(quantity);
+    }
+
+    public static int value(int quantity) {
         return 0;
     }
 
-    public static class WndShowTalent extends Window{
+    public static class WndShowTalent extends MetamorphWindow {
 		private static final int WIDTH		= 100;
 		private static final int TTL_HEIGHT = 16;
 		private static final int BUTTON_HEIGHT = 26;
@@ -518,6 +577,8 @@ public class ScrollOfMetamorphosis extends Scroll {
 				TalentButton gridItem = new TalentButton(tier,talent,0,TalentButton.Mode.INFO);
 				//content.add(gridItem);
 				content.add(gridItem);
+				gridItem.agentMinCliTagTalentOption("selection.metamorph.catalog");
+				cliOptions.add(gridItem);
 				gridItem.setPos(x,pos);
 				x += BUTTON_WIDTH;
 				if(x >= WIDTH){
@@ -530,6 +591,10 @@ public class ScrollOfMetamorphosis extends Scroll {
 			pane.scrollTo(0, 0);
 			pane.update();
 		}
+
+		@Override
+		public ScrollPane agentMinCliScrollPane() { return pane; }
+
 		@Override
 		public void onBackPressed() {
 			super.onBackPressed();

@@ -33,6 +33,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.cleric.PowerOfMany;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.DirectableAlly;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
@@ -83,9 +84,10 @@ public class Stasis extends ClericSpell {
 
 	@Override
 	public boolean canCast(Hero hero) {
+		Char ally = PowerOfMany.getPoweredAlly();
 		return super.canCast(hero)
 				&& hero.hasTalent(Talent.STASIS)
-				&& (PowerOfMany.getPoweredAlly() != null || hero.buff(StasisBuff.class) != null);
+				&& (hero.buff(StasisBuff.class) != null || (ally != null && !(ally instanceof WarEye)));
 	}
 
 	@Override
@@ -98,6 +100,8 @@ public class Stasis extends ClericSpell {
 
 	@Override
 	public void onCast(HolyTome tome, Hero hero) {
+		Char ally = hero.buff(StasisBuff.class) == null ? PowerOfMany.getPoweredAlly() : null;
+		if (ally instanceof WarEye) return;
 
 		onSpellCast(tome, hero);
 
@@ -106,8 +110,6 @@ public class Stasis extends ClericSpell {
 			hero.buff(StasisBuff.class).act();
 			return;
 		}
-
-		Char ally = PowerOfMany.getPoweredAlly();
 
 		hero.sprite.zap(ally.pos);
 		MagicMissile.boltFromChar(hero.sprite.parent, MagicMissile.LIGHT_MISSILE, ally.sprite, hero.pos, null);

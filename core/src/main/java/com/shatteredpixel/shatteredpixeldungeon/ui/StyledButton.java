@@ -124,6 +124,8 @@ public class StyledButton extends Button {
 	public String text(){
 		return text.text();
 	}
+
+	@Override public String agentMinControlText() { return text(); }
 	
 	public void textColor( int value ) {
 		text.hardlight( value );

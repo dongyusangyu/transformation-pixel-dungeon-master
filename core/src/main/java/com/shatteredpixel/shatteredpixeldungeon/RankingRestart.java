@@ -40,6 +40,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnchantment;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.BeaconOfReturning;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.MagicalInfusion;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.utils.DungeonSeed;
@@ -83,17 +84,20 @@ public final class RankingRestart {
 	}
 
 	public static boolean begin(Rankings.Record record) {
-		Rankings.Record source = Rankings.INSTANCE.resolveRestartSource(record);
-		if (!isEligible(source) || pendingRecord != null) {
-			return false;
-		}
+		Rankings.Record source = eligibleSource(record);
+		if (source == null) return false;
 		pendingRecord = source;
 		return true;
 	}
 
 	public static boolean canBegin(Rankings.Record record) {
-		return pendingRecord == null
-				&& isEligible(Rankings.INSTANCE.resolveRestartSource(record));
+		return eligibleSource(record) != null;
+	}
+
+	public static Rankings.Record eligibleSource(Rankings.Record record) {
+		if (record == null || pendingRecord != null) return null;
+		Rankings.Record source = Rankings.INSTANCE.resolveRestartSource(record);
+		return isEligible(source) ? source : null;
 	}
 
 	public static boolean hasPendingRestart() {
@@ -192,6 +196,7 @@ public final class RankingRestart {
 			throw new IllegalArgumentException("hero must not be null");
 		}
 		clearTeleportMarkersForNewCycle(hero);
+		TwinDemonEyes.cancelLockForTransition(hero);
 
 		Preparation preparation = prepareInventory(
 				hero.belongings.backpack,
@@ -650,12 +655,9 @@ public final class RankingRestart {
 		}
 	}
 
-	static void releaseRestartForDeletedSave(GamesInProgress.Info info) {
+	static boolean releaseRestartForDeletedSave(GamesInProgress.Info info, java.util.function.Predicate<String> stillBound) {
 		if (info == null || !info.newCycle) {
-			return;
-		}
-		if (GamesInProgress.hasSaveBoundTo(info.newCycleSourceGameID)) {
-			return;
+			return true;
 		}
 		Rankings.INSTANCE.load();
 		String sourceGameID = info.newCycleSourceGameID;
@@ -667,14 +669,17 @@ public final class RankingRestart {
 						Rankings.INSTANCE.heroHallRecords(), null, info);
 			}
 			if (released == null) {
-				return;
+				return false;
 			}
 			sourceGameID = released.gameID;
 		}
+		if (stillBound.test(sourceGameID)) return true;
 		Rankings.INSTANCE.setRestartReserved(sourceGameID, false);
 		if (!Rankings.INSTANCE.saveWithResult()) {
 			Rankings.INSTANCE.setRestartReserved(sourceGameID, true);
+			return false;
 		}
+		return true;
 	}
 
 	static boolean releaseRestartRecord(List<Rankings.Record> records, String sourceGameID) {

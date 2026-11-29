@@ -661,14 +661,18 @@ public class DwarfKing extends Mob {
 		}
 
 		if (Dungeon.level.solid[pos]){
-			Dungeon.level.drop(new KingsCrown(), pos + Dungeon.level.width()).sprite.drop(pos);
+			if (!Dungeon.level.dropContentRewards(DwarfKing.class, pos + Dungeon.level.width())) {
+				Dungeon.level.drop(new KingsCrown(), pos + Dungeon.level.width()).sprite.drop(pos);
+			}
 			if(!Statistics.subLimation[3]){
 				Dungeon.level.drop(new ScrollOfSublimation().type("DWARFKING"), pos + Dungeon.level.width()).sprite.drop(pos);
 				Statistics.subLimation[3] = true;
 			}
 
 		} else {
-			Dungeon.level.drop(new KingsCrown(), pos).sprite.drop();
+			if (!Dungeon.level.dropContentRewards(DwarfKing.class, pos)) {
+				Dungeon.level.drop(new KingsCrown(), pos).sprite.drop();
+			}
 			if(!Statistics.subLimation[3]){
 				Dungeon.level.drop( new ScrollOfSublimation().type("DWARFKING"), pos ).sprite.drop();
 				Statistics.subLimation[3] = true;

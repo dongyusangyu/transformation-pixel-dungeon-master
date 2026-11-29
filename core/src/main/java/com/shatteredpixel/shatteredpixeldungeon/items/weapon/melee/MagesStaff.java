@@ -46,6 +46,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfDisintegration
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -61,6 +62,7 @@ import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
 import java.util.ArrayList;
+import java.util.concurrent.Callable;
 
 public class MagesStaff extends MeleeWeapon {
 
@@ -144,8 +146,7 @@ public class MagesStaff extends MeleeWeapon {
 
 		if (action.equals(AC_IMBUE)) {
 
-			curUser = hero;
-			GameScene.selectItem(itemSelector);
+			GameScene.selectItem(new ImbueSelector(hero));
 
 		} else if (action.equals(AC_ZAP)){
 
@@ -449,9 +450,13 @@ public class MagesStaff extends MeleeWeapon {
 	}
 
 	@Override
-	public int value() {
-		return 0;
-	}
+    public int value() {
+        return value(quantity);
+    }
+
+    public static int value(int quantity) {
+        return 0;
+    }
 	
 	@Override
 	public Weapon enchant(Enchantment ench) {
@@ -462,7 +467,13 @@ public class MagesStaff extends MeleeWeapon {
 		return super.enchant(ench);
 	}
 	
-	private final WndBag.ItemSelector itemSelector = new WndBag.ItemSelector() {
+	private final class ImbueSelector extends WndBag.ItemSelector {
+		private final Hero user;
+		private final Level floor = Dungeon.level;
+
+		private ImbueSelector(Hero user) {
+			this.user = user;
+		}
 
 		@Override
 		public String textPrompt() {
@@ -480,82 +491,72 @@ public class MagesStaff extends MeleeWeapon {
 		}
 
 		@Override
-		public void onSelect( final Item item ) {
-			if (item != null) {
-				/*
-				if (!item.isIdentified()) {
-					GLog.w(Messages.get(MagesStaff.class, "id_first"));
-					return;
-				} else if (item.cursed){
-					GLog.w(Messages.get(MagesStaff.class, "cursed"));
-					return;
-				}
-
-				 */
-
-				if (wand == null){
-					applyWand((Wand)item);
-				} else {
-					int newLevel;
-					int itemLevel = item.trueLevel();
-					if (itemLevel >= trueLevel()){
-						if (trueLevel() > 0)    newLevel = itemLevel + 1;
-						else                    newLevel = itemLevel;
-					} else {
-						newLevel = trueLevel();
-					}
-
-					String bodyText = Messages.get(MagesStaff.class, "imbue_desc");
-					if (item.isIdentified()){
-						bodyText += "\n\n" + Messages.get(MagesStaff.class, "imbue_level", newLevel);
-					} else {
-						bodyText += "\n\n" + Messages.get(MagesStaff.class, "imbue_unknown", trueLevel());
-					}
-
-					if (!item.cursedKnown || item.cursed){
-						bodyText += "\n\n" + Messages.get(MagesStaff.class, "imbue_cursed");
-					}
-
-					if (Dungeon.hero.hasTalent(Talent.WAND_PRESERVATION)
-						&& Dungeon.hero.buff(Talent.WandPreservationCounter.class) == null){
-						bodyText += "\n\n" + Messages.get(MagesStaff.class, "imbue_talent");
-					} else {
-						bodyText += "\n\n" + Messages.get(MagesStaff.class, "imbue_lost");
-					}
-
-					GameScene.show(
-							new WndOptions(new ItemSprite(item),
-									Messages.titleCase(item.name()),
-									bodyText,
-									Messages.get(MagesStaff.class, "yes"),
-									Messages.get(MagesStaff.class, "no")) {
-								@Override
-								protected void onSelect(int index) {
-									if (index == 0) {
-										applyWand((Wand)item);
-									}
-								}
-							}
-					);
-				}
-			}
+		public void onSelect(Item item) {
+			if (!(item instanceof Wand) || !canImbue((Wand) item)) return;
+			Wand selected = (Wand) item;
+			if (wand == null) applyWand(selected);
+			else GameScene.show(new ImbueChoice(selected).window());
 		}
 
-		private void applyWand(Wand wand){
+		private boolean canImbue(Wand selected) {
+			return Dungeon.hero == user && user.isAlive() && Dungeon.level == floor
+					&& user.belongings.contains(MagesStaff.this) && selected != wand && selected.quantity() == 1
+					&& user.belongings.backpack.contains(selected) && user.belongings.contains(selected);
+		}
+
+		private boolean preservesWand() {
+			return user.hasTalent(Talent.WAND_PRESERVATION) && user.buff(Talent.WandPreservationCounter.class) == null;
+		}
+
+		private void applyWand(Wand selected) {
+			if (!canImbue(selected) || selected.detach(user.belongings.backpack) != selected) return;
 			Sample.INSTANCE.play(Assets.Sounds.BURNING);
-			curUser.sprite.emitter().burst( ElmoParticle.FACTORY, 12 );
-			evoke(curUser);
+			user.sprite.emitter().burst(ElmoParticle.FACTORY, 12);
+			evoke(user);
 
-			Dungeon.quickslot.clearItem(wand);
-
-			wand.detach(curUser.belongings.backpack);
-
-			GLog.p( Messages.get(MagesStaff.class, "imbue", wand.name()));
-			imbueWand( wand, curUser );
+			GLog.p(Messages.get(MagesStaff.class, "imbue", selected.name()));
+			imbueWand(selected, user);
 
 			updateQuickslot();
 		}
-	};
+
+		private final class ImbueChoice {
+			private final Wand selected, previous = wand;
+			private final int staffLevel = trueLevel(), selectedLevel;
+			private final boolean identified, warnsCurse, preserved = preservesWand();
+			private final String title, body;
+
+			private ImbueChoice(Wand selected) {
+				this.selected = selected;
+				selectedLevel = selected.trueLevel();
+				identified = selected.isIdentified();
+				warnsCurse = !selected.cursedKnown || selected.cursed;
+				title = Messages.titleCase(selected.name());
+				int newLevel = Math.max(staffLevel, selectedLevel);
+				if (staffLevel > 0 && selectedLevel >= staffLevel) newLevel++;
+				String text = Messages.get(MagesStaff.class, "imbue_desc") + "\n\n"
+						+ (identified ? Messages.get(MagesStaff.class, "imbue_level", newLevel)
+						: Messages.get(MagesStaff.class, "imbue_unknown", staffLevel));
+				if (warnsCurse) text += "\n\n" + Messages.get(MagesStaff.class, "imbue_cursed");
+				body = text + "\n\n" + Messages.get(MagesStaff.class, preserved ? "imbue_talent" : "imbue_lost");
+			}
+
+			private boolean isCurrent() {
+				return canImbue(selected) && wand == previous && trueLevel() == staffLevel
+						&& selected.trueLevel() == selectedLevel && selected.isIdentified() == identified
+						&& (!selected.cursedKnown || selected.cursed) == warnsCurse && preservesWand() == preserved;
+			}
+
+			private WndOptions window() {
+				return new WndOptions(new ItemSprite(selected), title, body,
+						Messages.get(MagesStaff.class, "yes"), Messages.get(MagesStaff.class, "no")) {
+					@Override protected boolean optionCurrent(int index) { return index != 0 || isCurrent(); }
+					@Override protected void onSelect(int index) { if (index == 0) applyWand(selected); }
+					@Override protected Callable<? extends WndOptions> sceneRestoreFactory() { return ImbueChoice.this::window; }
+				};
+			}
+		}
+	}
 
 	private final Emitter.Factory StaffParticleFactory = new Emitter.Factory() {
 		@Override

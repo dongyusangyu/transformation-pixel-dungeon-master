@@ -29,8 +29,12 @@ public class EmptyRoom extends StandardRoom {
 	
 	@Override
 	public void paint(Level level) {
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1 , Terrain.EMPTY );
+		paint(level.map, level.width(), null);
+	}
+
+	public void paint(int[] map, int width, java.util.Random generator) {
+		Painter.fill( map, width, left, top, width(), height(), Terrain.WALL );
+		Painter.fill( map, width, left + 1, top + 1, width() - 2, height() - 2, Terrain.EMPTY );
 		
 		for (Door door : connected.values()) {
 			door.set( Door.Type.REGULAR );

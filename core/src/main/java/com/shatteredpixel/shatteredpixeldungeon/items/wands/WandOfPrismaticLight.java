@@ -74,18 +74,18 @@ public class WandOfPrismaticLight extends DamageWand {
 	public void onZap(Ballistica beam) {
 		affectMap(beam);
 		
-		if (Dungeon.level.viewDistance < 6 && curUser.buffs(Light.class).isEmpty()){
+		if (Dungeon.level.viewDistance < 6 && caster().buffs(Light.class).isEmpty()){
 			if (Dungeon.isChallenged(Challenges.DARKNESS)){
-				Buff.prolong(curUser, Light.class,
-						Light.durationWithTalentBonus(curUser, 2f + buffedLvl()));
+				Buff.prolong(caster(), Light.class,
+						Light.durationWithTalentBonus(caster(), 2f + buffedLvl()));
 			} else {
-				Buff.prolong(curUser, Light.class,
-						Light.durationWithTalentBonus(curUser, 10f + buffedLvl()*5));
+				Buff.prolong(caster(), Light.class,
+						Light.durationWithTalentBonus(caster(), 10f + buffedLvl()*5));
 			}
 		}
 		
 		Char ch = Actor.findChar(beam.collisionPos);
-		if (ch != null){
+		if (ch != null && !ch.rejectsAttackDelivery(caster())){
 			wandProc(ch, chargesPerCast());
 			affectTarget(ch);
 		}
@@ -97,22 +97,22 @@ public class WandOfPrismaticLight extends DamageWand {
 		//three in (5+lvl) chance of failing
 		if (Random.Int(5+buffedLvl()) >= 3) {
 			Buff.prolong(ch, Blindness.class, 2f + (buffedLvl() * 0.333f));
-			ch.sprite.emitter().burst(Speck.factory(Speck.LIGHT), 6 );
+			if (hasCastVisuals() && ch.sprite != null) ch.sprite.emitter().burst(Speck.factory(Speck.LIGHT), 6 );
 		}
-		if(hero.hasTalent(Talent.LIGHT_SHOCK) && ch.buff(Blindness.class)!=null){
+		if(heroCaster() != null && heroCaster().hasTalent(Talent.LIGHT_SHOCK) && ch.buff(Blindness.class)!=null){
 			if(ch.buff(Cripple.class)==null) Buff.affect(ch, Cripple.class,buffedLvl()/2);
-			if(hero.pointsInTalent(Talent.LIGHT_SHOCK)==2){
+			if(heroCaster().pointsInTalent(Talent.LIGHT_SHOCK)==2){
 				dmg = (int)(dmg*1.3f);
 			}
 		}
 
 		if (ch.properties().contains(Char.Property.DEMONIC) || ch.properties().contains(Char.Property.UNDEAD)){
-			ch.sprite.emitter().start( ShadowParticle.UP, 0.05f, 10+buffedLvl() );
+			if (hasCastVisuals() && ch.sprite != null) ch.sprite.emitter().start( ShadowParticle.UP, 0.05f, 10+buffedLvl() );
 			Sample.INSTANCE.play(Assets.Sounds.BURNING);
 
 			ch.damage(Math.round(dmg*1.333f), this, DamageTag.MAGICAL);
 		} else {
-			ch.sprite.centerEmitter().burst( RainbowParticle.BURST, 10+buffedLvl() );
+			if (hasCastVisuals() && ch.sprite != null) ch.sprite.centerEmitter().burst( RainbowParticle.BURST, 10+buffedLvl() );
 
 			ch.damage(dmg, this, DamageTag.MAGICAL);
 		}
@@ -136,14 +136,16 @@ public class WandOfPrismaticLight extends DamageWand {
 
 					Dungeon.level.discover( cell );
 
-					GameScene.discoverTile( cell, terr );
-					ScrollOfMagicMapping.discover(cell);
+					if (hasCastVisuals()) {
+						GameScene.discoverTile( cell, terr );
+						ScrollOfMagicMapping.discover(cell);
+					}
 
 					noticed = true;
 				}
 			}
 
-			CellEmitter.center(c).burst( RainbowParticle.BURST, Random.IntRange( 1, 2 ) );
+			if (hasCastVisuals()) CellEmitter.center(c).burst( RainbowParticle.BURST, Random.IntRange( 1, 2 ) );
 		}
 		if (noticed)
 			Sample.INSTANCE.play( Assets.Sounds.SECRET );
@@ -167,8 +169,8 @@ public class WandOfPrismaticLight extends DamageWand {
 
 	@Override
 	public void fx(Ballistica beam, Callback callback) {
-		curUser.sprite.parent.add(
-				new Beam.LightRay(curUser.sprite.center(), DungeonTilemap.raisedTileCenterToWorld(beam.collisionPos)));
+		if (hasCastVisuals()) caster().sprite.parent.add(
+				new Beam.LightRay(caster().sprite.center(), DungeonTilemap.raisedTileCenterToWorld(beam.collisionPos)));
 		callback.call();
 	}
 

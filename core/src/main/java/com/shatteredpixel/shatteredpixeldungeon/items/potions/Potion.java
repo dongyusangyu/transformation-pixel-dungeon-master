@@ -43,6 +43,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.HungerKnight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.AgentMinDatasetRecorder;
@@ -163,9 +165,13 @@ public class Potion extends Item {
 		defaultAction = AC_DRINK;
 	}
 	
-	@SuppressWarnings("unchecked")
 	public static void initColors() {
-		handler = new ItemStatusHandler<>( (Class<? extends Potion>[])Generator.Category.POTION.classes, colors );
+		handler = initColors(null);
+	}
+
+	@SuppressWarnings("unchecked")
+	public static ItemStatusHandler<Potion> initColors(java.util.Random generator) {
+		return new ItemStatusHandler<>((Class<? extends Potion>[]) Generator.Category.POTION.classes, colors, generator);
 	}
 
 	public static void clearColors() {
@@ -173,7 +179,11 @@ public class Potion extends Item {
 	}
 	
 	public static void save( Bundle bundle ) {
-		handler.save( bundle );
+		if (handler == null) bundle.put("potion_handler_absent", true);
+		else {
+			bundle.remove("potion_handler_absent");
+			handler.save( bundle );
+		}
 	}
 
 	public static void saveSelectively( Bundle bundle, ArrayList<Item> items ) {
@@ -194,6 +204,10 @@ public class Potion extends Item {
 	
 	@SuppressWarnings("unchecked")
 	public static void restore( Bundle bundle ) {
+		if (bundle.getBoolean("potion_handler_absent")) {
+			clearColors();
+			return;
+		}
 		handler = new ItemStatusHandler<>( (Class<? extends Potion>[])Generator.Category.POTION.classes, colors, bundle );
 	}
 	
@@ -259,6 +273,11 @@ public class Potion extends Item {
 								Messages.get(Potion.class, "harmful"),
 								Messages.get(Potion.class, "sure_drink"),
 								Messages.get(Potion.class, "yes"), Messages.get(Potion.class, "no") ) {
+							{
+								optionControlId(0, "selection.potion.harmful_drink");
+								optionControlId(1, "selection.potion.cancel");
+							}
+
 							@Override
 							protected void onSelect(int index) {
 								if (index == 0) {
@@ -298,6 +317,11 @@ public class Potion extends Item {
 						Messages.get(Potion.class, "beneficial"),
 						Messages.get(Potion.class, "sure_throw"),
 						Messages.get(Potion.class, "yes"), Messages.get(Potion.class, "no") ) {
+					{
+						optionControlId(0, "selection.potion.beneficial_throw");
+						optionControlId(1, "selection.potion.cancel");
+					}
+
 					@Override
 					protected void onSelect(int index) {
 						if (index == 0) {
@@ -440,7 +464,14 @@ public class Potion extends Item {
 
 	@Override
 	public String desc() {
-		return isKnown() ? super.desc() : Messages.get(this, "unknown_desc");
+		if (!isKnown()) return Messages.get(this, "unknown_desc");
+		String desc = super.desc();
+		if (Dungeon.hero != null && (Dungeon.hero.heroClass == HeroClass.FRIAR
+				|| Dungeon.hero.subClass.is(HeroSubClass.ALCHEMIST))) {
+			String key = Dungeon.hero.subClass.is(HeroSubClass.ALCHEMIST) ? "alchemist_desc" : "friar_desc";
+			if (Messages.canget(getClass(), key)) desc += "\n\n" + Messages.get(this, key);
+		}
+		return desc;
 	}
 	
 	@Override
@@ -493,9 +524,18 @@ public class Potion extends Item {
 	}
 	
 	@Override
-	public int value() {
-		return 30 * quantity;
-	}
+    public int value() {
+        return value(Potion.class, quantity, false);
+    }
+
+    /** Pure value using regular-type knowledge, including for exotic forms. */
+    public static int value(Class<?> type, int quantity, boolean known) {
+        Class<?> regular = com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotion.exoToReg.get(type);
+        if (regular != null) return (value(regular, 1, known) + 20) * quantity;
+        if (known && (type == PotionOfInvisibility.class || type == PotionOfLevitation.class || type == PotionOfParalyticGas.class || type == PotionOfPurity.class || type == PotionOfHaste.class)) return 40 * quantity;
+        if (known && (type == PotionOfStrength.class || type == PotionOfExperience.class)) return 50 * quantity;
+        return 30 * quantity;
+    }
 
 	@Override
 	public int energyVal() {

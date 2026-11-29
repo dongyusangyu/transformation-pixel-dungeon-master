@@ -33,28 +33,42 @@ import com.watabou.utils.Random;
 
 public class MinefieldRoom extends StandardRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{4, 1, 0};
-	}
-
-	@Override
-	public boolean canMerge(Level l, Room other, Point p, int mergeTerrain) {
-		int cell = l.pointToCell(pointInside(p, 1));
-		return l.map[cell] == Terrain.EMPTY;
-	}
 
 	@Override
 	public void paint(Level level) {
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY );
-		for (Door door : connected.values()) {
+		paint(this, () -> level.map, level::width, level::pointToCell,
+				() -> PathFinder.NEIGHBOURS8, null, () -> sizeCat,
+				TrapMechanism::revealHiddenTrapChance, pos -> level.traps.get(pos) != null,
+				(trap, pos) -> level.setTrap(trap, pos));
+	}
+
+	public static void paint(Room room, java.util.function.Supplier<int[]> map,
+			java.util.function.IntSupplier width, java.util.Random source,
+			java.util.function.Supplier<SizeCategory> size,
+			java.util.function.Supplier<Float> revealChance, java.util.function.IntPredicate occupied,
+			java.util.function.ObjIntConsumer<ExplosiveTrap> setTrap) {
+		paint(room, map, width, point -> point.x + point.y * width.getAsInt(), () -> {
+			int w = width.getAsInt();
+			return new int[]{-w-1, -w, -w+1, -1, 1, w-1, w, w+1};
+		}, source, size, revealChance, occupied, setTrap);
+	}
+
+	private static void paint(Room room, java.util.function.Supplier<int[]> map,
+			java.util.function.IntSupplier width, java.util.function.ToIntFunction<Point> cell,
+			java.util.function.Supplier<int[]> neighbours, java.util.Random source,
+			java.util.function.Supplier<SizeCategory> size, java.util.function.Supplier<Float> revealChance,
+			java.util.function.IntPredicate occupied, java.util.function.ObjIntConsumer<ExplosiveTrap> setTrap) {
+		java.util.Random previous = source == null ? null : room.swapLayoutRandom(source);
+		try {
+		StandardBridgeRoom.fill(map, width, room, 0, Terrain.WALL);
+		StandardBridgeRoom.fill(map, width, room, 1, Terrain.EMPTY);
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.REGULAR );
 		}
 
-		int mines = (int)Math.round(Math.sqrt(square()));
+		int mines = (int)Math.round(Math.sqrt(room.square()));
 
-		switch (sizeCat){
+		switch (size.get()){
 			case NORMAL:
 				mines -= 3;
 				break;
@@ -66,33 +80,36 @@ public class MinefieldRoom extends StandardRoom {
 				break;
 		}
 
-		float revealedChance = TrapMechanism.revealHiddenTrapChance();
+		float revealedChance = revealChance.get();
 		float revealInc = 0;
 		for (int i = 0; i < mines; i++ ){
 			int pos;
 			do {
-				pos = level.pointToCell(random(1));
-			} while (level.traps.get(pos) != null);
+				Point point = room.random(1);
+				pos = cell.applyAsInt(point);
+			} while (occupied.test(pos));
 
 			//randomly places some embers around the mines
 			for (int j = 0; j < 8; j ++){
-				int c = PathFinder.NEIGHBOURS8[Random.Int(8)];
-				if (level.traps.get(pos+c) == null && level.map[pos+c] == Terrain.EMPTY){
-					Painter.set(level, pos+c, Terrain.EMBERS);
+				int c = neighbours.get()[Random.Int(8, source)];
+				if (!occupied.test(pos+c) && map.get()[pos+c] == Terrain.EMPTY){
+					map.get()[pos+c] = Terrain.EMBERS;
 				}
 			}
 
 			revealInc += revealedChance;
 			if (revealInc >= 1) {
-				Painter.set(level, pos, Terrain.TRAP);
-				level.setTrap(new ExplosiveTrap().reveal(), pos);
+				map.get()[pos] = Terrain.TRAP;
+				setTrap.accept((ExplosiveTrap)new ExplosiveTrap().reveal(), pos);
 				revealInc--;
 			} else {
-				Painter.set(level, pos, Terrain.SECRET_TRAP);
-				level.setTrap(new ExplosiveTrap().hide(), pos);
+				map.get()[pos] = Terrain.SECRET_TRAP;
+				setTrap.accept((ExplosiveTrap)new ExplosiveTrap().hide(), pos);
 			}
 
 		}
-
+		} finally {
+			if (source != null) room.swapLayoutRandom(previous);
+		}
 	}
 }

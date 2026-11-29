@@ -39,6 +39,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.quest.vault.VaultGol
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.quest.vault.VaultShaman;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.quest.vault.VaultSkeleton;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
@@ -112,6 +113,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.audio.Music;
 import com.watabou.utils.Callback;
+import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 import com.watabou.utils.Reflection;
 
@@ -228,6 +230,11 @@ public class VaultLevel extends CityLevel {
 	@Override
 	protected boolean build() {
 		itemsToSpawn.clear();
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			// The stock already applies addItemToSpawn's food conversion, between individual draws.
+			itemsToSpawn.addAll(plannedLoot().startingItems(Dungeon.challenges));
+			return super.build();
+		}
 
 		for (int i = 0; i < 4; i++){
 			addItemToSpawn(createEquipment(0));
@@ -248,20 +255,20 @@ public class VaultLevel extends CityLevel {
 		ArrayList<Room> initRooms = new ArrayList<>();
 
 		initRooms.add(roomEntrance = new VaultEntranceRoom());
-		VaultRoom.setupChances();
+		float[] roomChances = VaultRoom.setupChances();
 
 		int i = 0;
 		while (i < 9){
-			VaultRoom r = VaultRoom.createRoom();
+			VaultRoom r = VaultRoom.createRoom(roomChances);
 			i += r.sizeFactor();
 			initRooms.add(r);
 		}
 		initRooms.add( new VaultTokensRoom() );
 		initRooms.add( new VaultSimpleEnemyTreasureRoom() );
 
-		VaultTreasureRoom.generateRoomList();
+		ArrayList<Class<? extends VaultTreasureRoom>> treasures = VaultTreasureRoom.generateRoomList();
 		for (i = 0; i < 7; i++){
-			initRooms.add(VaultTreasureRoom.nextRoom());
+			initRooms.add(VaultTreasureRoom.nextRoom(treasures));
 		}
 
 		initRooms.add(new VaultFinalRoom());
@@ -315,8 +322,18 @@ public class VaultLevel extends CityLevel {
 	Item[][] equipmentLoot = new Item[4][];
 	int higherTierIdx = 0;
 	int lowerTierIdx = 0;
+	private GenerationPlan.VaultStock<Item> plannedLoot;
+
+	private GenerationPlan.VaultStock<Item> plannedLoot() {
+		if (plannedLoot == null) plannedLoot = GenerationPlan.vaultStock(GenerationPlan.Context.capture(), generatedClasses);
+		return plannedLoot;
+	}
 
 	public void setupEquipment(){
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			plannedLoot().setupEquipment();
+			return;
+		}
 		for (int i = 0; i < equipmentLoot.length; i++){
 			boolean empty = true;
 			if (equipmentLoot[i] != null) {
@@ -337,6 +354,10 @@ public class VaultLevel extends CityLevel {
 	private HashSet<Class<? extends Item>> generatedClasses = new HashSet<>();
 
 	public void setupEquipmentAtTier(int lootTier){
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			plannedLoot().setupEquipmentAtTier(lootTier);
+			return;
+		}
 
 		ArrayList<Item> lootList = new ArrayList<>();
 
@@ -441,6 +462,7 @@ public class VaultLevel extends CityLevel {
 	}
 
 	public Item createEquipment(int lootTier) {
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) return plannedLoot().takeEquipment(lootTier);
 
 		//ensure we don't have any empty loot lists
 		setupEquipment();
@@ -495,6 +517,10 @@ public class VaultLevel extends CityLevel {
 	ArrayList<ArrayList<Item>> consumableLoot = new ArrayList<>();
 
 	private void setupConsumables(){
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			plannedLoot().setupConsumables();
+			return;
+		}
 		if (consumableLoot.isEmpty()) {
 			consumableLoot.add(new ArrayList<>());
 			consumableLoot.add(new ArrayList<>());
@@ -549,6 +575,7 @@ public class VaultLevel extends CityLevel {
 	}
 
 	public Item createConsumabe(int tier){
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) return plannedLoot().takeConsumable(tier);
 		if (consumableLoot.isEmpty() || consumableLoot.get(tier).isEmpty()){
 			setupConsumables();
 		}
@@ -556,15 +583,17 @@ public class VaultLevel extends CityLevel {
 		return result;
 	}
 
-	static Class<?extends Item>[] T3SolveItems = new Class[]{
+	private static final Class<? extends Item>[] SOLVE_ITEMS = new Class[]{
 			StoneOfBlink.class,
 			PotionOfInvisibility.class
 	};
+	static Class<? extends Item>[] T3SolveItems = SOLVE_ITEMS.clone();
 
 	public Item findT3SolveItem(){
-		Random.shuffle(T3SolveItems);
+		Class<? extends Item>[] candidates = Dungeon.generationVersion == 0 ? T3SolveItems : SOLVE_ITEMS.clone();
+		Random.shuffle(candidates);
 		Item result = null;
-		for (Class<?extends Item> itemCls : T3SolveItems){
+		for (Class<?extends Item> itemCls : candidates){
 			result = findPrizeItem(itemCls);
 			if (result != null){
 				return result;
@@ -573,15 +602,13 @@ public class VaultLevel extends CityLevel {
 		return null;
 	}
 
-	static Class<?extends Item>[] T2SolveItems = new Class[]{
-			StoneOfBlink.class,
-			PotionOfInvisibility.class
-	};
+	static Class<? extends Item>[] T2SolveItems = SOLVE_ITEMS.clone();
 
 	public Item findT2SolveItem(){
-		Random.shuffle(T2SolveItems);
+		Class<? extends Item>[] candidates = Dungeon.generationVersion == 0 ? T2SolveItems : SOLVE_ITEMS.clone();
+		Random.shuffle(candidates);
 		Item result = null;
-		for (Class<?extends Item> itemCls : T2SolveItems){
+		for (Class<?extends Item> itemCls : candidates){
 			result = findPrizeItem(itemCls);
 			if (result != null){
 				return result;
@@ -610,8 +637,55 @@ public class VaultLevel extends CityLevel {
 
 	private ArrayList<Class<?extends Mob>> mobsToSpawn = new ArrayList<>();
 
+	Runnable preserveGenerationState() {
+		GenerationPlan.VaultStock<Item> stock = plannedLoot;
+		Runnable restoreStock = stock == null ? () -> { } : stock.preserve();
+		Item[][] equipment = equipmentLoot.clone();
+		for (int i = 0; i < equipment.length; i++) if (equipment[i] != null) equipment[i] = equipment[i].clone();
+		ArrayList<ArrayList<Item>> consumables = new ArrayList<>();
+		for (ArrayList<Item> pool : consumableLoot) consumables.add(new ArrayList<>(pool));
+		HashSet<Class<? extends Item>> generated = new HashSet<>(generatedClasses);
+		ArrayList<Class<? extends Mob>> mobQueue = new ArrayList<>(mobsToSpawn);
+		int higher = higherTierIdx, lower = lowerTierIdx;
+		java.util.Set<Item> items = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+		if (stock != null) items.addAll(stock.remainingItems());
+		for (Item[] pool : equipment) if (pool != null) Collections.addAll(items, pool);
+		for (ArrayList<Item> pool : consumables) items.addAll(pool);
+		ArrayList<Runnable> restoreItems = new ArrayList<>();
+		for (Item item : items) if (item != null) {
+			Bundle saved = new Bundle(); item.storeInBundle(saved);
+			int image = item.image, icon = item.icon;
+			boolean cursed = item.cursed, levelKnown = item.levelKnown, cursedKnown = item.cursedKnown;
+			boolean chargeKnown = item instanceof Wand && ((Wand) item).curChargeKnown;
+			restoreItems.add(() -> {
+				// Claiming changes identification, not equipment content; avoid save migrations for those flags.
+				item.cursed = cursed; item.levelKnown = levelKnown; item.cursedKnown = cursedKnown;
+				if (item instanceof Wand) ((Wand) item).curChargeKnown = chargeKnown;
+				Bundle current = new Bundle(); item.storeInBundle(current);
+				if (!saved.contentEquals(current)) {
+					// Loading upgrades can draw random numbers; restoring must not rewind or advance the layout stream.
+					Random.pushGenerator(0);
+					try { item.level(0); item.restoreFromBundle(saved); }
+					finally { Random.popGenerator(); }
+				}
+				item.image = image; item.icon = icon;
+			});
+		}
+		return () -> {
+			for (Runnable restore : restoreItems) restore.run();
+			restoreStock.run(); plannedLoot = stock;
+			equipmentLoot = equipment.clone();
+			for (int i = 0; i < equipment.length; i++) if (equipment[i] != null) equipmentLoot[i] = equipment[i].clone();
+			consumableLoot.clear();
+			for (ArrayList<Item> pool : consumables) consumableLoot.add(new ArrayList<>(pool));
+			generatedClasses.clear(); generatedClasses.addAll(generated);
+			mobsToSpawn.clear(); mobsToSpawn.addAll(mobQueue);
+			higherTierIdx = higher; lowerTierIdx = lower;
+		};
+	}
+
 	@Override
-	public Mob createMob() {
+	protected Mob createMob(boolean rollForChampion) {
 		if (mobsToSpawn.isEmpty()){
 			//rotation is 3 mobs at each tier
 			Collections.addAll(mobsToSpawn, T1Mobs);

@@ -23,11 +23,15 @@ package com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.Overburden;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
-import com.watabou.utils.Random;
+
+import java.util.concurrent.ThreadLocalRandom;
 
 public class Flow extends Armor.Glyph {
 
@@ -40,18 +44,42 @@ public class Flow extends Armor.Glyph {
 	}
 
 	public static float speedBoost( Char owner, int level ){
-		if (level == -1 || !Dungeon.level.water[owner.pos]){
-			return 1;
-		} else {
+		if (level < 0 || Dungeon.level == null || owner.pos < 0 || owner.pos >= Dungeon.level.length()) {
+			return 1f;
+		}
+		return active(owner) ? Overburden.attenuateEquipmentSpeed(owner, 2f) : 1f;
+	}
 
-			if (owner.sprite != null){
-				int particles = 2 + (int) Random.Float(1+level/2f);
-				owner.sprite.emitter().startDelayed(Speck.factory(Speck.BLUE_LIGHT), 0.02f, particles, 0.05f);
+	public static void onStep(Char owner) {
+		if (!active(owner)) return;
+		if (owner == Dungeon.hero) {
+			Armor armor = ((Hero) owner).belongings.armor();
+			if (armor == null || !armor.appliesMovementGlyphs()) return;
+		}
+		int level = owner.glyphLevel(Flow.class);
+		if (level < 0) return;
+
+		boolean inWater = Dungeon.level.water[owner.pos];
+		if (inWater) {
+			float multiplier = Dungeon.hero == null ? 1f : genericProcChanceMultiplier(owner);
+			float duration = (level + 2) / 4f * multiplier;
+			if (duration > 0.5f) {
+				// Reserve the time of the current water step before granting the aftereffect.
+				Buff.prolong(owner, FlowTracker.class, duration - 0.5f);
 			}
-			float multiplier = (2f + 0.5f*level) * genericProcChanceMultiplier(owner);
-			return Overburden.attenuateEquipmentSpeed(owner, multiplier);
+		}
+
+		if (owner.sprite != null && owner.sprite.visible) {
+			int particles = 2 + (int) (ThreadLocalRandom.current().nextFloat() * (1 + level / 2f));
+			owner.sprite.emitter().startDelayed(Speck.factory(Speck.BLUE_LIGHT), 0.02f, particles, 0.05f);
 		}
 	}
+
+	private static boolean active(Char owner) {
+		return Dungeon.level.water[owner.pos] || owner.buff(FlowTracker.class) != null;
+	}
+
+	public static class FlowTracker extends FlavourBuff {}
 
 	@Override
 	public ItemSprite.Glowing glowing() {

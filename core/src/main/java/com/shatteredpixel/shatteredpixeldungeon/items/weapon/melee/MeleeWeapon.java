@@ -447,6 +447,7 @@ public class MeleeWeapon extends Weapon {
 	private static boolean evaluatingTwinUpgrades = false;
 	@Override
 	public int buffedLvl() {
+		if (hasNativeExecutionContext()) return super.buffedLvl();
 		if (isCrystalEffectExhausted(hero)) return 0;
 		if (!evaluatingTwinUpgrades && hero != null && isEquipped(hero) && hero.hasTalent(Talent.TWIN_UPGRADES)){
 			KindOfWeapon other = null;
@@ -518,6 +519,7 @@ public class MeleeWeapon extends Weapon {
 			}
 		}
 
+		info += RingOfForce.weaponBonusInfo(this);
 		String statsInfo = statsInfo();
 		if (!statsInfo.equals("")) info += "\n\n" + statsInfo;
 
@@ -697,19 +699,23 @@ public class MeleeWeapon extends Weapon {
 	}
 
 	@Override
-	public int value() {
+    public int value() {
+        return value(tier, level(), levelKnown, cursed, cursedKnown, hasCurseEnchant(), hasCrystalEnchantment() ? 9 : hasGoodEnchant() ? 3 : 2);
+    }
+
+    public static int value(int tier, int level, boolean levelKnown, boolean cursed, boolean cursedKnown, boolean curseEnchant, int bonusNumerator) {
 		long price = 20L * tier;
-		if (cursedKnown && (cursed || hasCurseEnchant())) {
+		if (cursedKnown && (cursed || curseEnchant)) {
 			price /= 2;
 		}
-		if (levelKnown && level() > 0) {
-			long multiplier = level() + 1L;
+		if (levelKnown && level > 0) {
+			long multiplier = level + 1L;
 			price = price > Long.MAX_VALUE / multiplier ? Long.MAX_VALUE : price * multiplier;
 		}
 		if (price < 1) {
 			price = 1;
 		}
-		return enchantmentValueBonus(price);
+		return com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.enchantmentValueBonus(price, bonusNumerator);
 	}
 
 	public static class Charger extends Buff implements ActionIndicator.Action {
@@ -752,7 +758,7 @@ public class MeleeWeapon extends Weapon {
 				int points = ((Hero)target).pointsInTalent(Talent.WEAPON_RECHARGING);
 
 
-				if (points > 0 && (target.buff(Recharging.class) != null || target.buff(ArtifactRecharge.class) != null)){
+				if (points > 0 && (target.hasBuffOfType(Recharging.class) || target.hasBuffOfType(ArtifactRecharge.class))){
 					//1 every 15 turns at +1, 10 turns at +2
 					partialCharge += 1/(20f - 5f*points)*Math.max(1,speed*0.5*cnt);
 				}

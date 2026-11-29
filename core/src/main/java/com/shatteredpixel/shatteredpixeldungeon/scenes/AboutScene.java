@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinCliPolicy;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Archs;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ExitButton;
@@ -37,8 +38,24 @@ import com.watabou.noosa.Group;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.PointerArea;
 import com.watabou.noosa.ui.Component;
+import com.watabou.utils.RectF;
 
 public class AboutScene extends PixelScene {
+	private ScrollPane list;
+
+	public ScrollPane agentMinCliScrollPane() { return list; }
+	public void agentMinCliBack() { onBackPressed(); }
+	public String agentMinCliText() {
+		StringBuilder text = new StringBuilder();
+		if (list != null) for (com.watabou.noosa.Gizmo child : list.content().members) {
+			if (!(child instanceof CreditsBlock)) continue;
+			CreditsBlock block = (CreditsBlock) child;
+			if (block.title != null) text.append(block.title.text()).append('\n');
+			if (block.body != null) text.append(block.body.text()).append('\n');
+			if (block.link != null) text.append(block.link.text()).append('\n');
+		}
+		return text.toString();
+	}
 
 	@Override
 	public void create() {
@@ -58,8 +75,11 @@ public class AboutScene extends PixelScene {
 
 		//darkens the arches
 		add(new ColorBlock(w, h, 0x88000000));
+		RectF insets = getCommonInsets();
+		w -= (int) (insets.left + insets.right);
+		h -= (int) (insets.top + insets.bottom);
 
-		ScrollPane list = new ScrollPane( new Component() );
+		list = new ScrollPane( new Component() );
 		add( list );
 
 		Component content = list.content();
@@ -71,8 +91,8 @@ public class AboutScene extends PixelScene {
 				"Transform Pixel Dungeon",
 				Icons.TPX.get(),
 				"Developed by: _东隅桑榆_\nBased on Shattered Pixel Dungeon's open source",
-				"蜕变地牢测试群",
-				"https://qm.qq.com/q/FmNw25jGUg");
+				"Github链接",
+				"https://github.com/dongyusangyu/transformation-pixel-dungeon-master");
 
 		if (landscape()){
 			tpx.setRect(w/2f - colWidth, 10, colWidth, 0);
@@ -86,12 +106,7 @@ public class AboutScene extends PixelScene {
 				null,
 				"投稿链接",
 				"https://docs.qq.com/form/page/DTVh5Y1ZDeG5WdkFH");
-		if (landscape()){
-			tougao.setRect(w/2f - colWidth, 8, colWidth, 0);
-		} else {
-			tougao.setRect((w - colWidth)/2f, tpx.bottom() + 4, colWidth, 0);
-
-		}
+		tougao.setRect(tpx.left(), tpx.bottom() + 4, colWidth, 0);
 		content.add(tougao);
 
 		CreditsBlock art = new CreditsBlock(false, Window.TPX_COLOR,
@@ -267,7 +282,7 @@ public class AboutScene extends PixelScene {
 				"ShatteredPD is community-translated via _Transifex_! Thank you so much to all of Shattered's volunteer translators!",
 				"transifex.com/shattered-pixel/...",
 				"https://explore.transifex.com/shattered-pixel/shattered-pixel-dungeon/");
-		transifex.setRect((Camera.main.width - colWidth)/2f, purigro.bottom() + 12, colWidth, 0);
+		transifex.setRect((w - colWidth)/2f, purigro.bottom() + 12, colWidth, 0);
 		content.add(transifex);
 
 		addLine(transifex.top() - 4, content);
@@ -309,13 +324,14 @@ public class AboutScene extends PixelScene {
 
 		content.setSize( fullWidth, freesound.bottom()+10 );
 
-		list.setRect( 0, 0, w, h );
+		list.setRect(insets.left, insets.top, w, h);
 		list.scrollTo(0, 0);
 
 
 
 		ExitButton btnExit = new ExitButton();
-		btnExit.setPos( Camera.main.width - btnExit.width(), 0 );
+		btnExit.agentMinControlId("about.exit");
+		btnExit.setPos(Camera.main.width - insets.right - btnExit.width(), insets.top);
 		add( btnExit );
 
 		//fadeIn();
@@ -388,7 +404,7 @@ public class AboutScene extends PixelScene {
 				linkButton = new PointerArea(0, 0, 0, 0){
 					@Override
 					protected void onClick( PointerEvent event ) {
-						ShatteredPixelDungeon.platform.openURI( linkUrl );
+						if (!AgentMinCliPolicy.cloudDisabled()) ShatteredPixelDungeon.platform.openURI( linkUrl );
 					}
 				};
 				add(linkButton);

@@ -58,17 +58,17 @@ public class Scorpio extends Mob implements PhysicalRangedAttack {
 	
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 30, 40 );
+		return templateDamageRoll(30, 40);
 	}
 	
 	@Override
 	public int attackSkill( Char target ) {
-		return 36;
+		return templateAccuracy(36);
 	}
 	
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 16);
+		return super.drRoll() + templateArmorRoll(0, 16);
 	}
 	
 	@Override

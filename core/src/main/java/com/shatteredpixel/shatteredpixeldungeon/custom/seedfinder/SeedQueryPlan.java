@@ -1,36 +1,25 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.seedfinder;
 
-/** Describes which part of a structured seed query can be evaluated before floors are generated. */
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/** Immutable compiled item conditions shared by candidate matching and reports. */
 public final class SeedQueryPlan {
 
-    private final boolean hasFastConditions;
-    private final boolean hasItemConditions;
+    final List<String> itemQueries;
+    final List<SeedItemCondition> itemConditions;
 
-    private SeedQueryPlan(boolean hasFastConditions, boolean hasItemConditions) {
-        this.hasFastConditions = hasFastConditions;
-        this.hasItemConditions = hasItemConditions;
+    SeedQueryPlan(List<String> queries) {
+        itemQueries = Collections.unmodifiableList(new ArrayList<>(queries));
+        List<SeedItemCondition> compiled = new ArrayList<>(queries.size());
+        for (String query : itemQueries) compiled.add(new SeedItemCondition(query));
+        itemConditions = Collections.unmodifiableList(compiled);
     }
 
     public static SeedQueryPlan from(SeedQuery query) {
-        if (query == null) {
-            return new SeedQueryPlan(false, false);
-        }
-        boolean fast = !query.negativeTalentConditions().isEmpty()
-                || !query.randomSubclassConditions().isEmpty()
-                || !query.randomArmorAbilityConditions().isEmpty()
-                || !query.itemConditions().isEmpty();
-        return new SeedQueryPlan(fast, !query.itemConditions().isEmpty());
+        return new SeedQueryPlan(query == null ? Collections.emptyList() : query.itemConditions());
     }
 
-    public boolean hasFastConditions() {
-        return hasFastConditions;
-    }
-
-    public boolean requiresDungeonGeneration() {
-        return hasItemConditions;
-    }
-
-    public boolean canRejectBeforeFloorGeneration(boolean fastConditionsMatched, int threshold) {
-        return hasItemConditions && hasFastConditions && threshold >= 100 && !fastConditionsMatched;
-    }
 }

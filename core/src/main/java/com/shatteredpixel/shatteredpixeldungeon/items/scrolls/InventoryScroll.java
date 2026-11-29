@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.scrolls;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
@@ -37,6 +39,7 @@ public abstract class InventoryScroll extends Scroll {
 
 	@Override
 	public void doRead() {
+		if (WarCommander.protects(curUser)) return;
 		
 		if (!isKnown()) {
 			identify();
@@ -64,6 +67,7 @@ public abstract class InventoryScroll extends Scroll {
 		}
 		@Override
 		protected void onSelect( int index ) {
+			if (WarCommander.protects(curUser)) return;
 			switch (index) {
 				case 0:
 					curUser.spendAndNext( TIME_TO_READ );
@@ -113,6 +117,7 @@ public abstract class InventoryScroll extends Scroll {
 
 		@Override
 		public void onSelect( Item item ) {
+			if (WarCommander.protects(curUser)) return;
 			
 			//FIXME this safety check shouldn't be necessary
 			//it would be better to eliminate the curItem static variable.

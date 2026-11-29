@@ -21,11 +21,18 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.MeditationEncounter;
+import com.shatteredpixel.shatteredpixeldungeon.Statistics;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarVictory;
+
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinGameplayDiagnostics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas;
@@ -95,6 +102,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Virtue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.GeneCollapse;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
@@ -106,6 +114,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.Deat
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AuxiliaryDrone;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.AuraOfProtection;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.DivineBody;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.KnightsLance;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.BeamingRay;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Blade_Star;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.GuidingLight;
@@ -202,6 +212,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.mobs.
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MobSprite;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator1;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TargetHealthIndicator;
@@ -234,6 +245,7 @@ public abstract class Char extends Actor {
 
 	/** Pure target-side modifiers for forecast damage; never used by real damage resolution. */
 	public interface DamagePreviewModifier {
+		default float previewDamageInput(float damage, Object source, DamageTag... tags) { return damage; }
 		float previewPreShieldDamage(float damage, Object source, DamageTag... tags);
 		float previewFinalDamage(float damage, Object source, DamageTag... tags);
 	}
@@ -279,6 +291,10 @@ public abstract class Char extends Actor {
 	public boolean[] fieldOfView = null;
 	
 	private LinkedHashSet<Buff> buffs = new LinkedHashSet<>();
+
+	final void onScheduledTurnStarted() {
+		WarVictory.onTargetTurnStarted(this);
+	}
 	
 	@Override
 	protected boolean act() {
@@ -465,6 +481,27 @@ public abstract class Char extends Actor {
 		if (purification != null) purification.attachTo(this);
 	}
 
+	private transient MissileWeapon.CharExecution missileExecution;
+	private transient MissileWeapon.CharExecution pendingMissileExecution;
+	private transient Char pendingMissileTarget;
+
+	/** One native attack, with a synchronous item binding restored even on nested proc failure. */
+	public boolean attackWithMissileExecution(Char enemy, MissileWeapon.CharExecution execution) {
+		if (execution == null || !execution.canAttackFrom(this) || enemy == null) return false;
+		MissileWeapon.CharExecution previous = missileExecution;
+		MissileWeapon.CharExecution previousPending = pendingMissileExecution;
+		Char previousTarget = pendingMissileTarget;
+		pendingMissileExecution = execution;
+		pendingMissileTarget = enemy;
+		try {
+			return attack(enemy, 1f, 0f, 1f, DamageTag.PHYSICAL, DamageTag.RANGED);
+		} finally {
+			missileExecution = previous;
+			pendingMissileExecution = previousPending;
+			pendingMissileTarget = previousTarget;
+		}
+	}
+
 	final public boolean attack( Char enemy ){
 		return attack(enemy, 1f, 0f, 1f, DamageTag.PHYSICAL);
 	}
@@ -478,6 +515,11 @@ public abstract class Char extends Actor {
 		return false;
 	}
 
+	/** Pure defender query, used only by entrances which already represent an attack delivery. */
+	public boolean rejectsAttackDelivery(Char attacker) {
+		return false;
+	}
+
 	protected int roundAttackDamage(float damage) {
 		return Math.round(damage);
 	}
@@ -486,20 +528,41 @@ public abstract class Char extends Actor {
 
 	public boolean attack(Char enemy, float dmgMulti, float dmgBonus, float accMulti,
 			DamageTag... damageTags) {
-		if (enemy == null) return false;
-		Crystal.AttackWear previous = crystalAttackWear;
-		Weapon source = null;
-		if (this == Dungeon.hero) {
-			KindOfWeapon attacking = ((Hero) this).belongings.attackingWeapon();
-			if (attacking instanceof Weapon) source = (Weapon) attacking;
-		} else if (this instanceof DriedRose.GhostHero) {
-			source = ((DriedRose.GhostHero) this).weapon();
-		}
-		crystalAttackWear = Crystal.prepareAttack(source, this);
+		MissileWeapon.CharExecution previousExecution = missileExecution;
+		MissileWeapon.CharExecution entry = pendingMissileExecution;
+		Char entryTarget = pendingMissileTarget;
+		// Inspect the caller's explicit tags, before Mob supplies a default delivery tag.
+		// A pre-super ordinary nested attack must not consume the outer item's entry.
+		EnumSet<DamageTag> explicitTags = DamageTag.of(damageTags);
+		boolean claim = entry != null && enemy == entryTarget
+				&& explicitTags.contains(DamageTag.PHYSICAL) && explicitTags.contains(DamageTag.RANGED);
+		missileExecution = claim ? entry : null;
+		pendingMissileExecution = null;
+		pendingMissileTarget = null;
 		try {
-			return attackWithCrystalContext(enemy, dmgMulti, dmgBonus, accMulti, damageTags);
+			if (enemy == null) return false;
+			if (enemy.rejectsAttackDelivery(this)) return false;
+			Crystal.AttackWear previous = crystalAttackWear;
+			Weapon source = null;
+			if (this == Dungeon.hero) {
+				KindOfWeapon attacking = ((Hero) this).belongings.attackingWeapon();
+				if (attacking instanceof Weapon) source = (Weapon) attacking;
+			} else if (this instanceof DriedRose.GhostHero) {
+				source = ((DriedRose.GhostHero) this).weapon();
+			}
+			crystalAttackWear = Crystal.prepareAttack(source, this);
+			try {
+				return attackWithCrystalContext(enemy, dmgMulti, dmgBonus, accMulti, damageTags);
+			} finally {
+				crystalAttackWear = previous;
+			}
 		} finally {
-			crystalAttackWear = previous;
+			missileExecution = previousExecution;
+			// Restore only an unclaimed outer entry; a consumed entry must stay consumed.
+			if (!claim) {
+				pendingMissileExecution = entry;
+				pendingMissileTarget = entryTarget;
+			}
 		}
 	}
 
@@ -521,7 +584,6 @@ public abstract class Char extends Actor {
 		
 		boolean bypassDefenses = attackTags.contains(DamageTag.UNAVOIDABLE);
 		boolean visibleFight = Dungeon.level.heroFOV[pos] || Dungeon.level.heroFOV[enemy.pos];
-
 		if (enemy.isInvulnerable(getClass())) {
 
 			if (visibleFight) {
@@ -532,7 +594,11 @@ public abstract class Char extends Actor {
 
 			return false;
 
-		} else if (attackAlwaysHits(enemy, attackTags.toArray(new DamageTag[0]))
+		}
+
+		if (this == Dungeon.hero) WarVictory.armAttackTarget(this, enemy);
+
+		if (attackAlwaysHits(enemy, attackTags.toArray(new DamageTag[0]))
 				|| hit(this, enemy, accMulti, attackTags.toArray(new DamageTag[0]))) {
 			
 			int dr = bypassDefenses ? 0
@@ -553,7 +619,7 @@ public abstract class Char extends Actor {
 					Buff.affect(hero, Talent.BountyHunterTracker.class, 0.0f);
 				}
 			} else {
-				dmg = damageRoll();
+				dmg = missileExecution != null ? missileExecution.damageRoll() : damageRoll();
 			}
 
 
@@ -603,6 +669,7 @@ public abstract class Char extends Actor {
 			}
 
 			dmg *= AscensionChallenge.statModifier(this);
+			if (!bypassDefenses) dmg *= DivineBody.damageMultiplier(enemy, this);
 
 			//friendly endure
 			Endure.EndureTracker endure = buff(Endure.EndureTracker.class);
@@ -652,6 +719,7 @@ public abstract class Char extends Actor {
 			}
 			
 			DamageTag[] resolvedAttackTags = attackTags.toArray(new DamageTag[0]);
+			int ankhsUsedBeforeHit = Statistics.ankhsUsed;
 			int effectiveDamage = bypassDefenses ? roundAttackDamage(dmg)
 					: enemy.defenseProc(this, roundAttackDamage(dmg), resolvedAttackTags);
 			boolean enemyAliveAfterDefenseProc = enemy.isAlive();
@@ -682,6 +750,9 @@ public abstract class Char extends Actor {
 				}
 
 				effectiveDamage = attackProc(enemy, effectiveDamage, resolvedAttackTags);
+				if (missileExecution != null) {
+					effectiveDamage = missileExecution.proc(enemy, effectiveDamage);
+				}
 				if (hero != null && hero.hasTalent(Talent.ARMED_UPRISING)
 						&& Talent.isArmedUprisingAlly(this)) {
 					Talent.onAttackProc(hero, this, enemy, effectiveDamage, resolvedAttackTags);
@@ -715,13 +786,22 @@ public abstract class Char extends Actor {
 				return true;
 			}
 
-			boolean hostilePhysicalAttack = this instanceof Hero && enemy.alignment == Alignment.ENEMY;
+			DamageTag.Delivery physicalDelivery = DamageTag.physicalDelivery(attackTags);
+			boolean hostilePhysicalAttack = this instanceof Hero && enemy.alignment == Alignment.ENEMY
+					&& physicalDelivery != DamageTag.Delivery.NONE;
 			int primaryHealthBefore = enemy.HP + enemy.shielding();
 			if (enemy instanceof Hero) {
 				((Hero) enemy).beginDirectAttackDamage();
 			}
 			try {
-				enemy.damage(effectiveDamage, this, resolvedAttackTags);
+				DamageTag[] deliveryTags = resolvedAttackTags;
+				if (this == Dungeon.hero && physicalDelivery == DamageTag.Delivery.RANGED
+						&& ((Hero) this).belongings.thrownWeapon instanceof MissileWeapon) {
+					attackTags.add(DamageTag.MISSILE_WEAPON);
+					deliveryTags = attackTags.toArray(new DamageTag[0]);
+					attackTags.remove(DamageTag.MISSILE_WEAPON);
+				}
+				enemy.damage(effectiveDamage, this, deliveryTags);
 			} finally {
 				if (enemy instanceof Hero) {
 					((Hero) enemy).endDirectAttackDamage();
@@ -731,8 +811,7 @@ public abstract class Char extends Actor {
 			if (hostilePhysicalAttack) {
 				Berserk attackBerserk = buff(Berserk.class);
 				if (attackBerserk != null) {
-					boolean melee = !(((Hero) this).belongings.attackingWeapon() instanceof MissileWeapon);
-					attackBerserk.onPhysicalDamageDealt(damageDealt, melee);
+					attackBerserk.onPhysicalDamageDealt(damageDealt, physicalDelivery == DamageTag.Delivery.MELEE);
 				}
 			}
 			finishAttackResolution(enemy, attackHealthBefore, resolvedAttackTags);
@@ -748,13 +827,16 @@ public abstract class Char extends Actor {
 			if (buff(FireImbue.class) != null)  buff(FireImbue.class).proc(enemy);
 			if (buff(FrostImbue.class) != null) buff(FrostImbue.class).proc(enemy);
 
-			if (enemy.isAlive() && enemy.alignment != alignment && prep != null && prep.canKO(enemy)){
+			if (enemy.isAlive() && enemy.alignment != alignment && prep != null && prep.canKO(enemy)
+					&& !enemy.preventsPreparationExecution(this)){
+				int previousHP = enemy.HP;
 				enemy.HP = 0;
+				enemy.recordHealthLoss(previousHP, this, Dungeon.level, enemy.pos);
 				if (enemy.buff(Brute.BruteRage.class) != null){
 					enemy.buff(Brute.BruteRage.class).detach();
 				}
 				if (!enemy.isAlive()) {
-					enemy.die(this);
+					enemy.dieFromCombat(this);
 				} else {
 					//helps with triggering any on-damage effects that need to activate
 					enemy.damage(-1, this, resolvedAttackTags);
@@ -773,12 +855,14 @@ public abstract class Char extends Actor {
 				if ( enemy.isAlive() && enemy.alignment != alignment && !Char.hasProp(enemy, Property.BOSS)
 						&& !Char.hasProp(enemy, Property.MINIBOSS) &&
 						(enemy.HP/(float)enemy.HT) <= 0.4f*((Hero)this).pointsInTalent(Talent.COMBINED_LETHALITY)/3f) {
+					int previousHP = enemy.HP;
 					enemy.HP = 0;
+					enemy.recordHealthLoss(previousHP, this, Dungeon.level, enemy.pos);
 					if (enemy.buff(Brute.BruteRage.class) != null){
 						enemy.buff(Brute.BruteRage.class).detach();
 					}
 					if (!enemy.isAlive()) {
-						enemy.die(this);
+						enemy.dieFromCombat(this);
 					} else {
 						//helps with triggering any on-damage effects that need to activate
 						enemy.damage(-1, this, resolvedAttackTags);
@@ -791,8 +875,14 @@ public abstract class Char extends Actor {
 				combinedLethality.detach();
 			}
 
+			if (effectiveDamage >= 0 && enemy.isAlive() && physicalDelivery != DamageTag.Delivery.NONE
+					&& (!(enemy instanceof Hero) || Statistics.ankhsUsed == ankhsUsedBeforeHit)) {
+				MeditationEncounter.onAttackHit(this, enemy,
+						physicalDelivery == DamageTag.Delivery.MELEE ? DamageTag.MELEE : DamageTag.RANGED);
+			}
 			if (enemy.sprite != null) {
-				enemy.sprite.bloodBurstA(sprite.center(), effectiveDamage);
+				enemy.sprite.bloodBurstA(sprite == null
+						? DungeonTilemap.raisedTileCenterToWorld(pos) : sprite.center(), effectiveDamage);
 				enemy.sprite.flash();
 			}
 
@@ -803,8 +893,9 @@ public abstract class Char extends Actor {
 						return true;
 					}
 
-					if (this instanceof WandOfLivingEarth.EarthGuardian
-							|| this instanceof MirrorImage || this instanceof PrismaticImage){
+					if ((this instanceof WandOfLivingEarth.EarthGuardian || this instanceof MirrorImage
+							|| this instanceof PrismaticImage) && !com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale
+								.WhaleChallengeRun.protectsHero(hero)) {
 						Badges.validateDeathFromFriendlyMagic();
 					}
 					if (Dungeon.fail( this )) {
@@ -847,6 +938,7 @@ public abstract class Char extends Actor {
 			}
 			boolean skilledParry = enemy instanceof Hero
 					&& SkilledParry.blocks((Hero) enemy, this);
+			if (!skilledParry) enemy.onAttackEvaded(this);
 			if (enemy.sprite != null){
 				if (skilledParry) {
 					enemy.sprite.showStatus(CharSprite.POSITIVE,
@@ -880,17 +972,50 @@ public abstract class Char extends Actor {
 
 	}
 
+    /** Direct life loss: no armor, shields, mitigation, reflection, or attack procs. */
+    public int loseHealth(int amount, Object cause) {
+        if (amount <= 0 || HP <= 0 || !isAlive()) return 0;
+        Level lossLevel = Dungeon.level;
+        int lossCell = pos;
+        int previousHP = HP;
+        int lost = limitHealthLoss(Math.min(HP, amount), cause);
+        HP -= lost;
+        AgentMinGameplayDiagnostics trace = AgentMinGameplayDiagnostics.current();
+        if (trace != null) trace.combat("direct_health_loss", diagnosticId(), cause, amount, -1, 0, lost, null);
+        recordHealthLoss(previousHP, cause, lossLevel, lossCell);
+        if (sprite != null) {
+            int icon = cause instanceof GeneCollapse ? FloatingText.PLAGUE : FloatingText.HUNGER;
+            sprite.showStatusWithIcon(CharSprite.NEGATIVE, Integer.toString(lost), icon);
+        }
+        if (!isAlive()) dieFromCombat(cause);
+        return lost;
+    }
+
     public int heal(int h){
 
         return heal(h,true);
     }
-    public int heal(int h,boolean visual){
+    public boolean isHealingBlocked() {
         for (Buff buff : buffs()) {
             if (buff instanceof HealingBlocker
                     && ((HealingBlocker) buff).blocksIncomingHealing()) {
-                return 0;
+                return true;
             }
         }
+        return false;
+    }
+
+    public int heal(int h,boolean visual){
+        return heal(h, visual, false);
+    }
+
+    /** Uses the same heal calculation, with normal Barrier in place of Firm's overflow shield. */
+    public final int healWithBarrierOverflow(int h) {
+        return heal(h, true, true);
+    }
+
+    private int heal(int h, boolean visual, boolean barrierOverflow) {
+        if (isHealingBlocked()) return 0;
         float reduction = 0f;
         for (Buff buff : buffs()) {
             if (buff instanceof HealingModifier) {
@@ -900,11 +1025,17 @@ public abstract class Char extends Actor {
         int modifiedHeal = Math.max(0, (int)(h * (1f - Math.min(0.95f, reduction))));
         int trueHeal = Math.min(modifiedHeal,HT-HP);
         int outHeal = modifiedHeal-trueHeal;
-        if(this.buff(Virtue.Firm.class)!=null && outHeal>0){
-            Buff.affect(this, Virtue.VirtueBarrier.class).incShield(outHeal);
+        if (outHeal > 0) {
+            if (barrierOverflow) {
+                Buff.affect(this, Barrier.class).incShield(outHeal);
+            } else if (buff(Virtue.Firm.class) != null) {
+                Buff.affect(this, Virtue.VirtueBarrier.class).incShield(outHeal);
+            }
         }
         //GLog.i(""+outHeal);
+        boolean wasAtZero = HP <= 0;
         HP+=trueHeal;
+        if (wasAtZero && HP > 0) onRescuedFromZeroHP();
         if(visual && trueHeal>0 && sprite!=null) sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(trueHeal), FloatingText.HEALING);
         for (Buff buff : buffs()) {
             if (buff instanceof HealingModifier) {
@@ -934,7 +1065,11 @@ public abstract class Char extends Actor {
 
 	public static boolean hit(Char attacker, Char defender, float accMulti,
 			DamageTag... damageTags) {
+		if (defender.rejectsAttackDelivery(attacker)) return false;
 		float acuStat = attacker.attackSkill( defender );
+		if (attacker.missileExecution != null) {
+			acuStat *= attacker.missileExecution.accuracyFactor(defender);
+		}
 		float defStat = defender.defenseSkill( attacker );
 		if (attacker.buff(EtherealBody.class) != null) acuStat *= 0.5f;
 		if (defender.buff(EtherealBody.class) != null) defStat *= 2f;
@@ -1070,6 +1205,9 @@ public abstract class Char extends Actor {
 	public String defenseVerb() {
 		return Messages.get(this, "def_verb");
 	}
+
+	/** A delivered attack missed; a block or prevented delivery does not count. */
+	protected void onAttackEvaded(Char attacker) { }
 	
 	public int drRoll() {
 		int dr = 0;
@@ -1216,6 +1354,7 @@ public abstract class Char extends Actor {
 		float speed = baseSpeed;
 		if ( buff( Cripple.class ) != null ) speed /= 2f;
 		if ( buff( Stamina.class ) != null) speed *= 1.5f;
+		if ( buff( KnightsLance.HolyChargeMovement.class ) != null) speed *= 1.5f;
 		if ( buff( Adrenaline.class ) != null) speed *= 2f;
 		if ( buff( Haste.class ) != null) speed *= 3f;
 		if ( buff( Dread.class ) != null) speed *= 2f;
@@ -1232,11 +1371,12 @@ public abstract class Char extends Actor {
 			speed *= Flow.speedBoost(this, glyphLevel(Flow.class));
 			speed *= Bulk.speedBoost(this, glyphLevel(Bulk.class));
 		}
-		speed = com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightMagicLease
-				.capMovementSpeed(this, speed);
-		// Heroes apply terrain after their equipment modifiers and final movement cap.
-		if (!(this instanceof Hero)) speed *=
-				SwampEntanglement.movementMultiplier(this);
+		// Heroes handle encounter caps and terrain in Hero.speed().
+		if (!(this instanceof Hero)) {
+			speed = com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightMagicLease
+					.capMovementSpeed(this, speed);
+			speed *= SwampEntanglement.movementMultiplier(this);
+		}
 
 
 		return speed;
@@ -1381,6 +1521,10 @@ public abstract class Char extends Actor {
 
 		if (!unavoidable && isInvulnerable(srcClass)) return 0f;
 		float damage = event.damage();
+		if (!unavoidable) damage *= DivineBody.damageMultiplier(this, source);
+		if (this instanceof DamagePreviewModifier) {
+			damage = ((DamagePreviewModifier) this).previewDamageInput(damage, source, tags);
+		}
 		if (!unavoidable && isMagicDamageBlocked(tagSet)) return 0f;
 		if (!unavoidable && !resistanceResolved) {
 			if (isImmuneToDamage(srcClass, tagSet)) return 0f;
@@ -1425,7 +1569,8 @@ public abstract class Char extends Actor {
 		if (this instanceof DamagePreviewModifier) {
 			damage = ((DamagePreviewModifier) this).previewPreShieldDamage(damage, source, tags);
 		}
-		return Math.max(0f, damage);
+		return Math.max(0f, MeditationEncounter.previewDamage(this,
+				damage * WarVictory.incomingDamageFactor(this, unavoidable)));
 	}
 
 	private float estimateFinalDamageAfterShield(Buff.DamageEvent event,
@@ -1536,21 +1681,51 @@ public abstract class Char extends Actor {
 		return tags.contains(DamageTag.MELEE) && !tags.contains(DamageTag.RANGED);
 	}
 
+	/** Preserves the native source for resistance, status effects and death reporting. */
+	public final void damageFromHeroCast(Hero caster, int dmg, Object src, DamageTag... damageTags) {
+		if (caster != null && caster == Dungeon.hero && Dungeon.level instanceof TowerBossLevel) {
+			damageTags = Arrays.copyOf(damageTags, damageTags.length + 1);
+			damageTags[damageTags.length - 1] = DamageTag.HERO_CAST;
+		}
+		damage(dmg, src, damageTags);
+	}
+
 	public void damage(int dmg, Object src, DamageTag... damageTags) {
+		Level hitLevel = Dungeon.level;
+		int hitCell = pos;
+		if (this instanceof Mob && com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale
+				.WhaleChallengeRun.allySuspended((Mob) this)) return;
+		AgentMinGameplayDiagnostics trace = AgentMinGameplayDiagnostics.current();
+		final int requested = dmg;
+		if (WarCommander.protects(this)) {
+			if (trace != null) trace.combat("protected", diagnosticId(), src, requested, -1, 0, 0, DamageTag.of(damageTags));
+			return;
+		}
 
 		if (!isAlive() || dmg < 0) {
+			if (trace != null) trace.combat("ignored", diagnosticId(), src, requested, -1, 0, 0, DamageTag.of(damageTags));
 			return;
 		}
 
 		EnumSet<DamageTag> tags = DamageTag.of(damageTags);
 		boolean unavoidable = tags.contains(DamageTag.UNAVOIDABLE);
+		if (isResolvedDamageReplay(src)) {
+			if (!unavoidable && WarVictory.protectsAttackTarget(this)) {
+				if (trace != null) trace.combat("protected", diagnosticId(), src, requested, -1, 0, 0, tags);
+				return;
+			}
+			applyPreparedDamage(dmg, src, tags, unavoidable, trace, requested, hitLevel, hitCell, damageTags);
+			return;
+		}
 		Class<?> srcClass = sourceClass(src);
 
 		if(!unavoidable && isInvulnerable(srcClass)){
+			if (trace != null) trace.combat("invulnerable", diagnosticId(), src, requested, -1, 0, 0, tags);
 			sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "invulnerable"));
 			return;
 		}
 
+		if (!(this instanceof Mob)) dmg = WarVictory.outgoingDamage(this, dmg, src, damageTags);
 		if (!unavoidable && !(src instanceof LifeLink || src instanceof Hunger) && buff(LifeLink.class) != null){
 			HashSet<LifeLink> links = buffs(LifeLink.class);
 			for (LifeLink link : links.toArray(new LifeLink[0])){
@@ -1567,7 +1742,8 @@ public abstract class Char extends Actor {
 					if (!ch.isAlive()) {
 						link.detach();
 						if (ch == Dungeon.hero){
-							Badges.validateDeathFromFriendlyMagic();
+							if (!com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale
+									.WhaleChallengeRun.protectsHero(Dungeon.hero)) Badges.validateDeathFromFriendlyMagic();
 							if (Dungeon.fail(src)) {
 								GLog.n( Messages.get(LifeLink.class, "ondeath") );
 							}
@@ -1637,6 +1813,7 @@ public abstract class Char extends Actor {
 				b.announced = false;
 				b.set(dmg, Sickle.HarvestBleedTracker.class);
 				b.attachTo(this);
+				if (trace != null) trace.combat("converted_to_bleeding", diagnosticId(), src, requested, -1, 0, 0, tags);
 				sprite.showStatus(CharSprite.WARNING, Messages.titleCase(b.name()) + " " + (int)b.level());
 				return;
 			}
@@ -1705,11 +1882,22 @@ public abstract class Char extends Actor {
 			buff( Paralysis.class ).processDamage(dmg);
 		}
 
+		float warDamageFactor = WarVictory.incomingDamageFactor(this, unavoidable);
+		if (warDamageFactor != 1f) dmg = Math.round(dmg * warDamageFactor);
 		dmg = Math.max(0, modifyPreShieldDamage(dmg, src, damageTags));
 		if (vorpalDamage >= 0
 				&& Vorpal.convertDamage(this, vorpal, vorpalDamage, dmg)) {
+			if (trace != null) trace.combat("converted_to_delayed_damage", diagnosticId(), src, requested, -1, 0, 0, tags);
 			return;
 		}
+		applyPreparedDamage(dmg, src, tags, unavoidable, trace, requested, hitLevel, hitCell, damageTags);
+	}
+
+	private void applyPreparedDamage(int dmg, Object src, EnumSet<DamageTag> tags,
+	                                 boolean unavoidable, AgentMinGameplayDiagnostics trace, int requested,
+	                                 Level hitLevel, int hitCell, DamageTag... damageTags) {
+		dmg = MeditationEncounter.modifyDamage(this, dmg, src);
+		int preShield = dmg;
 		int shielded = dmg;
 		BrokenSeal.WarriorShield warriorShield = buff(BrokenSeal.WarriorShield.class);
 		int warriorShieldBefore = warriorShield == null ? 0 : warriorShield.shielding();
@@ -1739,7 +1927,9 @@ public abstract class Char extends Actor {
 				}
 			}
 		}
-		if(hero!=null && hero.hasTalent(Talent.STATIC_LIGHT) && (src instanceof Wand || src instanceof WandOfWarding.Ward) && dmg>0){
+		if(hero!=null && hero.hasTalent(Talent.STATIC_LIGHT) && dmg>0
+				&& (src instanceof Wand && ((Wand)src).allowsHeroSpellTalents()
+				|| src instanceof WandOfWarding.Ward && ((WandOfWarding.Ward)src).allowsHeroSpellTalents())){
 			int lightturns = (int)(dmg*(0.025f+0.025f*hero.pointsInTalent(Talent.STATIC_LIGHT)));
 			if(lightturns>0){
 				Buff.affect(this, Paralysis.class,lightturns);
@@ -1753,6 +1943,9 @@ public abstract class Char extends Actor {
 			dmg = 0;
 		}
 		int hpBeforeDamage = Math.max(0, HP);
+		int healthLoss = limitDamageHealthLoss(dmg, src);
+		boolean lethalHitPrevented = healthLoss < dmg;
+		dmg = healthLoss;
 		HP -= dmg;
 		if (src == hero && src instanceof Hero && alignment == Alignment.ENEMY
 				&& tags.contains(DamageTag.PHYSICAL)
@@ -1767,14 +1960,14 @@ public abstract class Char extends Actor {
 			}
 		}
 
-		if (HP > 0 && src instanceof Char
+		if (HP > 0 && !lethalHitPrevented && allowsImmediateGrimDamage() && src instanceof Char
 				&& ((Char) src).buff(Grim.GrimTracker.class) != null){
 
 			float finalChance = ((Char) src).buff(Grim.GrimTracker.class).maxChance;
 			finalChance *= (float)Math.pow( ((HT - HP) / (float)HT), 2);
 
 			if (Random.Float() < finalChance) {
-				int extraDmg = Math.round(HP*resist(Grim.class));
+				int extraDmg = limitDamageHealthLoss(Math.round(HP*resist(Grim.class)), src);
 				dmg += extraDmg;
 				HP -= extraDmg;
 
@@ -1820,9 +2013,12 @@ public abstract class Char extends Actor {
 		}
 
 		if (HP < 0) HP = 0;
+		if (trace != null) trace.combat("settled", diagnosticId(), src, requested, preShield, absorbed,
+				Math.max(0, hpBeforeDamage - HP), tags);
+		recordHealthLoss(hpBeforeDamage, src, hitLevel, hitCell);
 
 		if (!isAlive()) {
-			die( src );
+			dieFromCombat(src);
 		} else if (HP == 0 && buff(DeathMark.DeathMarkTracker.class) != null){
 			DeathMark.processFearTheReaper(this);
 		}
@@ -1830,6 +2026,26 @@ public abstract class Char extends Actor {
 
 	public void damage(int dmg, Object src) {
 		damage(dmg, src, legacyDamageTags(src));
+	}
+
+	/** A validated replay already passed preparation, but still uses shields and the HP tail. */
+	protected boolean isResolvedDamageReplay(Object source) { return false; }
+
+	protected boolean allowsImmediateGrimDamage() { return true; }
+
+	/** Preparation can finish a target without going through the normal damage pipeline. */
+	protected boolean preventsPreparationExecution(Char attacker) {
+		return MeditationEncounter.isGuard(this);
+	}
+
+	/** Final HP loss, including sources which bypass shields and damage modifiers. */
+	protected int limitHealthLoss(int amount, Object cause) {
+		return MeditationEncounter.limitHealthLoss(this, amount);
+	}
+
+	/** Final HP loss from damage(), after shields and before applying damage or death. */
+	protected int limitDamageHealthLoss(int amount, Object cause) {
+		return limitHealthLoss(amount, cause);
 	}
 
 	protected int modifyPreShieldDamage(int damage, Object source, DamageTag... damageTags) {
@@ -1912,29 +2128,159 @@ public abstract class Char extends Actor {
 	/** Receives notification only after a character has reached its final death path. */
 	public interface DeathListener {
 		void onCharDied(Char deceased);
+
+		default void onCharDied(Char deceased, Object cause) {
+			onCharDied(deceased);
+		}
+
+		default void onCharDeath(Char deceased, DeathContext death) {
+			onCharDied(deceased, death.cause);
+		}
 	}
 
-	private void notifyDeathListeners() {
+	/** Implement only when the damage producer knows who was responsible for the hit. */
+	public interface DeathAttribution {
+		Char responsibleChar(Char victim);
+	}
+
+	/** Marks damage that implements retirement or expiration, not a combat hit. */
+	public interface NonCombatDamageSource {}
+
+	/** Proven damage origin, independently of the eventual native death cause. */
+	public static final class DeathOrigin {
+		static final DeathOrigin NONCOMBAT = new DeathOrigin(null, false);
+		private final Char responsible;
+		private final int responsibleId;
+		private final boolean combat;
+
+		DeathOrigin(Char responsible, boolean combat) {
+			this.responsible = responsible;
+			this.responsibleId = 0;
+			this.combat = combat;
+		}
+
+		private DeathOrigin(int responsibleId) {
+			this.responsible = null;
+			this.responsibleId = responsibleId;
+			this.combat = true;
+		}
+
+		private Char responsibleChar() {
+			return responsible != null ? responsible : Actor.findCharById(responsibleId);
+		}
+
+		public void storeInBundle(Bundle bundle) {
+			bundle.put("combat_death_origin", combat);
+			bundle.put("combat_death_actor", responsible != null ? responsible.id() : responsibleId);
+		}
+
+		public static DeathOrigin restoreFromBundle(Bundle bundle) {
+			return bundle.getBoolean("combat_death_origin")
+					? new DeathOrigin(bundle.getInt("combat_death_actor")) : NONCOMBAT;
+		}
+	}
+
+	/** Snapshot before any death listeners or missile callbacks can change the victim. */
+	public static final class DeathContext {
+		public final Object cause;
+		public final Level level;
+		public final boolean wasLevelMob;
+		public final Alignment alignment;
+		public final Char responsible;
+		public final boolean combat;
+		private final LinkedHashSet<Buff> effects;
+
+		private DeathContext(Char victim, Object cause, DeathOrigin origin) {
+			this.cause = cause;
+			level = Dungeon.level;
+			wasLevelMob = victim instanceof Mob && level != null && level.mobs != null
+					&& level.mobs.contains(victim);
+			alignment = victim.alignment;
+			responsible = origin.responsibleChar();
+			combat = origin.combat;
+			effects = victim.buffs();
+		}
+
+		public <T extends Buff> T buff(Class<T> type) {
+			for (Buff effect : effects) {
+				if (effect.getClass() == type) return type.cast(effect);
+			}
+			return null;
+		}
+	}
+
+	private transient DeathOrigin pendingDeathOrigin;
+	private transient boolean finalizingDeath;
+
+	protected final DeathOrigin combatDeathOrigin(Object cause) {
+		if (cause instanceof NonCombatDamageSource) return DeathOrigin.NONCOMBAT;
+		Char responsible = cause instanceof Char ? (Char) cause : cause instanceof DeathAttribution
+				? ((DeathAttribution) cause).responsibleChar(this) : null;
+		return responsible == this ? DeathOrigin.NONCOMBAT : new DeathOrigin(responsible, true);
+	}
+
+	private void recordHealthLoss(int previousHP, Object source, Level hitLevel, int hitCell) {
+		int lost = previousHP - Math.max(0, HP);
+		if (previousHP > 0 && HP == 0) onLethalHealthLoss(source);
+		if (lost > 0) onHealthLost(hitLevel, hitCell, lost, source);
+	}
+
+	/** Called once for settled HP loss, before a possible combat death removes the actor. */
+	protected void onHealthLost(Level hitLevel, int hitCell, int amount, Object source) { }
+
+	protected void onLethalHealthLoss(Object source) {
+		DeathMark.DeathMarkTracker mark = buff(DeathMark.DeathMarkTracker.class);
+		if (mark != null) mark.rememberLethalOrigin(combatDeathOrigin(source));
+	}
+
+	protected void onRescuedFromZeroHP() {
+		DeathMark.DeathMarkTracker mark = buff(DeathMark.DeathMarkTracker.class);
+		if (mark != null) mark.rememberLethalOrigin(null);
+	}
+
+	/** Terminal damage or an explicit combat execution, using the ordinary virtual death path. */
+	public final void dieFromCombat(Object cause) {
+		dieWithOrigin(cause, combatDeathOrigin(cause));
+	}
+
+	/** Explicit combat execution whose native cause differs from the actual attacker. */
+	public final void dieFromCombat(Object cause, Char attacker) {
+		dieWithOrigin(cause, combatDeathOrigin(attacker));
+	}
+
+	/** Resolves a recorded lethal hit through the normal virtual death path. */
+	public final void dieWithOrigin(Object cause, DeathOrigin origin) {
+		if (finalizingDeath || preventMeditationDeath(cause)) return;
+		if (this instanceof Mob && com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale
+				.WhaleChallengeRun.protectDefeatedAlly((Mob) this)) return;
+		DeathOrigin previous = pendingDeathOrigin;
+		pendingDeathOrigin = origin != null ? origin : DeathOrigin.NONCOMBAT;
+		try {
+			die(cause); // Retain native subclass interception and the original cause.
+		} finally {
+			pendingDeathOrigin = previous;
+		}
+	}
+
+	private void notifyDeathListeners(Object cause, DeathOrigin origin) {
 		// A second die() call on an already removed character must not create another soul.
 		if (Actor.findById(id()) != this) {
 			return;
 		}
+		DeathContext death = new DeathContext(this, cause, origin);
+		if (cause instanceof Char && !(cause instanceof Hero)) {
+			Char attacker = (Char) cause;
+			if (attacker.missileExecution != null) attacker.missileExecution.onNativeDeath(this, cause);
+		}
 		for (Char character : Actor.chars().toArray(new Char[0])) {
 			if (character != this && character instanceof DeathListener) {
-				((DeathListener) character).onCharDied(this);
+				((DeathListener) character).onCharDeath(this, death);
 			}
 		}
 	}
 	
 	public void die( Object src ) {
-		notifyDeathListeners();
-		destroy();
-		if (src != Chasm.class && sprite!=null) {
-			sprite.die();
-			if (!flying && Dungeon.level != null && sprite instanceof MobSprite && Dungeon.level.map[pos] == Terrain.CHASM){
-				((MobSprite) sprite).fall();
-			}
-		}
+		finishDeath(src, false, true, pendingDeathOrigin != null ? pendingDeathOrigin : DeathOrigin.NONCOMBAT);
 	}
 
 	protected void destroyForRewardFreeDeath() {
@@ -1943,15 +2289,53 @@ public abstract class Char extends Actor {
 
 	/** Runs the normal death lifecycle without invoking subclass kill rewards or revival hooks. */
 	public void dieWithoutRewards(Object src) {
-		if (Actor.findById(id()) != this) return;
-		notifyDeathListeners();
-		destroyForRewardFreeDeath();
-		if (src != Chasm.class && sprite != null) {
-			sprite.die();
-			if (!flying && Dungeon.level != null && sprite instanceof MobSprite
-					&& Dungeon.level.map[pos] == Terrain.CHASM) {
-				((MobSprite) sprite).fall();
+		finishDeath(src, true, true, pendingDeathOrigin != null ? pendingDeathOrigin : DeathOrigin.NONCOMBAT);
+	}
+
+	/** Explicit combat removal which intentionally bypasses ordinary kill rewards. */
+	public final void dieWithoutRewardsFromCombat(Char attacker) {
+		finishDeath(attacker, true, true, combatDeathOrigin(attacker));
+	}
+
+	/** Resolves an actor's native fade without invoking Mob.die or chasm visuals. */
+	protected final void finishDeathFade(DeathOrigin origin) {
+		if (!Actor.chars().contains(this)) return;
+		finishDeath(null, false, false, origin != null && origin.combat ? origin : null);
+	}
+
+	protected final boolean preventMeditationDeath(Object cause) {
+		if (!MeditationEncounter.blocksDeath(this, cause)) return false;
+		if (MeditationEncounter.isGuard(this) && HP <= 0) HP = 1;
+		return true;
+	}
+
+	private void finishDeath(Object src, boolean rewardFree, boolean chasmVisuals, DeathOrigin origin) {
+		if (finalizingDeath || (rewardFree && Actor.findById(id()) != this)
+				|| preventMeditationDeath(src)) return;
+		if (this instanceof Hero && com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale
+				.WhaleChallengeRun.onHeroDefeated((Hero) this)) return;
+		if (this instanceof com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.DeepSeekWhale
+				&& com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChallengeRun.onBossDefeated(
+					(com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.DeepSeekWhale) this)) return;
+		if (this instanceof Mob && com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale
+				.WhaleChallengeRun.protectDefeatedAlly((Mob) this)) return;
+		AgentMinGameplayDiagnostics trace = AgentMinGameplayDiagnostics.current();
+		int traceId = diagnosticId();
+		if (trace != null && traceId > 0 && Actor.findById(traceId) == this) trace.death(traceId);
+		finalizingDeath = true;
+		try {
+			if (origin != null) notifyDeathListeners(src, origin);
+			if (rewardFree) destroyForRewardFreeDeath();
+			else destroy();
+			if (src != Chasm.class && sprite != null) {
+				sprite.die();
+				if (chasmVisuals && !flying && Dungeon.level != null && sprite instanceof MobSprite
+						&& Dungeon.level.map[pos] == Terrain.CHASM) {
+					((MobSprite) sprite).fall();
+				}
 			}
+		} finally {
+			finalizingDeath = false;
 		}
 	}
 
@@ -1966,6 +2350,10 @@ public abstract class Char extends Actor {
 
 	public boolean isActive() {
 		return isAlive();
+	}
+
+	/** Called after a stun changes its paralysis counter; ordinary characters need no action. */
+	public void onActionBlockStateChanged() {
 	}
 
 	@Override
@@ -1996,7 +2384,15 @@ public abstract class Char extends Actor {
 
 	@Override
 	protected void spend( float time ) {
+		super.spend( time / movementTimeScale() );
+	}
 
+	/** Combines a fixed movement debt with the scaled movement cost before time-freeze handling. */
+	protected final void spendWhaleMovement(float movementTime, float fixedSurcharge) {
+		spendConstant(movementTime / movementTimeScale() + fixedSurcharge);
+	}
+
+	private float movementTimeScale() {
 		float timeScale = 1f;
 		if (buff( Slow.class ) != null) {
 			timeScale *= 0.5f;
@@ -2008,7 +2404,7 @@ public abstract class Char extends Actor {
 			timeScale *= 2.0f;
 		}
 		
-		super.spend( time / timeScale );
+		return timeScale;
 	}
 	
 	public synchronized LinkedHashSet<Buff> buffs() {
@@ -2025,6 +2421,11 @@ public abstract class Char extends Actor {
 			}
 		}
 		return filtered;
+	}
+
+	public synchronized boolean hasBuffOfType(Class<? extends Buff> type) {
+		for (Buff buff : buffs) if (type.isInstance(buff)) return true;
+		return false;
 	}
 
 	@SuppressWarnings("unchecked")
@@ -2105,8 +2506,10 @@ public abstract class Char extends Actor {
 			return false; //can't add buffs while frozen and game is loaded
 		}
 
+		com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.Radiation.onTimeStateChanged(this, buff);
 		buffs.add( buff );
 		if (Actor.chars().contains(this)) Actor.add( buff );
+		com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.Radiation.onTimeStateChanged(this, buff);
 
 		if (sprite != null && buff.announced) {
 			switch (buff.type) {
@@ -2129,8 +2532,10 @@ public abstract class Char extends Actor {
 	
 	public synchronized boolean remove( Buff buff ) {
 		
+		com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.Radiation.onTimeStateChanged(this, buff);
 		buffs.remove( buff );
 		Actor.remove( buff );
+		com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.Radiation.onTimeStateChanged(this, buff);
 
 		return true;
 	}
@@ -2199,29 +2604,35 @@ public abstract class Char extends Actor {
 		move( step, true );
 	}
 
+	protected boolean animateVertigoStep() {
+		return true;
+	}
+
 	//travelling may be false when a character is moving instantaneously, such as via teleportation
 	public void move( int step, boolean travelling ) {
+		if (WarCommander.protects(this) || MeditationEncounter.preventMovement(this)) return;
 
 		if (travelling && Dungeon.level.adjacent( step, pos ) && buff( Vertigo.class ) != null) {
-			sprite.interruptMotion();
+			boolean animateStep = animateVertigoStep();
+			if (animateStep) sprite.interruptMotion();
 			int newPos = pos + PathFinder.NEIGHBOURS8[Random.Int( 8 )];
 			if (!(Dungeon.level.passable[newPos] || Dungeon.level.avoid[newPos])
 					|| (properties().contains(Property.LARGE) && !Dungeon.level.openSpace[newPos])
 					|| Actor.findChar( newPos ) != null)
 			{
-				sprite.place(pos);
+				if (animateStep) sprite.place(pos);
 				return;
 			}
-			else {
-				sprite.move(pos, newPos);
-				step = newPos;
-			}
+			if (animateStep) sprite.move(pos, newPos);
+			step = newPos;
 		}
 
 		if (Dungeon.level.map[pos] == Terrain.OPEN_DOOR) {
 			Door.leave( pos );
 		}
 
+		Level moveLevel = Dungeon.level;
+		int oldPos = pos;
 		pos = step;
 		
 		if (this != hero) {
@@ -2229,6 +2640,9 @@ public abstract class Char extends Actor {
 		}
 		
 		Dungeon.level.occupyCell(this );
+		if (travelling && moveLevel == Dungeon.level && oldPos != step && pos == step) {
+			Flow.onStep(this);
+		}
 	}
 	
 	public int distance( Char other ) {
@@ -2283,6 +2697,8 @@ public abstract class Char extends Actor {
 	}
 
 	private boolean isImmune(Class effect, boolean includeMagicImmunities){
+		if ((Charm.class.isAssignableFrom(effect) || Corruption.class.isAssignableFrom(effect))
+				&& MeditationEncounter.isGuard(this)) return true;
 		HashSet<Class> immunes = new HashSet<>(immunities);
 		for (Property p : properties()){
 			immunes.addAll(p.immunities());
@@ -2309,6 +2725,7 @@ public abstract class Char extends Actor {
 	//similar to isImmune, but only factors in damage.
 	//Is used in AI decision-making
 	public boolean isInvulnerable( Class effect ){
+		if (WarCommander.protects(this)) return true;
 		return buff(Challenge.SpectatorFreeze.class) != null || buff(Invulnerability.class) != null || buff(ImmortalShieldAffecter.ImmortalShield.class) != null;
 	}
 
@@ -2324,6 +2741,7 @@ public abstract class Char extends Actor {
 
 	public HashSet<Property> properties() {
 		HashSet<Property> props = new HashSet<>(properties);
+		if (WarCommander.protects(this)) props.add(Property.IMMOVABLE);
 		//TODO any more of these and we should make it a property of the buff, like with resistances/immunities
 		if (buff(ChampionEnemy.Giant.class) != null) {
 			props.add(Property.LARGE);

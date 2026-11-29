@@ -22,16 +22,13 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.bags;
 
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
-import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
-import com.shatteredpixel.shatteredpixeldungeon.items.spells.RubbingsTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
-import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 
 public class MagicalHolster extends Bag {
 
 	{
-		image = ItemSpriteSheet.HOLSTER;
+		image = Bag.image(getClass());
 	}
 
 	public static final float HOLSTER_SCALE_FACTOR = 0.85f;
@@ -39,15 +36,11 @@ public class MagicalHolster extends Bag {
 	
 	@Override
 	public boolean canHold( Item item ) {
-		if (item instanceof Wand || item instanceof MissileWeapon || item instanceof Bomb || item instanceof RubbingsTome){
-			return super.canHold(item);
-		} else {
-			return false;
-		}
+		return canHold(getClass(), item == null ? null : item.getClass()) && super.canHold(item);
 	}
 
 	public int capacity(){
-		return 19;
+		return Bag.capacity(getClass());
 	}
 	
 	@Override
@@ -85,7 +78,11 @@ public class MagicalHolster extends Bag {
 	}
 	
 	@Override
-	public int value() {
+    public int value() {
+        return value(quantity);
+    }
+
+    public static int value(int quantity) {
 		return 60;
 	}
 

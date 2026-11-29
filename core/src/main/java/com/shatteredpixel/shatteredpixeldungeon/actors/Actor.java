@@ -26,8 +26,10 @@ import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Panic;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinGameplayDiagnostics;
 import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 import com.watabou.noosa.Game;
@@ -59,7 +61,28 @@ public abstract class Actor implements Bundlable {
 	//used to determine what order actors act in if their time is equal. Higher values act earlier.
 	protected int actPriority = DEFAULT;
 
+	public int actPriority() {
+		return actPriority;
+	}
+
 	protected abstract boolean act();
+
+	/** Start of an actual scheduled turn, before any subclass-specific action or early return. */
+	protected final boolean actScheduled() {
+		if (this instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob &&
+				com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChallengeRun
+					.allySuspended((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob) this)) {
+			spendConstant(TICK);
+			return true;
+		}
+		if (this instanceof Char) {
+			Char ch = (Char) this;
+			Paralysis.ParalysisResist resist = ch.buff(Paralysis.ParalysisResist.class);
+			if (resist != null) resist.onTargetTurnStarted();
+			ch.onScheduledTurnStarted();
+		}
+		return act();
+	}
 
 	//Always spends exactly the specified amount of time, regardless of time-influencing factors
 	protected void spendConstant( float time ){
@@ -149,6 +172,9 @@ public abstract class Actor implements Bundlable {
 	// *** Static members ***
 	// **********************
 	
+	/** Diagnostic observation must not allocate a gameplay ID. */
+	public final int diagnosticId() { return id; }
+
 	private static HashSet<Actor> all = new HashSet<>();
 	private static HashSet<Char> chars = new HashSet<>();
 	private static volatile Actor current;
@@ -179,6 +205,7 @@ public abstract class Actor implements Bundlable {
 		chars.clear();
 
 		ids.clear();
+		traceScheduler("scheduler_idle", null);
 	}
 
 	public static synchronized void fixTime() {
@@ -255,6 +282,18 @@ public abstract class Actor implements Bundlable {
 		}
 	}
 
+	/** Keeps an unfinished action active if one of its effects called next(). */
+	public void cancelNext() {
+		if (current == null) {
+			current = this;
+		}
+	}
+
+	/** Refunds time already added to the scheduler without reapplying action speed or time freeze. */
+	public void refundScheduledTime(float spent) {
+		time = Math.max(now, time - spent);
+	}
+
 	public static boolean processing(){
 		return current != null;
 	}
@@ -266,11 +305,17 @@ public abstract class Actor implements Bundlable {
 	}
 
 	public static int curActorPriority() {
-		return current != null ? current.actPriority : HERO_PRIO;
+		return current != null ? current.actPriority() : HERO_PRIO;
 	}
 	
 	public static boolean keepActorThreadAlive = true;
 	
+	private static void traceScheduler(String phase, Actor actor) {
+		AgentMinGameplayDiagnostics trace = AgentMinGameplayDiagnostics.current();
+		if (trace != null) trace.actor(phase, actor == null ? 0 : actor.id,
+				actor == null ? null : actor.getClass(), absoluteTime());
+	}
+
 	public static void process() {
 		threadIdle = false;
 		
@@ -280,7 +325,8 @@ public abstract class Actor implements Bundlable {
 		do {
 			
 			current = null;
-			if (!interrupted && !Game.switchingScene()) {
+			if (!interrupted && !Game.switchingScene()
+					&& !com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChallengeRun.resolveActorBoundary()) {
 				float earliest = Float.MAX_VALUE;
 
 				synchronized (Actor.class) {
@@ -288,7 +334,7 @@ public abstract class Actor implements Bundlable {
 
 						//some actors will always go before others if time is equal.
 						if (actor.time < earliest ||
-								actor.time == earliest && (current == null || actor.actPriority > current.actPriority)) {
+								actor.time == earliest && (current == null || actor.actPriority() > current.actPriority())) {
 							earliest = actor.time;
 							current = actor;
 						}
@@ -297,10 +343,14 @@ public abstract class Actor implements Bundlable {
 				}
 			}
 
-			if  (current != null) {
-
-				now = current.time;
-				Actor acting = current;
+			Actor acting = current;
+			if (acting != null && com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleAiRuntime
+					.beforeScheduledTurn(acting)) {
+				current = null;
+				acting = null;
+			}
+			if (acting != null) {
+				now = acting.time;
 
 				if (acting instanceof Char && ((Char) acting).sprite != null) {
 					// If it's character's turn to act, but its sprite
@@ -308,6 +358,7 @@ public abstract class Actor implements Bundlable {
 					try {
 						synchronized (((Char)acting).sprite) {
 							if (((Char)acting).sprite.isMoving) {
+								traceScheduler("sprite_movement", acting);
 								((Char) acting).sprite.wait();
 							}
 						}
@@ -322,7 +373,12 @@ public abstract class Actor implements Bundlable {
 					doNext = false;
 					current = null;
 				} else {
-					doNext = acting.act();
+					traceScheduler("acting", acting);
+					doNext = acting.actScheduled();
+					if (com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChallengeRun.resolveActorBoundary()) {
+						doNext = false;
+						current = null;
+					}
 					if (doNext && (Dungeon.hero == null || !Dungeon.hero.isAlive())) {
 						doNext = false;
 						current = null;
@@ -343,6 +399,8 @@ public abstract class Actor implements Bundlable {
 					}
 
 					//signals to the gamescene that actor processing is finished for now
+					Actor awaiting = current;
+					traceScheduler(awaiting == null ? "scheduler_idle" : "waiting_callback", awaiting);
 					threadIdle = true;
 					Thread.currentThread().notify();
 					
@@ -358,6 +416,7 @@ public abstract class Actor implements Bundlable {
 
 		} while (keepActorThreadAlive);
 		threadIdle = false;
+		traceScheduler("stopped", null);
 	}
 	
 	public static void add( Actor actor ) {
@@ -427,6 +486,8 @@ public abstract class Actor implements Bundlable {
 			if (releaseCurrent && current == actor) current = null;
 			all.remove( actor );
 			chars.remove( actor );
+			AgentMinGameplayDiagnostics trace = AgentMinGameplayDiagnostics.current();
+			if (trace != null) trace.actorRemoved(actor.id);
 			actor.onRemove();
 
 			if (actor.id > 0) {

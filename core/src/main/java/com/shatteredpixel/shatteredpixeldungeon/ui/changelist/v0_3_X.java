@@ -13,14 +13,38 @@ import java.util.ArrayList;
 public class v0_3_X {
 
     public static void addAllChanges(ArrayList<ChangeInfo> changeInfos) {
+        add_v0_3_2fixChanges(changeInfos);
+        add_v0_3_2Changes(changeInfos);
         add_v0_3_1fixChanges(changeInfos);
         add_v0_3_1Changes(changeInfos);
         add_v0_3_0fixChanges(changeInfos);
         add_v0_3_0Changes(changeInfos);
 
     }
+    public static void add_v0_3_2fixChanges(ArrayList<ChangeInfo> changeInfos) {
+        ChangeInfo changes = new ChangeInfo("v0.3.2fix", true, "");
+        changes.hardlight(Window.TITLE_COLOR);
+        changeInfos.add(changes);
+        changes = new ChangeInfo("fix1", false, null);
+        changes.hardlight(Window.TITLE_COLOR);
+        changeInfos.add(changes);
+        addButton(changes, Icons.get(Icons.CATALOG), "v0_3_0.button_1.title", "v0_3_2.button_4.text");
+        addButton(changes, Icons.PREFS, "v0_3_0.button_3.title", "v0_3_2.button_5.text");
+        addButton(changes, Icons.WARNING, "v0_3_0.button_5.title", "v0_3_2.button_6.text");
+    }
+    public static void add_v0_3_2Changes(ArrayList<ChangeInfo> changeInfos) {
+        ChangeInfo changes = new ChangeInfo("v0.3.2", true, "");
+        changes.hardlight(Window.TITLE_COLOR);
+        changeInfos.add(changes);
+
+
+        addButton(changes, Icons.get(Icons.CATALOG), "v0_3_0.button_1.title", "v0_3_2.button_1.text");
+        addButton(changes, Icons.PREFS, "v0_3_0.button_3.title", "v0_3_2.button_2.text");
+        addButton(changes, Icons.WARNING, "v0_3_0.button_5.title", "v0_3_2.button_3.text");
+
+    }
     public static void add_v0_3_1fixChanges(ArrayList<ChangeInfo> changeInfos) {
-        ChangeInfo changes = new ChangeInfo("v0.3.0fix", true, "");
+        ChangeInfo changes = new ChangeInfo("v0.3.1fix", true, "");
         changes.hardlight(Window.TITLE_COLOR);
         changeInfos.add(changes);
         changes = new ChangeInfo("fix2", false, null);

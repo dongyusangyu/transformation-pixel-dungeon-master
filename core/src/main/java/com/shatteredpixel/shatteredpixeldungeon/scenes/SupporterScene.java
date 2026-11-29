@@ -21,22 +21,25 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
+import com.badlogic.gdx.Gdx;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
-import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
-import com.shatteredpixel.shatteredpixeldungeon.ui.Archs;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ExitButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TitleBackground;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.windows.IconTitle;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.NinePatch;
 import com.watabou.noosa.ui.Component;
+import com.watabou.utils.RectF;
 
 public class SupporterScene extends PixelScene {
 
@@ -49,62 +52,82 @@ public class SupporterScene extends PixelScene {
 
 		uiCamera.visible = false;
 
-		int w = Camera.main.width;
-		int h = Camera.main.height;
+		RectF insets = getCommonInsets();
+		int w = Camera.main.width - (int) (insets.left + insets.right);
+		int h = Camera.main.height - (int) (insets.top + insets.bottom);
 
-		int elementWidth = PixelScene.landscape() ? 202 : 120;
-
-		//Archs archs = new Archs();
-		//archs.setSize(w, h);
-		//add(archs);
-        TitleBackground BG = new TitleBackground(w, h);
+		int elementWidth = Math.min(w - 8, PixelScene.landscape() ? 202 : 144);
+        TitleBackground BG = new TitleBackground(Camera.main.width, Camera.main.height);
         add( BG );
 
 		ExitButton btnExit = new ExitButton();
-		btnExit.setPos(w - btnExit.width(), 0);
+		btnExit.setPos(Camera.main.width - insets.right - btnExit.width(), insets.top);
 		add(btnExit);
 
-		IconTitle title = new IconTitle(Icons.GOLD.get(), Messages.get(this, "title"));
-		title.setSize(200, 0);
+		IconTitle title = new IconTitle(Icons.DISCUSSION.get(), Messages.get(this, "title"));
+		title.setSize(elementWidth, 0);
 		title.setPos(
-				(w - title.reqWidth()) / 2f,
-				(20 - title.height()) / 2f
+				insets.left + (w - title.reqWidth()) / 2f,
+				insets.top + (20 - title.height()) / 2f
 		);
 		align(title);
 		add(title);
 
 		SupporterMessage msg = new SupporterMessage();
 		msg.setSize(elementWidth, 0);
-		add(msg);
+		ScrollPane pane = new ScrollPane(msg);
+		add(pane);
 
-		StyledButton link = new StyledButton(Chrome.Type.GREY_BUTTON_TR, Messages.get(this, "supporter_link")){
-			@Override
-			protected void onClick() {
-				super.onClick();
-				String link = "https://www.patreon.com/ShatteredPixel";
-				//tracking codes, so that the website knows where this pageview came from
-				link += "?utm_source=shatteredpd";
-				link += "&utm_medium=supporter_page";
-				link += "&utm_campaign=ingame_link";
-				ShatteredPixelDungeon.platform.openURI(link);
-			}
+		String[][] groups = {
+				{"1015634881", "https://qm.qq.com/q/VNn0HGoreM"},
+				{"940628873", "https://qm.qq.com/q/HjPUNJuu6i"},
+				{"1107032719", "https://qm.qq.com/q/yHUfzBjHnE"}
 		};
-		link.icon(Icons.get(Icons.GOLD));
-		link.textColor(Window.TITLE_COLOR);
-		link.setSize(elementWidth, BTN_HEIGHT);
-		add(link);
-
-		float elementHeight = msg.height() + BTN_HEIGHT + GAP;
-
-		float top = 16 + (h - 16 - elementHeight)/2f;
-		float left = (w-elementWidth)/2f;
-
-		msg.setPos(left, top);
-		align(msg);
-
-		link.setPos(left, msg.bottom()+GAP);
-		align(link);
-
+		float contentTop = title.bottom() + GAP;
+		float messageHeight = Math.min(msg.height(), h - (contentTop - insets.top) - 4
+				- groups.length * (BTN_HEIGHT + GAP));
+		float elementHeight = messageHeight + groups.length * (BTN_HEIGHT + GAP);
+		float top = contentTop + Math.max(0, (h - (contentTop - insets.top) - elementHeight) / 2f);
+		float left = insets.left + (w-elementWidth)/2f;
+		pane.setRect(left, top, elementWidth, messageHeight);
+		float buttonTop = pane.bottom() + GAP;
+		for (String[] group : groups) {
+			String number = group[0];
+			String invite = group[1];
+			StyledButton link = new StyledButton(Chrome.Type.GREY_BUTTON_TR,
+					Messages.get(SupporterScene.class, "group_" + number), 8) {
+				@Override
+				protected void onClick() {
+					SupporterScene.this.addToFront(new WndOptions(Icons.DISCUSSION.get(),
+							Messages.get(SupporterScene.class, "group_" + number),
+							Messages.get(SupporterScene.class, "group_number", number),
+							Messages.get(SupporterScene.class, "join_group"), Messages.get(SupporterScene.class, "copy_group")) {
+						@Override protected void onSelect(int index) {
+							if (index == 1) {
+								Gdx.app.getClipboard().setContents(number);
+							} else if (index == 0) {
+								boolean opened;
+								try {
+									opened = ShatteredPixelDungeon.platform.openURI(invite);
+								} catch (RuntimeException unavailable) {
+									opened = false;
+								}
+								if (!opened) {
+									SupporterScene.this.addToFront(new WndMessage(
+											Messages.get(SupporterScene.class, "group_unavailable", number)));
+								}
+							}
+						}
+					});
+				}
+			};
+			link.icon(Icons.DISCUSSION.get());
+			link.textColor(Window.TITLE_COLOR);
+			link.setRect(left, buttonTop, elementWidth, BTN_HEIGHT);
+			align(link);
+			add(link);
+			buttonTop = link.bottom() + GAP;
+		}
 	}
 
 	@Override
@@ -116,6 +139,7 @@ public class SupporterScene extends PixelScene {
 
 		NinePatch bg;
 		RenderedTextBlock text;
+		RenderedTextBlock author;
 		Image icon;
 
 		@Override
@@ -125,15 +149,13 @@ public class SupporterScene extends PixelScene {
 
 			String message = Messages.get(SupporterScene.class, "intro");
 			message += "\n\n" + Messages.get(SupporterScene.class, "patreon_msg");
-			if (Messages.lang() != Languages.ENGLISH) {
-				message += "\n" + Messages.get(SupporterScene.class, "patreon_english");
-			}
-			message += "\n\n- Evan";
 
 			text = PixelScene.renderTextBlock(message, 6);
 			add(text);
 
-			icon = Icons.get(Icons.SHPX);
+			author = PixelScene.renderTextBlock(Messages.get(SupporterScene.class, "author"), 6);
+			add(author);
+			icon = Icons.get(Icons.TPX);
 			add(icon);
 
 		}
@@ -146,12 +168,10 @@ public class SupporterScene extends PixelScene {
 			text.maxWidth((int)width - bg.marginHor());
 			text.setPos(x + bg.marginLeft(), y + bg.marginTop() + 1);
 
-			icon.y = text.bottom() - icon.height() + 4;
-			icon.x = x + 25;
-
-			height = (text.bottom() + 3) - y;
-
-			height += bg.marginBottom();
+			author.setPos(text.left(), text.bottom() + 4 + (icon.height() - author.height()) / 2f);
+			icon.y = text.bottom() + 4;
+			icon.x = author.right() + 2;
+			height = icon.y + icon.height() + bg.marginBottom() - y;
 
 			bg.size(width, height);
 

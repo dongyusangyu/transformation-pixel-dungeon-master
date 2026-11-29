@@ -94,7 +94,7 @@ public class Food extends Item {
 			SpellSprite.show( hero, SpellSprite.FOOD );
 			eatSFX();
 			
-			hero.spend( eatingTime() );
+			spendEatingTime(hero);
 			if (Dungeon.level != null) {
 				Dungeon.level.onHeroConsumableUsed(hero, this);
 			}
@@ -110,6 +110,10 @@ public class Food extends Item {
 
 	protected void eatSFX(){
 		Sample.INSTANCE.play( Assets.Sounds.EAT );
+	}
+
+	protected void spendEatingTime(Hero hero) {
+		hero.spend(eatingTime());
 	}
 
 	protected float eatingTime(){

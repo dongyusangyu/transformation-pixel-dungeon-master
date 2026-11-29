@@ -39,6 +39,10 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollTrickster;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatCrab;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
+import com.shatteredpixel.shatteredpixeldungeon.items.ContentPlan;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.watabou.utils.Reflection;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.MailArmor;
@@ -66,6 +70,7 @@ import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 
 import java.util.ArrayList;
+import java.util.List;
 
 public class Ghost extends NPC {
 
@@ -195,41 +200,25 @@ public class Ghost extends NPC {
 			Buff.affect(this,Talent.SuckerPunchTracker.class);
 		}
 		
+		int questType = Quest.type;
 		if (Quest.given) {
 			if (Quest.weapon != null) {
 				if (Quest.processed) {
-					Game.runOnRenderThread(new Callback() {
-						@Override
-						public void call() {
-							GameScene.show(new WndSadGhost(Ghost.this, Quest.type));
-						}
-					});
+					Weapon weapon = Quest.weapon;
+					Armor armor = Quest.armor;
+					showConversation(() -> Quest.given && Quest.processed && Quest.type == questType
+							&& Quest.weapon == weapon && Quest.armor == armor ? new WndSadGhost(this, questType) : null);
 				} else {
-					Game.runOnRenderThread(new Callback() {
-						@Override
-						public void call() {
-							switch (Quest.type) {
-								case 1:
-								default:
-									GameScene.show(new WndQuest(Ghost.this, Messages.get(Ghost.this, "rat_2")));
-									break;
-								case 2:
-									GameScene.show(new WndQuest(Ghost.this, Messages.get(Ghost.this, "gnoll_2")));
-									break;
-								case 3:
-									GameScene.show(new WndQuest(Ghost.this, Messages.get(Ghost.this, "crab_2")));
-									break;
-							}
-						}
-					});
-
+					String reminder = questType == 2 ? "gnoll_2" : questType == 3 ? "crab_2" : "rat_2";
+					showConversation(() -> Quest.given && !Quest.processed && Quest.weapon != null && Quest.type == questType
+							? new WndQuest(this, Messages.get(this, reminder)) : null);
 				}
 			}
 		} else {
 			Mob questBoss;
 			String txt_quest;
 
-			switch (Quest.type){
+			switch (questType){
 				case 1: default:
 					questBoss = new FetidRat();
 					txt_quest = Messages.get(this, "rat_1", Messages.titleCase(Dungeon.hero.name())); break;
@@ -246,25 +235,16 @@ public class Ghost extends NPC {
 			if (questBoss.pos != -1) {
 				GameScene.add(questBoss);
 				Quest.given = true;
-				Game.runOnRenderThread(new Callback() {
+				showConversation(() -> Quest.given && !Quest.processed && Quest.type == questType
+						? new WndQuest(this, txt_quest) {
 					@Override
-					public void call() {
-						GameScene.show( new WndQuest( Ghost.this, txt_quest ){
-							@Override
-							public void hide() {
-								super.hide();
-								Music.INSTANCE.fadeOut(1f, new Callback() {
-									@Override
-									public void call() {
-										if (Dungeon.level != null) {
-											Dungeon.level.playLevelMusic();
-										}
-									}
-								});
-							}
-						} );
+					public void hide() {
+						super.hide();
+						Music.INSTANCE.fadeOut(1f, () -> {
+							if (Dungeon.level != null) Dungeon.level.playLevelMusic();
+						});
 					}
-				});
+				} : null);
 			}
 
 		}
@@ -298,6 +278,21 @@ public class Ghost extends NPC {
 		}
 		
 		private static final String NODE		= "sadGhost";
+
+		/** Restores task fields after failed generation without deserializing reward items. */
+		static Runnable preserveGenerationState() {
+			boolean oldSpawned = spawned, oldGiven = given, oldProcessed = processed;
+			int oldType = type, oldDepth = depth;
+			Weapon oldWeapon = weapon;
+			Armor oldArmor = armor;
+			Weapon.Enchantment oldEnchant = enchant;
+			Armor.Glyph oldGlyph = glyph;
+			return () -> {
+				spawned = oldSpawned; given = oldGiven; processed = oldProcessed;
+				type = oldType; depth = oldDepth;
+				weapon = oldWeapon; armor = oldArmor; enchant = oldEnchant; glyph = oldGlyph;
+			};
+		}
 		
 		private static final String SPAWNED		= "spawned";
 		private static final String TYPE        = "type";
@@ -359,23 +354,75 @@ public class Ghost extends NPC {
 			}
 		}
 		
+		public static int spawnPosition(Room room, int width, int exit, boolean[] solid,
+				java.util.Random generator) {
+			if (room == null || width <= 0 || solid == null || solid.length == 0
+					|| solid.length % width != 0 || room.left < 0 || room.top < 0
+					|| room.right >= width || room.bottom >= solid.length / width
+					|| (long) room.right - room.left < 2 || (long) room.bottom - room.top < 2) {
+				throw new IllegalArgumentException("A room interior within the solid grid is required");
+			}
+			java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+			try {
+				int position;
+				do {
+					Point point = room.random();
+					position = point.x + point.y * width;
+				} while (position == -1 || solid[position] || position == exit);
+				return position;
+			} finally {
+				if (generator != null) room.swapLayoutRandom(previous);
+			}
+		}
+
 		public static void spawn( SewerLevel level, Room room ) {
-			if (!spawned && Dungeon.depth > 1 && Random.Int( 5 - Dungeon.depth ) == 0) {
+			ContentPlan.Source planned = level.contentBuild == null ? null
+					: level.contentBuild.floor.sources.stream().filter(source -> source.kind ==
+					ContentPlan.Kind.QUEST && source.carrier == Ghost.class)
+					.findFirst().orElse(null);
+			if (level.contentBuild != null && planned == null) return;
+			QuestGenerationState activation = planned == null ? QuestGenerationState.select(Ghost.class,
+					Dungeon.depth, Dungeon.branch, spawned, type, null) : null;
+			if (planned != null || activation.spawn) {
 				
 				Ghost ghost = new Ghost();
-				do {
-					ghost.pos = level.pointToCell(room.random());
-				} while (ghost.pos == -1 || level.solid[ghost.pos] || ghost.pos == level.exit());
+				ghost.pos = spawnPosition(room, level.width(), level.exit(), level.solid, null);
 				level.mobs.add( ghost );
 				
 				spawned = true;
 				//dungeon depth determines type of quest.
 				//depth2=fetid rat, 3=gnoll trickster, 4=great crab
-				type = Dungeon.depth-1;
+				type = planned == null ? activation.type : planned.taskType;
 				
 				given = false;
 				processed = false;
 				depth = Dungeon.depth;
+				if (planned != null) {
+					List<Item> rewards = level.contentBuild.take(planned);
+					if (rewards.size() != 2) throw new IllegalStateException("Invalid planned ghost offers");
+					weapon = (Weapon) rewards.get(0);
+					armor = (Armor) rewards.get(1);
+					Class<? extends Weapon.Enchantment> enchantType = planned.rewards.get(0).attributes.enchantment;
+					Class<? extends Armor.Glyph> glyphType = planned.rewards.get(1).attributes.glyph;
+					enchant = enchantType == null ? null : Reflection.newInstance(enchantType);
+					glyph = glyphType == null ? null : Reflection.newInstance(glyphType);
+					return;
+				}
+
+				if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+					java.util.Random source = level.itemGenerationRandom();
+					Generator.State state = source == null ? null : Generator.snapshot();
+					List<GenerationPlan.Drop> rewards = GenerationPlan.questRewards(Ghost.class,
+							GenerationPlan.Context.capture(), state, source);
+					if (state != null) Generator.restore(state);
+					weapon = (Weapon) rewards.get(0).create();
+					armor = (Armor) rewards.get(1).create();
+					Class<? extends Weapon.Enchantment> enchantType = rewards.get(0).attributes.enchantment;
+					Class<? extends Armor.Glyph> glyphType = rewards.get(1).attributes.glyph;
+					enchant = enchantType == null ? null : Reflection.newInstance(enchantType);
+					glyph = glyphType == null ? null : Reflection.newInstance(glyphType);
+					return;
+				}
 
 				//50%:tier2, 30%:tier3, 15%:tier4, 5%:tier5
 				switch (Random.chances(new float[]{0, 0, 10, 6, 3, 1})){

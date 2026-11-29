@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinQuestOptions;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
@@ -37,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ItemButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
@@ -82,17 +84,23 @@ public class TrinketCatalyst extends Item {
 		}
 	}
 
-	private ArrayList<Trinket> rolledTrinkets = new ArrayList<>();
+	private final ArrayList<Trinket> rolledTrinkets = new ArrayList<>();
+	private boolean pendingChoice;
 
-	public boolean hasRolledTrinkets(){
-		return !rolledTrinkets.isEmpty();
+	public static TrinketCatalyst pendingChoice(Hero hero) {
+		for (TrinketCatalyst catalyst : hero.belongings.getAllItems(TrinketCatalyst.class)) {
+			if (catalyst.pendingChoice && catalyst.quantity() > 0) return catalyst;
+		}
+		return null;
 	}
 
 	private static final String ROLLED_TRINKETS = "rolled_trinkets";
+	private static final String PENDING_CHOICE = "pending_choice";
 
 	@Override
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
+		if (pendingChoice) bundle.put(PENDING_CHOICE, true);
 		if (!rolledTrinkets.isEmpty()){
 			bundle.put(ROLLED_TRINKETS, rolledTrinkets);
 		}
@@ -105,13 +113,16 @@ public class TrinketCatalyst extends Item {
 		if (bundle.contains(ROLLED_TRINKETS)){
 			rolledTrinkets.addAll((Collection<Trinket>) ((Collection<?>)bundle.getCollection( ROLLED_TRINKETS )));
 		}
+		// Older ordinary-mode saves recorded the candidates but not a separate pending flag.
+		pendingChoice = bundle.getBoolean(PENDING_CHOICE) || !rolledTrinkets.isEmpty();
 	}
 
 	public static class Recipe extends com.shatteredpixel.shatteredpixeldungeon.items.Recipe {
 
 		@Override
 		public boolean testIngredients(ArrayList<Item> ingredients) {
-			return ingredients.size() == 1 && ingredients.get(0) instanceof TrinketCatalyst;
+			return ingredients.size() == 1 && ingredients.get(0) instanceof TrinketCatalyst
+					&& !((TrinketCatalyst) ingredients.get(0)).pendingChoice;
 		}
 
 		@Override
@@ -124,6 +135,7 @@ public class TrinketCatalyst extends Item {
 			//we silently re-add the catalyst so that we can clear it when a trinket is selected
 			//this way player isn't totally screwed if they quit the game while selecting
 			TrinketCatalyst newCata = (TrinketCatalyst) ingredients.get(0).duplicate();
+			newCata.pendingChoice = true;
 			newCata.collect();
 
 			ingredients.get(0).quantity(0);
@@ -151,7 +163,7 @@ public class TrinketCatalyst extends Item {
 
 	}
 
-	public static class WndTrinket extends Window {
+	public static class WndTrinket extends Window implements AgentMinQuestOptions {
 
 		private static final int WIDTH		= 120;
 		private static final int BTN_SIZE	= 24;
@@ -159,8 +171,13 @@ public class TrinketCatalyst extends Item {
 		private static final int GAP		= 2;
 
 		private static final int NUM_TRINKETS = 4; //last one is a random choice
+		private final Button[] candidates = new Button[NUM_TRINKETS];
+		private final TrinketCatalyst catalyst;
+		private final Hero hero;
 
 		public WndTrinket( TrinketCatalyst cata ){
+			catalyst = cata;
+			hero = Dungeon.hero;
 
 			IconTitle titlebar = new IconTitle();
 			titlebar.icon(new ItemSprite(cata));
@@ -173,7 +190,7 @@ public class TrinketCatalyst extends Item {
 			message.setPos(0, titlebar.bottom() + GAP);
 			add( message );
 
-			boolean randomMode = Dungeon.hero != null && Dungeon.hero.randomMode;
+			boolean randomMode = hero.randomMode;
 
 			//roll new trinkets if trinkets were not already rolled
 			while (!randomMode && cata.rolledTrinkets.size() < NUM_TRINKETS-1){
@@ -184,7 +201,7 @@ public class TrinketCatalyst extends Item {
 				ItemButton btnReward = new ItemButton() {
 					@Override
 					protected void onClick() {
-						ShatteredPixelDungeon.scene().addToFront(new RewardWindow(item()));
+						if (canClaim()) ShatteredPixelDungeon.scene().addToFront(new RewardWindow(item()));
 					}
 				};
 				if (randomMode || i == NUM_TRINKETS-1){
@@ -192,6 +209,8 @@ public class TrinketCatalyst extends Item {
 				} else {
 					btnReward.item(cata.rolledTrinkets.get(i));
 				}
+				btnReward.slot().agentMinControlId("selection.trinket.choice." + i);
+				candidates[i] = btnReward.slot();
 				btnReward.setRect( (i+1)*(WIDTH - BTN_GAP) / NUM_TRINKETS - BTN_SIZE, message.top() + message.height() + BTN_GAP, BTN_SIZE, BTN_SIZE );
 				add( btnReward );
 
@@ -206,14 +225,34 @@ public class TrinketCatalyst extends Item {
 			//do nothing
 		}
 
-		private class RewardWindow extends WndInfoItem {
+		@Override public Button[] agentMinCliOptionButtons() {
+			return candidates.clone();
+		}
+
+		@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+			return canClaim();
+		}
+
+		private boolean canClaim() {
+			return hero == Dungeon.hero && catalyst.pendingChoice && catalyst.quantity() > 0
+					&& hero.belongings.contains(catalyst);
+		}
+
+		private class RewardWindow extends WndInfoItem implements AgentMinQuestOptions {
+
+			private final RedButton btnConfirm;
+			private final RedButton btnCancel;
 
 			public RewardWindow( Item item ) {
 				super(item);
 
-				RedButton btnConfirm = new RedButton(Messages.get(WndSadGhost.class, "confirm")){
+				btnConfirm = new RedButton(Messages.get(WndSadGhost.class, "confirm")){
 					@Override
 					protected void onClick() {
+						if (!canClaim()) return;
+						catalyst.pendingChoice = false;
+						catalyst.rolledTrinkets.clear();
+						catalyst.detachAll(hero.belongings.backpack);
 						RewardWindow.this.hide();
 						WndTrinket.this.hide();
 
@@ -222,52 +261,50 @@ public class TrinketCatalyst extends Item {
 							result = Generator.random(Generator.Category.TRINKET);
 						}
 
-						TrinketCatalyst cata = Dungeon.hero.belongings.getItem(TrinketCatalyst.class);
-
-						if (cata != null) {
-							cata.detach(Dungeon.hero.belongings.backpack);
-							Catalog.countUse(cata.getClass());
-							result.identify();
-							if (ShatteredPixelDungeon.scene() instanceof AlchemyScene) {
-								((AlchemyScene) ShatteredPixelDungeon.scene()).craftItem(null, result);
+						Catalog.countUse(catalyst.getClass());
+						result.identify();
+						if (ShatteredPixelDungeon.scene() instanceof AlchemyScene) {
+							((AlchemyScene) ShatteredPixelDungeon.scene()).craftItem(null, result);
+						} else {
+							Sample.INSTANCE.play(Assets.Sounds.PUFF);
+							if (result.doPickUp(hero)) {
+								GLog.p(Messages.capitalize(Messages.get(Hero.class, "you_now_have", result.name())));
 							} else {
-								Sample.INSTANCE.play( Assets.Sounds.PUFF );
-
-								if (result.doPickUp(Dungeon.hero)){
-									GLog.p( Messages.capitalize(Messages.get(Hero.class, "you_now_have", item.name())) );
-								} else {
-									Dungeon.level.drop(result, Dungeon.hero.pos);
-								}
-
-								Statistics.itemsCrafted++;
-								Badges.validateItemsCrafted();
-								TrinketCatalyst cata1 = Dungeon.hero.belongings.getItem(TrinketCatalyst.class);
-								if(cata1!=null){
-									cata1.rolledTrinkets.clear();
-								}
-
-								try {
-									Dungeon.saveAll();
-								} catch (IOException e) {
-									ShatteredPixelDungeon.reportException(e);
-								}
+								Dungeon.level.drop(result, hero.pos);
+							}
+							Statistics.itemsCrafted++;
+							Badges.validateItemsCrafted();
+							try {
+								Dungeon.saveAll();
+							} catch (IOException e) {
+								ShatteredPixelDungeon.reportException(e);
 							}
 						}
 					}
 				};
+				btnConfirm.agentMinControlId("selection.trinket.confirm");
 				btnConfirm.setRect(0, height+2, width/2-1, 16);
 				add(btnConfirm);
 
-				RedButton btnCancel = new RedButton(Messages.get(WndSadGhost.class, "cancel")){
+				btnCancel = new RedButton(Messages.get(WndSadGhost.class, "cancel")){
 					@Override
 					protected void onClick() {
 						hide();
 					}
 				};
+				btnCancel.agentMinControlId("selection.trinket.cancel");
 				btnCancel.setRect(btnConfirm.right()+2, height+2, btnConfirm.width(), 16);
 				add(btnCancel);
 
 				resize(width, (int)btnCancel.bottom());
+			}
+
+			@Override public Button[] agentMinCliOptionButtons() {
+				return new Button[]{btnConfirm, btnCancel};
+			}
+
+			@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+				return button == btnCancel || button == btnConfirm && canClaim();
 			}
 		}
 

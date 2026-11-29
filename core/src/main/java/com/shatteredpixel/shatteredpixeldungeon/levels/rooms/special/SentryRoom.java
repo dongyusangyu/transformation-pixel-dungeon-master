@@ -36,6 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Beam;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
@@ -45,7 +46,9 @@ import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.EmptyRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MobSprite;
@@ -59,6 +62,9 @@ import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 import com.watabou.utils.Rect;
 
+import java.util.function.IntConsumer;
+import java.util.function.ObjIntConsumer;
+
 public class SentryRoom extends SpecialRoom {
 
 	@Override
@@ -67,115 +73,148 @@ public class SentryRoom extends SpecialRoom {
 
 	@Override
 	public void paint(Level level) {
+		Sentry[] sentry = new Sentry[1];
+		paint(this, level.map, level.width(), null, cell -> {
+			// Construction must precede the temporary EmptyRoom's size draw.
+			sentry[0] = new Sentry();
+			sentry[0].pos = cell;
+		}, (range, dangerDist) -> {
+			sentry[0].room = (EmptyRoom) range;
+			sentry[0].initialChargeDelay = sentry[0].curChargeDelay = dangerDist / 3f + 0.1f;
+			level.mobs.add(sentry[0]);
+		},
+				cell -> level.drop(level.contentBuild == null ? prize(level)
+						: level.contentBuild.takeOne(this, 0), cell).type = Heap.Type.CHEST,
+				() -> level.addItemToSpawn(level.contentBuild == null ? new PotionOfHaste()
+						: level.contentBuild.takeOne(this, level.contentBuild.source(this).rewards.size() - 1)));
+	}
 
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY_SP );
+	/** Publishes position, range/danger distance, treasure and haste without constructing an NPC. */
+	public static void paint(Room room, int[] map, int width, java.util.Random generator,
+			IntConsumer position, ObjIntConsumer<Room> publish, IntConsumer treasure, Runnable haste) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY_SP);
 
-		Door entrance = entrance();
+			Door entrance = room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next();
 
-		Point center;
-		do {
-			center = center();
-		} while (center.x == entrance.x || center.y == entrance.y);
+			Point center;
+			do {
+				center = room.center();
+			} while (center.x == entrance.x || center.y == entrance.y);
 
-		Point sentryPos = new Point();
-		Point treasurePos = new Point();
+			Point sentryPos = new Point();
+			Point treasurePos = new Point();
 
-		//length of dangerous path from entrance to treasure and back
-		int dangerDist = 0;
+			//length of dangerous path from entrance to treasure and back
+			int dangerDist = 0;
 
-		//determine position of sentry, treasure, and paint safe tiles / statues
-		if (entrance.x == left){
-			sentryPos.set(right-1, center.y);
-			Painter.fill(level, left+1, top+1, 1, height()-2, Terrain.EMPTY);
-			if (entrance.y > center.y){
-				treasurePos.set(left+1, (top + 1 + center.y)/2);
-				Painter.fill(level, left+1, top+1, 2, center.y-top-1, Terrain.EMPTY);
-			} else {
-				treasurePos.set(left+1, (bottom + center.y)/2);
-				Painter.fill(level, left+1, center.y+1, 2, bottom-center.y-1, Terrain.EMPTY);
-			}
-			for (int x = right-3; x > left; x--){
-				if (level.map[x + (center.y * level.width())] == Terrain.EMPTY_SP){
-					Painter.set(level, x, center.y, Terrain.STATUE_SP);
+			//determine position of sentry, treasure, and paint safe tiles / statues
+			if (entrance.x == room.left){
+				sentryPos.set(room.right-1, center.y);
+				Painter.fill(map, width, room.left+1, room.top+1, 1, room.height()-2, Terrain.EMPTY);
+				if (entrance.y > center.y){
+					treasurePos.set(room.left+1, (room.top + 1 + center.y)/2);
+					Painter.fill(map, width, room.left+1, room.top+1, 2, center.y-room.top-1, Terrain.EMPTY);
 				} else {
-					Painter.set(level, x, center.y, Terrain.STATUE);
+					treasurePos.set(room.left+1, (room.bottom + center.y)/2);
+					Painter.fill(map, width, room.left+1, center.y+1, 2, room.bottom-center.y-1, Terrain.EMPTY);
 				}
-			}
-			dangerDist = 2*(width()-5);
-		} else if (entrance.x == right){
-			sentryPos.set(left+1, center.y);
-			Painter.fill(level, right-1, top+1, 1, height()-2, Terrain.EMPTY);
-			if (entrance.y > center.y){
-				treasurePos.set(right-1, (top + 1 + center.y)/2);
-				Painter.fill(level, right-2, top+1, 2, center.y-top-1, Terrain.EMPTY);
-			} else {
-				treasurePos.set(right-1, (bottom + 1 + center.y)/2);
-				Painter.fill(level, right-2, center.y+1, 2, bottom-center.y-1, Terrain.EMPTY);
-			}
-			for (int x = left+3; x < right; x++){
-				if (level.map[x + (center.y * level.width())] == Terrain.EMPTY_SP){
-					Painter.set(level, x, center.y, Terrain.STATUE_SP);
+				for (int x = room.right-3; x > room.left; x--){
+					if (map[x + (center.y * width)] == Terrain.EMPTY_SP){
+						map[x + center.y * width] = Terrain.STATUE_SP;
+					} else {
+						map[x + center.y * width] = Terrain.STATUE;
+					}
+				}
+				dangerDist = 2*(room.width()-5);
+			} else if (entrance.x == room.right){
+				sentryPos.set(room.left+1, center.y);
+				Painter.fill(map, width, room.right-1, room.top+1, 1, room.height()-2, Terrain.EMPTY);
+				if (entrance.y > center.y){
+					treasurePos.set(room.right-1, (room.top + 1 + center.y)/2);
+					Painter.fill(map, width, room.right-2, room.top+1, 2, center.y-room.top-1, Terrain.EMPTY);
 				} else {
-					Painter.set(level, x, center.y, Terrain.STATUE);
+					treasurePos.set(room.right-1, (room.bottom + 1 + center.y)/2);
+					Painter.fill(map, width, room.right-2, center.y+1, 2, room.bottom-center.y-1, Terrain.EMPTY);
 				}
-			}
-			dangerDist = 2*(width()-5);
-		} else if (entrance.y == top){
-			sentryPos.set(center.x, bottom-1);
-			Painter.fill(level, left+1, top+1, width()-2, 1, Terrain.EMPTY);
-			if (entrance.x > center.x){
-				treasurePos.set((left + 1 + center.x)/2, top+1);
-				Painter.fill(level, left+1, top+1, center.x-left-1, 2, Terrain.EMPTY);
-			} else {
-				treasurePos.set((right + center.x)/2, top+1);
-				Painter.fill(level, center.x+1, top+1, right - center.x-1, 2, Terrain.EMPTY);
-			}
-			for (int y = bottom-3; y > top; y--){
-				if (level.map[center.x + (y * level.width())] == Terrain.EMPTY_SP){
-					Painter.set(level, center.x, y, Terrain.STATUE_SP);
+				for (int x = room.left+3; x < room.right; x++){
+					if (map[x + (center.y * width)] == Terrain.EMPTY_SP){
+						map[x + center.y * width] = Terrain.STATUE_SP;
+					} else {
+						map[x + center.y * width] = Terrain.STATUE;
+					}
+				}
+				dangerDist = 2*(room.width()-5);
+			} else if (entrance.y == room.top){
+				sentryPos.set(center.x, room.bottom-1);
+				Painter.fill(map, width, room.left+1, room.top+1, room.width()-2, 1, Terrain.EMPTY);
+				if (entrance.x > center.x){
+					treasurePos.set((room.left + 1 + center.x)/2, room.top+1);
+					Painter.fill(map, width, room.left+1, room.top+1, center.x-room.left-1, 2, Terrain.EMPTY);
 				} else {
-					Painter.set(level, center.x, y, Terrain.STATUE);
+					treasurePos.set((room.right + center.x)/2, room.top+1);
+					Painter.fill(map, width, center.x+1, room.top+1, room.right - center.x-1, 2, Terrain.EMPTY);
 				}
-			}
-			dangerDist = 2*(height()-5);
- 		} else  if (entrance.y == bottom){
-			sentryPos.set(center.x, top+1);
-			Painter.fill(level, left+1, bottom-1, width()-2, 1, Terrain.EMPTY);
-			if (entrance.x > center.x){
-				treasurePos.set((left + 1 + center.x)/2, bottom-1);
-				Painter.fill(level, left+1, bottom-2, center.x-left-1, 2, Terrain.EMPTY);
-			} else {
-				treasurePos.set((right + center.x)/2, bottom-1);
-				Painter.fill(level, center.x+1, bottom-2, right - center.x-1, 2, Terrain.EMPTY);
-			}
-			for (int y = top+3; y < bottom; y++){
-				if (level.map[center.x + (y * level.width())] == Terrain.EMPTY_SP){
-					Painter.set(level, center.x, y, Terrain.STATUE_SP);
+				for (int y = room.bottom-3; y > room.top; y--){
+					if (map[center.x + (y * width)] == Terrain.EMPTY_SP){
+						map[center.x + y * width] = Terrain.STATUE_SP;
+					} else {
+						map[center.x + y * width] = Terrain.STATUE;
+					}
+				}
+				dangerDist = 2*(room.height()-5);
+			} else  if (entrance.y == room.bottom){
+				sentryPos.set(center.x, room.top+1);
+				Painter.fill(map, width, room.left+1, room.bottom-1, room.width()-2, 1, Terrain.EMPTY);
+				if (entrance.x > center.x){
+					treasurePos.set((room.left + 1 + center.x)/2, room.bottom-1);
+					Painter.fill(map, width, room.left+1, room.bottom-2, center.x-room.left-1, 2, Terrain.EMPTY);
 				} else {
-					Painter.set(level, center.x, y, Terrain.STATUE);
+					treasurePos.set((room.right + center.x)/2, room.bottom-1);
+					Painter.fill(map, width, center.x+1, room.bottom-2, room.right - center.x-1, 2, Terrain.EMPTY);
 				}
+				for (int y = room.top+3; y < room.bottom; y++){
+					if (map[center.x + (y * width)] == Terrain.EMPTY_SP){
+						map[center.x + y * width] = Terrain.STATUE_SP;
+					} else {
+						map[center.x + y * width] = Terrain.STATUE;
+					}
+				}
+				dangerDist = 2*(room.height()-5);
 			}
-			dangerDist = 2*(height()-5);
+
+			map[sentryPos.x + sentryPos.y * width] = Terrain.PEDESTAL;
+			position.accept(sentryPos.x + sentryPos.y * width);
+			// Keep the constructor draw on the caller stack when no local source is supplied.
+			Room range = generator == null ? new EmptyRoom() : StandardRoom.forLayout(EmptyRoom.class,
+					StandardRoom.selectSize(EmptyRoom.class, 0, 2, generator), false);
+			if (generator != null) range.swapLayoutRandom(generator);
+			range.set((Rect)room);
+			publish.accept(range, dangerDist);
+
+			map[treasurePos.x + treasurePos.y * width] = Terrain.PEDESTAL;
+			treasure.accept(treasurePos.x + treasurePos.y * width);
+
+			haste.run();
+
+			entrance.set( Door.Type.REGULAR );
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
 		}
-
-		Painter.set(level, sentryPos, Terrain.PEDESTAL);
-		Sentry sentry = new Sentry();
-		sentry.pos = level.pointToCell(sentryPos);
-		sentry.room = new EmptyRoom();
-		sentry.room.set((Rect)this);
-		sentry.initialChargeDelay = sentry.curChargeDelay = dangerDist / 3f + 0.1f;
-		level.mobs.add( sentry );
-
-		Painter.set(level, treasurePos, Terrain.PEDESTAL);
-		level.drop( prize( level ), level.pointToCell(treasurePos) ).type = Heap.Type.CHEST;
-
-		level.addItemToSpawn(new PotionOfHaste());
-
-		entrance.set( Door.Type.REGULAR );
 	}
 
 	private static Item prize(Level level ) {
+		if (Dungeon.generationVersion >= 4) {
+			java.util.Random source = level.itemGenerationRandom();
+			Generator.State state = source == null ? null : Generator.snapshot();
+			Item reward = GenerationPlan.roomPrize(SentryRoom.class, GenerationPlan.Context.capture(),
+					level::findPrizeItem, GenerationPlan.Drop::create, state, source);
+			if (state != null) Generator.restore(state);
+			return reward;
+		}
 
 		Item prize;
 
@@ -218,21 +257,6 @@ public class SentryRoom extends SpecialRoom {
 		return prize;
 	}
 
-	@Override
-	public boolean canConnect(Point p) {
-		if (!super.canConnect(p)){
-			return false;
-		}
-		//don't place door in the exact center, if that exists
-		if (width() % 2 == 1 && p.x == center().x){
-			return false;
-		}
-		if (height() % 2 == 1 && p.y == center().y){
-			return false;
-		}
-		return true;
-	}
-
 	public static class Sentry extends NPC {
 
 		{
@@ -245,6 +269,11 @@ public class SentryRoom extends SpecialRoom {
 		private float curChargeDelay;
 
 		private EmptyRoom room;
+
+		public boolean guardsFloor(Level level, int cell) {
+			return room != null && cell >= 0 && cell < level.length()
+					&& level.map[cell] == Terrain.EMPTY_SP && room.inside(level.cellToPoint(cell));
+		}
 
 		@Override
 		protected boolean act() {
@@ -265,8 +294,7 @@ public class SentryRoom extends SpecialRoom {
 			if (hero != null){
 				float heroCooldown = hero.cooldown();
 				if (fieldOfView[hero.pos]
-						&& Dungeon.level.map[hero.pos] == Terrain.EMPTY_SP
-						&& room.inside(Dungeon.level.cellToPoint(hero.pos))
+						&& guardsFloor(Dungeon.level, hero.pos)
 						&& !hero.belongings.lostInventory()){
 
 					if (curChargeDelay > 0.001f){ //helps prevent rounding errors

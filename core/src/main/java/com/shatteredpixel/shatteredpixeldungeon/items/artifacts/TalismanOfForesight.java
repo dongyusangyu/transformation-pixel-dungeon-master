@@ -35,12 +35,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
-import com.shatteredpixel.shatteredpixeldungeon.effects.CheckedCell;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TenguDartTrap;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -135,7 +135,7 @@ public class TalismanOfForesight extends Artifact {
 	}
 
 	private float maxDist(){
-		return Math.min(5 + 2*level(), (charge-3)/1.08f);
+		return Math.min(5 + 2*level(), charge);
 	}
 
 	public CellSelector.Listener scry = new CellSelector.Listener(){
@@ -144,35 +144,33 @@ public class TalismanOfForesight extends Artifact {
 		public void onSelect(Integer target) {
 			if (target != null && target != curUser.pos){
 
-				//enforces at least 2 tiles of distance
-				if (Dungeon.level.adjacent(target, curUser.pos)){
-					target += (target - curUser.pos);
-				}
-
 				float dist = Dungeon.level.trueDistance(curUser.pos, target);
 
-				if (dist >= 3 && dist > maxDist()){
-					Ballistica trajectory = new Ballistica(curUser.pos, target, Ballistica.STOP_TARGET);
-					int i = 0;
-					while (i < trajectory.path.size()
-							&& Dungeon.level.trueDistance(curUser.pos, trajectory.path.get(i)) <= maxDist()){
-						target = trajectory.path.get(i);
-						i++;
+				if (dist > maxDist() || dist < 5){
+					float limit = Math.min(maxDist(), Math.max(5, dist));
+					Ballistica trajectory = new Ballistica(curUser.pos, target, Ballistica.WONT_STOP);
+					for (int cell : trajectory.path){
+						float distance = Dungeon.level.trueDistance(curUser.pos, cell);
+						if (distance > limit) break;
+						target = cell;
+						dist = distance;
 					}
-					dist = Dungeon.level.trueDistance(curUser.pos, target);
 				}
+				if (dist == 0) return;
 
-				//starts at 200 degrees, loses 8% per tile of distance
-				float angle = Math.round(200*(float)Math.pow(0.92, dist));
+				// The cone starts at 160 degrees and narrows by 5% per tile.
+				float angle = Math.round(160*(float)Math.pow(0.95, dist));
 				ConeAOE cone = new ConeAOE(new Ballistica(curUser.pos, target, Ballistica.STOP_TARGET), angle);
 
+				int chargeCost = (int)Math.ceil(dist);
+				int discoveredTiles = 0;
 				int earnedExp = 0;
 				boolean noticed = false;
 				for (int cell : cone.cells){
 					GameScene.effectOverFog(GameScene.checkedCell( cell, curUser.pos ));
 					if (Dungeon.level.discoverable[cell] && !(Dungeon.level.mapped[cell] || Dungeon.level.visited[cell])){
 						Dungeon.level.mapped[cell] = true;
-						earnedExp++;
+						discoveredTiles++;
 					}
 
 					boolean hiddenTrap = Dungeon.level.hiddenTrapAt(cell);
@@ -184,7 +182,7 @@ public class TalismanOfForesight extends Artifact {
 						noticed = true;
 
 						if (hiddenTrap || oldValue == Terrain.SECRET_TRAP){
-							earnedExp += 10;
+							earnedExp += Dungeon.level.traps.get(cell) instanceof TenguDartTrap ? 2 : 5;
 						} else if (oldValue == Terrain.SECRET_DOOR){
 							earnedExp += 100;
 						}
@@ -196,10 +194,11 @@ public class TalismanOfForesight extends Artifact {
 							&& ch.alignment != curUser.alignment){
 						Buff.append(curUser, CharAwareness.class, 5 + 2*level()).charID = ch.id();
 
-						artifactProc(ch, visiblyUpgraded(), (int)(3 + dist*1.08f));
+						artifactProc(ch, visiblyUpgraded(), chargeCost);
 
-						if (!curUser.fieldOfView[ch.pos]){
-							earnedExp += 10;
+						if (!curUser.fieldOfView[ch.pos] && ch.buff(CharDetectTracker.class) == null){
+							earnedExp += 20;
+							Buff.affect(ch, CharDetectTracker.class);
 						}
 					}
 
@@ -214,26 +213,15 @@ public class TalismanOfForesight extends Artifact {
 
 				}
 
-				exp += earnedExp;
-				if (exp >= 100 + 50*level() && level() < levelCap) {
-					exp -= 100 + 50*level();
+				exp += earnedExp + Math.min(discoveredTiles, (int)(2*dist));
+				int upgradeExp = 50 + 50*level();
+				if (exp >= upgradeExp && level() < levelCap) {
+					exp -= upgradeExp;
 					upgrade();
 					Catalog.countUse(TalismanOfForesight.class);
 					GLog.p( Messages.get(TalismanOfForesight.class, "levelup") );
 				}
-				updateQuickslot();
-
-				//5 charge at 2 tiles, up to 30 charge at 25 tiles
-				charge -= 3 + dist*1.08f;
-				partialCharge -= (dist*1.08f)%1f;
-				if (partialCharge < 0 && charge > 0){
-					partialCharge ++;
-					charge --;
-				}
-				while (charge < 0){
-					charge++;
-					partialCharge--;
-				}
+				charge -= chargeCost;
 				Invisibility.dispel(curUser);
 				Talent.onArtifactUsed(Dungeon.hero);
 				updateQuickslot();
@@ -255,6 +243,8 @@ public class TalismanOfForesight extends Artifact {
 			return Messages.get(TalismanOfForesight.class, "prompt");
 		}
 	};
+
+	public static class CharDetectTracker extends Buff { }
 
 	private static final String WARN = "warn";
 	
@@ -278,15 +268,13 @@ public class TalismanOfForesight extends Artifact {
 		public boolean act() {
 			spend( TICK );
 
-			checkAwareness();
-
 			if (charge < chargeCap
 					&& !cursed
 					&& target.buff(MagicImmune.class) == null
 					&& Regeneration.regenOn()) {
-				//fully charges in 2000 turns at +0, scaling to 1000 turns at +10.
-				float chargeGain = (0.05f+(level()*0.005f));
-				chargeGain *= RingOfEnergy.artifactChargeMultiplier(target);
+				// Fully charges in about 1500 turns at +0 and 750 turns at +10.
+				float chargeGain = 0.067f + level()*0.0067f;
+				chargeGain *= RingOfEnergy.continuousArtifactChargeMultiplier(target);
 				partialCharge += chargeGain;
 
 				while (partialCharge >= 1){

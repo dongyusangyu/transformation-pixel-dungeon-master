@@ -33,9 +33,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
+import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
@@ -43,10 +48,13 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.AttackIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 
 public class RingOfForce extends Ring {
+
+	private static final int MAX_ARMED_DAMAGE_TIER = 6;
 
 	{
 		icon = ItemSpriteSheet.Icons.RING_FORCE;
@@ -60,6 +68,56 @@ public class RingOfForce extends Ring {
 	
 	public static int armedDamageBonus( Char ch ){
 		return getBuffedBonus( ch, Force.class);
+	}
+
+	public static int armedDamageBonus(Char ch, KindOfWeapon weapon) {
+		int level = armedDamageBonus(ch);
+		if (level <= 0) return weapon instanceof MissileWeapon ? 0 : level;
+
+		int tier = armedDamageTier(weapon);
+		if (tier == 0) return 0;
+		int max = armedDamageAtTier(level, tier);
+		int bonus = max == level ? level : Random.NormalIntRange(level, max);
+		return applyArmedDamageAugment(weapon, bonus);
+	}
+
+	public static boolean usesFixedRangedBonus(KindOfWeapon weapon) {
+		return weapon instanceof SpiritBow.SpiritArrow || weapon instanceof Tatteki.Tamaru;
+	}
+
+	private static int armedDamageTier(KindOfWeapon weapon) {
+		if (weapon instanceof MissileWeapon) {
+			MissileWeapon missile = (MissileWeapon) weapon;
+			if (missile.spawnedForEffect) return 0;
+			return usesFixedRangedBonus(missile) ? 1 : Math.max(0, missile.tier);
+		}
+		if (weapon instanceof MeleeWeapon && !(weapon instanceof RitualDagger)) {
+			return Math.max(1, ((MeleeWeapon) weapon).tier);
+		}
+		return 1;
+	}
+
+	private static int applyArmedDamageAugment(KindOfWeapon weapon, int bonus) {
+		if (weapon instanceof MeleeWeapon && !(weapon instanceof RitualDagger)) {
+			Weapon.Augment augment = ((MeleeWeapon) weapon).augment;
+			if (augment != null) return augment.damageFactor(bonus);
+		}
+		return bonus;
+	}
+
+	public static String weaponBonusInfo(Weapon weapon) {
+		if (Dungeon.hero == null) return "";
+		int level = armedDamageBonus(Dungeon.hero);
+		int tier = armedDamageTier(weapon);
+		if (level <= 0 || tier == 0) return "";
+		return " " + Messages.get(Weapon.class, "ring_of_force_bonus",
+				applyArmedDamageAugment(weapon, level),
+				applyArmedDamageAugment(weapon, armedDamageAtTier(level, tier)));
+	}
+
+	private static int armedDamageAtTier(int level, int tier) {
+		int cappedTier = Math.max(1, Math.min(MAX_ARMED_DAMAGE_TIER, tier));
+		return level * ((cappedTier + 1) / 2);
 	}
 
 	@Override
@@ -156,17 +214,22 @@ public class RingOfForce extends Ring {
 	@Override
 	public String statsInfo() {
 		float tier = tier(Dungeon.hero != null ? Dungeon.hero.STR() : 10);
+		String info;
 		if (isIdentified()) {
 			int level = soloBuffedBonus();
-			String info = Messages.get(this, "stats", min(level, tier), max(level, tier), level);
+			info = damageStats("stats", level, tier);
 			if (isEquipped(Dungeon.hero) && soloBuffedBonus() != combinedBuffedBonus(Dungeon.hero)){
 				level = combinedBuffedBonus(Dungeon.hero);
-				info += "\n\n" + Messages.get(this, "combined_stats", min(level, tier), max(level, tier), level);
+				info += "\n\n" + damageStats("combined_stats", level, tier);
 			}
-			return info;
 		} else {
-			return Messages.get(this, "typical_stats", min(1, tier), max(1, tier), 1);
+			info = damageStats("typical_stats", 1, tier);
 		}
+		return info + " " + Messages.get(this, "weapon_damage_note");
+	}
+
+	private String damageStats(String key, int level, float tier) {
+		return Messages.get(this, key, min(level, tier), max(level, tier), level);
 	}
 
 	@Override
@@ -174,12 +237,6 @@ public class RingOfForce extends Ring {
 		if (cursed && cursedKnown) level = Math.min(-1, level-3);
 		float tier = tier(Dungeon.hero != null ? Dungeon.hero.STR() : 10);
 		return min(level+1, tier) + "-" + max(level+1, tier);
-	}
-
-	@Override
-	public String upgradeStat2(int level) {
-		if (cursed && cursedKnown) level = Math.min(-1, level-3);
-		return Integer.toString(level+1);
 	}
 
 	@Override

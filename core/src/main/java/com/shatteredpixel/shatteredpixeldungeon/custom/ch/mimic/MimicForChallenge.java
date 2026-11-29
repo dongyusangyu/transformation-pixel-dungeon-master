@@ -24,12 +24,15 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu;
 import com.shatteredpixel.shatteredpixeldungeon.custom.messages.M;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Stone;
@@ -137,62 +140,126 @@ public class MimicForChallenge extends Mimic {
     private static final int BASE_MOVE_SPEED_MOVE = 12;
     private static final int BASE_ATTACK_SPEED_MOVE = 15;
 
-    protected void createType(){
-        type = Random.chances(new float[]{40f, 25f, 15f, 20f});
-    }
+    /** Immutable result of the challenge-mimic modifier rolls. */
+    public static final class Modifiers {
+        public final int type;
+        public final int basicModFactor;
+        public final int resistMod;
+        public final int attackMod;
+        public final int defendMod;
+        public final int trickMod;
 
-    protected int basicModLevel(){
-        return Random.chances(new float[]{15,13,11,7})+Math.min(4, Math.round(FloatLevel /6));
-    }
+        public Modifiers(int floatLevel, java.util.Random generator) {
+            type = chances(new float[]{40f, 25f, 15f, 20f}, generator);
+            basicModFactor = basicModifiers(type, floatLevel, generator);
 
-    protected int basicPerkModLevel(){
-        return Random.chances(new float[]{5,5,4,4})+Math.min(4, Math.round(FloatLevel /6));
-    }
+            int resistanceLevel = chances(new float[]{45f - floatLevel, 30f - floatLevel / 2f,
+                    23f + floatLevel / 2f, 12f + floatLevel}, generator);
+            resistMod = resistanceLevel << (2 * nextInt(generator, 3));
 
-    private int maxBasicTags(){
-        return 1;
-    }
-
-    private void createBasicModFactor(){
-        int maxMods = 1;
-
-        int typeAbilityLevel = basicPerkModLevel();
-
-        int created=0;
-        switch (type){
-            case T_ATTACK:
-                basicModFactor += typeAbilityLevel<<BASE_ATTACK_MOVE;
-                created += 1<<(BASE_ATTACK_MOVE/3);
-                break;
-            case T_DEFEND:
-                basicModFactor += typeAbilityLevel<<BASE_HEALTH_MOVE;
-                created += 1<<(BASE_HEALTH_MOVE/3);
-                break;
-            case T_TRICK:
-                basicModFactor += typeAbilityLevel<<BASE_MOVE_SPEED_MOVE;
-                created += 1<<(BASE_MOVE_SPEED_MOVE/3);
-                break;
-            case T_CHAOS: default: maxMods=maxBasicTags();
+            int[] special = specialModifiers(type, floatLevel, generator);
+            attackMod = special[0];
+            defendMod = special[1];
+            trickMod = special[2];
         }
-        if(created>0){
-            if(maxBasicTags()>1) {
-                int sel;
-                do {
-                    sel = Random.Int(6);
-                } while (((created >> sel) & 1) > 0);
-                basicModFactor += basicModLevel() << (sel * 3);
+
+        public float power() {
+            float result = 1.1f;
+            for (int i = 0; i < 6; i++) {
+                int level = basicModFactor >> (3 * i) & 0x7;
+                if (level > 0) result *= 1f + level / 17f + level * level / 119f;
             }
-        }else {
-            int modded = 0;
-            int maxRoll = 6;
-            //before resistances
-            for (int i = 0; i < 6; ++i) {
-                if (Random.Float() < (float) (maxMods - modded) / (maxRoll - i)) {
-                    int modLevel = (Random.Int(2)==0) ? basicPerkModLevel():basicModLevel();
-                    basicModFactor += modLevel << (3 * i);
-                    modded++;
+            float[] specialPower = {1f, 1.2f, 1.4f, 1.7f};
+            for (int i = 0; i < 3; i++) result *= specialPower[resistMod >> (2 * i) & 0x3];
+            for (int i = 0; i < 8; i++) result *= specialPower[attackMod >> (2 * i) & 0x3];
+            for (int i = 0; i < 8; i++) result *= specialPower[defendMod >> (2 * i) & 0x3];
+            for (int i = 0; i < 8; i++) result *= specialPower[trickMod >> (2 * i) & 0x3];
+            return result;
+        }
+
+        private static int basicModifiers(int type, int floatLevel, java.util.Random generator) {
+            int result = 0;
+            int abilityLevel = chances(new float[]{5, 5, 4, 4}, generator)
+                    + Math.min(4, Math.round(floatLevel / 6f));
+            if (type == T_ATTACK) return abilityLevel << BASE_ATTACK_MOVE;
+            if (type == T_DEFEND) return abilityLevel << BASE_HEALTH_MOVE;
+            if (type == T_TRICK) return abilityLevel << BASE_MOVE_SPEED_MOVE;
+
+            int modified = 0;
+            for (int i = 0; i < 6; i++) {
+                if (nextFloat(generator) < (float) (1 - modified) / (6 - i)) {
+                    int level = nextInt(generator, 2) == 0
+                            ? chances(new float[]{5, 5, 4, 4}, generator)
+                            : chances(new float[]{15, 13, 11, 7}, generator);
+                    result += (level + Math.min(4, Math.round(floatLevel / 6f))) << (3 * i);
+                    modified++;
                 }
             }
+            return result;
+        }
+
+        private static int[] specialModifiers(int type, int floatLevel, java.util.Random generator) {
+            int[] result = new int[3];
+            int total = floatLevel < 5 ? 1 : floatLevel < 10 ? 2 : 3;
+
+            if (type != T_CHAOS) {
+                int attackLevel = regularLevel(floatLevel, generator);
+                int[] selected = {nextInt(generator, 8), nextInt(generator, 8), nextInt(generator, 8)};
+                int defenseLevel = regularLevel(floatLevel, generator);
+                int trickLevel = regularLevel(floatLevel, generator);
+                int active = type - 1;
+                int another;
+                do { another = nextInt(generator, 8); } while (selected[active] == another);
+                if (type == T_ATTACK) {
+                    result[0] += attackLevel << (2 * selected[0]);
+                    if (total > 1) result[0] += uniqueLevel(floatLevel, generator) << (2 * another);
+                    if (total > 2) result[1] += defenseLevel << (2 * selected[1]);
+                } else if (type == T_DEFEND) {
+                    result[1] += uniqueLevel(floatLevel, generator) << (2 * another);
+                    if (total > 1) result[1] += defenseLevel << (2 * selected[1]);
+                    if (total > 2) result[2] += trickLevel << (2 * selected[2]);
+                } else {
+                    result[2] += trickLevel << (2 * selected[2]);
+                    if (total > 1) result[2] += uniqueLevel(floatLevel, generator) << (2 * another);
+                    if (total > 2) result[0] += attackLevel << (2 * selected[0]);
+                }
+                return result;
+            }
+
+            int modified = 0;
+            for (int i = 0; i < 24; i++) {
+                if (nextFloat(generator) < (float) (total - modified) / (24 - i)) {
+                    int level = nextInt(generator, 3) > 0
+                            ? regularLevel(floatLevel, generator) : uniqueLevel(floatLevel, generator);
+                    if (i < 8) result[0] += level << (2 * i);
+                    else if (i < 16) result[1] += level << (2 * i - 16);
+                    else result[2] += level << (2 * i - 32);
+                    modified++;
+                }
+            }
+            return result;
+        }
+
+        private static int regularLevel(int floatLevel, java.util.Random generator) {
+            return chances(new float[]{50f - floatLevel, 40f - floatLevel / 2f,
+                    30f + floatLevel / 2f, 20f + floatLevel}, generator);
+        }
+
+        private static int uniqueLevel(int floatLevel, java.util.Random generator) {
+            return chances(new float[]{30f - floatLevel, 30f - floatLevel / 2f,
+                    30f + floatLevel / 2f, 30f + floatLevel}, generator);
+        }
+
+        private static int chances(float[] weights, java.util.Random generator) {
+            return Random.chances(weights, generator);
+        }
+
+        private static int nextInt(java.util.Random generator, int bound) {
+            return generator == null ? Random.Int(bound) : generator.nextInt(bound);
+        }
+
+        private static float nextFloat(java.util.Random generator) {
+            return generator == null ? Random.Float() : generator.nextFloat();
         }
     }
 
@@ -257,81 +324,6 @@ public class MimicForChallenge extends Mimic {
     private static final int TRK_SCAN = 10;
     private static final int TRK_CHARGE_EATER = 12;
     private static final int TRK_THROW = 14;
-
-    private int maxSpecialTags(){
-        if(FloatLevel <5) return 1;
-        else if(FloatLevel <10) return 2;
-        else return 3;
-    }
-    //We are much more offensive on distributing high-level perks to improve interest and difficulty, and provide richer reward in early run.
-    private void createSpecialModFactor(){
-
-        int reslevel = Random.chances(new float[]{45f - FloatLevel, 30f - FloatLevel /2, 23f + FloatLevel /2, 12f + FloatLevel});
-        switch(Random.Int(3)){
-            case 0: resistMod += reslevel << RES_MELEE; break;
-            case 1: resistMod += reslevel << RES_MISSILE; break;
-            case 2: resistMod += reslevel << RES_MAGIC; break;
-        }
-
-        if(type != T_CHAOS) {
-            int attackLevel = perkLevel();
-            final int[] selected = new int[]{Random.Int(8), Random.Int(8), Random.Int(8)};
-            int defenseLevel = perkLevel();
-            int trickLevel = perkLevel();
-
-            int another;
-            switch (type) {
-                case T_ATTACK:
-                    do {
-                        another = Random.Int(8);
-                    } while (selected[0] == another);
-                    attackMod += attackLevel << (2 * selected[0]);
-                    if(maxSpecialTags()>1) attackMod += uniquePerkLevel() << (2*another);
-                    if(maxSpecialTags()>2) defendMod += defenseLevel << (2 * selected[1]);
-
-                    break;
-                case T_DEFEND:
-                    do {
-                        another = Random.Int(8);
-                    } while (selected[1] == another);
-                    defendMod += uniquePerkLevel() << (2*another);
-                    if(maxSpecialTags()>1) defendMod += defenseLevel << (2 * selected[1]);
-                    if(maxSpecialTags()>2) trickMod += trickLevel << (2 * selected[2]);
-                    break;
-                case T_TRICK: default:
-                    do {
-                        another = Random.Int(8);
-                    } while (selected[2] == another);
-                    trickMod += trickLevel << (2 * selected[2]);
-                    if(maxSpecialTags()>1) trickMod += uniquePerkLevel() << (2*another);
-                    if(maxSpecialTags()>2) attackMod += attackLevel << (2 * selected[0]);
-            }
-        }else{
-            final int total = maxSpecialTags();
-            int modded = 0;
-            for(int i=0;i<24;++i){
-                if(Random.Float()<(float)(total-modded)/(24-i)){
-                    int perkLevel = (Random.Int(3)>0)? perkLevel():uniquePerkLevel();
-                    if(i<8){
-                        attackMod += perkLevel <<(2*i);
-                    }else if(i<16){
-                        defendMod += perkLevel <<(2*i-16);
-                    }else{
-                        trickMod += perkLevel <<(2*i-32);
-                    }
-                    modded++;
-                }
-            }
-        }
-    }
-
-    protected int perkLevel(){
-        return Random.chances(new float[]{50f - FloatLevel, 40f - FloatLevel / 2, 30f + FloatLevel / 2, 20f + FloatLevel});
-    }
-
-    protected int uniquePerkLevel(){
-        return Random.chances(new float[]{30f - FloatLevel, 30f - FloatLevel / 2, 30f + FloatLevel / 2, 30f + FloatLevel});
-    }
 
     protected float berserkDamageFactor(){
         int modlevel = (attackMod>>ATK_BERSERK)&0x3;
@@ -457,8 +449,8 @@ public class MimicForChallenge extends Mimic {
     protected void vampireProc(int damage){
         int modlevel = (defendMod>>DEF_VAMPIRE)&0x3;
         if(modlevel>0){
-            this.HP = Math.min(this.HT, Math.round(this.HP + damage*0.17f*modlevel));
-            sprite.emitter().burst( Speck.factory( Speck.HEALING ), 1 );
+            int healed = heal(Math.round(damage*0.17f*modlevel), false);
+            if (healed > 0 && sprite != null) sprite.emitter().burst( Speck.factory( Speck.HEALING ), 1 );
         }
     }
 
@@ -613,9 +605,13 @@ public class MimicForChallenge extends Mimic {
 
     public void setFloatLevel(int floatLevel){
         this.FloatLevel = floatLevel;
-        createType();
-        createBasicModFactor();
-        createSpecialModFactor();
+        Modifiers modifiers = new Modifiers(floatLevel, null);
+        this.type = modifiers.type;
+        this.basicModFactor += modifiers.basicModFactor;
+        this.resistMod += modifiers.resistMod;
+        this.attackMod += modifiers.attackMod;
+        this.defendMod += modifiers.defendMod;
+        this.trickMod += modifiers.trickMod;
         /*
         basicModFactor = Integer.MAX_VALUE;
         attackMod = Integer.MAX_VALUE;
@@ -1027,6 +1023,16 @@ public class MimicForChallenge extends Mimic {
 
     @Override
     protected void generatePrize(boolean useDecks){
+        if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+            int glyphLossStart = 4;
+            if (Dungeon.hero != null && Dungeon.hero.heroClass != HeroClass.WARRIOR
+                    && Dungeon.hero.hasTalent(Talent.RUNIC_TRANSFERENCE)) {
+                glyphLossStart += 1 + Dungeon.hero.pointsInTalent(Talent.RUNIC_TRANSFERENCE);
+            }
+            for (GenerationPlan.Drop drop : GenerationPlan.mimicRewards(GenerationPlan.Context.capture(),
+                    showPower(), Dungeon.challenges, glyphLossStart, null, null)) items.add(drop.create());
+            return;
+        }
 
         Item reward = null;
         float power = showPower();

@@ -39,6 +39,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HorizontalScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
@@ -66,8 +67,11 @@ public class WndClericSpells1 extends Window {
 	private static final int ROW_HEIGHT = BTN_SIZE + 3;
 	private final ArrayList<SpellButton> agentMinSpellButtons = new ArrayList<>();
 	private final ArrayList<HorizontalScrollPane> horizontalPanes = new ArrayList<>();
+	private final WndClericSpells.AgentMinCliSpellState agentMinCliState;
+	private Button agentMinCliModeButton;
 
 	public WndClericSpells1(RubbingsTome tome, Hero cleric, boolean info){
+		agentMinCliState = new WndClericSpells.AgentMinCliSpellState(tome, cleric);
 
 		IconTitle title;
 		if (!info){
@@ -85,7 +89,14 @@ public class WndClericSpells1 extends Window {
 				GameScene.show(new WndClericSpells1(tome, cleric, !info));
 				hide();
 			}
+
+			@Override
+			public String agentMinControlText() {
+				return Messages.get(WndClericSpells1.class, info ? "cast_title" : "info_title");
+			}
 		};
+		btnInfo.agentMinControlId(info ? "selection.spells.cast" : "selection.spells.info");
+		agentMinCliModeButton = btnInfo;
 		btnInfo.setRect(WIDTH-16, 0, 16, 16);
 		add(btnInfo);
 
@@ -158,6 +169,14 @@ public class WndClericSpells1 extends Window {
 	}
 
 	@Override
+	public void resize(int width, int height) {
+		super.resize(width, height);
+		for (HorizontalScrollPane pane : horizontalPanes) {
+			pane.setPos(pane.left(), pane.top());
+		}
+	}
+
+	@Override
 	public void offset(int xOffset, int yOffset) {
 		super.offset(xOffset, yOffset);
 		for (HorizontalScrollPane pane : horizontalPanes) {
@@ -177,6 +196,33 @@ public class WndClericSpells1 extends Window {
 		return true;
 	}
 
+	/** CLI only: the final mode button is never added to the training action space. */
+	public Button[] agentMinCliOptionButtons() {
+		ArrayList<Button> buttons = new ArrayList<>(agentMinSpellButtons);
+		buttons.add(agentMinCliModeButton);
+		return buttons.toArray(new Button[0]);
+	}
+
+	public HorizontalScrollPane[] agentMinCliScrollPanes() {
+		return horizontalPanes.toArray(new HorizontalScrollPane[0]);
+	}
+
+	public boolean agentMinCliScrollEnabled(HorizontalScrollPane pane) {
+		return agentMinCliState != null && agentMinCliState.valid() && horizontalPanes.contains(pane)
+				&& WndClericSpells.agentMinCliInViewport(pane, this);
+	}
+
+	public boolean agentMinCliOptionEnabled(Button button) {
+		if (agentMinCliState == null || !agentMinCliState.valid()
+				|| !WndClericSpells.agentMinCliInViewport(button, this)) return false;
+		if (button == agentMinCliModeButton) return true;
+		if (!agentMinSpellButtons.contains(button)) return false;
+		SpellButton spell = (SpellButton) button;
+		// Check the owned RubbingsTome, not its lazy HolyTome casting proxy.
+		return spell.tome1 == agentMinCliState.tome && (spell.info
+				|| !spell.tome1.cursed && spell.tome1.canCast(Dungeon.hero, spell.spell));
+	}
+
 	public class SpellButton extends IconButton {
 
 		ClericSpell spell;
@@ -193,9 +239,12 @@ public class WndClericSpells1 extends Window {
 			this.tome = tome.castingTome();
 			this.tome1=tome;
 			this.info = info;
+			agentMinControlId("selection.spell." + spell.getClass().getSimpleName());
 
-			if (!tome.canCast(Dungeon.hero, spell)){
+			if (!tome1.canCast(Dungeon.hero, spell)){
 				icon.alpha( 0.3f );
+			} else if (spell.highlightFreeCast(Dungeon.hero)){
+				icon.brightness(3);
 			}
 
 			bg = Chrome.get(Chrome.Type.TOAST);
@@ -205,8 +254,10 @@ public class WndClericSpells1 extends Window {
 		@Override
 		protected void onPointerUp() {
 			super.onPointerUp();
-			if (!tome.canCast(Dungeon.hero, spell)){
+			if (!tome1.canCast(Dungeon.hero, spell)){
 				icon.alpha( 0.3f );
+			} else if (spell.highlightFreeCast(Dungeon.hero)){
+				icon.brightness(3);
 			}
 		}
 
@@ -281,6 +332,11 @@ public class WndClericSpells1 extends Window {
 			PointF mousePos = PointerEvent.currentHoverPos();
 			mousePos = camera.screenToCamera((int)mousePos.x, (int)mousePos.y);
 			r.setPos(mousePos.x-3, mousePos.y-3);
+		}
+
+		@Override
+		public String agentMinControlText() {
+			return Messages.get(WndClericSpells.class, info ? "info" : "cast") + ": " + spell.name();
 		}
 
 		@Override

@@ -137,3 +137,25 @@ node_modules/
 /scripts/RepackFloorSmallIcons.java
 *.hprof
 *.dmp
+
+# Local-only source drafts, backups, and generated workspaces.
+/art-backups/
+/.content-validation-build/
+/.lwjgl/
+/.agents/
+/.codex/
+
+# Local credentials, private keys, and database sidecars.
+*.pem
+*.key
+*.ppk
+*.p12
+*.pfx
+.netrc
+_netrc
+.pypirc
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+*.sqlite-*

@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -30,9 +31,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -42,6 +43,8 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Random;
+
+import java.util.concurrent.Callable;
 
 public class PotionOfMastery extends ExoticPotion {
 	
@@ -53,24 +56,33 @@ public class PotionOfMastery extends ExoticPotion {
 		talentFactor = 2f;
 	}
 
-	protected static boolean identifiedByUse = false;
-
 	@Override
-	//need to override drink so that time isn't spent right away
-	protected void drink(final Hero hero) {
-
-		if (!isKnown()) {
+	protected void drink(Hero hero) {
+		if (Dungeon.hero != hero || !hero.isAlive() || !hero.belongings.contains(this)) return;
+		boolean paid = !isKnown();
+		if (paid) {
 			identify();
-			curItem = detach( hero.belongings.backpack );
-			identifiedByUse = true;
-		} else {
-			identifiedByUse = false;
+			if (detach(hero.belongings.backpack) == null) return;
 		}
-
-		GameScene.selectItem(itemSelector);
+		GameScene.selectItem(new MasteryChoice(hero, Dungeon.level, paid));
 	}
 
-	protected WndBag.ItemSelector itemSelector = new WndBag.ItemSelector() {
+	private final class MasteryChoice extends WndBag.ItemSelector {
+		private final Hero hero;
+		private final Level floor;
+		private final boolean paid;
+		private boolean finished;
+
+		private MasteryChoice(Hero hero, Level floor, boolean paid) {
+			this.hero = hero;
+			this.floor = floor;
+			this.paid = paid;
+		}
+
+		private boolean current() {
+			return !finished && Dungeon.hero == hero && Dungeon.level == floor && hero.isAlive()
+					&& (paid || hero.belongings.contains(PotionOfMastery.this));
+		}
 
 		@Override
 		public String textPrompt() {
@@ -79,63 +91,60 @@ public class PotionOfMastery extends ExoticPotion {
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return
-					(item instanceof Weapon && !(item instanceof SpiritBow) && !((Weapon) item).masteryPotionBonus) && !(item instanceof SprayGun)
-                            && !(item instanceof RitualDagger) && !(item instanceof Tatteki)
-					|| (item instanceof Armor && !((Armor) item).masteryPotionBonus);
+			return current() && (item instanceof Weapon && !((Weapon) item).masteryPotionBonus
+					&& !(item instanceof SpiritBow) && !(item instanceof SprayGun)
+					&& !(item instanceof RitualDagger) && !(item instanceof Tatteki)
+					|| item instanceof Armor && !((Armor) item).masteryPotionBonus);
 		}
 
 		@Override
 		public void onSelect(Item item) {
-
-			if (item == null && identifiedByUse){
-				GameScene.show( new WndOptions(new ItemSprite(PotionOfMastery.this),
-						Messages.titleCase(name()),
-						Messages.get(ExoticPotion.class, "warning"),
-						Messages.get(ExoticPotion.class, "yes"),
-						Messages.get(ExoticPotion.class, "no") ) {
-					@Override
-					protected void onSelect( int index ) {
-						switch (index) {
-							case 0:
-								curUser.spendAndNext(1f);
-								identifiedByUse = false;
-								break;
-							case 1:
-								GameScene.selectItem(itemSelector);
-								break;
-						}
-					}
-					public void onBackPressed() {}
-				} );
-			} else if (item != null) {
-
-				if (item instanceof Weapon) {
-					((Weapon) item).masteryPotionBonus = true;
-					GLog.p( Messages.get(PotionOfMastery.class, "weapon_easier") );
-				} else if (item instanceof Armor) {
-					((Armor) item).masteryPotionBonus = true;
-					GLog.p( Messages.get(PotionOfMastery.class, "armor_easier") );
-				}
-				updateQuickslot();
-
-				Sample.INSTANCE.play( Assets.Sounds.DRINK );
-				curUser.sprite.operate(curUser.pos);
-
-				if (!identifiedByUse) {
-					curItem.detach(curUser.belongings.backpack);
-				}
-				identifiedByUse = false;
-
-				if (!anonymous) {
-					Catalog.countUse(PotionOfMastery.class);
-					if (Random.Float() < talentChance) {
-						Talent.onPotionUsed(curUser, curUser.pos, talentFactor);
-					}
-				}
+			if (item == null) {
+				if (paid && current()) GameScene.show(warning());
+				else finished = true;
+				return;
 			}
+			if (!itemSelectable(item) || !hero.belongings.contains(item)) return;
+			if (!paid && detach(hero.belongings.backpack) == null) return;
+			finished = true;
 
+			if (item instanceof Weapon) {
+				((Weapon) item).masteryPotionBonus = true;
+				GLog.p(Messages.get(PotionOfMastery.class, "weapon_easier"));
+			} else {
+				((Armor) item).masteryPotionBonus = true;
+				GLog.p(Messages.get(PotionOfMastery.class, "armor_easier"));
+			}
+			updateQuickslot();
+			Sample.INSTANCE.play(Assets.Sounds.DRINK);
+			hero.sprite.operate(hero.pos);
+			if (!anonymous) {
+				Catalog.countUse(PotionOfMastery.class);
+				if (Random.Float() < talentChance) Talent.onPotionUsed(hero, hero.pos, talentFactor);
+			}
 		}
-	};
-	
+
+		private WndOptions warning() {
+			return new WndOptions(new ItemSprite(PotionOfMastery.this), Messages.titleCase(name()),
+					Messages.get(ExoticPotion.class, "warning"),
+					Messages.get(ExoticPotion.class, "yes"), Messages.get(ExoticPotion.class, "no")) {
+				@Override protected boolean optionCurrent(int index) { return current(); }
+				@Override public void onBackPressed() {}
+
+				@Override protected void onSelect(int index) {
+					if (!current()) return;
+					if (index == 0) {
+						finished = true;
+						hero.spendAndNext(1f);
+					} else {
+						GameScene.selectItem(MasteryChoice.this);
+					}
+				}
+
+				@Override protected Callable<? extends WndOptions> sceneRestoreFactory() {
+					return MasteryChoice.this::warning;
+				}
+			};
+		}
+	}
 }

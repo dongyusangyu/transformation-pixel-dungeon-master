@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.DungeonDoctor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SurfaceShopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Honeypot;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -67,16 +68,15 @@ import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTileSheet;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.gltextures.SmartTexture;
 import com.watabou.gltextures.TextureCache;
-import com.watabou.noosa.Game;
 import com.watabou.noosa.Tilemap;
 import com.watabou.noosa.audio.Music;
-import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 
 public class SurfaceTownLevel extends Level {
 
@@ -142,24 +142,39 @@ public class SurfaceTownLevel extends Level {
 
 	@Override
 	public void create() {
+		Generator.State generatorAtEntry = Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION
+				? Generator.snapshot() : null;
+		int backpackAtEntry = Dungeon.LimitedDrops.HIKING_BACKPACK.count;
+		boolean committed = false;
 		Random.pushGenerator(Dungeon.seedCurDepth());
-		width = height = length = 0;
-		transitions = new ArrayList<>();
-		mobs = Collections.synchronizedSet(new HashSet<Mob>());
-		heaps = new com.watabou.utils.SparseArray<>();
-		blobs = new HashMap<>();
-		plants = new com.watabou.utils.SparseArray<>();
-		traps = new com.watabou.utils.SparseArray<>();
-		customTiles = new ArrayList<>();
-		customTerrain = new ArrayList<>();
-		customWalls = new ArrayList<>();
+		try {
+			width = height = length = 0;
+			transitions = new ArrayList<>();
+			mobs = Collections.synchronizedSet(new HashSet<Mob>());
+			heaps = new com.watabou.utils.SparseArray<>();
+			blobs = new HashMap<>();
+			plants = new com.watabou.utils.SparseArray<>();
+			traps = new com.watabou.utils.SparseArray<>();
+			customTiles = new ArrayList<>();
+			customTerrain = new ArrayList<>();
+			customWalls = new ArrayList<>();
 
-		build();
-		buildFlagMaps();
-		cleanWalls();
-		createMobs();
-		createItems();
-		Random.popGenerator();
+			build();
+			buildFlagMaps();
+			cleanWalls();
+			createMobs();
+			createItems();
+			committed = true;
+		} finally {
+			try {
+				if (!committed && generatorAtEntry != null) {
+					Generator.restore(generatorAtEntry);
+					Dungeon.LimitedDrops.HIKING_BACKPACK.count = backpackAtEntry;
+				}
+			} finally {
+				Random.popGenerator();
+			}
+		}
 	}
 
 	@Override
@@ -607,34 +622,43 @@ public class SurfaceTownLevel extends Level {
 		if (transition.type == LevelTransition.Type.REGULAR_ENTRANCE) {
 			return false;
 		}
-		if (Dungeon.depth == 0 && Dungeon.branch == 0
-				&& transition.destDepth == 1 && transition.destBranch == TowerLevel.BRANCH) {
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					GameScene.show(new WndOptions(
-							Messages.get(SurfaceTownLevel.class, "tower_entry_title"),
-							Messages.get(SurfaceTownLevel.class, "tower_entry_desc"),
-							Messages.get(SurfaceTownLevel.class, "tower_entry_enter"),
-							Messages.get(SurfaceTownLevel.class, "tower_entry_cancel")) {
-						@Override
-						protected void onSelect(int index) {
-							if (index == 0) {
-								if (TowerPotionRules.countHealing(hero.belongings.backpack)
-										> TowerPotionRules.HEALING_LIMIT) {
-									GLog.w(Messages.get(SurfaceTownLevel.class, "tower_healing_limit",
-											TowerPotionRules.HEALING_LIMIT));
-									return;
-								}
-								SurfaceTownLevel.super.activateTransition(hero, transition);
-							}
+		if (isTowerEntry(transition)) {
+			GameScene.showOnRenderThread(() -> {
+				if (!transitionPromptCurrent(hero, transition) || !isTowerEntry(transition)) return null;
+				return new WndOptions(
+						Messages.get(SurfaceTownLevel.class, "tower_entry_title"),
+						Messages.get(SurfaceTownLevel.class, "tower_entry_desc"),
+						Messages.get(SurfaceTownLevel.class, "tower_entry_enter"),
+						Messages.get(SurfaceTownLevel.class, "tower_entry_cancel")) {
+					{
+						optionControlId(0, "surface.tower.entry.enter");
+						optionControlId(1, "surface.tower.entry.cancel");
+					}
+
+					@Override
+					protected boolean optionCurrent(int index) {
+						return index != 0 || (transitionPromptCurrent(hero, transition) && isTowerEntry(transition));
+					}
+
+					@Override
+					protected void onSelect(int index) {
+						if (index != 0) return;
+						if (TowerPotionRules.countHealing(hero.belongings.backpack) > TowerPotionRules.HEALING_LIMIT) {
+							GLog.w(Messages.get(SurfaceTownLevel.class, "tower_healing_limit", TowerPotionRules.HEALING_LIMIT));
+							return;
 						}
-					});
-				}
+						SurfaceTownLevel.super.activateTransition(hero, transition);
+					}
+				};
 			});
 			return false;
 		}
 		return super.activateTransition(hero, transition);
+	}
+
+	private static boolean isTowerEntry(LevelTransition transition) {
+		return Dungeon.depth == 0 && Dungeon.branch == 0 && transition.type != LevelTransition.Type.REGULAR_ENTRANCE
+				&& transition.destDepth == 1 && transition.destBranch == TowerLevel.BRANCH;
 	}
 
 	@Override
@@ -715,6 +739,17 @@ public class SurfaceTownLevel extends Level {
 	}
 
 	static ArrayList<Item> generateSurfaceShopItems() {
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			boolean hikingBackpack = shouldOfferHikingBackpack(
+					Dungeon.hero == null ? null : Dungeon.hero.belongings);
+			ArrayList<Item> planned = new ArrayList<>();
+			List<GenerationPlan.Drop> drops = GenerationPlan.surfaceShop(
+					GenerationPlan.Context.capture(), hikingBackpack, null, null);
+			for (GenerationPlan.Drop drop : drops) planned.add(drop.create());
+			if (hikingBackpack) Dungeon.LimitedDrops.HIKING_BACKPACK.drop();
+			return planned;
+		}
+
 		ArrayList<Item> items = new ArrayList<>();
 		appendHikingBackpackIfNeeded(items,
 				Dungeon.hero == null ? null : Dungeon.hero.belongings);

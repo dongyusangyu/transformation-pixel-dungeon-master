@@ -21,20 +21,15 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.stones;
 
-import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
-
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
-import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinQuestOptions;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Identification;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
@@ -44,11 +39,13 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
@@ -104,17 +101,20 @@ public class StoneOfIntuition extends InventoryStone {
 
 	public static class IntuitionUseTracker extends Buff {{ revivePersists = true; }};
 	
-	private static Class<? extends Item> curGuess = null;
-
-	public class WndGuess extends Window {
+	public class WndGuess extends Window implements AgentMinQuestOptions {
 		
 		private static final int WIDTH = 120;
 		private static final int BTN_SIZE = 20;
-		private final Item agentMinItem;
-		private final ArrayList<Class<? extends Item>> agentMinChoices = new ArrayList<>();
+		private final Hero user = curUser;
+		private final Level level = Dungeon.level;
+		private final Item target;
+		private final ArrayList<Class<? extends Item>> choices = new ArrayList<>();
+		private final ArrayList<Button> candidateButtons = new ArrayList<>();
+		private final RedButton confirm;
+		private Class<? extends Item> previewedGuess;
 		
 		public WndGuess(final Item item){
-			agentMinItem = item;
+			target = item;
 			
 			IconTitle titlebar = new IconTitle();
 			titlebar.icon( new ItemSprite(item) );
@@ -128,23 +128,17 @@ public class StoneOfIntuition extends InventoryStone {
 			text.maxWidth( WIDTH );
 			add(text);
 			
-			final RedButton guess = new RedButton(""){
+			confirm = new RedButton(""){
 				@Override
 				protected void onClick() {
-					super.onClick();
-					submitGuess(item);
+					submitGuess(previewedGuess);
 				}
 			};
-			guess.visible = false;
-			guess.icon( new ItemSprite(item) );
-			guess.enable(false);
-			guess.setRect(0, 80, WIDTH, 20);
-			add(guess);
-			
-			float left;
-			float top = text.bottom() + 5;
-			int rows;
-			int placed = 0;
+			confirm.visible = false;
+			confirm.icon( new ItemSprite(item) );
+			confirm.enable(false);
+			confirm.agentMinControlId("selection.intuition.confirm");
+			add(confirm);
 			
 			final ArrayList<Class<?extends Item>> unIDed = new ArrayList<>();
 			if (item.isIdentified()){
@@ -175,28 +169,34 @@ public class StoneOfIntuition extends InventoryStone {
 				return;
 			}
 			
-			if (unIDed.size() <= 5){
-				rows = 1;
-				top += BTN_SIZE/2f;
-				left = (WIDTH - BTN_SIZE*unIDed.size())/2f;
-			} else {
-				rows = 2;
-				left = (WIDTH - BTN_SIZE*((unIDed.size()+1)/2))/2f;
-			}
+			unIDed.removeIf(type -> type == null);
+			int maxPerRow = WIDTH / BTN_SIZE;
+			int rows = unIDed.size() <= 5 ? 1 : Math.max(2, (unIDed.size() + maxPerRow - 1) / maxPerRow);
+			int perRow = (unIDed.size() + rows - 1) / rows;
+			float top = text.bottom() + 5 + (rows == 1 ? BTN_SIZE / 2f : 0);
+			confirm.setRect(0, Math.max(80, top + rows * BTN_SIZE + 2), WIDTH, 20);
 			
 			for (final Class<?extends Item> i : unIDed){
-				agentMinChoices.add(i);
-
+				int index = choices.size();
+				String label = Messages.titleCase(Messages.get(i, "name"));
 				IconButton btn = new IconButton(){
 					@Override
+					public String agentMinControlText() {
+						return label;
+					}
+
+					@Override
 					protected void onClick() {
-						curGuess = i;
-						guess.visible = true;
-						guess.text( Messages.titleCase(Messages.get(curGuess, "name")) );
-						guess.enable(true);
-						super.onClick();
+						if (!canGuess() || !candidateUnknown(i)) return;
+						previewedGuess = i;
+						confirm.visible = true;
+						confirm.text(label);
+						confirm.enable(true);
 					}
 				};
+				btn.agentMinControlId("selection.intuition.candidate." + index);
+				choices.add(i);
+				candidateButtons.add(btn);
 				Image im = new Image(Assets.Sprites.ITEM_ICONS);
 				if (item instanceof Wand && Dungeon.hero != null && Dungeon.hero.randomMode) {
 					im.frame(ItemSpriteSheet.Icons.film.get(Wand.randomModeIconForClass(i)));
@@ -205,56 +205,76 @@ public class StoneOfIntuition extends InventoryStone {
 				}
 				im.scale.set(2f);
 				btn.icon(im);
-				btn.setRect(left + placed*BTN_SIZE, top, BTN_SIZE, BTN_SIZE);
+				int row = index / perRow;
+				int count = Math.min(perRow, unIDed.size() - row * perRow);
+				float left = (WIDTH - count * BTN_SIZE) / 2f;
+				btn.setRect(left + (index % perRow) * BTN_SIZE, top + row * BTN_SIZE, BTN_SIZE, BTN_SIZE);
 				add(btn);
-				
-				placed++;
-				if (rows == 2 && placed == ((unIDed.size()+1)/2)){
-					placed = 0;
-					if (unIDed.size() % 2 == 1){
-						left += BTN_SIZE/2f;
-					}
-					top += BTN_SIZE;
-				}
 			}
 			
-			resize(WIDTH, 100);
+			resize(WIDTH, (int) Math.ceil(confirm.bottom()));
 			
 		}
 
 		public int agentMinOptionCount() {
-			return agentMinChoices.size();
+			return choices.size();
 		}
 
 		public boolean agentMinSelectOption(int index) {
-			if (index < 0 || index >= agentMinChoices.size() || agentMinItem == null) {
-				return false;
-			}
-			curGuess = agentMinChoices.get(index);
-			submitGuess(agentMinItem);
-			return true;
+			return index >= 0 && index < choices.size() && submitGuess(choices.get(index));
 		}
 
-		private void submitGuess(Item item) {
-			useAnimation();
-			if (item.getClass() == curGuess){
-				if (item instanceof Ring){
-					((Ring) item).setKnown();
+		@Override
+		public Button[] agentMinCliOptionButtons() {
+			Button[] buttons = candidateButtons.toArray(new Button[candidateButtons.size() + (confirm.visible ? 1 : 0)]);
+			if (confirm.visible) buttons[buttons.length - 1] = confirm;
+			return buttons;
+		}
+
+		@Override
+		public boolean agentMinCliQuestOptionCurrent(Button button) {
+			int candidate = candidateButtons.indexOf(button);
+			return canGuess() && (button == confirm ? candidateUnknown(previewedGuess)
+					: candidate >= 0 && candidateUnknown(choices.get(candidate)));
+		}
+
+		private boolean canGuess() {
+			return exists && parent != null && user != null && user == Dungeon.hero && user.isAlive()
+					&& level == Dungeon.level && user.belongings.contains(target) && usableOnItem(target)
+					&& (anonymous || quantity() > 0 && user.belongings.contains(StoneOfIntuition.this));
+		}
+
+		private boolean candidateUnknown(Class<? extends Item> type) {
+			if (type == null) return false;
+			if (target instanceof ExoticPotion) return !Potion.getKnown().contains(ExoticPotion.exoToReg.get(type));
+			if (target instanceof ExoticScroll) return !Scroll.getKnown().contains(ExoticScroll.exoToReg.get(type));
+			if (target instanceof Potion) return !Potion.getKnown().contains(type);
+			if (target instanceof Scroll) return !Scroll.getKnown().contains(type);
+			if (target instanceof Ring) return !Ring.getKnown().contains(type);
+			return target instanceof Wand && !Wand.isKnown(type.asSubclass(Wand.class));
+		}
+
+		private boolean submitGuess(Class<? extends Item> guess) {
+			if (!canGuess() || !candidateUnknown(guess)) return false;
+			useAnimation(user);
+			if (target.getClass() == guess){
+				if (target instanceof Ring){
+					((Ring) target).setKnown();
 					Item.updateQuickslot();
-				} else if (item instanceof Wand && curGuess != null && Dungeon.hero != null && Dungeon.hero.randomMode){
-					Wand.setKnown((Class<? extends Wand>) curGuess);
+				} else if (target instanceof Wand && user.randomMode){
+					Wand.setKnown(target.getClass().asSubclass(Wand.class));
 					Item.updateQuickslot();
 				} else {
-					item.identify();
+					target.identify();
 				}
 				GLog.p( Messages.get(WndGuess.class, "correct") );
-				curUser.sprite.parent.add( new Identification( curUser.sprite.center().offset( 0, -16 ) ) );
+				user.sprite.parent.add( new Identification( user.sprite.center().offset( 0, -16 ) ) );
 
-				if(hero != null && hero.hasTalent(Talent.FLASH_GENIUS)){
+				if(user.hasTalent(Talent.FLASH_GENIUS)){
 					int cnt = 0;
-					for (Mob mob : Dungeon.level.mobs.toArray( new Mob[0] )) {
-						Buff.affect(mob, Blindness.class,hero.pointsInTalent(Talent.FLASH_GENIUS));
-						Buff.affect(mob, Vertigo.class,hero.pointsInTalent(Talent.FLASH_GENIUS));
+					for (Mob mob : level.mobs.toArray( new Mob[0] )) {
+						Buff.affect(mob, Blindness.class,user.pointsInTalent(Talent.FLASH_GENIUS));
+						Buff.affect(mob, Vertigo.class,user.pointsInTalent(Talent.FLASH_GENIUS));
 						cnt++;
 					}
 					if(cnt>0){
@@ -268,16 +288,17 @@ public class StoneOfIntuition extends InventoryStone {
 			}
 			if (!anonymous) {
 				Catalog.countUse(StoneOfIntuition.class);
-				if (curUser.buff(IntuitionUseTracker.class) == null) {
-					Buff.affect(curUser, IntuitionUseTracker.class);
+				IntuitionUseTracker tracker = user.buff(IntuitionUseTracker.class);
+				if (tracker == null) {
+					Buff.affect(user, IntuitionUseTracker.class);
 				} else {
-					curItem.detach(curUser.belongings.backpack);
-					curUser.buff(IntuitionUseTracker.class).detach();
+					StoneOfIntuition.this.detach(user.belongings.backpack);
+					tracker.detach();
 				}
-				Talent.onRunestoneUsed(curUser, curUser.pos, StoneOfIntuition.class);
+				Talent.onRunestoneUsed(user, user.pos, StoneOfIntuition.class);
 			}
-			curGuess = null;
 			hide();
+			return true;
 		}
 
 	}

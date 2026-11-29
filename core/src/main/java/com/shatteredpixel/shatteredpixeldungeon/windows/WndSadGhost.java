@@ -26,6 +26,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinQuestOptions;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
@@ -36,13 +37,14 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.FetidRatSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.GnollTricksterSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.GreatCrabSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ItemButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Random;
 
-public class WndSadGhost extends Window {
+public class WndSadGhost extends Window implements AgentMinQuestOptions {
 
 	private static final int WIDTH		= 120;
 	private static final int BTN_SIZE	= 32;
@@ -50,6 +52,7 @@ public class WndSadGhost extends Window {
 	private static final int GAP		= 2;
 
 	Ghost ghost;
+	private final ItemButton btnWeapon, btnArmor;
 	
 	public WndSadGhost( final Ghost ghost, final int type ) {
 		
@@ -85,27 +88,43 @@ public class WndSadGhost extends Window {
 		message.setPos(0, titlebar.bottom() + GAP);
 		add( message );
 
-		ItemButton btnWeapon = new ItemButton(){
+		btnWeapon = new ItemButton(){
 			@Override
 			protected void onClick() {
 				GameScene.show(new RewardWindow(item()));
 			}
 		};
 		btnWeapon.item( Ghost.Quest.weapon );
+		btnWeapon.slot().agentMinControlId("selection.quest.ghost.weapon");
 		btnWeapon.setRect( (WIDTH - BTN_GAP) / 2 - BTN_SIZE, message.top() + message.height() + BTN_GAP, BTN_SIZE, BTN_SIZE );
 		add( btnWeapon );
 
-		ItemButton btnArmor = new ItemButton(){
+		btnArmor = new ItemButton(){
 			@Override
 			protected void onClick() {
 				GameScene.show(new RewardWindow(item()));
 			}
 		};
 		btnArmor.item( Ghost.Quest.armor );
+		btnArmor.slot().agentMinControlId("selection.quest.ghost.armor");
 		btnArmor.setRect( btnWeapon.right() + BTN_GAP, btnWeapon.top(), BTN_SIZE, BTN_SIZE );
 		add(btnArmor);
 
 		resize(WIDTH, (int) btnArmor.bottom() + BTN_GAP);
+	}
+
+	@Override public Button[] agentMinCliOptionButtons() {
+		return new Button[]{btnWeapon.slot(), btnArmor.slot()};
+	}
+
+	@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+		return button == btnWeapon.slot() ? rewardAvailable(btnWeapon.item(), true)
+				: button == btnArmor.slot() && rewardAvailable(btnArmor.item(), false);
+	}
+
+	private boolean rewardAvailable(Item item, boolean weapon) {
+		return AgentMinQuestOptions.attending(ghost) && Ghost.Quest.processed()
+				&& item != null && item == (weapon ? Ghost.Quest.weapon : Ghost.Quest.armor);
 	}
 	
 	private void selectReward( Item reward ) {
@@ -142,12 +161,17 @@ public class WndSadGhost extends Window {
 		Ghost.Quest.complete();
 	}
 
-	private class RewardWindow extends WndInfoItem {
+	private class RewardWindow extends WndInfoItem implements AgentMinQuestOptions {
+		private final Item reward;
+		private final boolean weapon;
+		private final RedButton btnConfirm, btnCancel;
 
 		public RewardWindow( Item item ) {
 			super(item);
+			reward = item;
+			weapon = item == btnWeapon.item();
 
-			RedButton btnConfirm = new RedButton(Messages.get(WndSadGhost.class, "confirm")){
+			btnConfirm = new RedButton(Messages.get(WndSadGhost.class, "confirm")){
 				@Override
 				protected void onClick() {
 					RewardWindow.this.hide();
@@ -155,19 +179,27 @@ public class WndSadGhost extends Window {
 					WndSadGhost.this.selectReward( item );
 				}
 			};
+			btnConfirm.agentMinControlId("selection.quest.reward.confirm");
 			btnConfirm.setRect(0, height+2, width/2-1, 16);
 			add(btnConfirm);
 
-			RedButton btnCancel = new RedButton(Messages.get(WndSadGhost.class, "cancel")){
+			btnCancel = new RedButton(Messages.get(WndSadGhost.class, "cancel")){
 				@Override
 				protected void onClick() {
 					RewardWindow.this.hide();
 				}
 			};
+			btnCancel.agentMinControlId("selection.quest.reward.cancel");
 			btnCancel.setRect(btnConfirm.right()+2, height+2, btnConfirm.width(), 16);
 			add(btnCancel);
 
 			resize(width, (int)btnCancel.bottom());
+		}
+
+		@Override public Button[] agentMinCliOptionButtons() { return new Button[]{btnConfirm, btnCancel}; }
+
+		@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+			return button == btnCancel || button == btnConfirm && rewardAvailable(reward, weapon);
 		}
 	}
 }

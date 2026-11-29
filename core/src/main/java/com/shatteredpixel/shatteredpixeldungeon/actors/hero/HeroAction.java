@@ -22,6 +22,8 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 
 public class HeroAction {
 	
@@ -34,8 +36,19 @@ public class HeroAction {
 	}
 	
 	public static class PickUp extends HeroAction {
+		final Heap confirmedHeap;
+		final Bag confirmedBag;
+		final int confirmedExcess;
+
 		public PickUp( int dst ) {
+			this(dst, null, null, 0);
+		}
+
+		PickUp(int dst, Heap confirmedHeap, Bag confirmedBag, int confirmedExcess) {
 			this.dst = dst;
+			this.confirmedHeap = confirmedHeap;
+			this.confirmedBag = confirmedBag;
+			this.confirmedExcess = confirmedExcess;
 		}
 	}
 	
@@ -81,11 +94,21 @@ public class HeroAction {
 			this.dst = pot;
 		}
 	}
+
+	public static final class DisarmWhaleFoam extends HeroAction {
+		public DisarmWhaleFoam(int cell) { dst = cell; }
+	}
 	
 	public static class Attack extends HeroAction {
 		public Char target;
+		public final boolean allowApproach;
+		public boolean started;
 		public Attack( Char target ) {
+			this(target, true);
+		}
+		public Attack( Char target, boolean allowApproach ) {
 			this.target = target;
+			this.allowApproach = allowApproach;
 		}
 	}
 }

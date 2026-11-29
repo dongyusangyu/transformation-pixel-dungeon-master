@@ -1,9 +1,12 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.dict;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.PrimordialHeroSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.tmobs.FrostSoulAugmenterSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
@@ -261,6 +264,12 @@ public class DictSpriteSheet {
                 return new Image(Assets.Sprites.SOUL_COLLECTOR, 0, 0, 16, 16);
             case TOWER_POWERFUL_WRAITH:
                 return new Image(Assets.Sprites.POWERFUL_WRAITH, 0, 0, 14, 15);
+            case TOWER_FROST_SOUL_AUGMENTER:
+                return new Image(Assets.Sprites.SOUL_COLLECTOR, FrostSoulAugmenterSprite.FIRST_FRAME_X, 0, 16, 16);
+            case TOWER_FROST_SOUL:
+                return new Image(Assets.Sprites.FROST_SOUL, 0, 0, 14, 15);
+            case TOWER_EVIL_EARTHSHAKER:
+                return new Image(Assets.Sprites.EVIL_EARTHSHAKER, 0, 0, 15, 14);
             case TOWER_HEAVY_CRABIFICATION:
                 return new Image(Assets.Sprites.HEAVY_CRABIFICATION, 0, 0, 16, 16);
             case TOWER_MARSH_SLIME:
@@ -291,6 +300,20 @@ public class DictSpriteSheet {
                 return new Image(Assets.Sprites.ELF_WINE_CUP, 0, 0, 16, 16);
             case TOWER_HUNGER_KNIGHT:
                 return new Image(Assets.Sprites.HUNGER_KNIGHT, 0, 0, 32, 32);
+            case TOWER_WAR_KNIGHT:
+                return new Image(Assets.Sprites.WAR_KNIGHT, 0, 0, 32, 32);
+            case TOWER_WAR_EYE:
+                return new Image(Assets.Sprites.WAR_EYE, 0, 0, 16, 16);
+            case TOWER_MEDITATION_BOSS:
+                return new Image(Assets.Sprites.MEDITATION_BOSS, 0, 0, 32, 32);
+            case TOWER_PRIMORDIAL_WARRIOR:
+                return PrimordialHeroSprite.portrait(HeroClass.WARRIOR);
+            case TOWER_PRIMORDIAL_MAGE:
+                return PrimordialHeroSprite.portrait(HeroClass.MAGE);
+            case TOWER_PRIMORDIAL_ROGUE:
+                return PrimordialHeroSprite.portrait(HeroClass.ROGUE);
+            case TOWER_PRIMORDIAL_HUNTRESS:
+                return PrimordialHeroSprite.portrait(HeroClass.HUNTRESS);
 
             case HERO:
                 return new Image(Assets.Sprites.ROGUE, 0, 15, 12, 15);
@@ -447,6 +470,16 @@ public class DictSpriteSheet {
     public static final int TOWER_SWEEPER                   = 925 + 10000;
     public static final int TOWER_SWEEPER_TYRANT            = 926 + 10000;
     public static final int TOWER_ELF_WINECUP             = 927 + 10000;
+    public static final int TOWER_WAR_KNIGHT              = 928 + 10000;
+    public static final int TOWER_WAR_EYE                  = 929 + 10000;
+    public static final int TOWER_PRIMORDIAL_WARRIOR       = 930 + 10000;
+    public static final int TOWER_PRIMORDIAL_MAGE          = 931 + 10000;
+    public static final int TOWER_PRIMORDIAL_ROGUE         = 932 + 10000;
+    public static final int TOWER_PRIMORDIAL_HUNTRESS      = 933 + 10000;
+    public static final int TOWER_MEDITATION_BOSS          = 934 + 10000;
+    public static final int TOWER_FROST_SOUL_AUGMENTER     = 935 + 10000;
+    public static final int TOWER_FROST_SOUL               = 936 + 10000;
+    public static final int TOWER_EVIL_EARTHSHAKER         = 937 + 10000;
 
     public static final int SAD_GHOST       = 800 + 10000;
     public static final int WAND_MAKER      = 801 + 10000;

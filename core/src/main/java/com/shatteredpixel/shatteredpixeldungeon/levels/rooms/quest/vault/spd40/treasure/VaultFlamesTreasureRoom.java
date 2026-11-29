@@ -107,10 +107,5 @@ public class VaultFlamesTreasureRoom extends VaultTreasureRoom {
 		return false; //no grass to obstruct vision
 	}
 
-	@Override
-	public boolean canConnect(Point p) {
-		Point c = center();
-		return (Math.abs(c.x - p.x) <= 2 || Math.abs(c.y - p.y) <= 2) && super.canConnect(p);
-	}
 
 }

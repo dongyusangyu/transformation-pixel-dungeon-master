@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.SpiritForm;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.ItemStatusHandler;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindofMisc;
@@ -81,9 +82,13 @@ public class Ring extends KindofMisc {
 	//rings cannot be 'used' like other equipment, so they ID purely based on exp
 	private float levelsToID = 1;
 
-	@SuppressWarnings("unchecked")
 	public static void initGems() {
-		handler = new ItemStatusHandler<>( (Class<? extends Ring>[])Generator.Category.RING.classes, gems );
+		handler = initGems(null);
+	}
+
+	@SuppressWarnings("unchecked")
+	public static ItemStatusHandler<Ring> initGems(java.util.Random generator) {
+		return new ItemStatusHandler<>((Class<? extends Ring>[]) Generator.Category.RING.classes, gems, generator);
 	}
 
 	public static void clearGems(){
@@ -91,7 +96,11 @@ public class Ring extends KindofMisc {
 	}
 
 	public static void save( Bundle bundle ) {
-		handler.save( bundle );
+		if (handler == null) bundle.put("ring_handler_absent", true);
+		else {
+			bundle.remove("ring_handler_absent");
+			handler.save( bundle );
+		}
 	}
 
 	public static void saveSelectively( Bundle bundle, ArrayList<Item> items ) {
@@ -100,6 +109,10 @@ public class Ring extends KindofMisc {
 
 	@SuppressWarnings("unchecked")
 	public static void restore( Bundle bundle ) {
+		if (bundle.getBoolean("ring_handler_absent")) {
+			clearGems();
+			return;
+		}
 		handler = new ItemStatusHandler<>( (Class<? extends Ring>[])Generator.Category.RING.classes, gems, bundle );
 	}
 
@@ -268,42 +281,23 @@ public class Ring extends KindofMisc {
 
 	@Override
 	public Item random() {
-		int n;
-		if (Dungeon.hero != null && Dungeon.hero.randomMode) {
-			switch (Random.chances(new float[]{75, 20, 4, 1})) {
-				case 0: default:
-					n = 0;
-					break;
-				case 1:
-					n = 1;
-					break;
-				case 2:
-					n = 2;
-					break;
-				case 3:
-					n = 3;
-					break;
-			}
-		} else {
-			//+0: 66.67% (2/3)
-			//+1: 26.67% (4/15)
-			//+2: 6.67%  (1/15)
-			n = 0;
-			if (Random.Int(3) == 0) {
+		if (Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION) {
+			int n = 0;
+			if (Dungeon.hero != null && Dungeon.hero.randomMode) {
+				n = Random.chances(new float[]{75, 20, 4, 1});
+			} else if (Random.Int(3) == 0) {
 				n++;
-				if (Random.Int(5) == 0){
-					n++;
-				}
+				if (Random.Int(5) == 0) n++;
 			}
+			level(n);
+			if (Random.Float() < 0.3f) cursed = true;
+			return this;
 		}
-		level(n);
-
-		//30% chance to be cursed
-		if (Random.Float() < 0.3f) {
-			cursed = true;
-		}
-
-		return this;
+		GenerationPlan.Equipment result = GenerationPlan.equipment(
+				Generator.Category.RING,
+				Dungeon.hero != null && Dungeon.hero.randomMode,
+				Dungeon.seed, null, 1f, 1f, false, null);
+		return result.applyTo(this);
 	}
 
 	public static HashSet<Class<? extends Ring>> getKnown() {
@@ -319,16 +313,20 @@ public class Ring extends KindofMisc {
 	}
 
 	@Override
-	public int value() {
+    public int value() {
+        return value(level(), levelKnown, cursed, cursedKnown);
+    }
+
+    public static int value(int level, boolean levelKnown, boolean cursed, boolean cursedKnown) {
 		int price = 75;
 		if (cursed && cursedKnown) {
 			price /= 2;
 		}
 		if (levelKnown) {
-			if (level() > 0) {
-				price *= (level() + 1);
-			} else if (level() < 0) {
-				price /= (1 - level());
+			if (level > 0) {
+				price *= (level + 1);
+			} else if (level < 0) {
+				price /= (1 - level);
 			}
 		}
 		if (price < 1) {

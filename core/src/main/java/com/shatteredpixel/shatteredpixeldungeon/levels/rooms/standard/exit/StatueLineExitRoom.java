@@ -27,23 +27,35 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StatueLineRoom;
 import com.watabou.utils.Point;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.BiConsumer;
+import java.util.function.IntPredicate;
 
 public class StatueLineExitRoom extends StatueLineRoom {
-
-	@Override
-	public int minWidth() {
-		return Math.max(7, super.minWidth());
+	public static void paint(Room room, int[] map, int width, java.util.Random generator,
+			BiConsumer<Integer, LevelTransition.Type> transition) {
+		paint(room, map, width, generator, ignored -> false, transition);
 	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(7, super.minHeight());
+	public static void paint(Room room, int[] map, int width, java.util.Random generator,
+			IntPredicate occupied, BiConsumer<Integer, LevelTransition.Type> transition) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			StatueLineRoom.paint(room, map, width, generator);
+			int exit;
+			do {
+				Point p = room.random(3);
+				exit = p.x + p.y * width;
+			} while (occupied.test(exit));
+			map[exit] = Terrain.EXIT;
+			transition.accept(exit, LevelTransition.Type.REGULAR_EXIT);
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
+		}
 	}
 
-	@Override
-	public boolean isExit() {
-		return true;
-	}
+
+
 
 	@Override
 	public void paint(Level level) {

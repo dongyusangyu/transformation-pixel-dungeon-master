@@ -22,8 +22,14 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
+
+import java.util.function.Supplier;
 
 public abstract class NPC extends Mob {
 
@@ -47,5 +53,15 @@ public abstract class NPC extends Mob {
 	@Override
 	public void beckon( int cell ) {
 	}
-	
+
+	protected final void showConversation(Supplier<? extends Window> window) {
+		Hero visitor = Dungeon.hero;
+		Level level = Dungeon.level;
+		GameScene.showOnRenderThread(() -> canContinueConversation(visitor, level) ? window.get() : null);
+	}
+
+	protected final boolean canContinueConversation(Hero visitor, Level level) {
+		return visitor != null && level != null && Dungeon.hero == visitor && Dungeon.level == level
+				&& visitor.isAlive() && isAlive() && level.mobs.contains(this) && canInteract(visitor);
+	}
 }

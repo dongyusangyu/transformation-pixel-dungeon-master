@@ -90,7 +90,7 @@ public class WandOfFrost extends DamageWand {
 
 		}
 
-		int iceHellPoints = Dungeon.hero == null ? 0 : Dungeon.hero.pointsInTalent(Talent.ICE_HELL);
+		int iceHellPoints = heroCaster() == null ? 0 : heroCaster().pointsInTalent(Talent.ICE_HELL);
 		if (iceHellPoints >= 3 && Random.Float() < 0.5f){
 			for (int offset : PathFinder.NEIGHBOURS9){
 				int cell = bolt.collisionPos + offset;
@@ -102,6 +102,7 @@ public class WandOfFrost extends DamageWand {
 
 		Char ch = Actor.findChar(bolt.collisionPos);
 		if (ch != null){
+			if (ch.rejectsAttackDelivery(caster())) return;
 
 			Frost frost = ch.buff(Frost.class);
 
@@ -110,7 +111,7 @@ public class WandOfFrost extends DamageWand {
 			}
 
 			int damage = frost != null ? Talent.onWandDamage(this, ch, 0) : damageRoll(ch);
-			if (ch.buff(Chill.class) == null || iceHellPoints >= 1){
+			if (ch.sprite != null && (ch.buff(Chill.class) == null || iceHellPoints >= 1)){
 				ch.sprite.burst( 0xFF99CCFF, buffedLvl() / 2 + 2 );
 			}
 
@@ -136,9 +137,10 @@ public class WandOfFrost extends DamageWand {
 
 	@Override
 	public void fx(Ballistica bolt, Callback callback) {
-		MagicMissile.boltFromChar(curUser.sprite.parent,
+		if (!hasCastVisuals()) { callback.call(); return; }
+		MagicMissile.boltFromChar(caster().sprite.parent,
 				MagicMissile.FROST,
-				curUser.sprite,
+				caster().sprite,
 				bolt.collisionPos,
 				callback);
 		Sample.INSTANCE.play(Assets.Sounds.ZAP);

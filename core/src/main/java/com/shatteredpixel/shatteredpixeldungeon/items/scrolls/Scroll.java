@@ -36,6 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -110,9 +111,13 @@ public abstract class Scroll extends Item {
 		defaultAction = AC_READ;
 	}
 	
-	@SuppressWarnings("unchecked")
 	public static void initLabels() {
-		handler = new ItemStatusHandler<>( (Class<? extends Scroll>[])Generator.Category.SCROLL.classes, runes );
+		handler = initLabels(null);
+	}
+
+	@SuppressWarnings("unchecked")
+	public static ItemStatusHandler<Scroll> initLabels(java.util.Random generator) {
+		return new ItemStatusHandler<>((Class<? extends Scroll>[]) Generator.Category.SCROLL.classes, runes, generator);
 	}
 
 	public static void clearLabels(){
@@ -120,7 +125,11 @@ public abstract class Scroll extends Item {
 	}
 	
 	public static void save( Bundle bundle ) {
-		handler.save( bundle );
+		if (handler == null) bundle.put("scroll_handler_absent", true);
+		else {
+			bundle.remove("scroll_handler_absent");
+			handler.save( bundle );
+		}
 	}
 
 	public static void saveSelectively( Bundle bundle, ArrayList<Item> items ) {
@@ -141,6 +150,10 @@ public abstract class Scroll extends Item {
 
 	@SuppressWarnings("unchecked")
 	public static void restore( Bundle bundle ) {
+		if (bundle.getBoolean("scroll_handler_absent")) {
+			clearLabels();
+			return;
+		}
 		handler = new ItemStatusHandler<>( (Class<? extends Scroll>[])Generator.Category.SCROLL.classes, runes, bundle );
 	}
 	
@@ -203,19 +216,23 @@ public abstract class Scroll extends Item {
 	public abstract void doRead();
 
 	public void readAnimation() {
+		readAnimation(curUser);
+	}
+
+	public void readAnimation(Hero user) {
 		//if scroll is being created for its effect, depend on creating item to dispel
 		if (!anonymous) Invisibility.dispel();
-		curUser.spend( TIME_TO_READ );
+		user.spend( TIME_TO_READ );
 		if (!anonymous && Dungeon.level != null) {
-			Dungeon.level.onHeroConsumableUsed(curUser, this);
+			Dungeon.level.onHeroConsumableUsed(user, this);
 		}
-		curUser.busy();
-		((HeroSprite)curUser.sprite).read();
+		user.busy();
+		((HeroSprite)user.sprite).read();
 
 		if (!anonymous) {
 			Catalog.countUse(getClass());
 			if (Random.Float() < talentChance) {
-				Talent.onScrollUsed(curUser, curUser.pos, talentFactor, getClass());
+				Talent.onScrollUsed(user, user.pos, talentFactor, getClass());
 			}
 		}
 
@@ -262,7 +279,15 @@ public abstract class Scroll extends Item {
 
 	@Override
 	public String desc() {
-		return isKnown() ? super.desc() : Messages.get(this, "unknown_desc");
+		if (!isKnown()) return Messages.get(this, "unknown_desc");
+		String desc = super.desc();
+		if (Dungeon.hero != null && (Dungeon.hero.heroClass == HeroClass.DM400
+				|| Dungeon.hero.subClass.is(HeroSubClass.AT400) || Dungeon.hero.subClass.is(HeroSubClass.AU400))) {
+			String key = Dungeon.hero.subClass.is(HeroSubClass.AT400) ? "at400_desc"
+					: Dungeon.hero.subClass.is(HeroSubClass.AU400) ? "au400_desc" : "dm400_desc";
+			if (Messages.canget(getClass(), key)) desc += "\n\n" + Messages.get(this, key);
+		}
+		return desc;
 	}
 	
 	@Override
@@ -288,9 +313,20 @@ public abstract class Scroll extends Item {
 	}
 	
 	@Override
-	public int value() {
-		return 30 * quantity;
-	}
+    public int value() {
+        return value(Scroll.class, quantity, false);
+    }
+
+    /** Pure value using regular-type knowledge, including for exotic forms. */
+    public static int value(Class<?> type, int quantity, boolean known) {
+        if (type == com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis.class) return 0;
+        if (type == com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfUpTier.class && known) return 50 * quantity;
+        Class<?> regular = com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScroll.exoToReg.get(type);
+        if (regular != null) return (value(regular, 1, known) + 30) * quantity;
+        if (known && (type == ScrollOfRage.class || type == ScrollOfMagicMapping.class || type == ScrollOfRetribution.class || type == ScrollOfTerror.class || type == ScrollOfLullaby.class)) return 40 * quantity;
+        if (known && (type == ScrollOfUpgrade.class || type == ScrollOfTransmutation.class)) return 50 * quantity;
+        return 30 * quantity;
+    }
 
 	@Override
 	public int energyVal() {

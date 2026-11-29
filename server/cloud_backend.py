@@ -14,6 +14,8 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+INTERNAL_PLAYER_UUID = "tuibiandilaozhenhaowan2025"
+
 if __package__:
     from .cloud_write_gate import BoundedHTTPServer, connect_database, database_request, write_gate
 else:
@@ -37,6 +39,8 @@ def looks_like_ipv4(value: str) -> bool:
 def valid_uuid(value: str) -> bool:
     if not isinstance(value, str):
         return False
+    if value == INTERNAL_PLAYER_UUID:
+        return True
     try:
         uuid.UUID(value)
         return True
@@ -146,6 +150,26 @@ class TalentCloudStore:
                 (device_ip,),
             ).fetchone()
         return row is not None
+
+    def provision_internal_player(self):
+        """Explicit administrator provisioning; never replace an existing cloud save."""
+        with self._write_connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            existing = db.execute("SELECT 1 FROM player_cloud_data WHERE player_uuid=?",
+                                  (INTERNAL_PLAYER_UUID,)).fetchone()
+            if existing:
+                return False
+            timestamp = now_ms()
+            device = "internal:" + INTERNAL_PLAYER_UUID
+            payload = {"cloud_player_uuid": INTERNAL_PLAYER_UUID,
+                       "internal_test": {"catalog_mode": 1}}
+            db.execute("INSERT INTO player_cloud_data(device_ip,player_uuid,global_data,talent_stats,updated_at,created_at,restore_allowed) VALUES(?,?,?,?,?,?,1)",
+                       (device, INTERNAL_PLAYER_UUID, json.dumps(payload, ensure_ascii=False), "{}", timestamp, timestamp))
+            self._bind_device_key(db, device, INTERNAL_PLAYER_UUID)
+            db.execute("INSERT INTO device_blacklist(device_ip,reason,updated_at) VALUES(?,?,?)",
+                       (device, "内部测试", timestamp))
+            self._record_daily(db, new_players=1, blacklist_added=1)
+            return True
 
     def is_blacklisted_identity(self, player_uuid: str, device_key: str, legacy_device_ip: str):
         keys = {key for key in (device_key, legacy_device_ip) if key}

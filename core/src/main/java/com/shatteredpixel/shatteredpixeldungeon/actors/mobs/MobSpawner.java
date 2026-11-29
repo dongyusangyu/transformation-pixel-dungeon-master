@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Challenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.GreatImp;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
@@ -30,6 +31,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.RatSkull;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.GreatDemonSprite;
 import com.watabou.utils.Random;
+import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -45,7 +47,7 @@ public class MobSpawner extends Actor {
 
 		if (Dungeon.level.mobCount() < Dungeon.level.mobLimit()) {
 
-			if (Dungeon.level.spawnMob(12)){
+			if (Dungeon.hero.buff(Challenge.DuelParticipant.class) == null && Dungeon.level.spawnMob(12)){
 				spend(Dungeon.level.respawnCooldown());
 			} else {
 				//try again in 1 turn
@@ -64,16 +66,37 @@ public class MobSpawner extends Actor {
 		spend(Dungeon.level.respawnCooldown());
 	}
 
+	public static Mob createMob(Class<? extends Mob> type, java.util.Random source) {
+		if (source != null) {
+			if (type == Thief.class) return new Thief(source);
+			if (type == Bandit.class) return new Bandit(source);
+			if (type == DM200.class) return new DM200(source);
+			if (type == DM201.class) return new DM201(source);
+			if (type == Golem.class) return new Golem(source);
+			if (type == Elemental.FireElemental.class) return new Elemental.FireElemental(source);
+			if (type == Elemental.FrostElemental.class) return new Elemental.FrostElemental(source);
+			if (type == Elemental.ShockElemental.class) return new Elemental.ShockElemental(source);
+			if (type == Elemental.ChaosElemental.class) return new Elemental.ChaosElemental(source);
+		}
+		return Reflection.newInstance(type);
+	}
+
 	public static ArrayList<Class<? extends Mob>> getMobRotation(int depth ){
-		ArrayList<Class<? extends Mob>> mobs = standardMobRotation( depth );
-		addRareMobs(depth, mobs);
-		swapMobAlts(mobs);
-		Random.shuffle(mobs);
+		float altChance = Dungeon.hero != null && Dungeon.hero.randomMode ? 0.2f * RatSkull.exoticChanceMultiplier() : 1 / 50f * RatSkull.exoticChanceMultiplier();
+		return getMobRotation(depth, altChance, null);
+	}
+
+	/** Shared refill calculation; a null source retains the live generator stack. */
+	public static ArrayList<Class<? extends Mob>> getMobRotation(int depth, float altChance, java.util.Random common){
+		ArrayList<Class<? extends Mob>> mobs = standardMobRotation(depth, altChance, common);
+		addRareMobs(depth, mobs, common);
+		swapMobAlts(mobs, altChance, common);
+		Random.shuffle(mobs, common);
 		return mobs;
 	}
 
 	//returns a rotation of standard mobs, unshuffled.
-	private static ArrayList<Class<? extends Mob>> standardMobRotation( int depth ){
+	private static ArrayList<Class<? extends Mob>> standardMobRotation(int depth, float altChance, java.util.Random common){
 		switch(depth){
 
 			// Sewers
@@ -145,20 +168,20 @@ public class MobSpawner extends Actor {
 				return new ArrayList<>(Arrays.asList(
 						Bat.class, Bat.class, Bat.class,
 						Brute.class,
-						Shaman.random()));
+						Shaman.random(common)));
 			case 12:
 				//2x bat, 2x brute, 1x shaman, 1x spinner
 				return new ArrayList<>(Arrays.asList(
 						Bat.class, Bat.class,
 						Brute.class, Brute.class,
-						Shaman.random(),
+						Shaman.random(common),
 						Spinner.class));
 			case 13:
 				//1x bat, 2x brute, 2x shaman, 2x spinner, 1x DM-200
 				return new ArrayList<>(Arrays.asList(
 						Bat.class,
 						Brute.class, Brute.class,
-						Shaman.random(), Shaman.random(),
+						Shaman.random(common), Shaman.random(common),
 						Spinner.class, Spinner.class,
 						DM200.class));
 			case 14: case 15:
@@ -166,7 +189,7 @@ public class MobSpawner extends Actor {
 				return new ArrayList<>(Arrays.asList(
 						Bat.class,
 						Brute.class,
-						Shaman.random(), Shaman.random(),
+						Shaman.random(common), Shaman.random(common),
 						Spinner.class, Spinner.class,
 						DM200.class, DM200.class));
 
@@ -175,27 +198,27 @@ public class MobSpawner extends Actor {
 				//3x ghoul, 1x elemental, 1x warlock
 				return new ArrayList<>(Arrays.asList(
 						Ghoul.class, Ghoul.class, Ghoul.class,
-						Elemental.random(),
+						Elemental.random(altChance, common),
 						Warlock.class));
 			case 17:
 				//1x ghoul, 2x elemental, 1x warlock, 1x monk
 				return new ArrayList<>(Arrays.asList(
 						Ghoul.class,
-						Elemental.random(), Elemental.random(),
+						Elemental.random(altChance, common), Elemental.random(altChance, common),
 						Warlock.class,
 						Monk.class));
 			case 18:
 				//1x ghoul, 1x elemental, 2x warlock, 2x monk, 1x golem
 				return new ArrayList<>(Arrays.asList(
 						Ghoul.class,
-						Elemental.random(),
+						Elemental.random(altChance, common),
 						Warlock.class, Warlock.class,
 						Monk.class, Monk.class,
 						Golem.class));
 			case 19: case 20:
 				//1x elemental, 2x warlock, 2x monk, 3x golem
 				return new ArrayList<>(Arrays.asList(
-						Elemental.random(),
+						Elemental.random(altChance, common),
 						Warlock.class, Warlock.class,
 						Monk.class, Monk.class,
 						Golem.class, Golem.class, Golem.class));
@@ -229,6 +252,10 @@ public class MobSpawner extends Actor {
 
 	//has a chance to add a rarely spawned mobs to the rotation
 	public static void addRareMobs( int depth, ArrayList<Class<?extends Mob>> rotation ){
+		addRareMobs(depth, rotation, null);
+	}
+
+	public static void addRareMobs(int depth, ArrayList<Class<? extends Mob>> rotation, java.util.Random common){
 
 		switch (depth){
 
@@ -236,31 +263,30 @@ public class MobSpawner extends Actor {
 			default:
 				return;
 			case 4:
-				if (Random.Float() < 0.025f) rotation.add(Thief.class);
+				if (Random.Float(common) < 0.025f) rotation.add(Thief.class);
 				return;
 
 			// Prison
 			case 9:
-				if (Random.Float() < 0.025f) rotation.add(Bat.class);
+				if (Random.Float(common) < 0.025f) rotation.add(Bat.class);
 				return;
 
 			// Caves
 			case 14:
-				if (Random.Float() < 0.025f) rotation.add(Ghoul.class);
+				if (Random.Float(common) < 0.025f) rotation.add(Ghoul.class);
 				return;
 
 			// City
 			case 19:
-				if (Random.Float() < 0.025f) rotation.add(Succubus.class);
+				if (Random.Float(common) < 0.025f) rotation.add(Succubus.class);
 				return;
 		}
 	}
 
 	//switches out regular mobs for their alt versions when appropriate
-	private static void swapMobAlts(ArrayList<Class<?extends Mob>> rotation) {
-		float altChance = Dungeon.hero != null && Dungeon.hero.randomMode ? 0.2f * RatSkull.exoticChanceMultiplier() : 1 / 50f * RatSkull.exoticChanceMultiplier();
+	private static void swapMobAlts(ArrayList<Class<?extends Mob>> rotation, float altChance, java.util.Random common) {
 		for (int i = 0; i < rotation.size(); i++) {
-			if (Random.Float() < altChance) {
+			if (Random.Float(common) < altChance) {
 				Class<? extends Mob> cl = rotation.get(i);
 				Class<? extends Mob> alt = RARE_ALTS.get(cl);
 				if (alt != null) {

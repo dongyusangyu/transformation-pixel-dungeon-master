@@ -21,9 +21,12 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
@@ -44,10 +47,35 @@ import com.watabou.noosa.Game;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 public class WndQuickBag extends Window {
 
-	private static Item bag;
+	private final Bag bag;
+	private final Hero agentMinCliHero = Dungeon.hero;
+	private final Map<InventorySlot, Item> agentMinCliItems = new IdentityHashMap<>();
+	private final Map<InventorySlot, Integer> agentMinCliQuantities = new IdentityHashMap<>();
+
+	public boolean agentMinCliAvailable() {
+		return exists && parent != null && Dungeon.hero != null && Dungeon.hero == agentMinCliHero
+				&& (bag == null || Dungeon.hero.belongings.getBags().contains(bag));
+	}
+
+	public boolean agentMinCliItemAvailable(InventorySlot slot) {
+		Item item = agentMinCliItems.get(slot);
+		return agentMinCliAvailable() && item != null && slot.item() == item && slot.parent == this
+				&& agentMinCliQuantities.get(slot) == item.quantity()
+				&& slot.exists && slot.isActive() && slot.isVisible()
+				&& Dungeon.hero.belongings.contains(item) && (bag == null || bag.contains(item))
+				&& item.defaultAction() != null;
+	}
+
+	/** Same inspection path as a player's long press, without executing the default action. */
+	public void agentMinCliInspectItem(InventorySlot slot) {
+		if (!agentMinCliItemAvailable(slot)) throw new IllegalStateException("CONTROL_UNAVAILABLE");
+		Game.scene().addToFront(new WndUseItem(this, slot.item()));
+	}
 
 	public WndQuickBag(Bag bag){
 		super(0, 0, Chrome.get(Chrome.Type.TOAST_TR));
@@ -57,7 +85,7 @@ public class WndQuickBag extends Window {
 		}
 		WndBag.INSTANCE = this;
 
-		WndQuickBag.bag = bag;
+		this.bag = bag;
 
 		float width = 0, height = 0;
 		int maxWidth = PixelScene.landscape() ? 240 : 135;
@@ -99,19 +127,22 @@ public class WndQuickBag extends Window {
 			expectedHeight -= rows;
 		}
 
+		int itemIndex = 0;
 		for (Item i : items){
 			InventorySlot slot = new InventorySlot(i){
 				@Override
 				protected void onClick() {
+					if (!agentMinCliItemAvailable(this)) return;
 					if (Dungeon.hero == null || !Dungeon.hero.isAlive() || !Dungeon.hero.belongings.contains(item)){
 						Game.scene().addToFront(new WndUseItem(WndQuickBag.this, item));
 						return;
 					}
 
+					if (WarCommander.protects(Dungeon.hero)) return;
 					hide();
 					item.execute(Dungeon.hero);
 					if (item.usesTargeting && bag != null){
-						int idx = Dungeon.quickslot.getSlot(WndQuickBag.bag);
+						int idx = Dungeon.quickslot.getSlot(WndQuickBag.this.bag);
 						if (idx != -1){
 							QuickSlotButton.useTargeting(idx);
 							bag.quickUseItem = item;
@@ -121,8 +152,14 @@ public class WndQuickBag extends Window {
 
 				@Override
 				protected boolean onLongClick() {
-					Game.scene().addToFront(new WndUseItem(WndQuickBag.this, item));
+					if (!agentMinCliItemAvailable(this)) return false;
+					agentMinCliInspectItem(this);
 					return true;
+				}
+
+				@Override
+				public String agentMinControlText() {
+					return item.name();
 				}
 
 				@Override
@@ -130,6 +167,9 @@ public class WndQuickBag extends Window {
 					return null; //no tooltips here
  				}
 			};
+			slot.agentMinControlId("quickbag.item." + itemIndex++);
+			agentMinCliItems.put(slot, i);
+			agentMinCliQuantities.put(slot, i.quantity());
 			slot.showExtraInfo(false);
 			slot.setRect(left, top, btnWidth, btnHeight);
 			add(slot);

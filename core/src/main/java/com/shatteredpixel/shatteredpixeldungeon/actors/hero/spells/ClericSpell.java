@@ -51,6 +51,10 @@ public abstract class ClericSpell {
 		return true;
 	}
 
+	public boolean highlightFreeCast(Hero hero) {
+		return false;
+	}
+
 	public String name(){
 		return Messages.get(this, "name");
 	}
@@ -88,11 +92,19 @@ public abstract class ClericSpell {
 		return false;
 	}
 
+	protected boolean breaksInvisibility() {
+		return true;
+	}
+
 	public void onSpellCast(HolyTome tome, Hero hero){
+		onSpellCast(tome, hero, chargeUse(hero));
+	}
+
+	protected void onSpellCast(HolyTome tome, Hero hero, float chargesSpent){
 		if (isAttackSpell()) com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury.onCompletedCast(
 				hero, this instanceof TargetedClericSpell
 						? ((TargetedClericSpell) this).chaosTargetCell : hero.pos);
-		Invisibility.dispel();
+		if (breaksInvisibility()) Invisibility.dispel();
 		if (hero.hasTalent(Talent.SATIATED_SPELLS) && hero.buff(Talent.SatiatedSpellsTracker.class) != null){
 			int amount = 1 + 2*hero.pointsInTalent(Talent.SATIATED_SPELLS);
 			Buff.affect(hero, Barrier.class).setShield(amount);
@@ -102,22 +114,22 @@ public abstract class ClericSpell {
 			}
 			hero.buff(Talent.SatiatedSpellsTracker.class).detach();
 		}
-		tome.spendCharge(chargeUse(hero));
+		tome.spendCharge(chargesSpent);
 		if (tome.triggersArtifactTalents()){
 			Talent.onArtifactUsed(hero);
 		}
 		if (hero.subClass.is(HeroSubClass.PALADIN)){
 			if (this != HolyWeapon.INSTANCE && hero.buff(HolyWeapon.HolyWepBuff.class) != null){
-				Buff.affect(hero, HolyWeapon.HolyWepBuff.class, 10*chargeUse(hero));
+				Buff.affect(hero, HolyWeapon.HolyWepBuff.class, 10*chargesSpent);
 			}
 			if (this != HolyWard.INSTANCE && hero.buff(HolyWard.HolyArmBuff.class) != null){
-				Buff.affect(hero, HolyWard.HolyArmBuff.class, 10*chargeUse(hero));
+				Buff.affect(hero, HolyWard.HolyArmBuff.class, 10*chargesSpent);
 			}
 		}
 
 		if (hero.buff(AscendedForm.AscendBuff.class) != null){
 			hero.buff(AscendedForm.AscendBuff.class).spellCasts++;
-			hero.buff(AscendedForm.AscendBuff.class).incShield((int)(10*chargeUse(hero)));
+			hero.buff(AscendedForm.AscendBuff.class).incShield((int)(10*chargesSpent));
 		}
 	}
 
@@ -234,6 +246,16 @@ public abstract class ClericSpell {
 			if (cleric.hasTalent(Talent.WALL_OF_LIGHT)){
 				spells.add(WallOfLight.INSTANCE);
 			}
+			if (cleric.subClass.is(HeroSubClass.PRIEST)){
+				if (cleric.hasTalent(Talent.DIVINE_BODY)) spells.add(DivineBody.INSTANCE);
+				if (cleric.hasTalent(Talent.MADE_IN_HEAVEN)) spells.add(MadeInHeaven.INSTANCE);
+				if (cleric.hasTalent(Talent.EVERLASTING_RADIANCE)) spells.add(HolyCharge.EverlastingRadiance.INSTANCE);
+			}
+			if (cleric.subClass.is(HeroSubClass.PALADIN)){
+				if (cleric.hasTalent(Talent.KNIGHTS_LANCE)) spells.add(KnightsLance.INSTANCE);
+				if (cleric.hasTalent(Talent.SACRED_RUNES)) spells.add(SacredRunes.INSTANCE);
+				if (cleric.hasTalent(Talent.PURGE_EVIL)) spells.add(HolyCharge.PurgeEvil.INSTANCE);
+			}
 			if (cleric.hasTalent(Talent.PURIFYING_EVIL)){
 				spells.add(Purifying_Evil.INSTANCE);
 			}
@@ -315,6 +337,12 @@ public abstract class ClericSpell {
 		spells.add(HolyLance.INSTANCE);
 		spells.add(HallowedGround.INSTANCE);
 		spells.add(MnemonicPrayer.INSTANCE);
+		spells.add(DivineBody.INSTANCE);
+		spells.add(MadeInHeaven.INSTANCE);
+		spells.add(HolyCharge.EverlastingRadiance.INSTANCE);
+		spells.add(KnightsLance.INSTANCE);
+		spells.add(SacredRunes.INSTANCE);
+		spells.add(HolyCharge.PurgeEvil.INSTANCE);
 		spells.add(DivineIntervention.INSTANCE);
 		spells.add(Judgement.INSTANCE);
 		spells.add(Flash.INSTANCE);

@@ -177,7 +177,7 @@ public class HeavyCrabification extends Mob {
 	}
 
 	protected void performMolt() {
-		HP = Math.min(HT, HP + MOLT_HEALING);
+		heal(MOLT_HEALING, false);
 		if (sprite != null && sprite.visible) {
 			sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "molt"));
 		}

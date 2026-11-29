@@ -54,6 +54,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfDisintegration;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisintegrationTrap;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -142,7 +144,9 @@ public abstract class ChaosDisciples extends Mob{
             //spriteClass = YogSprite.class;
             spriteClass = EyeBossSprite.class;
             flying = true;
-
+            resistances.add(WandOfDisintegration.class);
+            resistances.add(Eye.DeathGaze.class);
+            resistances.add(DisintegrationTrap.class);
         }
         private float abilityCooldown=2;
         private static final int MIN_ABILITY_CD = 10;
@@ -255,7 +259,7 @@ public abstract class ChaosDisciples extends Mob{
                         && (Char.hasProp(enemy, Property.BOSS) || Char.hasProp(enemy, Property.MINIBOSS))){
                     dmg *= 0.5f;
                 }
-                enemy.damage( dmg, new Warlock.DarkBolt() , DamageTag.MAGICAL);
+                enemy.damage( dmg, new Warlock.DarkBolt(this) , DamageTag.MAGICAL);
 
             } else {
                 showRangedMiss(enemy);
@@ -312,7 +316,7 @@ public abstract class ChaosDisciples extends Mob{
                 Invisibility.dispel(this);
                 for (Char ch : affected) {
                     if (rangedHit(ch)) {
-                        ch.damage(Random.NormalIntRange(40, 50), new Eye.DeathGaze(), DamageTag.MAGICAL);
+                        ch.damage(Random.NormalIntRange(40, 50), new Eye.DeathGaze(this), DamageTag.MAGICAL);
                         if (Dungeon.level.heroFOV[pos]) {
                             ch.sprite.flash();
                             CellEmitter.center(pos).burst(PurpleParticle.BURST, Random.IntRange(1, 2));
@@ -537,6 +541,7 @@ public abstract class ChaosDisciples extends Mob{
 
         {
             spriteClass = SuccbossSprite.class;
+            immunities.add(Charm.class);
         }
 
 

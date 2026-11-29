@@ -1,8 +1,10 @@
 package com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.mobs;
 
+import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.EyeSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.RaidDroneSprites;
 import com.watabou.noosa.TextureFilm;
+import com.watabou.noosa.audio.Sample;
 
 /**
  * Releases the raid eye's cone through the ordinary zap timing without drawing
@@ -26,6 +28,7 @@ public class VeilbreakerEyeSprite extends EyeSprite {
 		if (anim == zap) {
 			idle();
 			if (ch instanceof VeilbreakerEye && ch.isAlive()) {
+				Sample.INSTANCE.play(Assets.Sounds.ZAP);
 				((VeilbreakerEye) ch).deathGaze();
 				ch.next();
 			}

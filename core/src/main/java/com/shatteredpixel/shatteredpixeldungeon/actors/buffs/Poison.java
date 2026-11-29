@@ -70,6 +70,11 @@ public class Poison extends Buff implements Hero.Doom, Buff.TotalDamage {
 		left = Math.max(duration, left);
 	}
 
+	@Override
+	public void shortenDuration(int turns) {
+		left = shortenedDuration(left, turns);
+	}
+
 	public void extend( float duration ) {
 		this.left += BronzeWatch.adjustDuration(target, duration);
 	}

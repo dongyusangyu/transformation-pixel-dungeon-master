@@ -32,6 +32,15 @@ public class FlavourBuff extends Buff {
 		return true;
 	}
 
+	@Override
+	public void shortenDuration(int turns) {
+		// With BUFF_PRIO, zero cooldown still leaves the effect for the hero's current turn.
+		float remaining = cooldown();
+		if (remaining > 0f && remaining < Float.MAX_VALUE) {
+			spendConstant(-Math.min(remaining, turns));
+		}
+	}
+
     public float getturns(){
         return cooldown()+1f;
     }

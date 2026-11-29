@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -480,6 +481,10 @@ public enum Rankings {
 	}
 
 	public void loadGameData(Record rec){
+		loadGameData(rec, true);
+	}
+
+	public double loadGameData(Record rec, boolean updateRecordScore){
 		Bundle data = rec.gameData;
 
 		Actor.clear();
@@ -491,7 +496,7 @@ public enum Rankings {
 		QuickSlotButton.reset();
 		Toolbar.swappedQuickslots = false;
 
-		if (data == null) return;
+		if (data == null) return rec.score;
 
 		Dungeon.skin = rec.skin;
 		Dungeon.newCycle = rec.newCycle;
@@ -518,7 +523,8 @@ public enum Rankings {
 		if (Dungeon.initialVersion <= ShatteredPixelDungeon.v1_2_3){
 			Statistics.gameWon = rec.win;
 		}
-		rec.score = calculateScore();
+		double score = calculateScore();
+		if (updateRecordScore) rec.score = score;
 
 		if (rec.gameData.contains(SEED)){
 			Dungeon.seed = rec.gameData.getLong(SEED);
@@ -531,6 +537,7 @@ public enum Rankings {
 			Dungeon.daily = Dungeon.dailyReplay = false;
 		}
 		Dungeon.gold = rec.gameData.contains(GOLD) ? rec.gameData.getInt(GOLD) : 0;
+		return score;
 	}
 	
 	private static final String RECORDS	= "records";
@@ -811,6 +818,9 @@ public enum Rankings {
 					return Messages.get(Talent.ENDLESS_MALICE, key);
 				}
 			}else {
+				if (cause == Hunger.class && heroClass == HeroClass.DM400 && hasMessage(cause, "rankings_dmdesc")) {
+					return Messages.get(cause, "rankings_dmdesc");
+				}
 				if (!hasMessage(cause, "rankings_desc")) {
 					return Messages.get(this, "something");
 				} else {

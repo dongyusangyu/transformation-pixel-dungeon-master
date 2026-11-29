@@ -67,6 +67,7 @@ public class ScrollEvent {
 		}
 
 		for (ScrollEvent k : scrollEvents){
+			InputActivity.notifyInput();
 			scrollSignal.dispatch(k);
 		}
 		scrollEvents.clear();

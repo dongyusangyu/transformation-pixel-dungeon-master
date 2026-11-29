@@ -28,7 +28,6 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
-import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze;
@@ -61,21 +60,22 @@ public class WandOfCorrosion extends Wand {
 	public void onZap(Ballistica bolt) {
 		int vol = 50 + 10 * buffedLvl();
 		int dmg=2 + buffedLvl();
-		if(hero.hasTalent(Talent.DISABLIITY_POSION)){
+		if(heroCaster() != null && heroCaster().hasTalent(Talent.DISABLIITY_POSION)){
 			vol= (int)(vol*1.3);
 			dmg+=2;
 		}
 
 
-		CorrosiveGas gas = Blob.seed(bolt.collisionPos, vol, CorrosiveGas.class);
-		CellEmitter.get(bolt.collisionPos).burst(Speck.factory(Speck.CORROSION), 10 );
-		gas.setStrength(dmg, getClass());
+		CorrosiveGas gas = CorrosiveGas.seedFromCast(bolt.collisionPos, vol, attributedZapCaster());
+		if (hasCastVisuals()) CellEmitter.get(bolt.collisionPos).burst(Speck.factory(Speck.CORROSION), 10 );
+		if (castInputs() == null) gas.setStrength(dmg, getClass());
+		else gas.setStrength(dmg, getClass(), caster());
 		GameScene.add(gas);
 		Sample.INSTANCE.play(Assets.Sounds.GAS);
 
 		for (int i : PathFinder.NEIGHBOURS9) {
 			Char ch = Actor.findChar(bolt.collisionPos + i);
-			if (ch != null) {
+			if (ch != null && !ch.rejectsAttackDelivery(caster())) {
 				wandProc(ch, chargesPerCast());
 
 				if (i == 0 && ch instanceof DwarfKing){
@@ -91,10 +91,11 @@ public class WandOfCorrosion extends Wand {
 
 	@Override
 	public void fx(Ballistica bolt, Callback callback) {
+		if (!hasCastVisuals()) { callback.call(); return; }
 		MagicMissile.boltFromChar(
-				curUser.sprite.parent,
+				caster().sprite.parent,
 				MagicMissile.CORROSION,
-				curUser.sprite,
+				caster().sprite,
 				bolt.collisionPos,
 				callback);
 		Sample.INSTANCE.play(Assets.Sounds.ZAP);

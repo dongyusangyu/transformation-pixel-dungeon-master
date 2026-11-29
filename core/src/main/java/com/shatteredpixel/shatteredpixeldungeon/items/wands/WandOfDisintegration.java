@@ -117,29 +117,32 @@ public class WandOfDisintegration extends DamageWand {
 				
 			}
 			
-			CellEmitter.center( c ).burst( PurpleParticle.BURST, Random.IntRange( 1, 2 ) );
+			if (hasCastVisuals()) CellEmitter.center( c ).burst( PurpleParticle.BURST, Random.IntRange( 1, 2 ) );
 		}
 		
 		if (terrainAffected) {
 			Dungeon.observe();
 		}
         int charsSize=chars.size()-1;
-        if(hero.hasTalent(Talent.ABYSSAL_GAZE)){
+        if(heroCaster() != null && heroCaster().hasTalent(Talent.ABYSSAL_GAZE)){
             terrainBonus*=2;
             charsSize*=2;
         }
 		
 		int lvl = level + charsSize + terrainBonus;
 		for (Char ch : chars) {
+			if (ch.rejectsAttackDelivery(caster())) continue;
 			wandProc(ch, chargesPerCast());
 			int dmg=damageRoll(lvl);
-			if(hero.pointsInTalent(Talent.ABYSSAL_GAZE)==2){
+			if(heroCaster() != null && heroCaster().pointsInTalent(Talent.ABYSSAL_GAZE)==2){
 				dmg*=1.2;
 			}
-            dmg = Talent.onWandDamage(this,ch,dmg);
-			ch.damage( dmg, this , DamageTag.MAGICAL);
-			ch.sprite.centerEmitter().burst( PurpleParticle.BURST, Random.IntRange( 1, 2 ) );
-			ch.sprite.flash();
+            if (!nonHeroCast()) dmg = Talent.onWandDamage(this,ch,dmg);
+			ch.damage(dmg, this, DamageTag.MAGICAL);
+			if (hasCastVisuals() && ch.sprite != null) {
+				ch.sprite.centerEmitter().burst( PurpleParticle.BURST, Random.IntRange( 1, 2 ) );
+				ch.sprite.flash();
+			}
 		}
 	}
 
@@ -161,7 +164,7 @@ public class WandOfDisintegration extends DamageWand {
 	public void fx(Ballistica beam, Callback callback) {
 		
 		int cell = beam.path.get(Math.min(beam.dist, distance()));
-		curUser.sprite.parent.add(new Beam.DeathRay(curUser.sprite.center(), DungeonTilemap.raisedTileCenterToWorld( cell )));
+		if (hasCastVisuals()) caster().sprite.parent.add(new Beam.DeathRay(caster().sprite.center(), DungeonTilemap.raisedTileCenterToWorld( cell )));
 		callback.call();
 	}
 

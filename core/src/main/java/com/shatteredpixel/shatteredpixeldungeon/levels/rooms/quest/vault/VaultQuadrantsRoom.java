@@ -9,10 +9,6 @@ import com.watabou.utils.Point;
 
 public class VaultQuadrantsRoom extends StandardRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 1, 0};
-	}
 
 	@Override
 	public void paint(Level level) {
@@ -32,15 +28,6 @@ public class VaultQuadrantsRoom extends StandardRoom {
 		}
 	}
 
-	@Override
-	public boolean canMerge(Level l, Room other, Point p, int mergeTerrain) {
-		return false;
-	}
 
-	@Override
-	public boolean canConnect(Point p) {
-		Point c = center();
-		return c.x != p.x && c.y != p.y && super.canConnect(p);
-	}
 
 }

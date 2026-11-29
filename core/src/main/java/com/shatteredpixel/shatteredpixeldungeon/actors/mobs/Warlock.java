@@ -71,17 +71,17 @@ public class Warlock extends Mob implements Callback, MagicalRangedAttack {
 	
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 12, 18 );
+		return templateDamageRoll(12, 18);
 	}
 	
 	@Override
 	public int attackSkill( Char target ) {
-		return 25;
+		return templateAccuracy(25);
 	}
 	
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 8);
+		return super.drRoll() + templateArmorRoll(0, 8);
 	}
 	
 	public boolean doRangedAttack(Char enemy) {
@@ -95,7 +95,10 @@ public class Warlock extends Mob implements Callback, MagicalRangedAttack {
 	}
 	
 	//used so resistances can differentiate between melee and magical attacks
-	public static class DarkBolt{}
+	public static class DarkBolt extends MagicalRangedAttack.SpellDamage {
+		public DarkBolt() { this(null); }
+		public DarkBolt(Char caster) { super(caster); }
+	}
 	
 	protected void zap() {
 		spend( TIME_TO_ZAP );
@@ -109,7 +112,7 @@ public class Warlock extends Mob implements Callback, MagicalRangedAttack {
 				Sample.INSTANCE.play( Assets.Sounds.DEGRADE );
 			}
 			
-			int dmg = Random.NormalIntRange( 12, 18 );
+			int dmg = templateDamageRoll(12, 18);
 			dmg = Math.round(dmg * AscensionChallenge.statModifier(this));
 
 			//logic for DK taking 1/2 damage from aggression stoned minions
@@ -118,7 +121,7 @@ public class Warlock extends Mob implements Callback, MagicalRangedAttack {
 					&& (Char.hasProp(enemy, Property.BOSS) || Char.hasProp(enemy, Property.MINIBOSS))){
 				dmg *= 0.5f;
 			}
-			enemy.damage( dmg, new DarkBolt() , DamageTag.MAGICAL);
+			enemy.damage( dmg, new DarkBolt(this) , DamageTag.MAGICAL);
 			
 			if (enemy == hero && !enemy.isAlive()) {
 				Badges.validateDeathFromEnemyMagic();

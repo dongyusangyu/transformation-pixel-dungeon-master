@@ -131,6 +131,28 @@ public class WndSkins extends Window {
         add(SkinText);
         layout();
     }
+    public ScrollPane agentMinCliScrollPane() { return pane; }
+
+    public boolean agentMinCliOwns(HeroClass owner) {
+        if (!exists || parent == null || !isVisible() || !isActive() || heroClass != owner
+                || parent != ShatteredPixelDungeon.scene()) return false;
+        for (int i = parent.members.size() - 1; i >= 0; i--) {
+            com.watabou.noosa.Gizmo child = parent.members.get(i);
+            if (child instanceof Window && child.exists && child.isVisible()) return child == this;
+        }
+        return false;
+    }
+
+    public boolean agentMinCliOptionCurrent(com.shatteredpixel.shatteredpixeldungeon.ui.Button button) {
+        return agentMinCliOwns(GamesInProgress.selectedClass) && SkinBtns.contains(button)
+                && button.parent == pane.content() && button.exists && button.isVisible()
+                && button.isActive() && isSkinUnlocked(heroClass, ((SkinBtn) button).sk);
+    }
+
+    public String agentMinCliSelectedControlId() {
+        return "hero.skin." + heroClass.name().toLowerCase(Locale.ROOT) + "." + GamesInProgress.skin;
+    }
+
     private void updateText() {
         if(GamesInProgress.skin==0){
             SkinText.text(Messages.get(this, "cur0"));
@@ -171,8 +193,11 @@ public class WndSkins extends Window {
             super(Chrome.Type.GREY_BUTTON_TR, "");
             this.heroClass = heroClass;
             this.sk = sk;
+            agentMinControlId("hero.skin." + heroClass.name().toLowerCase(Locale.ROOT) + "." + sk);
             icon(new Image(heroClass.spritesheet(sk), 0, 90, 12, 15));
         }
+        @Override
+        public String agentMinControlText() { return skinName(heroClass, sk); }
         @Override
         protected void onClick() {
 
@@ -232,27 +257,43 @@ public class WndSkins extends Window {
         if (heroClass == null || skin < 0 || skin >= heroClass.getSkinNums()) {
             return false;
         }
-        if(heroClass==HeroClass.SLIMEGIRL && skin==4 && !Badges.isUnlocked(Badges.Badge.HEROBOSS_COUNTER_1)){
-            return false;
-        }else if(heroClass==HeroClass.NINJA && skin==2 && !Badges.isUnlocked(Badges.Badge.HEROBOSS_COUNTER_2)){
-            return false;
-        }else if(heroClass==HeroClass.DM400 && skin==2 && !Badges.isUnlocked(Badges.Badge.HEROBOSS_COUNTER_3)){
-            return false;
-        }else if(heroClass==HeroClass.FREEMAN && skin==2 && !Badges.isUnlocked(Badges.Badge.BETTER_TALENT)){
-            return false;
+        Badges.Badge required = skinRequiredBadge(heroClass, skin);
+        return required == null || Badges.isUnlocked(required);
+    }
+
+    private static Badges.Badge skinRequiredBadge(HeroClass heroClass, int skin) {
+        if (heroClass == HeroClass.SLIMEGIRL && skin == 4) return Badges.Badge.HEROBOSS_COUNTER_1;
+        if (heroClass == HeroClass.NINJA && skin == 2) return Badges.Badge.HEROBOSS_COUNTER_2;
+        if (heroClass == HeroClass.DM400 && skin == 2) return Badges.Badge.HEROBOSS_COUNTER_3;
+        if (heroClass == HeroClass.FREEMAN && skin == 2) return Badges.Badge.BETTER_TALENT;
+        return null;
+    }
+
+    public static String skinLockedReason(HeroClass heroClass, int skin) {
+        if (isSkinUnlocked(heroClass, skin)) return "";
+        Badges.Badge required = skinRequiredBadge(heroClass, skin);
+        return required == null ? "INVALID_SKIN" : required.name() + "_REQUIRED";
+    }
+
+    public static String skinUnlockMessage(HeroClass heroClass, int skin) {
+        if (isSkinUnlocked(heroClass, skin)) return "";
+        Badges.Badge required = skinRequiredBadge(heroClass, skin);
+        if (required == null) return "";
+        String key;
+        switch (required) {
+            case HEROBOSS_COUNTER_1: key = "unlock1"; break;
+            case HEROBOSS_COUNTER_2: key = "unlock2"; break;
+            case HEROBOSS_COUNTER_3: key = "unlock3"; break;
+            case BETTER_TALENT: key = "unlock4"; break;
+            default: throw new IllegalStateException("Missing skin unlock message: " + required);
         }
-        return true;
+        return Messages.get(WndSkins.class, key);
     }
 
     private static void showUnlockMessage(HeroClass heroClass, int skin) {
-        if(heroClass==HeroClass.SLIMEGIRL && skin==4){
-                ShatteredPixelDungeon.scene().addToFront( new WndMessage(Messages.get(WndSkins.class, "unlock1")));
-        }else if(heroClass==HeroClass.NINJA && skin==2){
-                ShatteredPixelDungeon.scene().addToFront( new WndMessage(Messages.get(WndSkins.class, "unlock2")));
-        }else if(heroClass==HeroClass.DM400 && skin==2){
-                ShatteredPixelDungeon.scene().addToFront( new WndMessage(Messages.get(WndSkins.class, "unlock3")));
-        }else if(heroClass==HeroClass.FREEMAN && skin==2){
-                ShatteredPixelDungeon.scene().addToFront( new WndMessage(Messages.get(WndSkins.class, "unlock4")));
+        String message = skinUnlockMessage(heroClass, skin);
+        if (!message.isEmpty()) {
+            ShatteredPixelDungeon.scene().addToFront(new WndMessage(message));
         }
     }
 }

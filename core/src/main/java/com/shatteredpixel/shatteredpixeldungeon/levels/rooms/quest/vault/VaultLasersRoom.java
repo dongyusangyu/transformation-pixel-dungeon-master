@@ -10,10 +10,6 @@ import com.watabou.utils.Random;
 
 public class VaultLasersRoom extends StandardRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 1, 0};
-	}
 
 	@Override
 	public void paint(Level level) {

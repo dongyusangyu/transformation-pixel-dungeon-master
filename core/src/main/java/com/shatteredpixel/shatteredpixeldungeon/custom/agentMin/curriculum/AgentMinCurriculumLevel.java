@@ -421,7 +421,7 @@ public class AgentMinCurriculumLevel extends Level {
 	}
 
 	@Override
-	public Mob createMob() {
+	protected Mob createMob(boolean rollForChampion) {
 		TrainingRat rat = new TrainingRat();
 		rat.state = rat.WANDERING;
 		return rat;

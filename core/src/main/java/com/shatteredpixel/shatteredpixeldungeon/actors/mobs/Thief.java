@@ -52,7 +52,6 @@ public class Thief extends Mob {
 		EXP = 5;
 		maxLvl = 11;
 
-		loot = Random.oneOf(Generator.Category.RING, Generator.Category.ARTIFACT);
 		lootChance = 0.03f; //initially, see lootChance()
 
 		WANDERING = new Wandering();
@@ -103,9 +102,21 @@ public class Thief extends Mob {
 		return Thief.class;
 	}
 
+	public Thief() {
+		this(null);
+	}
+
+	public Thief(java.util.Random source) {
+		loot = rollLootCategory(source);
+	}
+
+	public static Generator.Category rollLootCategory(java.util.Random source) {
+		return Random.Int(2, source) == 0 ? Generator.Category.RING : Generator.Category.ARTIFACT;
+	}
+
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 1, 10 );
+		return templateDamageRoll(1, 10);
 	}
 
 	@Override
@@ -131,7 +142,8 @@ public class Thief extends Mob {
 		dropCarriedItem();
 	}
 
-	private void dropCarriedItem() {
+	@Override
+	protected void dropCarriedItem() {
 		if (item == null) return;
 
 		Item carried = item;
@@ -152,12 +164,12 @@ public class Thief extends Mob {
 
 	@Override
 	public int attackSkill( Char target ) {
-		return 12;
+		return templateAccuracy(12);
 	}
 
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 3);
+		return super.drRoll() + templateArmorRoll(0, 3);
 	}
 
 	@Override
@@ -174,7 +186,7 @@ public class Thief extends Mob {
 
 	@Override
 	public int defenseProc(Char enemy, int damage, DamageTag... damageTags) {
-		if (state == FLEEING) {
+		if (state == FLEEING && !isWarBattleMinion()) {
 			Dungeon.level.drop( new Gold(), pos ).sprite.drop();
 		}
 

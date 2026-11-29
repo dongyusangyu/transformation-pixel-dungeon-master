@@ -142,6 +142,11 @@ public class ScrollOfChallenge extends ExoticScroll {
 			left = (int) DURATION;
 
 		}
+		@Override
+		public void shortenDuration(int turns) {
+			left = (int) shortenedDuration(left, turns);
+		}
+
 		public void extend( float duration ) {
 			left += duration;
 		}

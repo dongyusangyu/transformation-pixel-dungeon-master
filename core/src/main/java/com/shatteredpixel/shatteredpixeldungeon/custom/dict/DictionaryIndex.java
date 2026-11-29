@@ -3,6 +3,11 @@ package com.shatteredpixel.shatteredpixeldungeon.custom.dict;
 import com.badlogic.gdx.Gdx;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.custom.messages.M;
+import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.watabou.utils.Bundle;
 
 import java.util.ArrayList;
@@ -40,7 +45,19 @@ public class DictionaryIndex {
             DictionaryJournal.DOCUMENTS
     };
 
-    public final ArrayList<Entry> entries = new ArrayList<>();
+    private static Languages cachedLanguage;
+    private static DictionaryIndex localized;
+    private final ArrayList<Entry> entries = new ArrayList<>();
+
+    /** Call on the game thread after localization is initialized. The returned index is read-only. */
+    public static DictionaryIndex localized() {
+        Languages language = Messages.lang();
+        if (localized == null || cachedLanguage != language) {
+            localized = new DictionaryIndex();
+            cachedLanguage = language;
+        }
+        return localized;
+    }
 
     public DictionaryIndex() {
         for (DictionaryJournal category : legacyCategoryOrder()) {
@@ -53,6 +70,35 @@ public class DictionaryIndex {
                 entries.add(new Entry(key, title, body, category, images.get(i), sectionOf(key, category)));
             }
         }
+    }
+
+    /** CLI reference only. Include general mechanics, not unlockable stories or run knowledge. */
+    public static DictionaryIndex withBasicTutorials() {
+        DictionaryIndex index = new DictionaryIndex();
+        Document guide = Document.ADVENTURERS_GUIDE;
+        for (String page : Arrays.asList(Document.GUIDE_EXAMINING, Document.GUIDE_SURPRISE_ATKS,
+                Document.GUIDE_IDING, Document.GUIDE_FOOD, Document.GUIDE_SEARCHING, Document.GUIDE_ALCHEMY,
+                "Strength", "Upgrades", "Levelling", "Positioning", "Magic")) {
+            String key = "guide_" + normalize(page);
+            String title = guide.pageTitle(page);
+            String body = guide.pageBody(page);
+            if (!Messages.NO_TEXT_FOUND.equals(title) && !Messages.NO_TEXT_FOUND.equals(body)) {
+                DictionaryJournal category = DictionaryJournal.DOCUMENTS;
+                index.entries.add(new Entry(key, title, body, category, ItemSpriteSheet.GUIDE_PAGE,
+                        sectionOf(key, category)));
+            }
+        }
+        for (Class<?> type : Generator.Category.STONE.classes) {
+            String key = "runestone_" + normalize(type.getSimpleName());
+            String title = Messages.get(type, "name");
+            String body = Messages.get(type, "desc");
+            if (!Messages.NO_TEXT_FOUND.equals(title) && !Messages.NO_TEXT_FOUND.equals(body)) {
+                DictionaryJournal category = DictionaryJournal.ALCHEMY;
+                index.entries.add(new Entry(key, title, body, category, ItemSpriteSheet.STONE_HOLDER,
+                        sectionOf(key, category)));
+            }
+        }
+        return index;
     }
 
     public static DictionaryJournal[] legacyCategoryOrder() {
@@ -228,7 +274,8 @@ public class DictionaryIndex {
             }
             if (normalizedKey.startsWith("tower_")
                     && (normalizedKey.contains("pestilence") || normalizedKey.contains("death_knight")
-                    || normalizedKey.contains("gentleman") || normalizedKey.contains("hunger"))) {
+                    || normalizedKey.contains("gentleman") || normalizedKey.contains("hunger")
+                    || normalizedKey.equals("tower_war_knight") || normalizedKey.equals("tower_war_eye"))) {
                 result.add("boss");
             }
         }

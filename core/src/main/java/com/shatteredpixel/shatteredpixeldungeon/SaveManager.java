@@ -161,7 +161,7 @@ public class SaveManager {
      * @param bundle 游戏数据Bundle
      * @throws IOException 保存失败
      */
-    public static synchronized void saveGame(int slot, Bundle bundle) throws IOException {
+    public static synchronized SaveCommit saveGame(int slot, Bundle bundle) throws IOException {
         validateSlot(slot);
 		checkpointEpochs.incrementAndGet(slot);
 
@@ -220,10 +220,31 @@ public class SaveManager {
             SaveInfo info = new SaveInfo(slot);
             info.extractFromBundle(bundle);
             saveInfoCache.put(slot, info);
+            SaveCommit commit = new SaveCommit(slot, revision, info.lastPlayed);
+            committedRevisions[slot] = commit;
+            return commit;
 
         } catch (IOException e) {
             throw e;
         }
+    }
+
+    public static final class SaveCommit {
+        public final int slot;
+        public final long revision;
+        public final long lastPlayed;
+
+        private SaveCommit(int slot, long revision, long lastPlayed) {
+            this.slot = slot;
+            this.revision = revision;
+            this.lastPlayed = lastPlayed;
+        }
+    }
+
+    private static final SaveCommit[] committedRevisions = new SaveCommit[MAX_SLOTS + 1];
+
+    public static synchronized boolean isCurrentCommit(SaveCommit commit) {
+        return commit != null && committedRevisions[commit.slot] == commit;
     }
 
 	public static synchronized void saveCheckpoint(int slot, Bundle bundle) throws IOException {
@@ -609,24 +630,28 @@ public class SaveManager {
      */
     public static synchronized boolean deleteGame(int slot) {
         validateSlot(slot);
+        committedRevisions[slot] = null;
 		checkpointEpochs.incrementAndGet(slot);
 
         String filename = String.format(SAVE_FILE_PATTERN, slot);
 
-		boolean success = saveExists(slot);
-		deleteFileAndArtifacts(filename);
-		deleteCheckpointFiles(slot);
-		FileUtils.deleteDir(levelDirectory(slot));
-		FileUtils.deleteDir(eventDirectory(slot));
-		removeCachedSlot(slot);
-
-        if (success) {
-            saveInfoCache.remove(slot);
-        } else {
-            log("DELETE", filename, false);
-        }
-
-        return success;
+		boolean existed = saveExists(slot);
+		String checkpoint = String.format(CHECKPOINT_FILE_PATTERN, slot);
+		try {
+			// Hide both descriptors before touching shards. Keep the descriptors and
+			// source-victory metadata available to a retry if any shard is still held.
+			if (!FileUtils.markBundleForDeletion(filename) || !FileUtils.markBundleForDeletion(checkpoint)) return false;
+			FileUtils.deleteDir(levelDirectory(slot));
+			FileUtils.deleteDir(eventDirectory(slot));
+			if (FileUtils.dirExists(levelDirectory(slot)) || FileUtils.dirExists(eventDirectory(slot))) return false;
+			deleteCheckpointFiles(slot);
+			if (FileUtils.getFileHandle(checkpoint + ".del").exists()) return false;
+			deleteFileAndArtifacts(filename);
+			return existed && !FileUtils.getFileHandle(filename + ".del").exists();
+		} finally {
+			removeCachedSlot(slot);
+			saveInfoCache.remove(slot);
+		}
     }
 
 	private static void deleteCheckpointFiles(int slot) {
@@ -783,6 +808,10 @@ public class SaveManager {
         }
         if (bundle.contains(CLOUD_PLAYER_UUID_KEY)) {
             SPDSettings.cloudPlayerUUID(bundle.getString(CLOUD_PLAYER_UUID_KEY));
+            if (SPDSettings.isInternalTester() && bundle.contains("internal_test")) {
+                Bundle internal = bundle.getBundle("internal_test");
+                if (internal.contains("catalog_mode")) SPDSettings.internalCatalogMode(internal.getInt("catalog_mode"));
+            }
         }
         if (bundle.contains(BADGES_KEY)) {
             FileUtils.bundleToFile(Badges.BADGES_FILE, bundle.getBundle(BADGES_KEY));

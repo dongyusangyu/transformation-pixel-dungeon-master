@@ -6,10 +6,13 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StatusPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentButton;
@@ -18,6 +21,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Sample;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -34,6 +38,9 @@ public class WndNegative extends Window {
 
     private final int stage;
     private final int talentTier;
+    private final Hero owner = hero;
+    private final Level floor = Dungeon.level;
+    private final List<Button> cliOptions = new ArrayList<>();
     private boolean selectionComplete;
 
     public static void showIfNeeded() {
@@ -109,6 +116,7 @@ public class WndNegative extends Window {
         top = text.bottom() + GAP;
 
         TalentsPane.TalentTierPane optionsPane = new TalentsPane.TalentTierPane(replaceOptions, talentTier, TalentButton.Mode.NEGATIVE);
+        optionsPane.agentMinCliTalentOptions("selection.negative", cliOptions);
 
         add(optionsPane);
         optionsPane.title.text(" ");
@@ -117,6 +125,21 @@ public class WndNegative extends Window {
         resize((int) optionsPane.width(), (int) optionsPane.bottom());
 
         resize(WIDTH, (int) optionsPane.bottom());
+    }
+
+    public boolean agentMinCliCurrent() {
+        return INSTANCE == this && parent != null && exists && !selectionComplete && owner != null
+                && hero == owner && owner.isAlive() && Dungeon.level == floor
+                && stage >= 0 && stage < DEPTHS.length && Dungeon.depth == DEPTHS[stage]
+                && Dungeon.isChallenged(Challenges.NEGATIVE) && !Statistics.negativetalents[stage];
+    }
+
+    public Button[] agentMinCliOptionButtons() {
+        return cliOptions.toArray(new Button[0]);
+    }
+
+    public boolean agentMinCliOptionEnabled(Button button) {
+        return agentMinCliCurrent() && cliOptions.contains(button);
     }
 
     public void select(Talent talent) {

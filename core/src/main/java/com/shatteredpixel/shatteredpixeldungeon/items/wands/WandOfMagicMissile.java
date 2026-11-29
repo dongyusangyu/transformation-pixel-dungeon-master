@@ -59,17 +59,18 @@ public class WandOfMagicMissile extends DamageWand {
 				
 		Char ch = Actor.findChar( bolt.collisionPos );
 		if (ch != null) {
+			if (ch.rejectsAttackDelivery(caster())) return;
 
 			wandProc(ch, chargesPerCast());
 			ch.damage(damageRoll(ch), this, DamageTag.MAGICAL);
 			Sample.INSTANCE.play( Assets.Sounds.HIT_MAGIC, 1, Random.Float(0.87f, 1.15f) );
 
-			ch.sprite.burst(0xFFFFFFFF, buffedLvl() / 2 + 2);
+			if (ch.sprite != null) ch.sprite.burst(0xFFFFFFFF, buffedLvl() / 2 + 2);
 
 			//apply the magic charge buff if we have another wand in inventory of a lower level, or already have the buff
-			for (Wand.Charger wandCharger : curUser.buffs(Wand.Charger.class)){
-				if (wandCharger.wand().buffedLvl() < buffedLvl() || curUser.buff(MagicCharge.class) != null){
-					Buff.prolong(curUser, MagicCharge.class, MagicCharge.DURATION).setup(this);
+			for (Wand.Charger wandCharger : caster().buffs(Wand.Charger.class)){
+				if (wandCharger.wand().buffedLvl() < buffedLvl() || caster().buff(MagicCharge.class) != null){
+					Buff.prolong(caster(), MagicCharge.class, MagicCharge.DURATION).setup(this);
 					break;
 				}
 			}

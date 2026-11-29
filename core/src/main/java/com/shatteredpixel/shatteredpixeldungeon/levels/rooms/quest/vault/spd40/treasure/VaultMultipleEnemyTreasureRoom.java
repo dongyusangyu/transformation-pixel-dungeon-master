@@ -112,10 +112,5 @@ public class VaultMultipleEnemyTreasureRoom extends VaultTreasureRoom {
 
 	}
 
-	@Override
-	public boolean canConnect(Point p) {
-		Point c = center();
-		return (Math.abs(c.x - p.x) <= 3 || Math.abs(c.y - p.y) <= 3) && super.canConnect(p);
-	}
 
 }

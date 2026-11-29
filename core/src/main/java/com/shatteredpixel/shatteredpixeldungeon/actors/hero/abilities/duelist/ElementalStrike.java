@@ -423,7 +423,7 @@ public class ElementalStrike extends ArmorAbility {
 		//*** no enchantment ***
 		if (ench == null) {
 			for (Char ch : affected){
-				ch.damage(Math.round(powerMulti* Hero.heroDamageIntRange(6, 12)), ElementalStrike.this, DamageTag.MAGICAL);
+				ch.damageFromHeroCast(hero, Math.round(powerMulti* Hero.heroDamageIntRange(6, 12)), ElementalStrike.this, DamageTag.MAGICAL);
 			}
 
 		//*** Crystal ***
@@ -435,7 +435,7 @@ public class ElementalStrike extends ArmorAbility {
 			if (storedKineticDamage > 0) {
 				for (Char ch : affected) {
 					if (ch != primaryTarget) {
-						ch.damage(Math.round(storedKineticDamage * 0.4f * powerMulti), ench, DamageTag.PHYSICAL);
+						ch.damageFromHeroCast(hero, Math.round(storedKineticDamage * 0.4f * powerMulti), ench, DamageTag.PHYSICAL);
 					}
 				}
 				storedKineticDamage = 0;
@@ -491,7 +491,7 @@ public class ElementalStrike extends ArmorAbility {
 		} else if (ench instanceof Projecting){
 			for (Char ch : affected){
 				if (ch != primaryTarget) {
-					ch.damage(Math.round(hero.damageRoll() * 0.3f * powerMulti), ench, DamageTag.PHYSICAL);
+					ch.damageFromHeroCast(hero, Math.round(hero.damageRoll() * 0.3f * powerMulti), ench, DamageTag.PHYSICAL);
 				}
 			}
 
@@ -601,7 +601,7 @@ public class ElementalStrike extends ArmorAbility {
 					float hpMissing = 1f - (ch.HP / (float)ch.HT);
 					float chance = 0.06f + 0.24f*hpMissing; //6-30%
 					if (Random.Float() < chance*powerMulti){
-						ch.damage( ch.HP, Grim.class , DamageTag.MAGICAL);
+						ch.damageFromHeroCast(hero, ch.HP, Grim.class, DamageTag.MAGICAL);
 						ch.sprite.emitter().burst( ShadowParticle.UP, 5 );
 					}
 				}
@@ -666,7 +666,7 @@ public class ElementalStrike extends ArmorAbility {
 		} else if (ench instanceof Polarized){
 			for (Char ch : affected){
 				if (Random.Float() < 0.5f*powerMulti){
-					ch.damage(Hero.heroDamageIntRange(24, 36), ElementalStrike.this, DamageTag.MAGICAL);
+					ch.damageFromHeroCast(hero, Hero.heroDamageIntRange(24, 36), ElementalStrike.this, DamageTag.MAGICAL);
 				}
 			}
 
@@ -688,7 +688,7 @@ public class ElementalStrike extends ArmorAbility {
 			//*** Sweeping ***
 		else if (ench instanceof Sweeping) {
 			for (Char ch : affected) {
-				ch.damage(Math.round(powerMulti * Hero.heroDamageIntRange(6, 12)), ench, DamageTag.PHYSICAL);
+				ch.damageFromHeroCast(hero, Math.round(powerMulti * Hero.heroDamageIntRange(6, 12)), ench, DamageTag.PHYSICAL);
 			}
 		}else if (ench instanceof CorrosionEnchanted){
             for (Char ch : affected){

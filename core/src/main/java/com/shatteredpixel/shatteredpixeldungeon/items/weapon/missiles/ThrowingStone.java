@@ -39,9 +39,9 @@ public class ThrowingStone extends MissileWeapon {
 	}
 	
 	@Override
-	public int value() {
-		return enchantmentValueBonus(Math.round(valueWithoutEnchantmentBonus()/2d)); //half normal value
-	}
+    public int value() {
+        return halfValue(valueWithoutEnchantmentBonus(), hasCrystalEnchantment() ? 9 : hasGoodEnchant() ? 3 : 2);
+    }
 	@Override
 	public float pickupDelay() {
 		return 0; //picked up instantly

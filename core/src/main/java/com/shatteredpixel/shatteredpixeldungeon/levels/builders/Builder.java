@@ -30,8 +30,36 @@ import com.watabou.utils.Rect;
 
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 public abstract class Builder {
+
+	protected java.util.Random generator;
+	protected int depth;
+
+	/** Accepts either live rooms or geometry-only rooms with prepared capacity constraints. */
+	public final ArrayList<Room> build(ArrayList<Room> rooms, int depth, java.util.Random generator) {
+		java.util.Objects.requireNonNull(rooms, "rooms");
+		java.util.Objects.requireNonNull(generator, "generator");
+		java.util.Random previousGenerator = this.generator;
+		int previousDepth = this.depth;
+		this.generator = generator;
+		this.depth = depth;
+		Map<Room, java.util.Random> previousRooms = new IdentityHashMap<>();
+		try {
+			for (Room room : rooms) {
+				if (!previousRooms.containsKey(room)) previousRooms.put(room, room.swapLayoutRandom(generator));
+			}
+			return build(rooms);
+		} finally {
+			for (Map.Entry<Room, java.util.Random> previous : previousRooms.entrySet()) {
+				previous.getKey().swapLayoutRandom(previous.getValue());
+			}
+			this.generator = previousGenerator;
+			this.depth = previousDepth;
+		}
+	}
 	
 	//If builders require additional parameters, they should
 	// request them in their constructor or other methods
@@ -51,6 +79,11 @@ public abstract class Builder {
 
 	//returns a rectangle representing the maximum amount of free space from a specific start point
 	protected static Rect findFreeSpace(Point start, ArrayList<Room> collision, int maxSize){
+		return findFreeSpace(start, collision, maxSize, null);
+	}
+
+	protected static Rect findFreeSpace(Point start, ArrayList<Room> collision, int maxSize,
+	                                    java.util.Random generator) {
 		Rect space = new Rect(start.x-maxSize, start.y-maxSize, start.x+maxSize, start.y+maxSize);
 
 		//shallow copy
@@ -122,7 +155,7 @@ public abstract class Builder {
 				}
 				
 				//reduce by as little as possible to resolve the collision
-				if (wDiff < hDiff || wDiff == hDiff && Random.Int(2) == 0){
+				if (wDiff < hDiff || wDiff == hDiff && Random.Int(2, generator) == 0){
 					if (closestRoom.left >= start.x && closestRoom.left < space.right) space.right = closestRoom.left;
 					if (closestRoom.right <= start.x && closestRoom.right > space.left) space.left = closestRoom.right;
 				} else {
@@ -162,6 +195,11 @@ public abstract class Builder {
 	//Note that getting an exactly correct angle is harder the closer that angle is to diagonal.
 	//Returns the exact angle between the centerpoints of the two rooms, or -1 if placement fails.
 	protected static float placeRoom( ArrayList<Room> collision, Room prev, Room next, float angle){
+		return placeRoom(collision, prev, next, angle, null);
+	}
+
+	protected static float placeRoom(ArrayList<Room> collision, Room prev, Room next, float angle,
+	                                 java.util.Random generator) {
 
 		//wrap angle around to always be [0-360)
 		angle %= 360f;
@@ -204,8 +242,8 @@ public abstract class Builder {
 		}
 
 		//space checking
-		Rect space = findFreeSpace(start, collision, Math.max(next.maxWidth(), next.maxHeight()));
-		if (!next.setSizeWithLimit(space.width()+1, space.height()+1)){
+		Rect space = findFreeSpace(start, collision, Math.max(next.maxWidth(), next.maxHeight()), generator);
+		if (!next.setSizeWithLimit(space.width()+1, space.height()+1, generator)){
 			return -1;
 		}
 

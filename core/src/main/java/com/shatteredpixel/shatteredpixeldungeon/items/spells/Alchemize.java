@@ -26,6 +26,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
@@ -33,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -40,6 +42,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
@@ -51,6 +54,8 @@ import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Random;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.concurrent.Callable;
 
 public class Alchemize extends Spell {
 	
@@ -60,15 +65,21 @@ public class Alchemize extends Spell {
 		talentChance = 1/(float)Recipe.OUT_QUANTITY;
 	}
 
-	private static WndBag parentWnd;
+	private int castRevision;
 	
 	@Override
 	protected void onCast(Hero hero) {
-		parentWnd = GameScene.selectItem( itemSelector );
+		if (hero == Dungeon.hero && hero.isAlive() && hero.belongings.contains(this)) {
+			new CastChoice(hero, Dungeon.level, ++castRevision).openPicker();
+		}
 	}
 	
 	@Override
-	public int value() {
+    public int value() {
+        return value(quantity);
+    }
+
+    public static int value(int quantity) {
 		//lower value, as it's very cheap to make (and also sold at shops)
 		return (int)(20 * (quantity/(float)Recipe.OUT_QUANTITY));
 	}
@@ -123,174 +134,203 @@ public class Alchemize extends Spell {
 		}
 	}
 
-	private static WndBag.ItemSelector itemSelector = new WndBag.ItemSelector() {
-		@Override
-		public String textPrompt() {
+	private final class CastChoice extends WndBag.ItemSelector {
+		private final Hero owner;
+		private final Level floor;
+		private final int revision;
+		private boolean modalPicker, closed;
+		private Quote quote;
+
+		private CastChoice(Hero owner, Level floor, int revision) {
+			this.owner = owner;
+			this.floor = floor;
+			this.revision = revision;
+		}
+
+		private boolean current() {
+			return !closed && revision == castRevision && Dungeon.hero == owner && Dungeon.level == floor
+					&& owner.isAlive() && owner.buff(MagicImmune.class) == null && quantity() > 0
+					&& owner.belongings.contains(Alchemize.this);
+		}
+
+		private void openPicker() {
+			if (current()) modalPicker = GameScene.selectItem(this) != null;
+			else closed = true;
+		}
+
+		@Override public String textPrompt() {
 			return Messages.get(Alchemize.class, "prompt");
 		}
 
-		@Override
-		public boolean itemSelectable(Item item) {
-			return !(item instanceof Alchemize)
+		@Override public boolean itemSelectable(Item item) {
+			return quote == null && current() && item != null && !(item instanceof Alchemize)
+					&& item.quantity() > 0 && owner.belongings.contains(item)
 					&& (Shopkeeper.canSell(item) || item.energyVal() > 0);
 		}
 
-		@Override
-		public void onSelect( Item item ) {
-			if (item != null) {
-				if (parentWnd != null) {
-					parentWnd = GameScene.selectItem(itemSelector);
-				}
-				GameScene.show( new WndAlchemizeItem( item, parentWnd ) );
+		@Override public void onSelect(Item item) {
+			if (quote != null) return;
+			if (itemSelectable(item)) {
+				quote = new Quote(this, item);
+				GameScene.show(quote.openWindow());
+			} else {
+				closed = true;
 			}
 		}
-	};
+	}
 
+	private enum Conversion {
+		SELL_ONE("sell.one", true), SELL_ALL("sell.all", true),
+		ENERGIZE_ONE("energize.one", false), ENERGIZE_ALL("energize.all", false);
+
+		final String id;
+		final boolean sell;
+
+		Conversion(String id, boolean sell) {
+			this.id = id;
+			this.sell = sell;
+		}
+	}
+
+	private final class Quote {
+		private final CastChoice cast;
+		private final Item item;
+		private final int crystalCount, count, value, energy;
+		private final boolean sellable, equipped, wholeSale;
+		private WndAlchemizeItem window;
+
+		private Quote(CastChoice cast, Item item) {
+			this.cast = cast;
+			this.item = item;
+			crystalCount = quantity();
+			count = item.quantity();
+			value = item.value();
+			energy = item.energyVal();
+			sellable = Shopkeeper.canSell(item);
+			equipped = item.isEquipped(cast.owner);
+			wholeSale = count == 1 || item instanceof MissileWeapon && item.isUpgradable();
+		}
+
+		private WndAlchemizeItem openWindow() {
+			return window = new WndAlchemizeItem(this);
+		}
+
+		private boolean valid(Conversion conversion) {
+			return cast.quote == this && cast.current() && quantity() == crystalCount
+					&& item.quantity() == count && cast.owner.belongings.contains(item)
+					&& item.isEquipped(cast.owner) == equipped && (!equipped || !item.cursed)
+					&& (conversion.sell ? sellable && Shopkeeper.canSell(item) && item.value() == value
+					: energy > 0 && item.energyVal() == energy);
+		}
+
+		private void dismiss() {
+			if (cast.quote != this) return;
+			cast.quote = null;
+			if (cast.modalPicker) cast.openPicker();
+			else cast.closed = true;
+		}
+
+		private void choose(Conversion conversion) {
+			if (!valid(conversion)) return;
+			if (!conversion.sell && count == 1) {
+				WndEnergizeItem.confirmEnergize(item, () -> valid(conversion), () -> convert(conversion));
+			} else {
+				convert(conversion);
+			}
+		}
+
+		private void convert(Conversion conversion) {
+			if (!valid(conversion)) return;
+			switch (conversion) {
+				case SELL_ONE: WndTradeItem.sellOne(item); break;
+				case SELL_ALL: WndTradeItem.sell(item); break;
+				case ENERGIZE_ONE: WndEnergizeItem.energizeOne(item); break;
+				case ENERGIZE_ALL: WndEnergizeItem.energizeAll(item); break;
+			}
+			if (cast.owner.belongings.contains(item) && item.quantity() == count) return;
+
+			cast.quote = null;
+			window.hide();
+			detach(cast.owner.belongings.backpack);
+			Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
+			Catalog.countUse(Alchemize.class);
+			if (Random.Float() < talentChance) {
+				Talent.onScrollUsed(cast.owner, cast.owner.pos, talentFactor, Alchemize.class);
+			}
+			cast.openPicker();
+		}
+	}
 
 	public static class WndAlchemizeItem extends WndInfoItem {
+		private static final float GAP = 2;
+		private static final int BTN_HEIGHT = 18;
+		private final Quote quote;
+		private final LinkedHashMap<Button, Conversion> options = new LinkedHashMap<>();
 
-		private static final float GAP		= 2;
-		private static final int BTN_HEIGHT	= 18;
-
-		private WndBag owner;
-
-		public WndAlchemizeItem(Item item, WndBag owner) {
-			super(item);
-
-			this.owner = owner;
-
+		private WndAlchemizeItem(Quote quote) {
+			super(quote.item);
+			this.quote = quote;
 			float pos = height;
-
-			if (Shopkeeper.canSell(item)) {
-				if (item.quantity() == 1 || (item instanceof MissileWeapon && item.isUpgradable())) {
-
-					if (item instanceof MissileWeapon && ((MissileWeapon) item).extraThrownLeft){
+			if (quote.sellable) {
+				if (quote.wholeSale) {
+					if (quote.item instanceof MissileWeapon && ((MissileWeapon) quote.item).extraThrownLeft) {
 						RenderedTextBlock warn = PixelScene.renderTextBlock(Messages.get(WndUpgrade.class, "thrown_dust"), 6);
 						warn.hardlight(CharSprite.WARNING);
-						warn.maxWidth(this.width);
+						warn.maxWidth(width);
 						warn.setPos(0, pos + GAP);
 						add(warn);
 						pos = warn.bottom();
 					}
-
-					RedButton btnSell = new RedButton(Messages.get(this, "sell", item.value())) {
-						@Override
-						protected void onClick() {
-							WndTradeItem.sell(item);
-							hide();
-							consumeAlchemize();
-						}
-					};
-					btnSell.setRect(0, pos + GAP, width, BTN_HEIGHT);
-					btnSell.icon(new ItemSprite(ItemSpriteSheet.GOLD));
-					add(btnSell);
-
-					pos = btnSell.bottom();
-
+					pos = addOption(Conversion.SELL_ALL, "sell", quote.value, pos + GAP);
 				} else {
-
-					int priceAll = item.value();
-					RedButton btnSell1 = new RedButton(Messages.get(this, "sell_1", priceAll / item.quantity())) {
-						@Override
-						protected void onClick() {
-							WndTradeItem.sellOne(item);
-							hide();
-							consumeAlchemize();
-						}
-					};
-					btnSell1.setRect(0, pos + GAP, width, BTN_HEIGHT);
-					btnSell1.icon(new ItemSprite(ItemSpriteSheet.GOLD));
-					add(btnSell1);
-					RedButton btnSellAll = new RedButton(Messages.get(this, "sell_all", priceAll)) {
-						@Override
-						protected void onClick() {
-							WndTradeItem.sell(item);
-							hide();
-							consumeAlchemize();
-						}
-					};
-					btnSellAll.setRect(0, btnSell1.bottom() + 1, width, BTN_HEIGHT);
-					btnSellAll.icon(new ItemSprite(ItemSpriteSheet.GOLD));
-					add(btnSellAll);
-
-					pos = btnSellAll.bottom();
-
+					pos = addOption(Conversion.SELL_ONE, "sell_1", quote.value / quote.count, pos + GAP);
+					pos = addOption(Conversion.SELL_ALL, "sell_all", quote.value, pos + 1);
 				}
 			}
 
-			if (item.energyVal() > 0) {
-				if (item.quantity() == 1) {
-
-					RedButton btnEnergize = new RedButton(Messages.get(this, "energize", item.energyVal())) {
-						@Override
-						protected void onClick() {
-							WndEnergizeItem.confirmEnergize(item, () -> {
-								WndEnergizeItem.energizeAll(item);
-								hide();
-								consumeAlchemize();
-							});
-						}
-					};
-					btnEnergize.setRect(0, pos + GAP, width, BTN_HEIGHT);
-					btnEnergize.icon(new ItemSprite(ItemSpriteSheet.ENERGY));
-					add(btnEnergize);
-
-					pos = btnEnergize.bottom();
-
+			if (quote.energy > 0) {
+				if (quote.count == 1) {
+					pos = addOption(Conversion.ENERGIZE_ALL, "energize", quote.energy, pos + GAP);
 				} else {
-
-					int energyAll = item.energyVal();
-					RedButton btnEnergize1 = new RedButton(Messages.get(this, "energize_1", energyAll / item.quantity())) {
-						@Override
-						protected void onClick() {
-							WndEnergizeItem.energizeOne(item);
-							hide();
-							consumeAlchemize();
-						}
-					};
-					btnEnergize1.setRect(0, pos + GAP, width, BTN_HEIGHT);
-					btnEnergize1.icon(new ItemSprite(ItemSpriteSheet.ENERGY));
-					add(btnEnergize1);
-					RedButton btnEnergizeAll = new RedButton(Messages.get(this, "energize_all", energyAll)) {
-						@Override
-						protected void onClick() {
-							WndEnergizeItem.energizeAll(item);
-							hide();
-							consumeAlchemize();
-						}
-					};
-					btnEnergizeAll.setRect(0, btnEnergize1.bottom() + 1, width, BTN_HEIGHT);
-					btnEnergizeAll.icon(new ItemSprite(ItemSpriteSheet.ENERGY));
-					add(btnEnergizeAll);
-
-					pos = btnEnergizeAll.bottom();
-
+					pos = addOption(Conversion.ENERGIZE_ONE, "energize_1", quote.energy / quote.count, pos + GAP);
+					pos = addOption(Conversion.ENERGIZE_ALL, "energize_all", quote.energy, pos + 1);
 				}
 			}
 
-			resize( width, (int)pos );
-
+			resize(width, (int) pos);
 		}
 
-		private void consumeAlchemize(){
-			Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
-			if (curItem.quantity() <= 1){
-				curItem.detachAll(Dungeon.hero.belongings.backpack);
-				if (owner != null) {
-					owner.hide();
+		private float addOption(Conversion conversion, String key, int amount, float y) {
+			RedButton button = new RedButton(Messages.get(this, key, amount)) {
+				@Override protected void onClick() {
+					if (quote.window == WndAlchemizeItem.this) quote.choose(conversion);
 				}
-			} else {
-				curItem.detach(Dungeon.hero.belongings.backpack);
-				if (owner != null){
-					owner.hide();
-				}
-				GameScene.selectItem(itemSelector);
-			}
-			Catalog.countUse(getClass());
-			if (curItem instanceof Alchemize && Random.Float() < ((Alchemize)curItem).talentChance){
-				Talent.onScrollUsed(curUser, curUser.pos, ((Alchemize) curItem).talentFactor, curItem.getClass());
-			}
+			};
+			button.setRect(0, y, width, BTN_HEIGHT);
+			button.icon(new ItemSprite(conversion.sell ? ItemSpriteSheet.GOLD : ItemSpriteSheet.ENERGY));
+			button.agentMinControlId("selection.alchemize." + conversion.id);
+			button.enable(quote.valid(conversion));
+			add(button);
+			options.put(button, conversion);
+			return button.bottom();
 		}
 
+		public Button[] agentMinCliOptionButtons() {
+			return options.keySet().toArray(new Button[0]);
+		}
+
+		public boolean agentMinCliOptionCurrent(Button button) {
+			Conversion conversion = options.get(button);
+			return quote.window == this && conversion != null && quote.valid(conversion);
+		}
+
+		@Override protected Callable<? extends WndAlchemizeItem> sceneRestoreFactory() {
+			return quote::openWindow;
+		}
+
+		@Override public void onBackPressed() {
+			hide();
+			if (quote.window == this) quote.dismiss();
+		}
 	}
 }

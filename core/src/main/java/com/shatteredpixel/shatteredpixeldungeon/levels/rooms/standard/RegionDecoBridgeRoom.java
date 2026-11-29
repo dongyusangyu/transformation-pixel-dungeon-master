@@ -22,13 +22,49 @@
 package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard;
 
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.watabou.utils.Point;
+import com.watabou.utils.Rect;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
+import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
 
 //doesn't look much like a bridge, but can easily use it internally
 public class RegionDecoBridgeRoom extends StandardBridgeRoom {
 
-	//can be large because the line breaks the space up
-	public float[] sizeCatProbs(){
-		return new float[]{2, 1, 0};
+	public static void paint(Room room, int[] map, int width, java.util.Random generator) {
+		paint(room, map, width, generator, ignored -> {});
+	}
+
+	public static void paint(Room room, int[] map, int width, java.util.Random generator, Consumer<Rect> cacheSpace) {
+		if (room instanceof RegionDecoBridgeRoom) {
+			RegionDecoBridgeRoom live = (RegionDecoBridgeRoom)room;
+			StandardBridgeRoom.paint(room, map, width, generator, live::maxBridgeWidth, live::spaceTile, live::bridgeTile,
+					value -> { live.spaceRect = value; cacheSpace.accept(value); }, value -> live.bridgeRect = value);
+		} else {
+			StandardBridgeRoom.paint(room, map, width, generator, dimension -> 1,
+					() -> Terrain.REGION_DECO_ALT, () -> Terrain.EMPTY_SP, cacheSpace, ignored -> {});
+		}
+	}
+
+	protected static int stairCell(Room room, Supplier<Rect> space, Supplier<int[]> map,
+			ToIntFunction<Point> cell, IntFunction<Point> point, Supplier<int[]> neighbours, IntPredicate occupied) {
+		int stair;
+		boolean valid;
+		do {
+			valid = true;
+			stair = cell.applyAsInt(room.random(2));
+			if (space.get().inside(point.apply(stair))) {
+				valid = false;
+			} else {
+				for (int offset : neighbours.get()) {
+					if (map.get()[stair+offset] == Terrain.REGION_DECO_ALT) valid = false;
+				}
+			}
+		} while (!valid || occupied.test(stair));
+		return stair;
 	}
 
 	protected int maxBridgeWidth( int roomDimension ) {
@@ -36,7 +72,7 @@ public class RegionDecoBridgeRoom extends StandardBridgeRoom {
 	}
 
 	protected int spaceTile(){
-		return Terrain.REGION_DECO_ALT;
+		return spaceTile(RegionDecoBridgeRoom.class);
 	}
 
 	@Override

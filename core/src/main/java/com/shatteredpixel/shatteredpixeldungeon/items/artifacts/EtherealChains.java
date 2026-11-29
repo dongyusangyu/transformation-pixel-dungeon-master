@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.artifacts;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
@@ -87,6 +89,7 @@ public class EtherealChains extends Artifact {
 
 	@Override
 	public void execute(Hero hero, String action) {
+		if (WarCommander.protects(hero)) return;
 
 		super.execute(hero, action);
 
@@ -126,6 +129,7 @@ public class EtherealChains extends Artifact {
 
 		@Override
 		public void onSelect(Integer target) {
+			if (WarCommander.protects(curUser)) return;
 			if (target != null && (Dungeon.level.visited[target] || Dungeon.level.mapped[target])){
 
 				//chains cannot be used to go where it is impossible to walk to
@@ -193,8 +197,13 @@ public class EtherealChains extends Artifact {
 				Effects.Type.ETHEREAL_CHAIN,
 				new Callback() {
 			public void call() {
+				if (WarCommander.protects(hero) || WarCommander.protects(enemy)) { hero.next(); return; }
 				Actor.add(new Pushing(enemy, enemy.pos, pulledPos, new Callback() {
 					public void call() {
+						if (WarCommander.protects(hero) || WarCommander.protects(enemy)) {
+							if (enemy.sprite != null) enemy.sprite.place(enemy.pos);
+							return;
+						}
 						enemy.pos = pulledPos;
 						if(hero.pointsInTalent(Talent.STRENGTHEN_CHAIN)>=1){
 							Buff.affect(enemy,Cripple.class,5);
@@ -269,8 +278,13 @@ public class EtherealChains extends Artifact {
 				Effects.Type.ETHEREAL_CHAIN,
 				new Callback() {
 			public void call() {
+				if (WarCommander.protects(hero)) { hero.next(); return; }
 				Actor.add(new Pushing(hero, hero.pos, newHeroPos, new Callback() {
 					public void call() {
+						if (WarCommander.protects(hero)) {
+							if (hero.sprite != null) hero.sprite.place(hero.pos);
+							return;
+						}
 						hero.pos = newHeroPos;
 
 						charge -= chargeUse;
@@ -295,6 +309,16 @@ public class EtherealChains extends Artifact {
 	@Override
 	protected ArtifactBuff passiveBuff() {
 		return new chainsRecharge();
+	}
+
+	@Override
+	public void fillBattleCharge() {
+		int naturalTarget = 5 + 2 * level();
+		if (charge < naturalTarget) {
+			charge = naturalTarget;
+			partialCharge = 0;
+			updateQuickslot();
+		}
 	}
 	
 	@Override
@@ -335,7 +359,7 @@ public class EtherealChains extends Artifact {
 					&& Regeneration.regenOn()) {
 				//gains a charge in 40 - 2*missingCharge turns
 				float chargeGain = (1 / (40f - (chargeTarget - charge)*2f));
-				chargeGain *= RingOfEnergy.artifactChargeMultiplier(target)*Math.max(1,(hero.speed())*0.5*hero.pointsInTalent(Talent.ENERGY_CONVERSION));
+				chargeGain *= RingOfEnergy.continuousArtifactChargeMultiplier(target)*Math.max(1,(hero.speed())*0.5*hero.pointsInTalent(Talent.ENERGY_CONVERSION));
 				partialCharge += chargeGain;
 			} else if (cursed && Random.Int(100) == 0){
 				Buff.prolong( target, Cripple.class, 10f);

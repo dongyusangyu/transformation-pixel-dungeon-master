@@ -42,13 +42,14 @@ import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Random;
 
 public class DisintegrationTrap extends Trap {
+	public static final boolean GENERATION_CAN_BE_HIDDEN = false;
+	public static final boolean GENERATION_AVOIDS_CLOSED_SPACES = true;
 
 	{
 		color = VIOLET;
 		shape = CROSSHAIR;
-		
-		canBeHidden = false;
-		avoidsClosedSpaces = true;
+		canBeHidden = GENERATION_CAN_BE_HIDDEN;
+		avoidsClosedSpaces = GENERATION_AVOIDS_CLOSED_SPACES;
 	}
 
 	@Override

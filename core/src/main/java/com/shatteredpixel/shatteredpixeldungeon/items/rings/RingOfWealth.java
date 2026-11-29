@@ -36,6 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Honeypot;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.ExtractionRaidLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
@@ -312,6 +313,11 @@ public class RingOfWealth extends Ring {
 		return result;
 	}
 
+	public static boolean usesSideAreaLootRules() {
+		return (Dungeon.depth == 0 && Dungeon.branch == 0)
+				|| ExtractionRaidLevel.isRaidLocation(Dungeon.depth, Dungeon.branch);
+	}
+
 	static final class EquipmentDropLevelPolicy {
 		static void apply(Item result, int wealthLevel) {
 			if (result.isUpgradable() && !(result instanceof Artifact)) {
@@ -322,9 +328,9 @@ public class RingOfWealth extends Ring {
 		static int level(int generatedLevel, int wealthLevel) {
 			int minimumLevel = (wealthLevel + 1) / 2;
 			int dropLevel = Math.max(generatedLevel, minimumLevel);
-			return Dungeon.rulesVersion >= Dungeon.CURRENT_RULES_VERSION
-					&& Dungeon.branch == TowerLevel.BRANCH && Dungeon.depth >= 1
-					? Math.min(3, dropLevel) : dropLevel;
+			boolean towerCap = Dungeon.rulesVersion >= Dungeon.CURRENT_RULES_VERSION
+					&& Dungeon.branch == TowerLevel.BRANCH && Dungeon.depth >= 1;
+			return towerCap || usesSideAreaLootRules() ? Math.min(3, dropLevel) : dropLevel;
 		}
 	}
 

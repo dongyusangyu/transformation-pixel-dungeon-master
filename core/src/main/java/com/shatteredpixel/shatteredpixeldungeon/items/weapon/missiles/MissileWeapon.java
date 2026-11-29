@@ -21,6 +21,9 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarVictory;
+
 import com.badlogic.gdx.Gdx;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
@@ -48,9 +51,11 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ParchmentScrap;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion;
@@ -77,6 +82,7 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.Bundlable;
 import com.watabou.utils.Callback;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
@@ -88,6 +94,328 @@ import java.util.HashMap;
 import java.util.HashSet;
 
 abstract public class MissileWeapon extends Weapon {
+
+	/** Caller-owned validity at the native item impact boundary. */
+	public interface ExecutionValidity {
+		boolean isValid();
+	}
+
+	public interface Completion {
+		void complete(boolean cancelled);
+	}
+
+	public static final class SourceScope implements Bundlable {
+		private int ownerID;
+		private String encounterToken;
+		private int waveIndex;
+		private int casterID;
+		private long heldLoanID;
+
+		public SourceScope() { this(0, null, -1, 0, 0L); }
+
+		@Override public void storeInBundle(Bundle bundle) {
+			bundle.put("schema", 1);
+			bundle.put("owner_id", ownerID);
+			bundle.put("encounter_token", encounterToken);
+			bundle.put("wave_index", waveIndex);
+			bundle.put("caster_id", casterID);
+			bundle.put("held_loan_id", heldLoanID);
+		}
+
+		@Override public void restoreFromBundle(Bundle bundle) {
+			ownerID = casterID = 0;
+			encounterToken = null;
+			waveIndex = -1;
+			heldLoanID = 0;
+			for (String key : new String[]{"schema", "owner_id", "encounter_token", "wave_index", "caster_id", "held_loan_id"}) {
+				if (!bundle.contains(key)) return;
+			}
+			if (bundle.getInt("schema") != 1) return;
+			ownerID = bundle.getInt("owner_id");
+			encounterToken = bundle.getString("encounter_token");
+			waveIndex = bundle.getInt("wave_index");
+			casterID = bundle.getInt("caster_id");
+			heldLoanID = bundle.getLong("held_loan_id");
+		}
+
+		public SourceScope(int ownerID, String encounterToken, int waveIndex, int casterID, long heldLoanID) {
+			this.ownerID = ownerID;
+			this.encounterToken = encounterToken;
+			this.waveIndex = waveIndex;
+			this.casterID = casterID;
+			this.heldLoanID = heldLoanID;
+		}
+
+		public int ownerId() { return ownerID; }
+		public String encounterToken() { return encounterToken; }
+		public int waveIndex() { return waveIndex; }
+		public int casterId() { return casterID; }
+		public long heldLoanId() { return heldLoanID; }
+
+		public boolean isWellFormed() {
+			return ownerID > 0 && encounterToken != null && !encounterToken.isEmpty()
+					&& waveIndex >= 0 && casterID > 0 && heldLoanID > 0;
+		}
+
+		SourceScope snapshot() {
+			return new SourceScope(ownerID, encounterToken, waveIndex, casterID, heldLoanID);
+		}
+
+		@Override public boolean equals(Object other) {
+			if (!(other instanceof SourceScope)) return false;
+			SourceScope scope = (SourceScope) other;
+			return ownerID == scope.ownerID && waveIndex == scope.waveIndex && casterID == scope.casterID
+					&& heldLoanID == scope.heldLoanID && java.util.Objects.equals(encounterToken, scope.encounterToken);
+		}
+
+		@Override public int hashCode() {
+			return java.util.Objects.hash(ownerID, encounterToken, waveIndex, casterID, heldLoanID);
+		}
+	}
+
+	public interface SourceValidity {
+		boolean isValid(SourceScope source, Char caster,
+				com.shatteredpixel.shatteredpixeldungeon.levels.Level level);
+	}
+
+	/** One noncollectible native item use; it never owns the caller's action timing. */
+	public static final class CharExecution {
+		private final Char caster;
+		private final int effectiveLevel;
+		private final int targetCell;
+		private final com.shatteredpixel.shatteredpixeldungeon.levels.Level sourceLevel;
+		private final int sourceDepth;
+		private final int sourceBranch;
+		private final ExecutionValidity validity;
+		private final boolean scoped;
+		private final SourceScope sourceScope;
+		private final SourceValidity sourceValidity;
+		private Completion completion;
+		private final MissileWeapon projectile;
+		private boolean entering;
+		private boolean started;
+		private boolean finished;
+		private boolean continuationAttack;
+		private NativeContinuation continuation;
+
+		private CharExecution(MissileWeapon source, Char caster, int effectiveLevel, int targetCell,
+				ExecutionValidity validity, Completion completion) {
+			this(source, caster, effectiveLevel, targetCell, validity, false, null, null, completion);
+		}
+
+		private CharExecution(MissileWeapon source, Char caster, int effectiveLevel, int targetCell,
+				ExecutionValidity validity, boolean scoped, SourceScope sourceScope,
+				SourceValidity sourceValidity, Completion completion) {
+			this.caster = caster;
+			this.effectiveLevel = effectiveLevel;
+			this.targetCell = targetCell;
+			this.validity = validity;
+			this.scoped = scoped;
+			this.sourceScope = sourceScope == null ? null : sourceScope.snapshot();
+			this.sourceValidity = sourceValidity;
+			this.completion = completion;
+			sourceLevel = Dungeon.level;
+			sourceDepth = Dungeon.depth;
+			sourceBranch = Dungeon.branch;
+			projectile = (MissileWeapon) source.duplicate();
+			if (projectile != null) {
+				projectile.charExecution = this;
+				projectile.parent = null;
+				projectile.sharedEnchantmentSnapshot = null;
+				projectile.spawnedForEffect = true;
+				projectile.setID = UNASSIGNED_SET_ID;
+				projectile.quantity(0);
+			}
+		}
+
+		private boolean nativeSourceValid() {
+			return projectile != null && caster != null && caster.isAlive()
+					&& Actor.findById(caster.id()) == caster
+					&& sourceLevel != null && Dungeon.level == sourceLevel
+					&& Dungeon.depth == sourceDepth && Dungeon.branch == sourceBranch
+					&& sourceLevel.insideMap(targetCell);
+		}
+
+		private boolean sourceValid() {
+			if (!nativeSourceValid() || !projectile.canStartCharExecution(caster)
+					|| (projectile.requiresSourceScope() && !scoped)) return false;
+			if (scoped) {
+				return sourceScope != null && sourceScope.isWellFormed() && sourceScope.casterID == caster.id()
+						&& sourceValidity != null && sourceValidity.isValid(sourceScope.snapshot(), caster, sourceLevel)
+						&& nativeSourceValid() && projectile.canStartCharExecution(caster);
+			}
+			return validity != null && validity.isValid() && projectile.canStartCharExecution(caster);
+		}
+
+		public void impact() {
+			if (finished || started || entering) return;
+			entering = true;
+			try {
+				if (!sourceValid()) {
+					finish(true);
+					return;
+				}
+				if (finished) return; // caller validation may re-enter cancellation
+				started = true;
+				projectile.onThrow(targetCell);
+			} catch (RuntimeException | Error failure) {
+				try {
+					finish(true);
+				} catch (RuntimeException | Error completionFailure) {
+					if (completionFailure != failure) failure.addSuppressed(completionFailure);
+				}
+				throw failure;
+			} finally {
+				entering = false;
+			}
+			finish(false);
+		}
+
+		public void cancel() {
+			// A committed native resolution owns its effects; cancellation cannot roll it back.
+			if (!started) finish(true);
+		}
+
+		private void finish(boolean cancelled) {
+			if (finished) return;
+			finished = true;
+			Completion done = completion;
+			completion = null;
+			if (done != null) done.complete(cancelled);
+		}
+
+		/** Only the synchronous native delegate may install this context on its actual caster. */
+		public boolean canAttackFrom(Char source) {
+			return source == caster && ((started && !finished) || continuationAttack);
+		}
+
+		public int damageRoll() {
+			return projectile.damageRoll(caster);
+		}
+
+		public float accuracyFactor(Char target) {
+			return projectile.accuracyFactor(caster, target);
+		}
+
+		public int proc(Char target, int damage) {
+			return projectile.proc(caster, target, damage);
+		}
+
+		/** Final native death evidence, delivered only while this actual attack is bound. */
+		public void onNativeDeath(Char deceased, Object cause) {
+			if (cause == caster && canAttackFrom(caster)) projectile.onNativeDeath(caster, deceased, cause);
+		}
+
+		/** Rebind only the decoded execution snapshot; initial use is already finished. */
+		private CharExecution(MissileWeapon projectile, Char caster, int effectiveLevel, int targetCell,
+				com.shatteredpixel.shatteredpixeldungeon.levels.Level sourceLevel, int depth, int branch,
+				SourceScope source, SourceValidity sourceValidity) {
+			this.projectile = projectile;
+			this.caster = caster;
+			this.effectiveLevel = effectiveLevel;
+			this.targetCell = targetCell;
+			this.sourceLevel = sourceLevel;
+			this.sourceDepth = depth;
+			this.sourceBranch = branch;
+			this.validity = null;
+			this.scoped = true;
+			this.sourceScope = source.snapshot();
+			this.sourceValidity = sourceValidity;
+			started = finished = true;
+			projectile.charExecution = this;
+			projectile.parent = null;
+			projectile.sharedEnchantmentSnapshot = null;
+			projectile.spawnedForEffect = true;
+			projectile.setID = UNASSIGNED_SET_ID;
+			projectile.quantity(0);
+		}
+	}
+
+	/** Runtime permission for one committed native return, never an actor or a second item. */
+	protected static final class NativeContinuation {
+		private final CharExecution execution;
+		private boolean retired;
+		private boolean attackClaimed;
+
+		private NativeContinuation(CharExecution execution) { this.execution = execution; }
+
+		SourceScope sourceScope() { return execution.sourceScope.snapshot(); }
+		int effectiveLevel() { return execution.effectiveLevel; }
+
+		boolean hasSource() { return !retired && execution.nativeSourceValid(); }
+
+		boolean isValid() { return !retired && execution.sourceValid() && !retired; }
+
+		boolean shoot(Char target) {
+			if (retired || attackClaimed) return false;
+			attackClaimed = true; // claim before caller authorization can re-enter
+			if (!isValid()) return false;
+			boolean previous = execution.continuationAttack;
+			execution.continuationAttack = true;
+			try {
+				return execution.caster.attackWithMissileExecution(target, execution);
+			} finally {
+				execution.continuationAttack = previous;
+			}
+		}
+
+		void retire() { retired = true; }
+	}
+
+	private transient CharExecution charExecution;
+
+	public CharExecution prepareCharExecution(Char caster, int effectiveLevel, int targetCell,
+			ExecutionValidity validity, Completion completion) {
+		return new CharExecution(this, caster, effectiveLevel, targetCell, validity, completion);
+	}
+
+	public CharExecution prepareCharExecution(Char caster, int effectiveLevel, int targetCell,
+			SourceScope source, SourceValidity validity, Completion completion) {
+		return new CharExecution(this, caster, effectiveLevel, targetCell, null, true, source, validity, completion);
+	}
+
+	protected boolean requiresSourceScope() { return false; }
+
+	protected final SourceScope executionSourceScope() {
+		return charExecution != null && charExecution.scoped && charExecution.sourceScope != null
+				? charExecution.sourceScope.snapshot() : null;
+	}
+
+	protected final boolean isExecutionSourceValid() {
+		return charExecution != null && charExecution.scoped && charExecution.sourceValid();
+	}
+
+	protected boolean canStartCharExecution(Char caster) { return true; }
+
+	protected void onNativeDeath(Char caster, Char deceased, Object cause) { }
+
+	protected final NativeContinuation retainNativeContinuation() {
+		if (charExecution == null || !charExecution.started || charExecution.finished) return null;
+		if (charExecution.continuation == null) charExecution.continuation = new NativeContinuation(charExecution);
+		return charExecution.continuation;
+	}
+
+	protected final NativeContinuation restoreNativeContinuation(Char caster, int effectiveLevel, int targetCell,
+			com.shatteredpixel.shatteredpixeldungeon.levels.Level level, int depth, int branch,
+			SourceScope source, SourceValidity validity) {
+		CharExecution restored = new CharExecution(this, caster, effectiveLevel, targetCell, level, depth, branch, source, validity);
+		restored.continuation = new NativeContinuation(restored);
+		return restored.continuation;
+	}
+
+	protected final Char executionCaster() {
+		return charExecution != null ? charExecution.caster : curUser;
+	}
+
+	protected final boolean isContextualExecution() {
+		return charExecution != null;
+	}
+
+	protected final boolean shootNative(Char target) {
+		return charExecution != null
+				? charExecution.caster.attackWithMissileExecution(target, charExecution)
+				: curUser.shoot(target, this);
+	}
 
 	{
 		stackable = true;
@@ -309,6 +637,8 @@ abstract public class MissileWeapon extends Weapon {
 
 	@Override
 	public int min() {
+		if (charExecution != null) return Math.max(0, min(charExecution.effectiveLevel));
+		if (hasNativeExecutionContext()) return Math.max(0, min(buffedLvl()));
 		if (hero != null){
 			int ringBonus = benefitsFromSharpshooting()
 					? RingOfSharpshooting.levelDamageBonus(hero) : 0;
@@ -326,6 +656,8 @@ abstract public class MissileWeapon extends Weapon {
 	
 	@Override
 	public int max() {
+		if (charExecution != null) return Math.max(0, max(charExecution.effectiveLevel));
+		if (hasNativeExecutionContext()) return Math.max(0, max(buffedLvl()));
 		if (hero != null){
 			int ringBonus = benefitsFromSharpshooting()
 					? RingOfSharpshooting.levelDamageBonus(hero) : 0;
@@ -355,6 +687,8 @@ abstract public class MissileWeapon extends Weapon {
 
 	//use the parent item if this has been thrown from a parent
 	public int buffedLvl(){
+		if (charExecution != null) return charExecution.effectiveLevel;
+		if (hasNativeExecutionContext()) return super.buffedLvl();
 		if (isCrystalExhausted()) return 0;
 		int level = parent != null && !hasCrystalEnchantment() ? parent.buffedLvl() : super.buffedLvl();
 		if (hero != null && hero.hasTalent(Talent.LIGHT_BOX) && hero.buff(Talent.LightBox.class) != null) {
@@ -415,6 +749,7 @@ abstract public class MissileWeapon extends Weapon {
 	
 	@Override
 	public boolean collect(Bag container) {
+		if (isContextualExecution()) return false;
 		if (container != null && container.owner instanceof Hero){
 			ensureSetIDAssigned();
 			if (!UpgradedSetTracker.pickupValid((Hero) container.owner, this)) {
@@ -510,6 +845,7 @@ abstract public class MissileWeapon extends Weapon {
 
 	@Override
 	public void cast(final Hero user, final int dst) {
+		if (WarCommander.protects(user)) return;
 		clearSharedEnchantment();
 		prepareSharedEnchantment(user);
 		final int cell = throwPos(user, dst);
@@ -536,7 +872,7 @@ abstract public class MissileWeapon extends Weapon {
 
 	private void castQianfaVolley(Hero user, Char enemy, int firstCell,
 			int volleyCount, float delay) {
-		user.busy();
+		user.beginRangedAction();
 		new QianfaVolley(user, enemy, firstCell, volleyCount, delay).launchNext();
 	}
 
@@ -559,7 +895,15 @@ abstract public class MissileWeapon extends Weapon {
 			this.delay = delay;
 		}
 
+		private boolean cancelProtectedVolley() {
+			if (!WarCommander.protects(user)) return false;
+			MissileWeapon.this.clearSharedEnchantment();
+			if (continuationActor != null) releaseContinuationActor(); else user.next();
+			return true;
+		}
+
 		private void launchNext() {
+			if (cancelProtectedVolley()) return;
 			if (remaining <= 0 || enemy == null || !enemy.isAlive()) {
 				MissileWeapon.this.clearSharedEnchantment();
 				finishQianfaVolley(user, delay);
@@ -597,6 +941,7 @@ abstract public class MissileWeapon extends Weapon {
 					user.sprite, enemy.sprite, MissileWeapon.this, new Callback() {
 						@Override
 						public void call() {
+							if (cancelProtectedVolley()) return;
 							curUser = user;
 							MissileWeapon projectile = qianfaVolleyMode() == QianfaVolleyMode.STACK
 									? detachVolleyProjectile(user)
@@ -657,7 +1002,8 @@ abstract public class MissileWeapon extends Weapon {
 	private void finishQianfaVolley(Hero user, float delay) {
 		if (user.buff(Talent.LethalMomentumTracker.class) != null) {
 			user.buff(Talent.LethalMomentumTracker.class).detach();
-			user.next();
+			if (WarVictory.heavenPunishment(user)) user.spendAndNext(WarVictory.attackDelay(user, 0f));
+			else user.next();
 		} else {
 			user.spendAndNext(delay);
 		}
@@ -725,14 +1071,14 @@ abstract public class MissileWeapon extends Weapon {
 		crystalSourceWearHandled = true;
 		try {
 		Char enemy = Actor.findChar( cell );
-		if (enemy == null || enemy == curUser) {
+		if (enemy == null || enemy == executionCaster()) {
 			parent = null;
 
 			triggerSeerShot(cell);
 
 			if (!spawnedForEffect) super.onThrow( cell );
 		} else {
-			if (!curUser.shoot( enemy, this )) {
+			if (!shootNative(enemy)) {
 				rangedMiss( cell );
 			} else {
 				consumeCrystalSource(crystalWear);
@@ -750,6 +1096,7 @@ abstract public class MissileWeapon extends Weapon {
 	}
 
 	protected void onSuccessfulThrow(final Char enemy) {
+		if (isContextualExecution()) return;
 		final Hero user = curUser;
 		if (phantomProjectile || user == null || user != Dungeon.hero
 				|| enemy == null || !enemy.isAlive()) {
@@ -836,6 +1183,7 @@ abstract public class MissileWeapon extends Weapon {
 	}
 
 	protected void triggerSeerShot(int cell) {
+		if (isContextualExecution()) return;
 		Talent.onRangedAttackLanded(curUser, cell, this);
 		if (curUser.hasTalent(Talent.SEER_SHOT)
 				&& curUser.heroClass != HeroClass.HUNTRESS
@@ -883,11 +1231,11 @@ abstract public class MissileWeapon extends Weapon {
 		if (!isIdentified() && ShardOfOblivion.passiveIDDisabled()){
 			Buff.prolong(curUser, ShardOfOblivion.ThrownUseTracker.class, 50f);
 		}
-		if(hero.pointsInTalent(Talent.SURPRISE_THROW)>0 && ((Hero) attacker).justMoved){
+		if(attacker == hero && hero.pointsInTalent(Talent.SURPRISE_THROW)>0 && ((Hero) attacker).justMoved){
 			result *=1.0f+0.2f* hero.pointsInTalent(Talent.SURPRISE_THROW);
 		}
 
-		if(hero.hasTalent(Talent.STRENGTH_GREATEST)){
+		if(attacker == hero && hero.hasTalent(Talent.STRENGTH_GREATEST)){
 			result+=hero.pointsInTalent(Talent.STRENGTH_GREATEST);
 		}
 
@@ -922,6 +1270,12 @@ abstract public class MissileWeapon extends Weapon {
 	}
 
 	public int defaultQuantity(){
+		return defaultQuantity(getClass());
+	}
+
+	public static int defaultQuantity(Class<?> type) {
+		if (RuneString.class.isAssignableFrom(type)) return 1;
+		if (com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart.class.isAssignableFrom(type)) return 2;
 		return 3;
 	}
 
@@ -930,48 +1284,32 @@ abstract public class MissileWeapon extends Weapon {
 
 	@Override
 	public Item random() {
-		//+0: 75% (3/4)
-		//+1: 20% (4/20)
-		//+2: 5%  (1/20)
-		int n = 0;
-		if (Random.Int(4) == 0) {
-			n++;
-			if (Random.Int(5) == 0) {
+		if (Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION) {
+			int n = 0;
+			if (Random.Int(4) == 0) {
 				n++;
+				if (Random.Int(5) == 0) n++;
 			}
-		}
-		level(n);
-		if (Dungeon.hero != null && Dungeon.hero.randomMode) {
-			switch (Random.chances(new float[]{5, 20, 75})) {
-				case 0:
-					quantity(1);
-					break;
-				case 1:
-					quantity(2);
-					break;
-				case 2: default:
-					quantity(3);
-					break;
-			}
-		}
-
-		//we use a separate RNG here so that variance due to things like parchment scrap
-		//does not affect levelgen
-		Random.pushGenerator(Random.Long());
-
-			//30% chance to be cursed
-			//10% chance to be enchanted
+			level(n);
+			if (Dungeon.hero != null && Dungeon.hero.randomMode) quantity(Random.chances(new float[]{5, 20, 75}) + 1);
+			Random.pushGenerator(Random.Long());
 			float effectRoll = Random.Float();
 			if (effectRoll < 0.3f * ParchmentScrap.curseChanceMultiplier()) {
 				enchant(Enchantment.randomCurse());
 				cursed = true;
-			} else if (effectRoll >= 1f - (0.1f * ParchmentScrap.enchantChanceMultiplier())){
-				enchant();
-			}
-
-		Random.popGenerator();
-
-		return this;
+			} else if (effectRoll >= 1f - (0.1f * ParchmentScrap.enchantChanceMultiplier())) enchant();
+			Random.popGenerator();
+			return this;
+		}
+		boolean randomMode = Dungeon.hero != null && Dungeon.hero.randomMode;
+		GenerationPlan.Equipment result = GenerationPlan.equipment(
+				com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.MISSILE,
+				randomMode, Dungeon.seed, null,
+				ParchmentScrap.curseChanceMultiplier(),
+				ParchmentScrap.enchantChanceMultiplier(),
+				hero != null && hero.pointsInTalent(Talent.KEBI) > 1,
+				enchantment == null ? null : enchantment.getClass());
+		return result.applyTo(this);
 	}
 
 	public String status() {
@@ -982,8 +1320,9 @@ abstract public class MissileWeapon extends Weapon {
 	@Override
 	public float castDelay(Char user, int cell) {
 		if (Actor.findChar(cell) != null && Actor.findChar(cell) != user){
-			if (user instanceof Hero && ((Hero) user).justMoved && ((Hero) user).hasTalent(Talent.SURPRISE_THROW))  return 0;
-			else return adjustAttackDelay(user, delayFactor(user));
+			float delay = user instanceof Hero && ((Hero) user).justMoved && ((Hero) user).hasTalent(Talent.SURPRISE_THROW)
+					? 0f : adjustAttackDelay(user, delayFactor(user));
+			return WarVictory.attackDelay(user, delay);
 		} else {
 			//忍者技能
 			if(user instanceof Hero && hero.buff(Ninja_Energy.Throw_Skill.class)!=null && Dungeon.level.water[user.pos]){
@@ -1140,7 +1479,7 @@ abstract public class MissileWeapon extends Weapon {
 	protected void decrementDurability(){
 		//Virtual projectiles (for example Phantom Shooter's extra throw) must not
 		//consume or break the real weapon stack that they mirror.
-		if (spawnedForEffect) return;
+		if (isContextualExecution() || spawnedForEffect) return;
 
 		if (!crystalSourceWearHandled) consumeCrystalSource();
 
@@ -1230,7 +1569,7 @@ abstract public class MissileWeapon extends Weapon {
 	}
 
 	protected Crystal.AttackWear prepareCrystalSourceUse() {
-		if (phantomProjectile) return null;
+		if (isContextualExecution() || phantomProjectile) return null;
 		Weapon source = crystalWearSource();
 		return source != null && source != this ? Crystal.prepareAttack(source, curUser) : null;
 	}
@@ -1245,18 +1584,21 @@ abstract public class MissileWeapon extends Weapon {
 	}
 
 	private Crystal.AttackWear prepareSharedCrystalSourceUse() {
-		if (phantomProjectile || sharedEnchantmentSnapshot == null
+		if (isContextualExecution() || phantomProjectile || sharedEnchantmentSnapshot == null
 				|| !(sharedEnchantmentSnapshot.enchantment instanceof Crystal)
 				|| sharedEnchantmentSnapshot.sourceWeapon == crystalWearSource()) return null;
 		return Crystal.prepareAttack(sharedEnchantmentSnapshot.sourceWeapon, curUser);
 	}
 
 	protected void consumeCrystalSource(Crystal.AttackWear wear) {
-		if (!phantomProjectile && wear != null) wear.consume(curUser);
+		if (!isContextualExecution() && !phantomProjectile && wear != null) wear.consume(curUser);
 	}
 	
 	@Override
 	public int damageRoll(Char owner) {
+		if (isContextualExecution()) {
+			return augment.damageFactor(Random.NormalIntRange(min(), max()));
+		}
 		int damage = augment.damageFactor(super.damageRoll( owner ));
 		
 		if (owner instanceof Hero) {
@@ -1420,19 +1762,38 @@ abstract public class MissileWeapon extends Weapon {
 	
 	@Override
 	public Item split(int amount) {
+		return splitNative(amount, true);
+	}
+
+	/** Moves real quantity into custody without preparing an attack or spending durability. */
+	public Item splitForTransfer(int amount) {
+		MissileWeapon transferred = (MissileWeapon) splitNative(amount, false);
+		if (transferred != null) transferred.onDetach();
+		return transferred;
+	}
+
+	private Item splitNative(int amount, boolean forThrow) {
+		boolean previousRestoring = bundleRestoring;
+		Item split;
 		bundleRestoring = true;
-		Item split = super.split(amount);
-		bundleRestoring = false;
+		try { split = super.split(amount); }
+		finally { bundleRestoring = previousRestoring; }
 
 		//unless the thrown weapon will break, split off a max durability item and
 		//have it reduce the durability of the main stack. Cleaner to the player this way
 		if (split != null){
 			MissileWeapon m = (MissileWeapon)split;
-			m.sharedEnchantmentSnapshot = sharedEnchantmentSnapshot;
 			if (m.hasCrystalEnchantment()) m.setCrystalDurability(m.crystalDurabilityCapacity());
 			else if (!m.averagedDurability) m.durability = MAX_DURABILITY;
-			m.parent = this;
-			extraThrownLeft = m.extraThrownLeft = true;
+			if (forThrow) {
+				m.sharedEnchantmentSnapshot = sharedEnchantmentSnapshot;
+				m.parent = this;
+				extraThrownLeft = m.extraThrownLeft = true;
+			} else {
+				m.parent = null;
+				m.sharedEnchantmentSnapshot = null;
+				m.extraThrownLeft = false;
+			}
 		}
 		
 		return split;
@@ -1483,6 +1844,8 @@ abstract public class MissileWeapon extends Weapon {
 				info += " " + Messages.get(MissileWeapon.class, "probably_too_heavy");
 			}
 		}
+
+		info += RingOfForce.weaponBonusInfo(this);
 
 		if (enchantment != null && (cursedKnown || !enchantment.curse())){
 			info += "\n\n" + Messages.get(Weapon.class, "enchanted", enchantment.name());
@@ -1544,14 +1907,23 @@ abstract public class MissileWeapon extends Weapon {
 		return enchantmentValueBonus(valueWithoutEnchantmentBonus());
 	}
 
+    public static int halfValue(long value, int bonusNumerator) {
+        return Weapon.enchantmentValueBonus(Math.round(value / 2d), bonusNumerator);
+    }
+
 	protected long valueWithoutEnchantmentBonus() {
+        return valueWithoutEnchantmentBonus(tier, quantity, level(), levelKnown, cursed, cursedKnown, hasCurseEnchant());
+    }
+
+    public static long valueWithoutEnchantmentBonus(int tier, int quantity, int level,
+            boolean levelKnown, boolean cursed, boolean cursedKnown, boolean curseEnchant) {
 		if (quantity <= 0) return 0;
 		long price = 5L * tier * quantity;
-		if (cursedKnown && (cursed || hasCurseEnchant())) {
+		if (cursedKnown && (cursed || curseEnchant)) {
 			price /= 2;
 		}
-		if (levelKnown && level() > 0) {
-			long multiplier = level() + 1L;
+		if (levelKnown && level > 0) {
+			long multiplier = level + 1L;
 			price = price > Long.MAX_VALUE / multiplier ? Long.MAX_VALUE : price * multiplier;
 		}
 		if (price < 1) {
@@ -1661,6 +2033,15 @@ abstract public class MissileWeapon extends Weapon {
 			if (h == null || w == null) return true;
 			UpgradedSetTracker tracker = h.buff(UpgradedSetTracker.class);
 			return tracker == null || tracker.synchronizeMember(w);
+		}
+
+		/** Pure preflight: custody must not call the destructive pickup path on an invalid set. */
+		public static boolean custodyReturnValid(Hero h, MissileWeapon w) {
+			if (h == null || w == null) return false;
+			UpgradedSetTracker tracker = h.buff(UpgradedSetTracker.class);
+			if (tracker == null || !w.hasAssignedSetID()) return true;
+			Integer canonical = tracker.levelThresholds.get(w.setID);
+			return tracker.stateFor(w.setID) == ACTIVE && (canonical == null || canonical == w.trueLevel());
 		}
 
 		public static void markSold(Hero h, MissileWeapon w, boolean buybackable) {
@@ -2122,8 +2503,12 @@ abstract public class MissileWeapon extends Weapon {
 			if (item instanceof MissileWeapon){
 				MissileWeapon weapon = (MissileWeapon) item;
 				if (!weapon.hasAssignedSetID()) continue;
-				grouped.computeIfAbsent(weapon.setID, ignored -> new ArrayList<>())
-						.add(new MissileSetEntry(weapon, bag, isPreferredSource(item, preferredSource)));
+				ArrayList<MissileSetEntry> entries = grouped.get(weapon.setID);
+				if (entries == null) {
+					entries = new ArrayList<>();
+					grouped.put(weapon.setID, entries);
+				}
+				entries.add(new MissileSetEntry(weapon, bag, isPreferredSource(item, preferredSource)));
 			} else if (item instanceof Bag){
 				collectMissileEntries((Bag) item, preferredSource, grouped);
 			}

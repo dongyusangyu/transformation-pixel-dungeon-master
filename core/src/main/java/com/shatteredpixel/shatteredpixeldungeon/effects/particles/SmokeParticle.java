@@ -29,12 +29,20 @@ import com.watabou.utils.Random;
 
 public class SmokeParticle extends PixelParticle {
 	
-	public static final Factory FACTORY = new Factory() {
-		@Override
-		public void emit( Emitter emitter, int index, float x, float y ) {
-			((SmokeParticle)emitter.recycle( SmokeParticle.class )).reset( x, y );
-		}
-	};
+	private static final int DEFAULT_COLOR = 0x222222;
+
+	public static final Factory FACTORY = colored(DEFAULT_COLOR);
+
+	public static Factory colored(int rgb) {
+		return new Factory() {
+			@Override
+			public void emit( Emitter emitter, int index, float x, float y ) {
+				SmokeParticle particle = (SmokeParticle) emitter.recycle(SmokeParticle.class);
+				particle.reset(x, y);
+				particle.color(rgb);
+			}
+		};
+	}
 	
 	public static final Factory SPEW = new Factory() {
 		@Override
@@ -46,7 +54,7 @@ public class SmokeParticle extends PixelParticle {
 	public SmokeParticle() {
 		super();
 		
-		color( 0x222222 );
+		color( DEFAULT_COLOR );
 		
 		acc.set( 0, -40 );
 	}
@@ -63,6 +71,7 @@ public class SmokeParticle extends PixelParticle {
 	
 	public void resetSpew( float x, float y ) {
 		revive();
+		color(DEFAULT_COLOR);
 		
 		this.x = x;
 		this.y = y;

@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.custom.dict;
 
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.ui.AgentMinMenuRow;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
@@ -30,7 +31,6 @@ public class DictionaryPane extends Component {
     private static final int PREVIEW_HEIGHT = 26;
     private static final float DETAIL_HEIGHT_RATIO = 0.888f;
 
-    private final DictionaryIndex index = IndexedDictBook.INDEX;
     private final ArrayList<DictionaryIndex.Result> visibleResults = new ArrayList<>();
     private DictionaryJournal category;
     private String section = DictionaryIndex.ALL;
@@ -44,13 +44,14 @@ public class DictionaryPane extends Component {
     private RenderedTextBlock status;
     private ScrollPane resultPane;
     private Component resultContent;
+    private Window childWindow;
 
     @Override
     protected void createChildren() {
         searchButton = new RedButton("搜索资料", 7) {
             @Override
             protected void onClick() {
-                ShatteredPixelDungeon.scene().addToFront(new WndTextInput(
+                WndTextInput input = new WndTextInput(
                         "搜索资料", "输入中文、英文或关键词", query, 40, false, "查找", "取消") {
                     @Override
                     public void onSelect(boolean positive, String text) {
@@ -59,9 +60,13 @@ public class DictionaryPane extends Component {
                             updateList();
                         }
                     }
-                });
+                };
+                input.agentMinCliExpose("journal.dictionary.query", "cancel");
+                childWindow = input;
+                ShatteredPixelDungeon.scene().addToFront(input);
             }
         };
+        searchButton.agentMinControlId("journal.dictionary.search");
         add(searchButton);
 
         categoryButton = new RedButton("类别", 6) {
@@ -70,6 +75,7 @@ public class DictionaryPane extends Component {
                 showFilterWindow(new WndDictionaryCategoryPicker(DictionaryPane.this));
             }
         };
+        categoryButton.agentMinControlId("journal.dictionary.category");
         add(categoryButton);
 
         sectionButton = new RedButton("章节", 6) {
@@ -78,6 +84,7 @@ public class DictionaryPane extends Component {
                 showFilterWindow(new WndDictionarySectionPicker(DictionaryPane.this));
             }
         };
+        sectionButton.agentMinControlId("journal.dictionary.section");
         add(sectionButton);
 
         viewButton = new RedButton("全部", 6) {
@@ -87,6 +94,7 @@ public class DictionaryPane extends Component {
                 updateList();
             }
         };
+        viewButton.agentMinControlId("journal.dictionary.view");
         add(viewButton);
 
         status = PixelScene.renderTextBlock(6);
@@ -114,7 +122,7 @@ public class DictionaryPane extends Component {
 
         IndexedDictBook.HISTORY.load();
         visibleResults.clear();
-        visibleResults.addAll(index.search(query, category, section));
+        visibleResults.addAll(DictionaryIndex.localized().search(query, category, section));
         if (viewMode == ViewMode.FAVORITES) {
             visibleResults.removeIf(result -> !IndexedDictBook.HISTORY.favorites.contains(result.entry.key));
         } else if (viewMode == ViewMode.RECENT) {
@@ -181,11 +189,41 @@ public class DictionaryPane extends Component {
     }
 
     private void showFilterWindow(Window window) {
+        childWindow = window;
         if (ShatteredPixelDungeon.scene() instanceof GameScene) {
             GameScene.show(window);
         } else if (ShatteredPixelDungeon.scene() != null) {
             ShatteredPixelDungeon.scene().addToFront(window);
         }
+    }
+
+    public boolean agentMinCliOwns(Window window) {
+        return window != null && window == childWindow;
+    }
+
+    public ScrollPane agentMinCliScrollPane() {
+        return resultPane;
+    }
+
+    public ArrayList<DictionaryResultItem> agentMinCliVisibleRows() {
+        ArrayList<DictionaryResultItem> rows = new ArrayList<>();
+        if (!isVisible() || resultContent.camera == null) return rows;
+        float top = resultContent.camera.scroll.y;
+        float bottom = top + resultContent.camera.height;
+        ArrayList<Gizmo> members = resultContent.members;
+        // Rows are laid out in order without gaps or other content.
+        int low = 0, high = members.size();
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (((DictionaryResultItem) members.get(middle)).top() < top) low = middle + 1;
+            else high = middle;
+        }
+        for (int i = low; i < members.size(); i++) {
+            DictionaryResultItem row = (DictionaryResultItem) members.get(i);
+            if (row.bottom() > bottom) break;
+            rows.add(row);
+        }
+        return rows;
     }
 
     private void clearResultContent() {
@@ -260,7 +298,7 @@ public class DictionaryPane extends Component {
         return new LayoutSpec(landscape, desktop);
     }
 
-    private class DictionaryResultItem extends Component {
+    public class DictionaryResultItem extends Component implements AgentMinMenuRow {
         private final DictionaryIndex.Result result;
         private final Image icon;
         private final RenderedTextBlock title;
@@ -302,11 +340,27 @@ public class DictionaryPane extends Component {
 
         private boolean onClick(float clickX, float clickY) {
             if (inside(clickX, clickY)) {
-                showDetail(result.entry);
+                open();
                 return true;
             }
             return false;
         }
+
+        @Override public String agentMinCliId() { return "journal.dictionary.entry." + result.entry.key; }
+        @Override public String agentMinCliText() { return result.entry.title; }
+
+        @Override public boolean agentMinCliAvailable() {
+            return exists && parent == resultContent && isVisible() && isActive() && resultContent.camera != null
+                    && top() >= resultContent.camera.scroll.y
+                    && bottom() <= resultContent.camera.scroll.y + resultContent.camera.height;
+        }
+
+        @Override public void agentMinCliOpen() {
+            if (!agentMinCliAvailable()) throw new IllegalStateException("CONTROL_UNAVAILABLE");
+            open();
+        }
+
+        private void open() { showDetail(result.entry); }
     }
 
     private static void scaleIcon(Image icon, float limit) {

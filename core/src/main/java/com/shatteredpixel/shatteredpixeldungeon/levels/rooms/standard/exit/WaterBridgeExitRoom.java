@@ -24,44 +24,49 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.exit;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
-import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.WaterBridgeRoom;
-import com.watabou.utils.PathFinder;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.entrance.EntranceRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.entrance.WaterBridgeEntranceRoom;
 import com.watabou.utils.Point;
+import com.watabou.utils.Rect;
+
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.IntPredicate;
 
 public class WaterBridgeExitRoom extends WaterBridgeRoom {
 
-	@Override
-	public int minWidth() {
-		return Math.max(7, super.minWidth());
-	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(7, super.minHeight());
-	}
 
-	@Override
-	public boolean isExit() {
-		return true;
-	}
 
 	@Override
 	public void paint(Level level) {
-		super.paint(level);
+		EntranceRoom.paintTransition(this, level, () -> super.paint(level),
+				WaterBridgeEntranceRoom.validPlacement(() -> spaceRect, level::cellToPoint,
+						cell -> level.findMob(cell) != null), Terrain.EXIT, true, false,
+				cell -> level.transitions.add(new LevelTransition(level, cell, LevelTransition.Type.REGULAR_EXIT)));
+	}
 
-		int exit;
-		do {
-			exit = level.pointToCell(random(2));
+	public void paint(int[] map, int width, java.util.Random source, IntPredicate occupied,
+			BiConsumer<Integer, LevelTransition.Type> transition) {
+		paint(this, map, width, source, occupied, transition);
+	}
 
-		} while (spaceRect.inside(level.cellToPoint(exit)) || level.findMob(exit) != null);
+	public static void paint(Room room, int[] map, int width, java.util.Random source, IntPredicate occupied,
+			BiConsumer<Integer, LevelTransition.Type> transition) {
+		paint(room, map, width, source, occupied, transition, ignored -> {});
+	}
 
-		for (int i : PathFinder.NEIGHBOURS8){
-			Painter.set(level, exit + i, Terrain.EMPTY);
-		}
-
-		Painter.set( level, exit, Terrain.EXIT );
-		level.transitions.add(new LevelTransition(level, exit, LevelTransition.Type.REGULAR_EXIT));
+	public static void paint(Room room, int[] map, int width, java.util.Random source, IntPredicate occupied,
+			BiConsumer<Integer, LevelTransition.Type> transition, Consumer<Rect> cacheSpace) {
+		Rect[] space = new Rect[1];
+		EntranceRoom.paintTransition(room, map, width, source,
+				() -> WaterBridgeRoom.paint(room, map, width, source, value -> { space[0] = value; cacheSpace.accept(value); }),
+				point -> point.x + point.y * width,
+				WaterBridgeEntranceRoom.validPlacement(() -> room instanceof WaterBridgeExitRoom ? ((WaterBridgeExitRoom) room).spaceRect
+						: space[0], cell -> new Point(cell % width, cell / width), occupied), Terrain.EXIT, true, false,
+				cell -> transition.accept(cell, LevelTransition.Type.REGULAR_EXIT));
 	}
 
 	@Override

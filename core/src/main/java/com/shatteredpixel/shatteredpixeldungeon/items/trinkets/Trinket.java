@@ -27,8 +27,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Recipe;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.Random;
 
 import java.util.ArrayList;
+import java.util.Collections;
 
 public abstract class Trinket extends Item {
 
@@ -67,6 +69,63 @@ public abstract class Trinket extends Item {
 	}
 
 	public abstract String statsDesc();
+
+	/** Owned six-floor sequence shared by atmosphere-changing trinkets. */
+	public static final class LevelFeelings {
+		private final ArrayList<Boolean> cards = new ArrayList<>();
+		private int shuffles;
+
+		public boolean next(long seed, int positiveCount) {
+			if (cards.isEmpty()) {
+				for (int i = 0; i < 6; i++) cards.add(i < positiveCount);
+				java.util.Random generator = Random.seeded(seed + 1);
+				for (int i = 0; i <= shuffles; i++) Collections.shuffle(cards, generator);
+				shuffles++;
+			}
+			return cards.remove(0);
+		}
+
+		public boolean nextLegacy(long seed, int positiveCount) {
+			if (cards.isEmpty()) {
+				for (int i = 0; i < 6; i++) cards.add(i < positiveCount);
+				Random.pushGenerator(seed + 1);
+				for (int i = 0; i <= shuffles; i++) Random.shuffle(cards);
+				Random.popGenerator();
+				shuffles++;
+			}
+			return cards.remove(0);
+		}
+
+		public LevelFeelings copy() {
+			LevelFeelings result = new LevelFeelings();
+			result.copyFrom(this);
+			return result;
+		}
+
+		public void copyFrom(LevelFeelings source) {
+			if (source == this) return;
+			cards.clear();
+			cards.addAll(source.cards);
+			shuffles = source.shuffles;
+		}
+
+		public void storeInBundle(Bundle bundle) {
+			if (!cards.isEmpty()) {
+				boolean[] feels = new boolean[cards.size()];
+				for (int i = 0; i < feels.length; i++) feels[i] = cards.get(i);
+				bundle.put("feels", feels);
+			}
+			bundle.put("shuffles", shuffles);
+		}
+
+		public void restoreFromBundle(Bundle bundle) {
+			cards.clear();
+			if (bundle.contains("feels")) {
+				for (boolean value : bundle.getBooleanArray("feels")) cards.add(value);
+			}
+			shuffles = bundle.getInt("shuffles");
+		}
+	}
 
 	public int energyVal() {
 		return 5;

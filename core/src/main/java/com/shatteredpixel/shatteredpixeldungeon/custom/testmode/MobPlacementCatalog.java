@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.testmode;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ChaosDisciples;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss;
@@ -9,8 +10,15 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogFist;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.returnboss.BSOmega;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.returnboss.DarkGoldTurret;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.returnboss.DeformedFlesh;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.returnboss.ExperimentalJumpingSpider;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.returnboss.GnollChieftain;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.returnboss.SonicBat;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.GentlemanElfIllusion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.ElfWineCup;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.testboss.TestDM300;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.testboss.TestDwarfKing;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.testboss.TestGoo;
@@ -114,7 +122,13 @@ final class MobPlacementCatalog {
                     GoldBoss.GoldElemental.class,
                     GoldBoss.Thymor.class,
                     GoldBoss.MonkMaster.class,
-                    GoldBoss.GoldGolem.class
+                    GoldBoss.GoldGolem.class,
+                    GnollChieftain.class,
+                    ExperimentalJumpingSpider.class,
+                    BSOmega.class,
+                    SonicBat.class,
+                    DarkGoldTurret.class,
+                    DeformedFlesh.class
             )),
             bestiaryPage("tower_bosses", Bestiary.TOWER_BOSSES, SpawnMode.TOWER_BOSS),
             new Page("tower_boss_units", SpawnMode.BOSS_COMPONENT, Arrays.asList(
@@ -157,6 +171,7 @@ final class MobPlacementCatalog {
     private static Page bestiaryPage(String key, Bestiary bestiary, SpawnMode mode) {
         ArrayList<Class<? extends Mob>> mobs = new ArrayList<>();
         for (Class<?> entity : bestiary.entities()) {
+            if (entity == WarEye.class || PrimordialHero.class.isAssignableFrom(entity)) continue;
             if (bestiary == Bestiary.QUEST && (entity == com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.vault.VaultSentry.class
                     || entity == com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.vault.VaultLaser.class)) {
                 continue;

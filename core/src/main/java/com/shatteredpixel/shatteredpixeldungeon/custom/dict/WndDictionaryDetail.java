@@ -13,6 +13,7 @@ import com.watabou.utils.RectF;
 public class WndDictionaryDetail extends Window {
 
     private final ScrollPane pane;
+    private final IconTitle title;
 
     public WndDictionaryDetail(DictionaryIndex.Entry entry) {
         this(entry, null);
@@ -44,7 +45,7 @@ public class WndDictionaryDetail extends Window {
         pane = new ScrollPane(content);
         add(pane);
 
-        IconTitle title = new IconTitle(DictSpriteSheet.createImage(entry.imageSheet), entry.title);
+        title = new IconTitle(DictSpriteSheet.createImage(entry.imageSheet), entry.title);
         content.add(title);
         title.setRect(0, 0, width, 0);
 
@@ -64,6 +65,7 @@ public class WndDictionaryDetail extends Window {
                 text(IndexedDictBook.HISTORY.favorites.contains(entry.key) ? "取消收藏" : "收藏");
             }
         };
+        favorite.agentMinControlId("journal.dictionary.detail.favorite");
         add(favorite);
         float padding = screenBounds == null ? 2 : 0;
         DetailButtonLayout buttons = detailButtonLayout(width - padding * 2);
@@ -75,9 +77,13 @@ public class WndDictionaryDetail extends Window {
                 hide();
             }
         };
+        close.agentMinControlId("journal.dictionary.detail.close");
         add(close);
         close.setRect(padding + buttons.closeLeft, buttonTop, buttons.closeWidth, 15);
     }
+
+    public ScrollPane agentMinCliScrollPane() { return pane; }
+    public IconTitle agentMinCliTitlebar() { return title; }
 
     static final class DetailButtonLayout {
         final float favoriteLeft;

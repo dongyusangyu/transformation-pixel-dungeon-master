@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap;
@@ -43,40 +44,18 @@ import com.watabou.utils.Random;
 public class AmbitiousImpRoom extends SpecialRoom {
 
 	@Override
-	public int maxWidth() { return 9; }
-	public int minWidth() { return 9; }
-	public int maxHeight() { return 9; }
-	public int minHeight() { return 9; }
-
-	@Override
 	public void paint(Level level) {
 
 		Painter.fill( level, this, Terrain.WALL_DECO );
 		Painter.fill( level, this, 1, Terrain.EMPTY );
 
-		Point c = center();
-
-		Painter.set(level, c.x-2, c.y-2, Terrain.REGION_DECO);
-		Painter.set(level, c.x+2, c.y-2, Terrain.REGION_DECO);
-		Painter.set(level, c.x-2, c.y+2, Terrain.REGION_DECO);
-		Painter.set(level, c.x+2, c.y+2, Terrain.REGION_DECO);
-
-		Painter.set(level, c.x-3, c.y-3, Terrain.WALL_DECO);
-		Painter.set(level, c.x+3, c.y-3, Terrain.WALL_DECO);
-		Painter.set(level, c.x-3, c.y+3, Terrain.WALL_DECO);
-		Painter.set(level, c.x+3, c.y+3, Terrain.WALL_DECO);
+		Point c = paintColumns(this, () -> level.map, level::width);
 
 		Door entrance = entrance();
 		Imp npc = new Imp();
 		npc.pos = level.pointToCell(c);
 
-		if (entrance.x == left || entrance.x == right){
-			npc.pos += Random.IntRange(-1, 1)*level.width();
-			npc.pos += entrance.x == left ? -2 : 2;
-		} else if (entrance.y == top || entrance.y == bottom){
-			npc.pos += Random.IntRange(-1, 1);
-			npc.pos += level.width() * (entrance.y == top ? -2 : 2);
-		}
+		npc.pos = npcPosition(this, entrance, npc.pos, level::width, null);
 		level.mobs.add( npc );
 
 		Painter.drawInside(level, this, entrance, 1, Terrain.EMPTY);
@@ -117,6 +96,50 @@ public class AmbitiousImpRoom extends SpecialRoom {
 
 	}
 
+	public static void paint(Room room, int[] map, int width, java.util.Random generator,
+			java.util.function.IntConsumer spawn,
+			java.util.function.BiConsumer<Integer, LevelTransition.Type> transition) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL_DECO);
+			Painter.fill(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY);
+			Point center = paintColumns(room, () -> map, () -> width);
+			Door door = room.connected.values().iterator().next();
+			int cell = center.x + center.y * width;
+			spawn.accept(npcPosition(room, door, cell, () -> width, generator));
+			Painter.drawInside(map, width, room, door, 1, Terrain.EMPTY);
+			door.set(Door.Type.REGULAR);
+			Painter.fill(map, width, room.left+1, room.top+3, 7, 3, Terrain.CUSTOM_DECO_EMPTY);
+			Painter.fill(map, width, room.left+3, room.top+1, 3, 7, Terrain.CUSTOM_DECO_EMPTY);
+			transition.accept(cell, LevelTransition.Type.BRANCH_EXIT);
+			map[cell] = Terrain.EXIT;
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
+		}
+	}
+
+	private static Point paintColumns(Room room, java.util.function.Supplier<int[]> map,
+			java.util.function.IntSupplier width) {
+		Point center = room.center();
+		for (int[] offset : new int[][]{{-2,-2},{2,-2},{-2,2},{2,2},{-3,-3},{3,-3},{-3,3},{3,3}}) {
+			int cell = center.x + offset[0] + (center.y + offset[1]) * width.getAsInt();
+			map.get()[cell] = Math.abs(offset[0]) == 2 ? Terrain.REGION_DECO : Terrain.WALL_DECO;
+		}
+		return center;
+	}
+
+	private static int npcPosition(Room room, Door entrance, int pos,
+			java.util.function.IntSupplier width, java.util.Random generator) {
+		if (entrance.x == room.left || entrance.x == room.right) {
+			pos += Random.Int(-1, 2, generator) * width.getAsInt();
+			pos += entrance.x == room.left ? -2 : 2;
+		} else if (entrance.y == room.top || entrance.y == room.bottom) {
+			pos += Random.Int(-1, 2, generator);
+			pos += width.getAsInt() * (entrance.y == room.top ? -2 : 2);
+		}
+		return pos;
+	}
+
 	@Override
 	public boolean canPlaceCharacter(Point p, Level l) {
 		return false;
@@ -128,7 +151,7 @@ public class AmbitiousImpRoom extends SpecialRoom {
 	}
 
 	@Override
-	public boolean canPlaceTrap(Point p) {
+	public boolean canPlaceTrap(Point p, int depth) {
 		return false;
 	}
 

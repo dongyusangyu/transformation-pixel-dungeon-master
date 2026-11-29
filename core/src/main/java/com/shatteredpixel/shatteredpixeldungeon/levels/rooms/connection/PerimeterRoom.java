@@ -27,24 +27,40 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.Point;
 
 import java.util.ArrayList;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 //tunnels along the room's perimeter
 public class PerimeterRoom extends ConnectionRoom {
 
 	public void paint( Level level ) {
+		paintLive(this, PerimeterRoom.class, level);
+	}
+
+	public static void paint(Room room, int[] map, int width, IntSupplier floor, java.util.Random source) {
+		paintArray(room, PerimeterRoom.class, map, width, floor, source);
+	}
+
+	static void paintPaths(Room room, Supplier<int[]> map, IntSupplier width, IntSupplier tunnelTile) {
+		int floor = tunnelTile.getAsInt();
+		fillPerimiterPaths(map, width, room, floor);
 		
-		int floor = level.tunnelTile();
-		
-		fillPerimiterPaths(level, this, floor);
-		
-		for (Door door : connected.values()) {
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.TUNNEL );
 		}
 	}
 	
 	public static void fillPerimiterPaths( Level l, Room r, int floor ){
+		fillPerimiterPaths(() -> l.map, l::width, r, floor);
+	}
+
+	public static void fillPerimiterPaths(int[] map, int width, Room r, int floor) {
+		fillPerimiterPaths(() -> map, () -> width, r, floor);
+	}
+
+	private static void fillPerimiterPaths(Supplier<int[]> map, IntSupplier width, Room r, int floor) {
 		
-		corners = null;
+		Point[] corners = new Point[4];
 		
 		ArrayList<Point> pointsToFill = new ArrayList<>();
 		for (Point door : r.connected.values()) {
@@ -78,7 +94,7 @@ public class PerimeterRoom extends ConnectionRoom {
 					}
 				}
 			}
-			fillBetweenPoints(l, r, from, to, floor);
+			fillBetweenPoints(map, width, r, from, to, floor, corners);
 			pointsFilled.add(to);
 			pointsToFill.remove(to);
 		}
@@ -109,26 +125,21 @@ public class PerimeterRoom extends ConnectionRoom {
 				1;
 	}
 	
-	private static Point[] corners;
-	
 	//picks the smallest path to fill between two points
-	private static void fillBetweenPoints(Level level, Room r, Point from, Point to, int floor){
+	private static void fillBetweenPoints(Supplier<int[]> map, IntSupplier width, Room r, Point from, Point to,
+			int floor, Point[] corners){
 		
 		//doors are along the same side
 		if (((from.x == r.left+1 || from.x == r.right-1) && from.x == to.x)
 				|| ((from.y == r.top+1 || from.y == r.bottom-1) && from.y == to.y)){
-			Painter.fill(level,
-					Math.min(from.x, to.x),
-					Math.min(from.y, to.y),
-					spaceBetween(from.x, to.x) + 2,
-					spaceBetween(from.y, to.y) + 2,
-					floor);
+			int x = Math.min(from.x, to.x), y = Math.min(from.y, to.y);
+			int w = spaceBetween(from.x, to.x) + 2, h = spaceBetween(from.y, to.y) + 2;
+			Painter.fill(map, width.getAsInt(), x, y, w, h, floor);
 			return;
 		}
 		
 		//set up corners
-		if (corners == null){
-			corners = new Point[4];
+		if (corners[0] == null){
 			corners[0] = new Point(r.left+1, r.top+1);
 			corners[1] = new Point(r.right-1, r.top+1);
 			corners[2] = new Point(r.right-1, r.bottom-1);
@@ -138,8 +149,8 @@ public class PerimeterRoom extends ConnectionRoom {
 		//doors on adjacent sides
 		for (Point c : corners){
 			if ((c.x == from.x || c.y == from.y) && (c.x == to.x || c.y == to.y)){
-				Painter.drawLine(level, from, c, floor);
-				Painter.drawLine(level, c, to, floor);
+				Painter.drawLine(map, width, from, c, floor);
+				Painter.drawLine(map, width, c, to, floor);
 				return;
 			}
 		}
@@ -165,7 +176,7 @@ public class PerimeterRoom extends ConnectionRoom {
 			}
 		}
 		//treat this as two connections with adjacent sides
-		fillBetweenPoints(level, r, from, side, floor);
-		fillBetweenPoints(level, r, side, to, floor);
+		fillBetweenPoints(map, width, r, from, side, floor, corners);
+		fillBetweenPoints(map, width, r, side, to, floor, corners);
 	}
 }

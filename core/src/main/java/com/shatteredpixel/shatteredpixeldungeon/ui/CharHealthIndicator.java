@@ -82,4 +82,11 @@ public class CharHealthIndicator extends HealthBar {
 	public Char target() {
 		return target;
 	}
+
+	/** A coarse reading of the drawn green segment, or zero if no bar is shown. */
+	public int visibleHealthQuarter(Char ch) {
+		if (!visible || ch == null || target != ch || !ch.isActive() || ch.sprite == null
+				|| !ch.sprite.visible || ch.buff(Invisibility.class) != null) return 0;
+		return displayedHealthQuarter();
+	}
 }

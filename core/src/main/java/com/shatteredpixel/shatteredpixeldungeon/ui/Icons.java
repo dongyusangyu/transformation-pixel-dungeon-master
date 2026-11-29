@@ -36,6 +36,7 @@ public enum Icons {
 	//slightly larger title screen icons, spacing for 17x16
 	ENTER,
 	GOLD,
+	DISCUSSION,
 	RANKINGS,
 	BADGES,
 	NEWS,
@@ -182,6 +183,9 @@ public enum Icons {
 				break;
 			case GOLD:
 				icon.frame( icon.texture.uvRectBySize( 17, 0, 17, 16 ) );
+				break;
+			case DISCUSSION:
+				icon.scale.set(16f / icon.width());
 				break;
 			case RANKINGS:
 				icon.frame( icon.texture.uvRectBySize( 34, 0, 17, 16 ) );
@@ -538,6 +542,7 @@ public enum Icons {
 	}
 
 	static String textureFor(Icons type) {
+		if (type == DISCUSSION) return Assets.Interfaces.DISCUSSION;
 		return Assets.Interfaces.icons();
 	}
 

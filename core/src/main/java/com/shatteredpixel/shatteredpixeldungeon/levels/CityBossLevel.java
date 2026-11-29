@@ -37,6 +37,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.DirectableAlly;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ImpShopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ShopBoss;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Pushing;
+import com.shatteredpixel.shatteredpixeldungeon.items.ContentPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
@@ -138,7 +139,7 @@ public class CityBossLevel extends Level {
 		super.restoreFromBundle( bundle );
 		impShop = (ImpShopRoom) bundle.get( IMP_SHOP );
 		if (bundle.getInt(ENVIRONMENT_VERSION) < 1) restoreEnvironment();
-		if (map[topDoor] != Terrain.LOCKED_DOOR && Imp.Quest.earnedShop() && !impShop.shopSpawned()){
+		if (map[topDoor] != Terrain.LOCKED_DOOR){
 			spawnShop();
 		}
 	}
@@ -177,86 +178,21 @@ public class CityBossLevel extends Level {
 
 	@Override
 	protected boolean build() {
-
 		setSize(WIDTH, HEIGHT);
-
-		//entrance room
-		Painter.fill(this, entry, Terrain.WALL);
-		Painter.fill(this, entry, 1, Terrain.BOOKSHELF);
-		Painter.fill(this, entry, 2, Terrain.EMPTY);
-
-		Painter.fill(this, entry.left+3, entry.top+3, 1, 5, Terrain.BOOKSHELF);
-		Painter.fill(this, entry.right-4, entry.top+3, 1, 5, Terrain.BOOKSHELF);
-
-		Painter.set(this, entry.left+5, entry.top+1, Terrain.REGION_DECO);
-		Painter.set(this, entry.left+7, entry.top+1, Terrain.REGION_DECO);
-
-		Point c = entry.center();
-
-		Painter.fill(this, c.x-1, c.y-2, 3, 1, Terrain.STATUE);
-		Painter.fill(this, c.x-1, c.y, 3, 1, Terrain.STATUE);
-		Painter.fill(this, c.x-1, c.y+2, 3, 1, Terrain.STATUE);
-		Painter.fill(this, c.x, entry.top+1, 1, 6, Terrain.CUSTOM_DECO_EMPTY);
-
-		Painter.set(this, c.x, entry.top, Terrain.DOOR);
-
-		int entrance = c.x + (c.y+2)*width();
-		Painter.set(this, entrance, Terrain.ENTRANCE);
-		transitions.add(new LevelTransition(this, entrance, LevelTransition.Type.REGULAR_ENTRANCE));
-
-		//DK's throne room
-		Painter.fillDiamond(this, arena, 1, Terrain.EMPTY);
-
-		Painter.fill(this, arena, 5, Terrain.CUSTOM_DECO_EMPTY);
-		Painter.fill(this, arena, 6, Terrain.CUSTOM_DECO);
-
-		c = arena.center();
-		Painter.set(this, c.x-3, c.y, Terrain.STATUE);
-		Painter.set(this, c.x-4, c.y, Terrain.STATUE);
-		Painter.set(this, c.x+3, c.y, Terrain.STATUE);
-		Painter.set(this, c.x+4, c.y, Terrain.STATUE);
-
-		Painter.set(this, pedestals[0], Terrain.PEDESTAL);
-		Painter.set(this, pedestals[1], Terrain.PEDESTAL);
-		Painter.set(this, pedestals[2], Terrain.PEDESTAL);
-		Painter.set(this, pedestals[3], Terrain.PEDESTAL);
-		Painter.fill(this, c.x, c.y+2, 1, 4, Terrain.CUSTOM_DECO_EMPTY);
-
-		Painter.set(this, c.x, arena.top, Terrain.LOCKED_DOOR);
-
-		//exit hallway
-		Painter.fill(this, end, Terrain.CHASM);
-		Painter.fill(this, end.left+4, end.top+5, 7, 18, Terrain.EMPTY);
-		Painter.fill(this, end.left+4, end.top+5, 7, 4, Terrain.EXIT);
-
-		int exitCell = end.left+7 + (end.top+8)*width();
-		LevelTransition exit = new LevelTransition(this, exitCell, LevelTransition.Type.REGULAR_EXIT);
-		exit.set(end.left+4, end.top+4, end.left+4+6, end.top+4+4);
-		transitions.add(exit);
-
-		impShop = new ImpShopRoom();
-		impShop.set(end.left+3, end.top+12, end.left+11, end.top+20);
-		Painter.set(this, impShop.center(), Terrain.PEDESTAL);
-
-		Painter.set(this, impShop.left+2, impShop.top, Terrain.STATUE);
-		Painter.set(this, impShop.left+6, impShop.top, Terrain.STATUE);
-
-		Painter.fill(this, end.left+5, end.bottom+1, 5, 1, Terrain.EMPTY);
-		Painter.fill(this, end.left+6, end.bottom+2, 3, 1, Terrain.EMPTY);
-
-		impShop.paint(this);
-		new CityPainter().paint(this, null);
-
-		//pillars last, no deco on these
-		Painter.fill(this, end.left+1, end.top+2, 2, 2, Terrain.WALL);
-		Painter.fill(this, end.left+1, end.top+7, 2, 2, Terrain.WALL);
-		Painter.fill(this, end.left+1, end.top+12, 2, 2, Terrain.WALL);
-		Painter.fill(this, end.left+1, end.top+17, 2, 2, Terrain.WALL);
-
-		Painter.fill(this, end.right-3, end.top+2, 2, 2, Terrain.WALL);
-		Painter.fill(this, end.right-3, end.top+7, 2, 2, Terrain.WALL);
-		Painter.fill(this, end.right-3, end.top+12, 2, 2, Terrain.WALL);
-		Painter.fill(this, end.right-3, end.top+17, 2, 2, Terrain.WALL);
+		build(map, width(), null, (cell, type) -> {
+			LevelTransition transition = new LevelTransition(this, cell, type);
+			if (type == LevelTransition.Type.REGULAR_EXIT) transition.set(4, 4, 10, 8);
+			transitions.add(transition);
+		}, () -> {
+			impShop = new ImpShopRoom();
+			return impShop;
+		}, () -> {
+			if (Dungeon.generationVersion < ContentPlan.VERSION) impShop.paint(this);
+			else if (contentBuild != null) {
+				ContentPlan.Source source = contentBuild.floor.impShopSource();
+				if (source != null) contentBuild.bind(impShop, source);
+			}
+		}, () -> new CityPainter().paint(this, null));
 
 		CustomTilemap customVisuals = new CustomGroundVisuals();
 		customVisuals.setRect(0, 0, width(), height());
@@ -271,6 +207,55 @@ public class CityBossLevel extends Level {
 		customWalls.add(customVisuals);
 
 		return true;
+	}
+
+	/** Shared fixed arena; stock and decoration keep their original position in the draw order. */
+	public static void build(int[] map, int width, java.util.Random random,
+			java.util.function.BiConsumer<Integer, LevelTransition.Type> transition,
+			java.util.function.Supplier<? extends com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room> shop,
+			Runnable stock, Runnable decoration) {
+		Painter.fill(map, width, entry.left, entry.top, entry.width(), entry.height(), Terrain.WALL);
+		Painter.fill(map, width, entry.left+1, entry.top+1, entry.width()-2, entry.height()-2, Terrain.BOOKSHELF);
+		Painter.fill(map, width, entry.left+2, entry.top+2, entry.width()-4, entry.height()-4, Terrain.EMPTY);
+		Painter.fill(map, width, entry.left+3, entry.top+3, 1, 5, Terrain.BOOKSHELF);
+		Painter.fill(map, width, entry.right-4, entry.top+3, 1, 5, Terrain.BOOKSHELF);
+		map[entry.left+5 + (entry.top+1)*width] = Terrain.REGION_DECO;
+		map[entry.left+7 + (entry.top+1)*width] = Terrain.REGION_DECO;
+		Point c = entry.center();
+		Painter.fill(map, width, c.x-1, c.y-2, 3, 1, Terrain.STATUE);
+		Painter.fill(map, width, c.x-1, c.y, 3, 1, Terrain.STATUE);
+		Painter.fill(map, width, c.x-1, c.y+2, 3, 1, Terrain.STATUE);
+		Painter.fill(map, width, c.x, entry.top+1, 1, 6, Terrain.CUSTOM_DECO_EMPTY);
+		map[c.x + entry.top*width] = Terrain.DOOR;
+		int entrance = c.x + (c.y+2)*width;
+		map[entrance] = Terrain.ENTRANCE;
+		transition.accept(entrance, LevelTransition.Type.REGULAR_ENTRANCE);
+		Painter.fillDiamond(map, width, arena.left+1, arena.top+1, arena.width()-2, arena.height()-2, Terrain.EMPTY);
+		Painter.fill(map, width, arena.left+5, arena.top+5, arena.width()-10, arena.height()-10, Terrain.CUSTOM_DECO_EMPTY);
+		Painter.fill(map, width, arena.left+6, arena.top+6, arena.width()-12, arena.height()-12, Terrain.CUSTOM_DECO);
+		c = arena.center();
+		map[c.x-3 + c.y*width] = map[c.x-4 + c.y*width] = Terrain.STATUE;
+		map[c.x+3 + c.y*width] = map[c.x+4 + c.y*width] = Terrain.STATUE;
+		for (int cell : pedestals) map[cell] = Terrain.PEDESTAL;
+		Painter.fill(map, width, c.x, c.y+2, 1, 4, Terrain.CUSTOM_DECO_EMPTY);
+		map[c.x + arena.top*width] = Terrain.LOCKED_DOOR;
+		Painter.fill(map, width, end.left, end.top, end.width(), end.height(), Terrain.CHASM);
+		Painter.fill(map, width, end.left+4, end.top+5, 7, 18, Terrain.EMPTY);
+		Painter.fill(map, width, end.left+4, end.top+5, 7, 4, Terrain.EXIT);
+		transition.accept(end.left+7 + (end.top+8)*width, LevelTransition.Type.REGULAR_EXIT);
+		com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room room = shop.get();
+		room.set(end.left+3, end.top+12, end.left+11, end.top+20);
+		Point center = random == null ? room.center() : room.center(random);
+		map[center.x + center.y*width] = Terrain.PEDESTAL;
+		map[room.left+2 + room.top*width] = map[room.left+6 + room.top*width] = Terrain.STATUE;
+		Painter.fill(map, width, end.left+5, end.bottom+1, 5, 1, Terrain.EMPTY);
+		Painter.fill(map, width, end.left+6, end.bottom+2, 3, 1, Terrain.EMPTY);
+		stock.run();
+		decoration.run();
+		for (int y = 2; y <= 17; y += 5) {
+			Painter.fill(map, width, end.left+1, end.top+y, 2, 2, Terrain.WALL);
+			Painter.fill(map, width, end.right-3, end.top+y, 2, 2, Terrain.WALL);
+		}
 	}
 
 	public int getSummoningPos1(){
@@ -457,6 +442,10 @@ public class CityBossLevel extends Level {
 		//boss.pos = throne + width();
 		GameScene.add( boss );
 		BossHealthBar.assignBoss(boss);
+		for (Mob mob : mobs.toArray(new Mob[0])) {
+			if (mob instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose.GhostHero)
+				((com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose.GhostHero) mob).sayBoss();
+		}
 	}
 
 	@Override
@@ -468,9 +457,7 @@ public class CityBossLevel extends Level {
 
 		set( topDoor, Terrain.DOOR );
 		GameScene.updateMap( topDoor );
-		if (Imp.Quest.earnedShop()) {
-			spawnShop();
-		}
+		spawnShop();
 		Dungeon.observe();
 
 		Game.runOnRenderThread(new Callback() {
@@ -531,10 +518,22 @@ public class CityBossLevel extends Level {
 	}
 
 	private void spawnShop(){
+		if (impShop == null || impShop.shopSpawned() || !Imp.Quest.earnedShop()) return;
+		if (Dungeon.depth == 20 && Dungeon.branch == 0 && !Imp.Quest.isOld()
+				&& ImpShopRoom.hallsShopPreviouslyOpened()) return;
+		if (Dungeon.generationVersion >= ContentPlan.VERSION && !preparePlannedShop()) return;
 		while (impShop.spacesNeeded() >= 7*(impShop.height()-2)){
 			impShop.bottom++;
 		}
 		impShop.spawnShop(this);
+	}
+
+	private boolean preparePlannedShop() {
+		if (Dungeon.depth != 20 || Dungeon.branch != 0 || !Imp.Quest.earnedCityShop()
+				|| Dungeon.contentProfile == null) return false;
+
+		// Old saves may have reached this floor before its shop stock was stored here.
+		return impShop.preparePlannedStock();
 	}
 
 	@Override

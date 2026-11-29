@@ -42,6 +42,7 @@ import com.watabou.utils.GameMath;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 
 public class BuffIndicator extends Component {
 	
@@ -224,6 +225,11 @@ public class BuffIndicator extends Component {
     public static final int DIVINEWOOD = 160;
     public static final int NEGATIVE_TALENT = 161;
     public static final int HUNGER_OVERBURDEN = 162;
+    public static final int RADIATION = 163;
+    public static final int WAR_SITUATION = 164;
+	public static final int DIVINE_BODY = 137;
+	public static final int HOLY_CHARGE = 139;
+	public static final int HOLY_CHARGE_MOVEMENT = 138;
 
 
 
@@ -402,6 +408,15 @@ public class BuffIndicator extends Component {
 
 	public boolean allBuffsVisible(){
 		return !buffsHidden;
+	}
+
+	List<Buff> displayedBuffs(Char owner) {
+		if (ch != owner || !isVisible() || buffButtons.isEmpty()) return Collections.emptyList();
+		ArrayList<Buff> displayed = new ArrayList<>();
+		for (BuffButton button : buffButtons.values()) {
+			if (button.visible) displayed.add(button.buff);
+		}
+		return displayed;
 	}
 
 	private static class BuffButton extends IconButton {

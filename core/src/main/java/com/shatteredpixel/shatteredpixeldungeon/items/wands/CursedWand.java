@@ -745,7 +745,7 @@ public class CursedWand {
 				sheep.initialize(10);
 				sheep.pos = ch.pos;
 				if(ch instanceof Mimic){
-					((Mimic) ch).rollToDropLoot();
+					((Mimic) ch).resolveLootDrops();
 				}
 				ch.destroy();
 				ch.sprite.killAndErase();
@@ -1149,32 +1149,29 @@ public class CursedWand {
 					//we still consider the effect valid here though as it's cosmetic anyway
 					return false;
 				} else {
-					ShatteredPixelDungeon.runOnRenderThread(
-							new Callback() {
-								@Override
-								public void call() {
-									GameScene.show(
-											new WndOptions(Icons.get(Icons.WARNING),
-													"CURSED WAND ERROR",
-													"this application will now self-destruct",
-													"abort",
-													"retry",
-													"fail") {
-
-												@Override
-												protected void onSelect(int index) {
-													Game.instance.finish();
-												}
-
-												@Override
-												public void onBackPressed() {
-													//do nothing
-												}
-											}
-									);
-								}
+					Hero hero = Dungeon.hero;
+					Level level = Dungeon.level;
+					GameScene.showOnRenderThread(() -> {
+						if (Dungeon.hero != hero || Dungeon.level != level) return null;
+						return new WndOptions(Icons.get(Icons.WARNING), "CURSED WAND ERROR",
+								"this application will now self-destruct", "abort", "retry", "fail") {
+							{
+								optionControlId(0, "selection.cursed_wand.abort");
+								optionControlId(1, "selection.cursed_wand.retry");
+								optionControlId(2, "selection.cursed_wand.fail");
 							}
-					);
+
+							@Override
+							protected void onSelect(int index) {
+								Game.instance.finish();
+							}
+
+							@Override
+							public void onBackPressed() {
+								// All three explicit choices close the application.
+							}
+						};
+					});
 					return false;
 				}
 			} catch(IOException e){
@@ -1188,12 +1185,7 @@ public class CursedWand {
 	public static class RandomTransmogrify extends CursedEffect {
 
 		private static boolean protectedOrigin(Item origin) {
-			return origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow
-					|| origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun
-					|| origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki
-					|| origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff
-					|| origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger
-					|| origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing
+			return origin.unique
 					|| origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon
 					|| origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon
 						&& ((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon) origin).crystalRingOwner() != null;
@@ -1201,14 +1193,8 @@ public class CursedWand {
 
 		@Override
 		public boolean valid(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
-			if (positiveOnly){
-				return true;
-			} else if (origin == null || protectedOrigin(origin) || user != Dungeon.hero
-					|| Dungeon.hero == null || !Dungeon.hero.belongings.contains(origin)){
-				return false;
-			} else {
-				return true;
-			}
+			return positiveOnly || (origin != null && !protectedOrigin(origin) && user == Dungeon.hero
+					&& Dungeon.hero != null && Dungeon.hero.belongings.contains(origin));
 		}
 
 		@Override
@@ -1219,9 +1205,7 @@ public class CursedWand {
 				return true;
 			}
 
-			//skips this effect if there is no item to transmogrify
-			if (origin == null || protectedOrigin(origin) || user != Dungeon.hero
-					|| Dungeon.hero == null || !Dungeon.hero.belongings.contains(origin)){
+			if (!valid(origin, user, bolt, false)) {
 				return false;
 			}
 			if (origin.isEquipped(Dungeon.hero) && origin instanceof com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem) {

@@ -21,7 +21,10 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
@@ -32,97 +35,135 @@ import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 import com.watabou.utils.Rect;
 
+import java.util.function.IntPredicate;
+import java.util.function.IntConsumer;
+import java.util.ArrayList;
+import java.util.List;
+
 public class PlantsRoom extends StandardRoom {
 	
-	@Override
-	public int minWidth() {
-		return Math.max(super.minWidth(), 5);
-	}
+	
+	
 	
 	@Override
-	public int minHeight() {
-		return Math.max(super.minHeight(), 5);
+	public void paint(Level level) {
+		if (level.contentBuild != null) {
+			List<Item> seeds = level.contentBuild.take(this);
+			List<Integer> cells = new ArrayList<>();
+			paint(this, level.map, level.width(), null, cells::add);
+			// Geometry suggests the usual pattern, but cannot trim or expand the planned inventory.
+			for (int y = top + 1; cells.size() < seeds.size() && y < bottom; y++) {
+				for (int x = left + 1; cells.size() < seeds.size() && x < right; x++) {
+					// Cave decoration can fill the four interior corners after planting.
+					if ((x == left + 1 || x == right - 1) && (y == top + 1 || y == bottom - 1)) continue;
+					int cell = x + y * level.width();
+					int flags = Terrain.flags[level.map[cell]];
+					if ((flags & Terrain.PASSABLE) != 0 && (flags & (Terrain.SOLID | Terrain.PIT)) == 0
+							&& !cells.contains(cell) && level.plants.get(cell) == null) {
+						cells.add(cell);
+					}
+				}
+			}
+			if (cells.size() < seeds.size()) throw new IllegalStateException("Insufficient planned plant capacity");
+			for (int i = 0; i < seeds.size(); i++) {
+				level.plant((Plant.Seed) seeds.get(i), cells.get(i));
+			}
+			return;
+		}
+		paint(this, level.map, level.width(), null, cell -> level.plant(randomSeed(level), cell));
 	}
-	
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{3, 1, 0};
-	}
-	
-	@Override
-	public void merge(Level l, Room other, Rect merge, int mergeTerrain) {
-		if (mergeTerrain == Terrain.EMPTY &&
-				(other instanceof PlantsRoom || other instanceof GrassyGraveRoom)){
-			super.merge(l, other, merge, Terrain.GRASS);
-		} else {
-			super.merge(l, other, merge, mergeTerrain);
+
+	public static void paint(Room room, int[] map, int width, java.util.Random generator, IntConsumer plant) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			paintContent(room, map, width, generator, plant);
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
 		}
 	}
 
-	@Override
-	public void paint(Level level) {
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.GRASS );
-		Painter.fill( level, this, 2, Terrain.HIGH_GRASS );
+	private static void paintContent(Room room, int[] map, int width, java.util.Random generator, IntConsumer plant) {
+		Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+		Painter.fill(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.GRASS);
+		Painter.fill(map, width, room.left+2, room.top+2, room.width()-4, room.height()-4, Terrain.HIGH_GRASS);
 		
-		if (Math.min(width(), height()) >= 7){
-			Painter.fill( level, this, 3, Terrain.GRASS );
+		if (Math.min(room.width(), room.height()) >= 7){
+			Painter.fill(map, width, room.left+3, room.top+3, room.width()-6, room.height()-6, Terrain.GRASS);
 		}
 		
-		Point center = center();
+		Point center = room.center();
 		
 		//place at least 2 plants for rooms with at least 9 in one dimensions
-		if (Math.max(width(), height()) >= 9){
+		if (Math.max(room.width(), room.height()) >= 9){
 			
 			//place 4 plants for very large rooms
-			if (Math.min(width(), height()) >= 11) {
-				Painter.drawLine(level, new Point(left+2, center.y), new Point(right-2, center.y), Terrain.HIGH_GRASS);
-				Painter.drawLine(level, new Point(center.x, top+2), new Point(center.x, bottom-2), Terrain.HIGH_GRASS);
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x-1, center.y-1)));
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x+1, center.y-1)));
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x-1, center.y+1)));
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x+1, center.y+1)));
+			if (Math.min(room.width(), room.height()) >= 11) {
+				Painter.drawLine(map, width, new Point(room.left+2, center.y), new Point(room.right-2, center.y), Terrain.HIGH_GRASS);
+				Painter.drawLine(map, width, new Point(center.x, room.top+2), new Point(center.x, room.bottom-2), Terrain.HIGH_GRASS);
+				plant.accept(center.x-1 + (center.y-1)*width);
+				plant.accept(center.x+1 + (center.y-1)*width);
+				plant.accept(center.x-1 + (center.y+1)*width);
+				plant.accept(center.x+1 + (center.y+1)*width);
 			
 			//place 2 plants otherwise
 			//left/right
-			} else if (width() > height() || (width() == height() && Random.Int(2) == 0)){
-				Painter.drawLine(level, new Point(center.x, top+2), new Point(center.x, bottom-2), Terrain.HIGH_GRASS);
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x-1, center.y)));
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x+1, center.y)));
+			} else if (room.width() > room.height() || (room.width() == room.height() && Random.Int(2, generator) == 0)){
+				Painter.drawLine(map, width, new Point(center.x, room.top+2), new Point(center.x, room.bottom-2), Terrain.HIGH_GRASS);
+				plant.accept(center.x-1 + center.y*width);
+				plant.accept(center.x+1 + center.y*width);
 			
 			//top/bottom
 			} else {
-				Painter.drawLine(level, new Point(left+2, center.y), new Point(right-2, center.y), Terrain.HIGH_GRASS);
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x, center.y-1)));
-				level.plant( randomSeed(), level.pointToCell(new Point(center.x, center.y+1)));
+				Painter.drawLine(map, width, new Point(room.left+2, center.y), new Point(room.right-2, center.y), Terrain.HIGH_GRASS);
+				plant.accept(center.x + (center.y-1)*width);
+				plant.accept(center.x + (center.y+1)*width);
 			
 			}
 			
 		//place just one plant for smaller sized rooms
 		} else {
-			level.plant( randomSeed(), level.pointToCell(center));
+			plant.accept(center.x + center.y*width);
 		}
 		
-		for (Door door : connected.values()) {
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.REGULAR );
 		}
 	}
 
 	@Override
 	public boolean canPlaceItem(Point p, Level l) {
-		return super.canPlaceItem(p, l) && l.plants.get(l.pointToCell(p)) == null;
+		return super.canPlaceItem(p, l) && canPlaceItem(this, p, l.width(), cell -> l.plants.get(cell) != null);
 	}
 
 	@Override
 	public boolean canPlaceCharacter(Point p, Level l) {
-		return super.canPlaceCharacter(p, l) && l.plants.get(l.pointToCell(p)) == null;
+		return super.canPlaceCharacter(p, l) && canPlaceCharacter(this, p, l.width(), cell -> l.plants.get(cell) != null);
 	}
 
-	private static Plant.Seed randomSeed(){
+	public static boolean canPlaceItem(Room room, Point p, int width, IntPredicate plantPresent) {
+		return room.inside(p) && !plantPresent.test(p.x + p.y * width);
+	}
+
+	public static boolean canPlaceCharacter(Room room, Point p, int width, IntPredicate plantPresent) {
+		return canPlaceItem(room, p, width, plantPresent);
+	}
+
+	private static Plant.Seed randomSeed(Level level){
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			return (Plant.Seed) plannedPrize(level, GenerationPlan.Context.capture(), ignored -> null);
+		}
 		Plant.Seed result;
 		do {
 			result = (Plant.Seed) Generator.randomUsingDefaults(Generator.Category.SEED);
 		} while (result instanceof Firebloom.Seed);
+		return result;
+	}
+
+	private static com.shatteredpixel.shatteredpixeldungeon.items.Item plannedPrize(Level level, GenerationPlan.Context context, java.util.function.Function<Class<? extends com.shatteredpixel.shatteredpixeldungeon.items.Item>, com.shatteredpixel.shatteredpixeldungeon.items.Item> claim) {
+		java.util.Random source = level.itemGenerationRandom();
+		Generator.State state = source == null ? null : Generator.snapshot();
+		com.shatteredpixel.shatteredpixeldungeon.items.Item result = GenerationPlan.roomPrize(PlantsRoom.class, context, claim, GenerationPlan.Drop::create, state, source);
+		if (state != null) Generator.restore(state);
 		return result;
 	}
 }

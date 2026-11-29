@@ -30,18 +30,31 @@ import com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.EnvironmentVisualProfile;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.custom.Carpet;
 import com.watabou.utils.Point;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.BiConsumer;
 
 public class StatuesExitRoom extends StatuesRoom {
-
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{3, 1, 0};
+	public static void paint(Room room, int[] map, int width, java.util.Random generator,
+			BiConsumer<Integer, LevelTransition.Type> transition) {
+		paint(room, map, width, generator, false, transition);
 	}
 
-	@Override
-	public boolean isExit() {
-		return true;
+	public static void paint(Room room, int[] map, int width, java.util.Random generator,
+			boolean cityCarpet, BiConsumer<Integer, LevelTransition.Type> transition) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			StatuesRoom.paint(room, map, width, generator);
+			Point c = room.center();
+			int exit = c.x + c.y * width;
+			clearStairSurroundings(room, map, width, exit, cityCarpet);
+			map[exit] = Terrain.EXIT;
+			transition.accept(exit, LevelTransition.Type.REGULAR_EXIT);
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
+		}
 	}
+
+
 
 	@Override
 	public void paint(Level level) {

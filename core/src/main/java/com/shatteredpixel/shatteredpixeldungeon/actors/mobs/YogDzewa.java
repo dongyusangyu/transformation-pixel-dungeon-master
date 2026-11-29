@@ -255,9 +255,9 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 
 					if (rangedHit(ch)) {
 						if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES)) {
-							ch.damage(Random.NormalIntRange(30, 50), new Eye.DeathGaze(), DamageTag.MAGICAL);
+							ch.damage(Random.NormalIntRange(30, 50), new Eye.DeathGaze(this), DamageTag.MAGICAL);
 						} else {
-							ch.damage(Random.NormalIntRange(20, 30), new Eye.DeathGaze(), DamageTag.MAGICAL);
+							ch.damage(Random.NormalIntRange(20, 30), new Eye.DeathGaze(this), DamageTag.MAGICAL);
 						}
 						if (Dungeon.level.heroFOV[pos]) {
 							ch.sprite.flash();

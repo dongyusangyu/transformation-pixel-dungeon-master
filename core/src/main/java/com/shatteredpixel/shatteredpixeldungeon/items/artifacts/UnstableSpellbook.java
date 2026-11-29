@@ -53,6 +53,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTerror;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTransmutation;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScroll;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -60,10 +61,8 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
-import com.watabou.noosa.Game;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
-import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
 import com.watabou.utils.Reflection;
 
@@ -98,20 +97,30 @@ public class UnstableSpellbook extends Artifact {
 		setupScrolls();
 	}
 
+	public UnstableSpellbook(java.util.List<Class> pages) {
+		scrolls.addAll(pages);
+	}
+
 	private void setupScrolls(){
 		scrolls.clear();
+		scrolls.addAll(setupScrolls(Generator.Category.SCROLL.defaultProbsTotal, null));
+	}
 
+	/** Computes constructor state without creating an item or consuming a live deck. */
+	public static ArrayList<Class> setupScrolls(float[] weights, java.util.Random generator) {
+		ArrayList<Class> result = new ArrayList<>();
 		Class<?>[] scrollClasses = Generator.Category.SCROLL.classes;
-		float[] probs = Generator.Category.SCROLL.defaultProbsTotal.clone(); //array of primitives, clone gives deep copy.
-		int i = Random.chances(probs);
+		float[] probs = weights.clone();
+		int i = Random.chances(probs, generator);
 
 		while (i != -1){
-			scrolls.add(scrollClasses[i]);
+			result.add(scrollClasses[i]);
 			probs[i] = 0;
 
-			i = Random.chances(probs);
+			i = Random.chances(probs, generator);
 		}
-		scrolls.remove(ScrollOfTransmutation.class);
+		result.remove(ScrollOfTransmutation.class);
+		return result;
 	}
 
 	@Override
@@ -204,37 +213,47 @@ public class UnstableSpellbook extends Artifact {
 		curItem = scroll;
 		curUser = hero;
 
-		//if there are charges left and the scroll has been given to the book
-		if (charge > 0 && !scrolls.contains(scroll.getClass())) {
-			final Scroll fScroll = scroll;
+		Class<? extends ExoticScroll> exoticType = ExoticScroll.regToExo.get(scroll.getClass());
+		if (charge > 0 && exoticType != null && !scrolls.contains(scroll.getClass())) {
+			final Scroll regular = scroll;
+			final Level level = Dungeon.level;
+			// Spirit Form supplies a temporary book rather than an equipped artifact.
+			final boolean equippedAtRead = isEquipped(hero);
 
 			final ExploitHandler handler = Buff.affect(hero, ExploitHandler.class);
-			handler.scroll = scroll;
+			handler.scroll = regular;
 
 			GameScene.show(new WndOptions(new ItemSprite(this),
 					Messages.get(this, "prompt"),
 					Messages.get(this, "read_empowered"),
 					scroll.trueName(),
-					Messages.get(ExoticScroll.regToExo.get(scroll.getClass()), "name")){
+					Messages.get(exoticType, "name")){
+				{
+					optionControlId(0, "selection.spellbook.regular");
+					optionControlId(1, "selection.spellbook.exotic");
+				}
+
+				@Override
+				protected boolean optionCurrent(int index) {
+					return Dungeon.hero == hero && Dungeon.level == level && hero.isAlive()
+							&& hero.buff(ExploitHandler.class) == handler && handler.scroll == regular
+							&& (index == 0 || index == 1 && charge > 0 && (!equippedAtRead || isEquipped(hero)));
+				}
+
 				@Override
 				protected void onSelect(int index) {
 					handler.detach();
-					if (index == 1){
-						Scroll scroll = Reflection.newInstance(ExoticScroll.regToExo.get(fScroll.getClass()));
-						curItem = scroll;
+					Scroll chosen = regular;
+					if (index == 1) {
+						chosen = Reflection.newInstance(exoticType);
 						charge--;
-						scroll.anonymize();
-						checkForArtifactProc(curUser, scroll);
-						scroll.doRead();
-						//Invisibility.dispel();
-						Talent.onArtifactUsed(Dungeon.hero);
-					} else {
-						//fScroll.doRead();
-						checkForArtifactProc(curUser, fScroll);
-						fScroll.doRead();
-						//Invisibility.dispel();
-						Talent.onArtifactUsed(Dungeon.hero);
+						chosen.anonymize();
 					}
+					curUser = hero;
+					curItem = chosen;
+					checkForArtifactProc(hero, chosen);
+					chosen.doRead();
+					Talent.onArtifactUsed(hero);
 					updateQuickslot();
 				}
 
@@ -280,17 +299,20 @@ public class UnstableSpellbook extends Artifact {
 
 		@Override
 		public boolean act() {
-			curUser = Dungeon.hero;
-			curItem = scroll;
-			scroll.anonymize();
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					scroll.doRead();
+			Hero reader = Dungeon.hero;
+			Level level = Dungeon.level;
+			Scroll pending = scroll;
+			if (reader != null && reader == target && pending != null) {
+				GameScene.runInputOnRenderThread(() -> {
+					if (Dungeon.hero != reader || Dungeon.level != level || !reader.isAlive()) return;
+					curUser = reader;
+					curItem = pending;
+					pending.anonymize();
+					pending.doRead();
 					Invisibility.dispel();
 					Item.updateQuickslot();
-				}
-			});
+				});
+			}
 			detach();
 			return true;
 		}
@@ -401,7 +423,7 @@ public class UnstableSpellbook extends Artifact {
 					&& Regeneration.regenOn()) {
 				//120 turns to charge at full, 80 turns to charge at 0/8
 				float chargeGain = 1 / (120f - (chargeCap - charge)*5f);
-				chargeGain *= RingOfEnergy.artifactChargeMultiplier(target);
+				chargeGain *= RingOfEnergy.continuousArtifactChargeMultiplier(target);
 				if(hero.pointsInTalent(Talent.STRENGTH_BOOK)==2){
 					chargeGain *=1.2f;
 				}

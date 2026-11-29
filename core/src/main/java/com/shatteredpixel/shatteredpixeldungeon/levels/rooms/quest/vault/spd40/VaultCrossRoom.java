@@ -60,9 +60,4 @@ public class VaultCrossRoom extends VaultRoom {
 		}
 	}
 
-	@Override
-	public boolean canConnect(Point p) {
-		Point c = center();
-		return (Math.abs(c.x - p.x) <= 1 || Math.abs(c.y - p.y) <= 1) && super.canConnect(p);
-	}
 }

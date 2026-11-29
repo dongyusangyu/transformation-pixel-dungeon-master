@@ -86,7 +86,7 @@ public class GuidingLight extends TargetedClericSpell {
 
 				Char ch = Actor.findChar( aim.collisionPos );
 				if (ch != null) {
-					ch.damage(Hero.heroDamageIntRange(2, 8), GuidingLight.this, DamageTag.MAGICAL);
+					ch.damageFromHeroCast(hero, Hero.heroDamageIntRange(2, 8), GuidingLight.this, DamageTag.MAGICAL);
 					Sample.INSTANCE.play(Assets.Sounds.HIT_MAGIC, 1, Random.Float(0.87f, 1.15f));
 					ch.sprite.burst(0xFFFFFF44, 3);
 					if (ch.isAlive()){
@@ -108,6 +108,11 @@ public class GuidingLight extends TargetedClericSpell {
 
 			}
 		});
+	}
+
+	@Override
+	public boolean highlightFreeCast(Hero hero) {
+		return chargeUse(hero) == 0;
 	}
 
 	@Override

@@ -29,6 +29,7 @@ import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 
 
 public abstract class SecretRoom extends SpecialRoom {
@@ -48,56 +49,83 @@ public abstract class SecretRoom extends SpecialRoom {
 	private static int[] regionSecretsThisRun = new int[5];
 	
 	public static void initForRun(){
-		
-		float[] regionChances = baseRegionSecrets.clone();
-		
-		for (int i = 0; i < regionSecretsThisRun.length; i++){
-			regionSecretsThisRun[i] = (int)regionChances[i];
-			if (Random.Float() < regionChances[i] % 1f){
-				regionSecretsThisRun[i]++;
-			}
-		}
-		
-		runSecrets = new ArrayList<>(ALL_SECRETS);
-		Random.shuffle(runSecrets);
-		
+		State state = initialState(null);
+		runSecrets = state.run;
+		regionSecretsThisRun = state.remaining;
 	}
 	
 	public static int secretsForFloor(int depth){
-		if (depth == 1) return 0;
-		
-		int region = depth/5;
-		int floor = depth%5;
-		
-		int floorsLeft = 5 - floor;
-		
-		float secrets;
-		if (floorsLeft == 0) {
-			secrets = regionSecretsThisRun[region];
-		} else {
-			secrets = regionSecretsThisRun[region] / (float)floorsLeft;
-			if (Random.Float() < secrets % 1f){
-				secrets = (float)Math.ceil(secrets);
-			} else {
-				secrets = (float)Math.floor(secrets);
-			}
-		}
-		
-		regionSecretsThisRun[region] -= (int)secrets;
-		return (int)secrets;
+		return currentState().secretsForFloor(depth, null);
 	}
-	
+
 	public static SecretRoom createRoom(){
+		return Reflection.newInstance(currentState().nextRoom(null));
+	}
 
-		//60% chance for front of queue, 30% chance for next, 10% for one after that
-		int index = Random.chances(new float[]{6, 3, 1});
-		while (index >= runSecrets.size()) index--;
+	/** Local hidden-room queue and regional quota state. */
+	public static final class State {
+		private final ArrayList<Class<? extends SecretRoom>> run;
+		private final int[] remaining;
 
-		SecretRoom r = Reflection.newInstance(runSecrets.get( index ));
-		
-		runSecrets.add(runSecrets.remove(index));
-		
-		return r;
+		private State(ArrayList<Class<? extends SecretRoom>> run, int[] remaining) {
+			this.run = run;
+			this.remaining = remaining;
+		}
+
+		public State copy() {
+			return new State(new ArrayList<>(run), remaining.clone());
+		}
+
+		public int secretsForFloor(int depth, java.util.Random generator) {
+			if (depth == 1) return 0;
+			int region = depth / 5;
+			int floorsLeft = 5 - depth % 5;
+			float secrets;
+			if (floorsLeft == 0) {
+				secrets = remaining[region];
+			} else {
+				secrets = remaining[region] / (float) floorsLeft;
+				float roll = generator == null ? Random.Float() : generator.nextFloat();
+				secrets = roll < secrets % 1f ? (float) Math.ceil(secrets) : (float) Math.floor(secrets);
+			}
+			remaining[region] -= (int) secrets;
+			return (int) secrets;
+		}
+
+		public Class<? extends SecretRoom> nextRoom(java.util.Random generator) {
+			if (run.isEmpty()) throw new IllegalStateException("No eligible secret rooms");
+			int index = Random.chances(new float[]{6, 3, 1}, generator);
+			while (index >= run.size()) index--;
+			Class<? extends SecretRoom> type = run.remove(index);
+			run.add(type);
+			return type;
+		}
+	}
+
+	public static State initialState(java.util.Random generator) {
+		int[] remaining = new int[baseRegionSecrets.length];
+		for (int i = 0; i < remaining.length; i++) {
+			remaining[i] = (int) baseRegionSecrets[i];
+			float roll = generator == null ? Random.Float() : generator.nextFloat();
+			if (roll < baseRegionSecrets[i] % 1f) remaining[i]++;
+		}
+		ArrayList<Class<? extends SecretRoom>> run = new ArrayList<>(ALL_SECRETS);
+		if (generator == null) Random.shuffle(run); else Collections.shuffle(run, generator);
+		return new State(run, remaining);
+	}
+
+	private static State currentState() {
+		return new State(runSecrets, regionSecretsThisRun);
+	}
+
+	public static State snapshotSecrets() {
+		return currentState().copy();
+	}
+
+	public static void restoreSecrets(State state) {
+		State copy = state.copy();
+		runSecrets = copy.run;
+		regionSecretsThisRun = copy.remaining;
 	}
 	
 	private static final String ROOMS	= "secret_rooms";

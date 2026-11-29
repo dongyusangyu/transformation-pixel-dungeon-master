@@ -1,15 +1,20 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.seedfinder;
 
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.Collections;
+import java.util.List;
 
 /** An unquoted upgrade requirement is a minimum, not a substring of the displayed level. */
 final class SeedItemCondition {
@@ -68,12 +73,58 @@ final class SeedItemCondition {
         final int level;
         final int quantity;
         final Class<? extends Item> type;
+        final List<Item.GenerationSource> sources;
+
+        Entry(Class<? extends Item> type, String displayName, int level, int quantity) {
+            this(type, displayName, level, quantity, Collections.emptyList());
+        }
+
+        private Entry(Class<? extends Item> type, String displayName, int level, int quantity,
+                      List<Item.GenerationSource> sources) {
+            this.type = type;
+            name = SeedQueryMatcher.normalize(displayName);
+            this.level = level;
+            this.quantity = quantity;
+            this.sources = sources;
+            title = name + (level == 0 ? "" : (level > 0 ? "+" : "") + level)
+                    + (quantity <= 1 ? "" : "x" + quantity);
+        }
 
         Entry(Item item) {
             this(item, null, null);
         }
 
+        Entry(GenerationPlan.Drop drop) {
+            this(drop.type, displayName(drop), drop.level(), drop.quantity, drop.generationSources());
+        }
+
+        private static String displayName(GenerationPlan.Drop drop) {
+            Class<?> nameType = drop.type;
+            Class<?> plant = nameType.getEnclosingClass();
+            // Garden-only seeds describe planted resources and have no collectible item name.
+            if (Plant.Seed.class.isAssignableFrom(nameType)
+                    && !Messages.canget(nameType, "name") && plant != null
+                    && Plant.class.isAssignableFrom(plant)) {
+                nameType = plant;
+            }
+            String name = Messages.get(nameType, "name");
+            GenerationPlan.Equipment attributes = drop.attributes;
+            if (attributes != null) {
+                if (Weapon.class.isAssignableFrom(drop.type) && attributes.enchantment != null) {
+                    name = Messages.get(attributes.enchantment, "name", name);
+                } else if (Armor.class.isAssignableFrom(drop.type) && attributes.glyph != null) {
+                    name = Messages.get(attributes.glyph, "name", name);
+                }
+            }
+            return name;
+        }
+
         Entry(Item item, Weapon.Enchantment rewardEnchant, Armor.Glyph rewardGlyph) {
+            this(item.getClass(), displayName(item, rewardEnchant, rewardGlyph), item.level(), item.quantity(),
+                    item.generationSources());
+        }
+
+        private static String displayName(Item item, Weapon.Enchantment rewardEnchant, Armor.Glyph rewardGlyph) {
             String displayName = item.trueName();
             if (item instanceof Weapon) {
                 Weapon weapon = (Weapon) item;
@@ -84,12 +135,7 @@ final class SeedItemCondition {
                 Armor.Glyph glyph = rewardGlyph == null ? armor.glyph : rewardGlyph;
                 if (glyph != null) displayName = glyph.name(displayName);
             }
-            type = item.getClass();
-            name = SeedQueryMatcher.normalize(displayName);
-            level = item.level();
-            quantity = item.quantity();
-            title = name + (level == 0 ? "" : (level > 0 ? "+" : "") + level)
-                    + (quantity <= 1 ? "" : "x" + quantity);
+            return displayName;
         }
     }
 }

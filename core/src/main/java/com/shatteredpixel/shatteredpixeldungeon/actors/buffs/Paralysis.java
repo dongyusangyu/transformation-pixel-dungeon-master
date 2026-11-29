@@ -29,6 +29,8 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
+import java.util.HashSet;
+
 public class Paralysis extends FlavourBuff {
 
 	public static final float DURATION	= 10f;
@@ -42,6 +44,7 @@ public class Paralysis extends FlavourBuff {
 	public boolean attachTo( Char target ) {
 		if (super.attachTo( target )) {
 			target.paralysed++;
+			target.onActionBlockStateChanged();
 			return true;
 		} else {
 			return false;
@@ -59,6 +62,7 @@ public class Paralysis extends FlavourBuff {
 			if (Dungeon.level.heroFOV[target.pos]) {
 				target.sprite.showStatus(CharSprite.NEUTRAL, Messages.get(this, "out"));
 			}
+			resist.onResisted();
 			detach();
 		}
 	}
@@ -68,6 +72,7 @@ public class Paralysis extends FlavourBuff {
 		super.detach();
 		if (target.paralysed > 0)
 			target.paralysed--;
+		target.onActionBlockStateChanged();
 	}
 	
 	@Override
@@ -93,29 +98,56 @@ public class Paralysis extends FlavourBuff {
 		}
 		
 		private int damage;
+		private boolean justResisted;
+
+		private void onResisted() {
+			justResisted = true;
+			diactivate();
+		}
+
+		public void onTargetTurnStarted() {
+			// Queue after the turn that actually starts, even if another effect changed its timing.
+			if (justResisted) timeToNow();
+		}
+
+		@Override
+		public int actPriority() {
+			return justResisted && target != null ? target.actPriority() - 1 : super.actPriority();
+		}
+
+		@Override
+		public HashSet<Class> immunities() {
+			HashSet<Class> result = super.immunities();
+			if (justResisted) result.add(Paralysis.class);
+			return result;
+		}
 		
 		@Override
 		public boolean act() {
+			justResisted = false;
 			if (target.buff(Paralysis.class) == null) {
 				damage -= Math.ceil(damage / 10f);
-				if (damage >= 0) detach();
+				if (damage <= 0) detach();
 			}
 			spend(TICK);
 			return true;
 		}
 		
 		private static final String DAMAGE = "damage";
+		private static final String JUST_RESISTED = "just_resisted";
 		
 		@Override
 		public void storeInBundle(Bundle bundle) {
 			super.storeInBundle(bundle);
-			damage = bundle.getInt(DAMAGE);
+			bundle.put(DAMAGE, damage);
+			bundle.put(JUST_RESISTED, justResisted);
 		}
 		
 		@Override
 		public void restoreFromBundle(Bundle bundle) {
 			super.restoreFromBundle(bundle);
-			bundle.put( DAMAGE, damage );
+			damage = bundle.getInt(DAMAGE);
+			justResisted = bundle.getBoolean(JUST_RESISTED);
 		}
 	}
 }

@@ -39,7 +39,11 @@ public class SmallRation extends Food {
 	}
 	
 	@Override
-	public int value() {
+    public int value() {
+        return value(quantity);
+    }
+
+    public static int value(int quantity) {
 		return 10 * quantity;
 	}
 

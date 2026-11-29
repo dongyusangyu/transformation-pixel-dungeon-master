@@ -21,6 +21,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.MagicalRangedAttack;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep;
@@ -171,6 +172,7 @@ public class RoastLambWarlock extends Mob implements MagicalRangedAttack {
 		Sheep sheep = new Sheep();
 		sheep.initialize(lifespan);
 		sheep.pos = cell;
+		WarOwned.inherit(sheep, this);
 		GameScene.add(sheep);
 		Dungeon.level.occupyCell(sheep);
 		CellEmitter.get(cell).burst(Speck.factory(Speck.WOOL), 4);
@@ -342,7 +344,7 @@ public class RoastLambWarlock extends Mob implements MagicalRangedAttack {
 	}
 
 	protected void applyFireblastTo(Char target) {
-		if (target == null || target == this) {
+		if (target == null || target == this || target.rejectsAttackDelivery(this)) {
 			return;
 		}
         target.damage(magicDamageRoll(), this,

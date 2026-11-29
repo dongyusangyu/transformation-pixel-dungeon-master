@@ -300,12 +300,12 @@ public class NewHardDK extends Boss{
         int power = Math.max(sacrificed - 1, 0);
         power = Math.min(power, 10);
 
-        this.HP = Math.min(this.HP + 50, this.HT);
-        sprite.showStatus(CharSprite.POSITIVE, String.valueOf(50));
+        int healed = heal(50, false);
+        if (healed > 0 && sprite != null) sprite.showStatus(CharSprite.POSITIVE, String.valueOf(healed));
 
         RepeatedCallback.executeChain(0.5f, power, ()->{
-            this.HP = Math.min(this.HP + 15, this.HT);
-            sprite.showStatus(CharSprite.POSITIVE, String.valueOf(15));
+            int restored = heal(15, false);
+            if (restored > 0 && sprite != null) sprite.showStatus(CharSprite.POSITIVE, String.valueOf(restored));
         });
         if(power > 1) {
             RepeatedCallback.executeChain(new float[]{1f}, ()->{
@@ -509,8 +509,8 @@ public class NewHardDK extends Boss{
             }
             VirtualActor.delay(5.1f);
             RepeatedCallback.executeChain(0.05f, 100, ()->{
-                HP = Math.min(HT, HP + 3);
-                if(Random.Int(5) == 0){
+                int healed = heal(3, false);
+                if(Random.Int(5) == 0 && healed > 0 && sprite != null){
                     sprite.emitter().burst( Speck.factory( Speck.HEALING ), 1 );
                 }
             });
@@ -533,8 +533,8 @@ public class NewHardDK extends Boss{
             backToStay(2);
             VirtualActor.delay(5.1f);
             RepeatedCallback.executeChain(0.05f, 100, ()->{
-                HP = Math.min(HT, HP + 3);
-                if(Random.Int(4) == 0){
+                int healed = heal(3, false);
+                if(Random.Int(4) == 0 && healed > 0 && sprite != null){
                     sprite.emitter().burst( Speck.factory( Speck.HEALING ), 1 );
                 }
             });

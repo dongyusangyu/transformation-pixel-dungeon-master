@@ -34,6 +34,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.GuidingLight;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
+import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindofMisc;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
@@ -41,6 +43,22 @@ import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
 public class Artifact extends KindofMisc {
+
+	/** Clears only the charge meter; equipment, level, experience and cooldown are unchanged. */
+	public void clearBattleCharge() {
+		charge = 0;
+		partialCharge = 0;
+		updateQuickslot();
+	}
+
+	/** Fills a finite native meter without activating the artifact. */
+	public void fillBattleCharge() {
+		if (chargeCap > 0) {
+			charge = chargeCap;
+			partialCharge = 0;
+			updateQuickslot();
+		}
+	}
 
 	protected Buff passiveBuff;
 	protected Buff activeBuff;
@@ -55,6 +73,17 @@ public class Artifact extends KindofMisc {
 	/** Returns the internal maximum level used by this artifact. */
 	public final int levelCap() {
 		return levelCap;
+	}
+
+	/** Generation metadata, available before an artifact is constructed. */
+	public static int levelCap(Class<?> type) {
+		if (type == null || !Artifact.class.isAssignableFrom(type)) {
+			throw new IllegalArgumentException("An artifact type is required");
+		}
+		if (SandalsOfNature.class.isAssignableFrom(type) || LloydsBeacon.class.isAssignableFrom(type)) return 3;
+		if (TimekeepersHourglass.class.isAssignableFrom(type) || EtherealChains.class.isAssignableFrom(type)
+				|| PrecognitiveEye.class.isAssignableFrom(type) || Necronomicon.class.isAssignableFrom(type)) return 5;
+		return type == Artifact.class ? 0 : 10;
 	}
 
 	//the current artifact charge
@@ -256,20 +285,26 @@ public class Artifact extends KindofMisc {
 
 	@Override
 	public Item random() {
+		if (Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION) {
+			if (Random.Float() < 0.3f) cursed = true;
+			return this;
+		}
 		//always +0
 		
 		//30% chance to be cursed
-		if (Random.Float() < 0.3f) {
-			cursed = true;
-		}
-		return this;
+		return GenerationPlan.equipment(Generator.Category.ARTIFACT, false, 0,
+				null, 1, 1, false, null).applyTo(this);
 	}
 
 	@Override
-	public int value() {
+    public int value() {
+        return value(level(), visiblyUpgraded(), cursed, cursedKnown);
+    }
+
+    public static int value(int level, int visibleLevel, boolean cursed, boolean cursedKnown) {
 		int price = 100;
-		if (level() > 0)
-			price += 20*visiblyUpgraded();
+		if (level > 0)
+			price += 20*visibleLevel;
 		if (cursed && cursedKnown) {
 			price /= 2;
 		}
@@ -288,6 +323,12 @@ public class Artifact extends KindofMisc {
 	
 	public void charge(Hero target, float amount){
 		//do nothing by default;
+	}
+
+	/** Extra charge supplied over world turns, not immediate or experience-based gains. */
+	public void chargeOverTime(Hero target, float amount) {
+		charge(target, amount * com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss
+				.MagicDisruption.multiplier(target));
 	}
 
 	public class ArtifactBuff extends Buff {
@@ -314,6 +355,10 @@ public class Artifact extends KindofMisc {
 
 		public void charge(Hero target, float amount){
 			Artifact.this.charge(target, amount);
+		}
+
+		public void chargeOverTime(Hero target, float amount) {
+			Artifact.this.chargeOverTime(target, amount);
 		}
 
 	}

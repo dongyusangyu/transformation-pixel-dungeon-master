@@ -71,6 +71,12 @@ public class WandOfRegrowth extends Wand {
 	
 	private int totChrgUsed = 0;
 	private int chargesOverLimit = 0;
+	@Override protected void importEffectState(EffectState state) {
+		totChrgUsed = state.regenerationUsed; chargesOverLimit = state.regenerationOver;
+	}
+	@Override protected void exportEffectState(EffectState state) {
+		state.regenerationUsed = totChrgUsed; state.regenerationOver = chargesOverLimit;
+	}
 
 	ConeAOE cone;
 	int target;
@@ -91,7 +97,7 @@ public class WandOfRegrowth extends Wand {
 		ArrayList<Integer> cells = new ArrayList<>(cone.cells);
 
 		float furrowedChance = 0;
-		if (totChrgUsed >= chargeLimit(Dungeon.hero.lvl)){
+		if (totChrgUsed >= chargeLimit(growthLevel())){
 			furrowedChance = (chargesOverLimit+1)/5f;
 		}
 
@@ -115,7 +121,7 @@ public class WandOfRegrowth extends Wand {
 					GameScene.updateMap( cell );
 				}
 				Char ch = Actor.findChar(cell);
-				if (ch != null){
+				if (ch != null && !ch.rejectsAttackDelivery(caster())){
 					if (ch instanceof DwarfKing){
 						Statistics.qualifiedForBossChallengeBadge = false;
 					}
@@ -133,14 +139,14 @@ public class WandOfRegrowth extends Wand {
 			if (cells.contains(target) && Actor.findChar(target) == null){
 				cells.remove((Integer)target);
 				l.pos = target;
-				GameScene.add(l);
+				addCastSummon(l, 0);
 			} else {
 				for (int i = bolt.path.size()-1; i >= 0; i--){
 					int c = bolt.path.get(i);
 					if (cells.contains(c) && Actor.findChar(c) == null){
 						cells.remove((Integer)c);
 						l.pos = c;
-						GameScene.add(l);
+						addCastSummon(l, 0);
 						break;
 					}
 				}
@@ -189,12 +195,12 @@ public class WandOfRegrowth extends Wand {
 			grassToPlace--;
 		}
 
-		if (totChrgUsed < chargeLimit(Dungeon.hero.lvl)) {
+		if (totChrgUsed < chargeLimit(growthLevel())) {
 			chargesOverLimit = 0;
 			totChrgUsed += chrgUsed;
-			if (totChrgUsed > chargeLimit(Dungeon.hero.lvl)){
-				chargesOverLimit = totChrgUsed - chargeLimit(Dungeon.hero.lvl);
-				totChrgUsed = chargeLimit(Dungeon.hero.lvl);
+			if (totChrgUsed > chargeLimit(growthLevel())){
+				chargesOverLimit = totChrgUsed - chargeLimit(growthLevel());
+				totChrgUsed = chargeLimit(growthLevel());
 			}
 		} else {
 			chargesOverLimit += chrgUsed;
@@ -244,6 +250,7 @@ public class WandOfRegrowth extends Wand {
 	}
 
 	public void fx(Ballistica bolt, Callback callback) {
+		if (castInputs() != null) target = castInputs().targetCell;
 
 		// 4/6/8 distance
 		int maxDist = 2 + 2*chargesPerCast();
@@ -252,6 +259,7 @@ public class WandOfRegrowth extends Wand {
 				maxDist,
 				20 + 10*chargesPerCast(),
 				Ballistica.STOP_SOLID | Ballistica.STOP_TARGET);
+		if (!hasCastVisuals()) { callback.call(); return; }
 
 		//cast to cells at the tip, rather than all cells, better performance.
 		Ballistica longestRay = null;
@@ -259,18 +267,18 @@ public class WandOfRegrowth extends Wand {
 			if (longestRay == null || ray.dist > longestRay.dist){
 				longestRay = ray;
 			}
-			((MagicMissile)curUser.sprite.parent.recycle( MagicMissile.class )).reset(
+			((MagicMissile)caster().sprite.parent.recycle( MagicMissile.class )).reset(
 					MagicMissile.FOLIAGE_CONE,
-					curUser.sprite,
+					caster().sprite,
 					ray.path.get(ray.dist),
 					null
 			);
 		}
 
 		//final zap at half distance of the longest ray, for timing of the actual wand effect
-		MagicMissile.boltFromChar( curUser.sprite.parent,
+		MagicMissile.boltFromChar( caster().sprite.parent,
 				MagicMissile.FOLIAGE_CONE,
-				curUser.sprite,
+				caster().sprite,
 				longestRay.path.get(longestRay.dist/2),
 				callback );
 		Sample.INSTANCE.play( Assets.Sounds.ZAP );
@@ -278,8 +286,8 @@ public class WandOfRegrowth extends Wand {
 
 	@Override
 	protected int chargesPerCast() {
-		if (cursed ||
-				(charger != null && charger.target != null && charger.target.buff(WildMagic.WildMagicTracker.class) != null)){
+		if (castInputs() == null && (cursed ||
+				(charger != null && charger.target != null && charger.target.buff(WildMagic.WildMagicTracker.class) != null))){
 			return 1;
 		}
 		//consumes 30% of current charges, rounded up, with a min of 1 and a max of 3.
@@ -467,7 +475,7 @@ public class WandOfRegrowth extends Wand {
 
 		@Override
 		public boolean add( Buff buff ) {
-			return false;
+			return buff instanceof com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned && super.add(buff);
 		}
 
 		@Override

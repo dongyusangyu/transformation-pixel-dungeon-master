@@ -31,10 +31,28 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SnowParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 
 public class Freezing extends Blob {
+
+	/** Releases one frost potion's worth of cold around a cell on the active level. */
+	public static void seedBurst(Level level, int center) {
+		if (level == null || level != Dungeon.level || center < 0 || center >= level.length()) return;
+		Freezing cold = null;
+		int width = level.width();
+		int centerX = center % width;
+		int centerY = center / width;
+		for (int y = Math.max(1, centerY - 1); y <= Math.min(level.height() - 2, centerY + 1); y++) {
+			for (int x = Math.max(1, centerX - 1); x <= Math.min(width - 2, centerX + 1); x++) {
+				int cell = x + y * width;
+				if (!level.solid[cell]) cold = Blob.seed(cell, 10, Freezing.class, level);
+			}
+		}
+		if (cold != null) GameScene.add(cold);
+	}
 	
 	@Override
 	protected void evolve() {
@@ -71,6 +89,7 @@ public class Freezing extends Blob {
 	}
 	
 	public static void freeze( int cell ){
+		BlacksmithWebAnchor.clearAt(cell);
 		Char ch = Actor.findChar( cell );
 		if (ch != null && !ch.isImmune(Freezing.class)) {
 			if (ch.buff(Frost.class) != null){
@@ -111,6 +130,7 @@ public class Freezing extends Blob {
 	
 	//legacy functionality from before this was a proper blob. Returns true if this cell is visible
 	public static boolean affect( int cell ) {
+		BlacksmithWebAnchor.clearAt(cell);
 		
 		Char ch = Actor.findChar( cell );
 		if (ch != null) {

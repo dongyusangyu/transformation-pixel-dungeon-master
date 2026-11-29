@@ -85,17 +85,17 @@ public class Eye extends Mob implements MagicalRangedAttack {
 
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange(20, 30);
+		return templateDamageRoll(20, 30);
 	}
 
 	@Override
 	public int attackSkill( Char target ) {
-		return 30;
+		return templateAccuracy(30);
 	}
 	
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 10);
+		return super.drRoll() + templateArmorRoll(0, 10);
 	}
 	
 	protected Ballistica beam;
@@ -229,7 +229,10 @@ public class Eye extends Mob implements MagicalRangedAttack {
 	}
 	
 	//used so resistances can differentiate between melee and magical attacks
-	public static class DeathGaze{}
+	public static class DeathGaze extends MagicalRangedAttack.SpellDamage {
+		public DeathGaze() { this(null); }
+		public DeathGaze(Char caster) { super(caster); }
+	}
 
 	private boolean beginDeathGaze() {
 		if (!beamCharged || beamCooldown > 0 || beam == null) {
@@ -267,7 +270,7 @@ public class Eye extends Mob implements MagicalRangedAttack {
 			}
 
 			if (rangedHit(ch)) {
-				int dmg = Random.NormalIntRange( 30, 50 );
+				int dmg = templateDamageRoll(30, 50);
 				dmg = Math.round(dmg * AscensionChallenge.statModifier(this));
 
 				//logic for fists or Yog-Dzewa taking 1/2 or 1/4 damage from aggression stoned minions
@@ -280,7 +283,7 @@ public class Eye extends Mob implements MagicalRangedAttack {
 					}
 				}
 
-				ch.damage( dmg, new DeathGaze() , DamageTag.MAGICAL);
+				ch.damage( dmg, new DeathGaze(this) , DamageTag.MAGICAL);
 				if (Dungeon.level.heroFOV[pos]) {
 					ch.sprite.flash();
 					CellEmitter.center( pos ).burst( PurpleParticle.BURST, Random.IntRange( 1, 2 ) );

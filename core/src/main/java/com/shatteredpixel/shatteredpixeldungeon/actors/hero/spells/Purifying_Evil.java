@@ -77,7 +77,7 @@ public class Purifying_Evil extends TargetedClericSpell{
             if(ch.properties().contains(Char.Property.BOSS)){
                 dmg/=2;
             }
-            ch.damage(dmg,new WandOfMagicMissile(), DamageTag.MAGICAL);
+            ch.damageFromHeroCast(hero, dmg, new WandOfMagicMissile(), DamageTag.MAGICAL);
 
         }
         if (ch.isAlive() && hero.subClass.is(HeroSubClass.PRIEST)){

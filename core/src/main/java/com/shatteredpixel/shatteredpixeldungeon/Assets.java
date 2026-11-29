@@ -32,6 +32,8 @@ public class Assets {
 		public static final String SPELL_ICONS  = "effects/spell_icons.png";
 		public static final String TEXT_ICONS   = "effects/text_icons.png";
 		public static final String DEATH_KNIGHT_SLASH = "effects/death_knight_slash.png";
+		public static final String DEEPSEEK_WHALE_ACTION = "effects/deepseek_whale_action.png";
+		public static final String DEEPSEEK_WHALE_ARENA = "effects/deepseek_whale_arena.png";
 	}
 
 	public static class Environment {
@@ -130,6 +132,7 @@ public class Assets {
 
 		public static String chrome()       { return themed("chrome.png"); }
 		public static String icons()        { return themed("icons.png"); }
+		public static final String DISCUSSION = "interfaces/discussion.png";
 		public static String status()       { return themed("status_pane.png"); }
 		public static String menu()         { return themed("menu_pane.png"); }
 		public static String menuButton()   { return themed("menu_button.png"); }
@@ -201,6 +204,10 @@ public class Assets {
 		public static final String HALLS_BOSS_FINALE    = "music/halls_boss_finale.ogg";
 		public static final String PESTILENCE_BOSS      = "music/pestilence_boss.ogg";
 		public static final String DEATH_KNIGHT_BOSS    = "music/death_knight_boss.ogg";
+		public static final String HUNGER_KNIGHT_BOSS_PHASE1 = "music/hunger_knight_boss_phase1.ogg";
+		public static final String HUNGER_KNIGHT_BOSS_PHASE2 = "music/hunger_knight_boss_phase2.ogg";
+		public static final String GENTLEMAN_ELF_BOSS   = "music/gentleman_elf_boss.ogg";
+		public static final String MEDITATION_BOSS      = "music/meditation_boss.ogg";
 		public static final String SURFACE_TOWN          = "music/surface_town.ogg";
 		public static final String TOWER                = "music/tower.ogg";
 		public static final String TOWER_2              = "music/tower2.ogg";
@@ -209,6 +216,7 @@ public class Assets {
 		public static final String BACKS1_1    = "music/combat_area.ogg";
 		public static final String BACKS1_2    = "music/chuboss.ogg";
 		public static final String BACKS2    = "music/Oh-Boss.ogg";
+		public static final String RETURN_BLACKSMITH_BOSS = "music/return_blacksmith_boss.ogg";
 
 
 
@@ -304,6 +312,7 @@ public class Assets {
         public static final String VIRTUE    = "sounds/virtue.mp3";
         public static final String SQUIRT    = "sounds/squirt.mp3";
         public static final String DEATHSDOOR    = "sounds/deathsdoor.mp3";
+        public static final String SONIC_BAT_SCREAM = "sounds/sonic_bat_scream.mp3";
 
 
 		public static final String[] all = new String[]{
@@ -319,7 +328,8 @@ public class Assets {
 				TELEPORT, CHARMS, MASTERY, PUFF, ROCKS, BURNING, FALLING, GHOST, SECRET, BONES,
 				BEE, DEGRADE, MIMIC, DEBUFF, CHARGEUP, GAS, CHAINS, SCAN, SHEEP, MINE,HOLY_HAND,
 				CONTROLM,CONTROLU,CONTROLA,CONTROL,RECYCLE,INTERCOM,DRONEDIED,ENTRY,MANUFACTURING,
-                HIVE_CLUSTER,HIVE_CLUSTER_DIED,BLOWPIPE,PANIC,SUFFER,VIRTUE,SQUIRT,DEATHSDOOR
+                HIVE_CLUSTER,HIVE_CLUSTER_DIED,BLOWPIPE,PANIC,SUFFER,VIRTUE,SQUIRT,DEATHSDOOR,
+                SONIC_BAT_SCREAM
 		};
 	}
 
@@ -384,11 +394,15 @@ public class Assets {
 		public static final String AMULET   = "sprites/amulet.png";
 
 		public static final String RAT      = "sprites/rat.png";
+		public static final String DEEPSEEK_WHALE = "sprites/deepseek_whale_v11.png";
+		public static final String DEEPSEEK_WHALE_TAIL_SPIN = "sprites/deepseek_whale_tail_spin.png";
+		public static final String LITTLE_WHALE = "sprites/little_whale.png";
 		public static final String BRUTE    = "sprites/brute.png";
 		public static final String SPINNER  = "sprites/spinner.png";
 		public static final String DM300    = "sprites/dm300.png";
 		public static final String WRAITH   = "sprites/wraith.png";
 		public static final String POWERFUL_WRAITH = "sprites/powerful_wraith.png";
+		public static final String FROST_SOUL = "sprites/frost_soul.png";
 		public static final String UNDEAD   = "sprites/undead.png";
 		public static final String KING     = "sprites/king.png";
 		public static final String PIRANHA  = "sprites/piranha.png";
@@ -451,11 +465,16 @@ public class Assets {
 		public static final String SOUL_COLLECTOR = "sprites/soul_collector.png";
 		public static final String PESTILENCE_KNIGHT = "sprites/pestilence_knight.png";
 		public static final String DEATH_KNIGHT = "sprites/death_knight.png";
+		public static final String WAR_KNIGHT = "sprites/war_knight.png";
+		public static final String WAR_EYE = "sprites/war_eye.png";
+		public static final String MEDITATION_BOSS = "sprites/my_form_empties.png";
+		public static final String PRIMORDIAL_HEROES = "sprites/primordial_heroes.png";
 		public static final String GENTLEMAN_ELF = "sprites/gentleman_elf.png";
 		public static final String HUNGER_KNIGHT = "sprites/hunger_knight.png";
 		public static final String ELF_WINE_CUP = "sprites/elf_wine_cup.png";
 		public static final String GHOUL    = "sprites/ghoul.png";
 		public static final String RIPPER   = "sprites/ripper.png";
+		public static final String EVIL_EARTHSHAKER = "sprites/evil_earthshaker.png";
 		public static final String SPAWNER  = "sprites/spawner.png";
 		public static final String DM100    = "sprites/dm100.png";
 		public static final String PYLON    = "sprites/pylon.png";
@@ -497,6 +516,7 @@ public class Assets {
         public static final String SLIMEMUCUS3    = "sprites/slimemucus3.png";
         public static final String SLIMEMUCUS4    = "sprites/slimemucus4.png";
 		public static final String DECOY    = "sprites/decoy.png";
+		public static final String DECOY4   = "sprites/decoy4.png";
 		public static final String DRONES    = "sprites/drones.png";
 		public static final String SWEEPER = "sprites/sweeper.png";
 		public static final String SWEEPER_TYRANT = "sprites/sweeper_tyrant.png";

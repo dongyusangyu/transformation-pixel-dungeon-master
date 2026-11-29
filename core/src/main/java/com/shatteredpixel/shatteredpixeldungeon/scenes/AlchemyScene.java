@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
+import com.badlogic.gdx.utils.JsonValue;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
@@ -134,9 +135,82 @@ public class AlchemyScene extends PixelScene {
 
 	private static boolean splitAlchGuide = false;
 	private WndJournal.AlchemyTab alchGuide = null;
+	private GuideWindow guideWindow;
 	private static float centerW;
 
 	private static final int BTN_SIZE	= 28;
+	private long agentMinRevision;
+
+	/** A read-only boundary: never wakes the scheduler or recalculates recipes. */
+	public boolean agentMinCliReady() {
+		return Game.scene() == this && !Game.switchingScene() && GameScene.agentMinActorIdle()
+				&& hero != null && hero.isAlive() && hero.ready && hero.curAction == null && Dungeon.level != null;
+	}
+
+	public Button[] agentMinCliOptionButtons() {
+		return new Button[]{inputs[0] == null ? null : inputs[0].slot,
+				inputs[1] == null ? null : inputs[1].slot, inputs[2] == null ? null : inputs[2].slot,
+				combines[0] == null ? null : combines[0].button,
+				combines[1] == null ? null : combines[1].button,
+				combines[2] == null ? null : combines[2].button, cancel, repeat, energyAdd, btnExit, btnGuide};
+	}
+
+	public WndJournal.AlchemyTab agentMinCliGuide(Window window) {
+		if (window == null) return alchGuide;
+		return window == guideWindow && window.parent == this ? guideWindow.tab : null;
+	}
+
+	public boolean agentMinCliOwnsGuideInfo(Window window) {
+		return alchGuide != null && alchGuide.agentMinCliOwns(window)
+				|| guideWindow != null && guideWindow.parent == this && guideWindow.tab.agentMinCliOwns(window);
+	}
+
+	public boolean agentMinCliOptionEnabled(Button button) {
+		for (int i = 0; i < combines.length; i++) {
+			if (combines[i] != null && button == combines[i].button) {
+				return outputs[i].preview != null && combines[i].agentMinCost <= Dungeon.energy
+						+ (toolkit == null ? 0 : toolkit.availableEnergy());
+			}
+		}
+		return true;
+	}
+
+	public void agentMinCliBack() {
+		onBackPressed();
+	}
+
+	/** Publishes the UI's cached preview, not Recipe.findRecipes/sampleOutput. */
+	public JsonValue agentMinCliSnapshot() {
+		JsonValue json = new JsonValue(JsonValue.ValueType.object);
+		json.addChild("revision", new JsonValue(agentMinRevision));
+		json.addChild("energy", new JsonValue(Dungeon.energy));
+		json.addChild("toolkitEnergy", new JsonValue(toolkit == null ? 0 : toolkit.availableEnergy()));
+		JsonValue materials = new JsonValue(JsonValue.ValueType.array);
+		JsonValue recipes = new JsonValue(JsonValue.ValueType.array);
+		for (int i = 0; i < inputs.length; i++) {
+			if (inputs[i] != null && inputs[i].item != null) {
+				materials.addChild(agentMinItem(i, inputs[i].item));
+			}
+			if (outputs[i] != null && outputs[i].isVisible() && outputs[i].preview != null) {
+				JsonValue row = agentMinItem(i, outputs[i].preview);
+				row.addChild("cost", new JsonValue(combines[i].agentMinCost));
+				row.addChild("enabled", new JsonValue(combines[i].button.isActive()
+						&& agentMinCliOptionEnabled(combines[i].button)));
+				recipes.addChild(row);
+			}
+		}
+		json.addChild("inputs", materials);
+		json.addChild("recipes", recipes);
+		return json;
+	}
+
+	private static JsonValue agentMinItem(int slot, Item item) {
+		JsonValue row = new JsonValue(JsonValue.ValueType.object);
+		row.addChild("slot", new JsonValue(slot));
+		row.addChild("name", new JsonValue(item.name()));
+		row.addChild("quantity", new JsonValue(item.quantity()));
+		return row;
+	}
 
 	{
 		inGameScene = true;
@@ -184,6 +258,7 @@ public class AlchemyScene extends PixelScene {
 			}
 		};
 		btnExit.setPos( Camera.main.width - insets.right - btnExit.width(), insets.top );
+		btnExit.agentMinControlId("selection.alchemy.back");
 		add( btnExit );
 
 		bubbleEmitter = new Emitter();
@@ -261,6 +336,7 @@ public class AlchemyScene extends PixelScene {
 					}
 				}
 				inputs[i].setRect(left + 10, pos, BTN_SIZE, BTN_SIZE);
+				inputs[i].slot.agentMinControlId("selection.alchemy.input." + i);
 				add(inputs[i]);
 				pos += BTN_SIZE + 2;
 			}
@@ -371,6 +447,7 @@ public class AlchemyScene extends PixelScene {
 		};
 		cancel.setRect(left + 8, pos + 2, 16, 16);
 		cancel.enable(false);
+		cancel.agentMinControlId("selection.alchemy.clear");
 		add(cancel);
 
 		repeat = new IconButton(Icons.REPEAT.get()){
@@ -394,6 +471,7 @@ public class AlchemyScene extends PixelScene {
 		};
 		repeat.setRect(left + 24, pos + 2, 16, 16);
 		repeat.enable(false);
+		repeat.agentMinControlId("selection.alchemy.repeat");
 		add(repeat);
 
 		lastIngredients.clear();
@@ -401,6 +479,7 @@ public class AlchemyScene extends PixelScene {
 
 		for (int i = 0; i < inputs.length; i++){
 			combines[i] = new CombineButton(i);
+			combines[i].button.agentMinControlId("selection.alchemy.craft." + i);
 			combines[i].enable(false);
 
 			outputs[i] = new OutputSlot();
@@ -530,6 +609,7 @@ public class AlchemyScene extends PixelScene {
 		};
 		energyAdd.setRect(energyLeft.right(), energyLeft.top() - (16 - energyLeft.height())/2, 16, 16);
 		align(energyAdd);
+		energyAdd.agentMinControlId("selection.alchemy.energize");
 		add(energyAdd);
 
 		sparkEmitter = new Emitter();
@@ -549,24 +629,8 @@ public class AlchemyScene extends PixelScene {
 				} else {
 					clearSlots();
 					updateState();
-					AlchemyScene.this.addToFront(new Window() {
-
-						{
-							WndJournal.AlchemyTab t = new WndJournal.AlchemyTab();
-							int w, h;
-							if (landscape()) {
-								w = WndJournal.WIDTH_L;
-								h = WndJournal.HEIGHT_L+8;
-							} else {
-								w = WndJournal.WIDTH_P;
-								h = WndJournal.HEIGHT_P+10;
-							}
-							resize(w, h);
-							add(t);
-							t.setRect(0, 0, w, h);
-						}
-
-					});
+					guideWindow = new GuideWindow();
+					AlchemyScene.this.addToFront(guideWindow);
 				}
 			}
 
@@ -580,6 +644,7 @@ public class AlchemyScene extends PixelScene {
 				return Messages.titleCase(Document.ALCHEMY_GUIDE.title());
 			}
 		};
+		btnGuide.agentMinControlId("selection.alchemy.guide");
 		btnGuide.icon(new ItemSprite(ItemSpriteSheet.ALCH_PAGE));
 		btnGuide.setSize(btnGuide.reqWidth()+4, 18);
 		btnGuide.setPos(centerW - btnGuide.width()/2f, energyAdd.top()- btnGuide.height()-2);
@@ -587,8 +652,8 @@ public class AlchemyScene extends PixelScene {
 		add(btnGuide);
 		onSafeInsetsChanged();
 
-		TrinketCatalyst cata = hero.belongings.getItem(TrinketCatalyst.class);
-		if (cata != null && cata.hasRolledTrinkets()){
+		TrinketCatalyst cata = TrinketCatalyst.pendingChoice(hero);
+		if (cata != null){
 			addToFront(new TrinketCatalyst.WndTrinket(cata));
 		}
 
@@ -765,6 +830,7 @@ public class AlchemyScene extends PixelScene {
 	}
 	
 	private void updateState(){
+		agentMinRevision++;
 
 		repeat.enable(false);
 
@@ -1199,6 +1265,18 @@ public class AlchemyScene extends PixelScene {
 
 	}
 	
+	private class GuideWindow extends Window {
+		private final WndJournal.AlchemyTab tab = new WndJournal.AlchemyTab();
+
+		GuideWindow() {
+			int w = landscape() ? WndJournal.WIDTH_L : WndJournal.WIDTH_P;
+			int h = landscape() ? WndJournal.HEIGHT_L + 8 : WndJournal.HEIGHT_P + 10;
+			resize(w, h);
+			add(tab);
+			tab.setRect(0, 0, w, h);
+		}
+	}
+
 	private class InputButton extends Component {
 		
 		protected NinePatch bg;
@@ -1250,12 +1328,10 @@ public class AlchemyScene extends PixelScene {
 				@Override
 				//only the first empty button accepts key input
 				public GameAction keyAction() {
-					for (InputButton i : inputs){
-						if (i.item == null || i.item instanceof WndBag.Placeholder) {
-							if (i == InputButton.this) {
-								return SPDAction.INVENTORY;
-							} else {
-								return super.keyAction();
+					synchronized (inputs) {
+						for (InputButton i : inputs) {
+							if (i != null && (i.item == null || i.item instanceof WndBag.Placeholder)) {
+								return i == InputButton.this ? SPDAction.INVENTORY : super.keyAction();
 							}
 						}
 					}
@@ -1305,6 +1381,7 @@ public class AlchemyScene extends PixelScene {
 	}
 
 	private class CombineButton extends Component {
+		private int agentMinCost;
 
 		protected int slot;
 
@@ -1365,6 +1442,7 @@ public class AlchemyScene extends PixelScene {
 		}
 
 		public void enable( boolean enabled, int cost ){
+			agentMinCost = cost;
 			button.enable(enabled);
 			if (enabled) {
 				button.icon().tint(1, 1, 0, 1);
@@ -1390,6 +1468,7 @@ public class AlchemyScene extends PixelScene {
 	}
 
 	private class OutputSlot extends Component {
+		private Item preview;
 
 		protected NinePatch bg;
 		protected ItemSlot slot;
@@ -1425,6 +1504,7 @@ public class AlchemyScene extends PixelScene {
 		}
 
 		public void item( Item item ) {
+			preview = item;
 			slot.item(item);
 		}
 	}

@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Panic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.Radiation;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
@@ -58,6 +59,8 @@ public class PotionOfCleansing extends ExoticPotion {
 		
 		cleanse( hero, com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionPotency.duration(
 				com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionPotency.drunk(hero), Cleanse.DURATION));
+		Radiation radiation = hero.buff(Radiation.class);
+		if (radiation != null) radiation.reduceFromCleansing();
 		new Flare( 6, 32 ).color(0xFF4CD2, true).show( curUser.sprite, 2f );
 	}
 	

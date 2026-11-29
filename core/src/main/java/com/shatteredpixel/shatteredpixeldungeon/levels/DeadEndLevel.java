@@ -96,7 +96,7 @@ public class DeadEndLevel extends Level {
 	}
 	
 	@Override
-	public Mob createMob() {
+	protected Mob createMob(boolean rollForChampion) {
 		return null;
 	}
 

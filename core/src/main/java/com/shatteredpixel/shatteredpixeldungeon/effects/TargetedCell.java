@@ -39,6 +39,8 @@ public class TargetedCell extends Image implements Bundlable {
 	private float alpha;
 	private boolean persistent = true;
 	private int color = 0xFF0000;
+	private Icons markerIcon = Icons.TARGET;
+	private RitualSigil sigil;
 	private int ownerId = -1;
 	private String warningGroup = "";
 	private static final ArrayList<TargetedCell> liveWarnings = new ArrayList<>();
@@ -54,6 +56,8 @@ public class TargetedCell extends Image implements Bundlable {
 		persistent = true;
 		ownerId = -1;
 		warningGroup = "";
+		markerIcon = Icons.TARGET;
+		sigil = null;
 		resetVisuals(pos, time);
 		synchronized (cells) {
 			cells.put(pos, this);
@@ -62,12 +66,12 @@ public class TargetedCell extends Image implements Bundlable {
 	}
 
 	private void resetVisuals(int pos, float time) {
-		copy(Icons.get(Icons.TARGET));
-		origin.set( width/2f );
+		copy(sigil == null ? Icons.get(markerIcon) : sigil.image());
+		origin.set(width/2f, height/2f);
 		camera = null;
 
 		this.pos = pos;
-		point( DungeonTilemap.tileToWorld( pos ) );
+		centerOnTile();
 		hardlight(0xFF0000);
 		color = 0xFF0000;
 
@@ -107,15 +111,56 @@ public class TargetedCell extends Image implements Bundlable {
 		return this;
 	}
 
+	public TargetedCell warningIcon(Icons icon) {
+		sigil = null;
+		markerIcon = icon;
+		copy(Icons.get(icon));
+		origin.set(width/2f, height/2f);
+		centerOnTile();
+		hardlight(color);
+		return this;
+	}
+
+	public void warningStyle(Icons icon, int color) {
+		if (sigil != null || markerIcon != icon) warningIcon(icon);
+		if (this.color != color) warningColor(color);
+	}
+
+	public void warningSigil(RitualSigil shape) {
+		markerIcon = Icons.TARGET;
+		sigil = shape;
+		copy(shape.image());
+		origin.set(width/2f, height/2f);
+		centerOnTile();
+		hardlight(color);
+	}
+
+	private void centerOnTile() {
+		point(DungeonTilemap.tileToWorld(pos).offset(
+				(DungeonTilemap.SIZE - width) / 2f, (DungeonTilemap.SIZE - height) / 2f));
+	}
+
 	// Pending actions own their warnings; animation time must not end them.
 	public TargetedCell ownedBy(Actor owner) {
 		return ownedBy(owner, "");
 	}
 
 	public TargetedCell ownedBy(Actor owner, String group) {
-		ownerId = owner.id();
-		warningGroup = group;
+		synchronized (cells) {
+			if (cells.get(pos) == this) cells.remove(pos);
+			ownerId = owner.id();
+			warningGroup = group;
+		}
 		return this;
+	}
+
+	public boolean belongsTo(Actor owner, String group) {
+		return ownerId == owner.id() && warningGroup.equals(group);
+	}
+
+	/** Source actor, if it is still scheduled. The marker never exposes the raw id to consumers. */
+	public Actor warningOwner() {
+		return ownerId < 0 ? null : Actor.findById(ownerId);
 	}
 
 	public static ArrayList<TargetedCell> all() {
@@ -127,7 +172,15 @@ public class TargetedCell extends Image implements Bundlable {
 	}
 
 	public static void clear(Actor owner, String group) {
-		int id = owner.id();
+		clearOwner(owner.id(), group);
+	}
+
+	/** Saved source identity remains available when its Actor no longer exists. */
+	public static void clearOwner(int ownerId) {
+		clearOwner(ownerId, null);
+	}
+
+	private static void clearOwner(int id, String group) {
 		for (TargetedCell warning : all()) {
 			if (warning.ownerId == id && (group == null || group.equals(warning.warningGroup))) {
 				warning.killAndErase();
@@ -205,6 +258,8 @@ public class TargetedCell extends Image implements Bundlable {
 		bundle.put(POS, pos);
 		bundle.put(TIME, time);
 		bundle.put("color", color);
+		if (markerIcon != Icons.TARGET) bundle.put("warning_icon", markerIcon);
+		if (sigil != null) bundle.put("warning_sigil", sigil);
 		bundle.put("warning_owner", ownerId);
 		bundle.put("warning_group", warningGroup);
 	}
@@ -216,10 +271,12 @@ public class TargetedCell extends Image implements Bundlable {
 		time = bundle.getFloat(TIME);
 		persistent = true;
 		color = bundle.contains("color") ? bundle.getInt("color") : 0xFF0000;
+		markerIcon = bundle.contains("warning_icon") ? bundle.getEnum("warning_icon", Icons.class) : Icons.TARGET;
+		sigil = bundle.contains("warning_sigil") ? bundle.getEnum("warning_sigil", RitualSigil.class) : null;
 		ownerId = bundle.contains("warning_owner") ? bundle.getInt("warning_owner") : -1;
 		warningGroup = bundle.contains("warning_group") ? bundle.getString("warning_group") : "";
 		synchronized (cells) {
-			cells.put(pos, this);
+			if (ownerId < 0) cells.put(pos, this);
 			liveWarnings.add(this);
 		}
 	}

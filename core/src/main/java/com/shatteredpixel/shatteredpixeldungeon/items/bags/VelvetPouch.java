@@ -22,34 +22,28 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.bags;
 
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
-import com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob;
-import com.shatteredpixel.shatteredpixeldungeon.items.quest.MetalShard;
-import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
-import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
-import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 
 public class VelvetPouch extends Bag {
 
 	{
-		image = ItemSpriteSheet.POUCH;
+		image = Bag.image(getClass());
 	}
 
 	@Override
 	public boolean canHold( Item item ) {
-		if (item instanceof Plant.Seed || item instanceof Runestone
-				|| item instanceof GooBlob || item instanceof MetalShard){
-			return super.canHold(item);
-		} else {
-			return false;
-		}
+		return canHold(getClass(), item == null ? null : item.getClass()) && super.canHold(item);
 	}
 
 	public int capacity(){
-		return 19;
+		return Bag.capacity(getClass());
 	}
 	
 	@Override
-	public int value() {
+    public int value() {
+        return value(quantity);
+    }
+
+    public static int value(int quantity) {
 		return 30;
 	}
 

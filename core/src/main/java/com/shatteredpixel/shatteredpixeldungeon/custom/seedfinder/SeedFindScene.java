@@ -17,8 +17,11 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.TitleBackground;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTextInput;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.ColorBlock;
+import com.watabou.noosa.Game;
 import com.watabou.noosa.PointerArea;
 import com.watabou.noosa.ui.Component;
+import com.watabou.utils.PlatformSupport;
+import com.watabou.utils.RectF;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -40,6 +43,8 @@ public class SeedFindScene extends PixelScene {
     private RedButton negativeButton;
     private WndSeedSearch searchWindow;
     private OptionSlider floorSlider, thresholdSlider, timeSlider;
+    private ExitButton btnExit;
+    private CheckBox randomMode;
     private static final int[] TIME_LIMITS = {60, 300, 600, 1800, 3600};
 
     private static String text(String key, Object... args) {
@@ -59,7 +64,7 @@ public class SeedFindScene extends PixelScene {
         add(new ColorBlock(w, h, 0x88000000));
 
 
-        ExitButton btnExit = new ExitButton() {
+        btnExit = new ExitButton() {
             @Override protected void onClick() { onBackPressed(); }
         };
         btnExit.setPos(w - btnExit.width(), 0);
@@ -70,7 +75,7 @@ public class SeedFindScene extends PixelScene {
         list.setRect(4, btnExit.bottom() + 3, w - 8, h - btnExit.bottom() - 31);
         float width = list.width();
         float half = (width - 2) / 2;
-        CheckBox randomMode = new CheckBox(text("random_mode")) {
+        randomMode = new CheckBox(text("random_mode")) {
             { hotArea.blockLevel = PointerArea.NEVER_BLOCK; }
             @Override protected void onClick() {
                 super.onClick();
@@ -167,7 +172,35 @@ public class SeedFindScene extends PixelScene {
         form.setSize(width, timeSlider.bottom() + 3);
         list.setSize(list.width(), list.height());
 
+        onSafeInsetsChanged();
+    }
+
+    @Override
+    public void onSafeInsetsChanged() {
+        if (list == null || queryButton == null) return;
+        RectF insets = getCommonInsets();
+        float width = Camera.main.width - insets.left - insets.right - 8;
+        float half = (width - 2) / 2;
+        boolean landscape = PixelScene.landscape();
+        btnExit.setPos(Camera.main.width - insets.right - btnExit.width(), insets.top);
+        queryButton.setRect(insets.left + 4, Camera.main.height - insets.bottom - 23, width, 20);
+        list.setRect(insets.left + 4, btnExit.bottom() + 3, width,
+                Math.max(1, queryButton.top() - btnExit.bottom() - 8));
+        randomMode.setRect(0, 0, width, 17);
+        baseClassButton.setRect(0, randomMode.bottom() + 2, width, 17);
+        floorSlider.setRect(0, baseClassButton.bottom() + 2, width, 29);
+        subclassButton.setRect(0, floorSlider.bottom() + 2, landscape ? half : width, 17);
+        armorAbilityButton.setRect(landscape ? half + 2 : 0,
+                landscape ? subclassButton.top() : subclassButton.bottom() + 2, landscape ? half : width, 17);
+        itemButton.setRect(0, armorAbilityButton.bottom() + 2, width, 17);
+        negativeButton.setRect(0, itemButton.bottom() + 2, width, 17);
+        thresholdSlider.setRect(0, negativeButton.bottom() + 2, half, 29);
+        timeSlider.setRect(half + 2, thresholdSlider.top(), half, 29);
+        list.content().setSize(width, timeSlider.bottom() + 3);
+        list.setSize(width, list.height());
+        list.scrollTo(list.content().camera.scroll.x, list.content().camera.scroll.y);
         updateConditionLabels();
+        relayoutOpenWindows(Game.platform.getSafeInsets(PlatformSupport.INSET_BLK));
     }
 
     private interface TextInputListener {
@@ -378,6 +411,11 @@ public class SeedFindScene extends PixelScene {
     @Override protected void onBackPressed() {
         if (thread != null && thread.isAlive()) return;
         ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+    }
+
+    @Override public void update() {
+        super.update();
+        if (activeFinder != null) activeFinder.recordFrame(Gdx.graphics.getDeltaTime());
     }
 
     @Override public void destroy() {

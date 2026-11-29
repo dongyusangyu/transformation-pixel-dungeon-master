@@ -28,12 +28,14 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.LibraryHallRoom;
 import com.watabou.utils.Point;
 
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.*;
+
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.entrance.EntranceRoom;
+
 public class LibraryHallExitRoom extends LibraryHallRoom {
 
-	@Override
-	public boolean isExit() {
-		return true;
-	}
+
 
 	@Override
 	public void paint(Level level) {
@@ -52,6 +54,16 @@ public class LibraryHallExitRoom extends LibraryHallRoom {
 		}
 
 	}
+
+
+    public static void paint(Room room, int[] map, int width, java.util.Random generator,
+            BiConsumer<Integer, LevelTransition.Type> transition) {
+        EntranceRoom.paintTransition(room, map, width, generator,
+                () -> LibraryHallRoom.paint(room, map, width, generator),
+                p -> p.x+p.y*width, cell -> map[cell] == Terrain.REGION_DECO,
+                Terrain.EXIT, false, false,
+                cell -> transition.accept(cell, LevelTransition.Type.REGULAR_EXIT));
+    }
 
 	@Override
 	public boolean canPlaceCharacter(Point p, Level l) {

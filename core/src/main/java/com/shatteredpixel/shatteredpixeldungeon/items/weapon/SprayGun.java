@@ -301,6 +301,7 @@ public class SprayGun extends Weapon {
 	}
 
 	private int baseSprayLevel() {
+		if (hasNativeExecutionContext()) return super.buffedLvl();
 		return Math.min(6, Math.max(0, Dungeon.hero == null ? 0 : Dungeon.hero.lvl / 5));
 	}
 
@@ -309,11 +310,19 @@ public class SprayGun extends Weapon {
 	}
 
 	private int concentratedBonus() {
-		if (!concentratedPotion || Dungeon.hero == null) {
+		Hero owner = sprayOwner();
+		if (!concentratedPotion || owner == null && !hasNativeExecutionContext()) {
 			return 0;
 		}
-		int talentBonus = Dungeon.hero.pointsInTalent(Talent.REAGENT_ENHANCEMENT);
+		int talentBonus = owner == null ? 0 : owner.pointsInTalent(Talent.REAGENT_ENHANCEMENT);
 		return talentBonus > 0 ? 2 + talentBonus : 2;
+	}
+
+	private Hero sprayOwner() {
+		if (hasNativeExecutionContext()) {
+			return nativeExecutionOwner() instanceof Hero ? (Hero) nativeExecutionOwner() : null;
+		}
+		return Dungeon.hero;
 	}
 
 	private int maxCharges() {
@@ -329,7 +338,8 @@ public class SprayGun extends Weapon {
 	}
 
 	private boolean isAlchemist() {
-		return Dungeon.hero != null && Dungeon.hero.subClass.is(HeroSubClass.ALCHEMIST);
+		Hero owner = sprayOwner();
+		return owner != null && owner.subClass.is(HeroSubClass.ALCHEMIST);
 	}
     float ins=0;
 
@@ -490,7 +500,7 @@ public class SprayGun extends Weapon {
             Sample.INSTANCE.play(Assets.Sounds.ZAP);
 		}
 
-		hero.busy();
+		hero.beginRangedAction();
 	}
 
 	private void finishSpray(Hero hero, ArrayList<Loaded> effects) {

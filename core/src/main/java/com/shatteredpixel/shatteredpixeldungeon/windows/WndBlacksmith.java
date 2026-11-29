@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinQuestOptions;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
@@ -43,6 +44,7 @@ import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ItemButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
@@ -50,16 +52,21 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Sample;
 
 import java.util.ArrayList;
+import java.util.function.BooleanSupplier;
 
-public class WndBlacksmith extends Window {
+public class WndBlacksmith extends Window implements AgentMinQuestOptions {
 
 	private static final int WIDTH_P = 120;
 	private static final int WIDTH_L = 180;
 
 	private static final int GAP  = 2;
+	private final Blacksmith troll;
+	private final ArrayList<RedButton> buttons = new ArrayList<>();
+	private final ArrayList<BooleanSupplier> offers = new ArrayList<>();
 
 	public WndBlacksmith( Blacksmith troll, Hero hero ) {
 		super();
+		this.troll = troll;
 
 		int width = PixelScene.landscape() ? WIDTH_L : WIDTH_P;
 
@@ -74,15 +81,16 @@ public class WndBlacksmith extends Window {
 		message.setPos(0, titlebar.bottom() + GAP);
 		add( message );
 
-		ArrayList<RedButton> buttons = new ArrayList<>();
-
+		int shownFavor = Blacksmith.Quest.favor;
+		int shownSmiths = Blacksmith.Quest.smiths;
+		Item shownPickaxe = Blacksmith.Quest.pickaxe;
 		int pickaxeCost = Blacksmith.Quest.freePickaxe ? 0 : 250;
+		BooleanSupplier pickaxeOffer = () -> shownPickaxe != null && Blacksmith.Quest.pickaxe == shownPickaxe
+				&& (Blacksmith.Quest.freePickaxe ? 0 : 250) == pickaxeCost && Blacksmith.Quest.favor >= pickaxeCost;
 		RedButton pickaxe = new RedButton(Messages.get(this, "pickaxe", pickaxeCost), 6){
 			@Override
 			protected void onClick() {
-				GameScene.show(new WndOptions(
-						troll.sprite(),
-						Messages.titleCase( troll.name() ),
+				GameScene.show(new QuestQuote(troll, pickaxeOffer,
 						Messages.get(WndBlacksmith.class, "pickaxe_verify") + (pickaxeCost == 0 ? "\n\n" + Messages.get(WndBlacksmith.class, "pickaxe_free") : ""),
 						Messages.get(WndBlacksmith.class, "pickaxe_yes"),
 						Messages.get(WndBlacksmith.class, "pickaxe_no")
@@ -108,7 +116,7 @@ public class WndBlacksmith extends Window {
 			}
 		};
 		pickaxe.enable(Blacksmith.Quest.pickaxe != null && Blacksmith.Quest.favor >= pickaxeCost);
-		buttons.add(pickaxe);
+		register(pickaxe, "pickaxe", pickaxeOffer);
 
 		int reforgecost = 500 + 1000*Blacksmith.Quest.reforges;
 		RedButton reforge = new RedButton(Messages.get(this, "reforge", reforgecost), 6){
@@ -118,34 +126,33 @@ public class WndBlacksmith extends Window {
 			}
 		};
 		reforge.enable(Blacksmith.Quest.favor >= reforgecost);
-		buttons.add(reforge);
+		register(reforge, "reforge", () -> Blacksmith.Quest.favor >= reforgecost && reforgecost == 500 + 1000*Blacksmith.Quest.reforges);
 
 		int hardenCost = 500 + 1000*Blacksmith.Quest.hardens;
 		RedButton harden = new RedButton(Messages.get(this, "harden", hardenCost), 6){
 			@Override
 			protected void onClick() {
-				GameScene.selectItem(new HardenSelector());
+				GameScene.selectItem(new HardenSelector(hardenCost));
 			}
 		};
 		harden.enable(Blacksmith.Quest.favor >= hardenCost);
-		buttons.add(harden);
+		register(harden, "harden", () -> Blacksmith.Quest.favor >= hardenCost && hardenCost == 500 + 1000*Blacksmith.Quest.hardens);
 
 		int upgradeCost = 1000 + 1000*Blacksmith.Quest.upgrades;
 		RedButton upgrade = new RedButton(Messages.get(this, "upgrade", upgradeCost), 6){
 			@Override
 			protected void onClick() {
-				GameScene.selectItem(new UpgradeSelector());
+				GameScene.selectItem(new UpgradeSelector(upgradeCost));
 			}
 		};
 		upgrade.enable(Blacksmith.Quest.favor >= upgradeCost);
-		buttons.add(upgrade);
+		register(upgrade, "upgrade", () -> Blacksmith.Quest.favor >= upgradeCost && upgradeCost == 1000 + 1000*Blacksmith.Quest.upgrades);
 
+		BooleanSupplier smithOffer = () -> Blacksmith.Quest.favor >= 2000 && Blacksmith.Quest.smiths == shownSmiths;
 		RedButton smith = new RedButton(Messages.get(this, "smith", 2000), 6){
 			@Override
 			protected void onClick() {
-				GameScene.show(new WndOptions(
-						troll.sprite(),
-						Messages.titleCase( troll.name() ),
+				GameScene.show(new QuestQuote(troll, smithOffer,
 						Messages.get(WndBlacksmith.class, "smith_verify"),
 						Messages.get(WndBlacksmith.class, "smith_yes"),
 						Messages.get(WndBlacksmith.class, "smith_no")
@@ -164,14 +171,13 @@ public class WndBlacksmith extends Window {
 			}
 		};
 		smith.enable(Blacksmith.Quest.favor >= 2000);
-		buttons.add(smith);
+		register(smith, "craft", smithOffer);
 
+		BooleanSupplier cashOutOffer = () -> shownFavor > 0 && Blacksmith.Quest.favor == shownFavor;
 		RedButton cashOut = new RedButton(Messages.get(this, "cashout"), 6){
 			@Override
 			protected void onClick() {
-				GameScene.show(new WndOptions(
-						troll.sprite(),
-						Messages.titleCase( troll.name() ),
+				GameScene.show(new QuestQuote(troll, cashOutOffer,
 						Messages.get(WndBlacksmith.class, "cashout_verify", Blacksmith.Quest.favor),
 						Messages.get(WndBlacksmith.class, "cashout_yes"),
 						Messages.get(WndBlacksmith.class, "cashout_no")
@@ -188,7 +194,7 @@ public class WndBlacksmith extends Window {
 			}
 		};
 		cashOut.enable(Blacksmith.Quest.favor > 0);
-		buttons.add(cashOut);
+		register(cashOut, "cashout", cashOutOffer);
 
 		float pos = message.bottom() + 3*GAP;
 		for (RedButton b : buttons){
@@ -205,8 +211,37 @@ public class WndBlacksmith extends Window {
 
 	}
 
+	private void register(RedButton button, String id, BooleanSupplier current) {
+		button.agentMinControlId("selection.quest.smith." + id);
+		buttons.add(button);
+		offers.add(current);
+	}
+
+	@Override public Button[] agentMinCliOptionButtons() { return buttons.toArray(new Button[0]); }
+
+	@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+		int index = buttons.indexOf(button);
+		return index >= 0 && AgentMinQuestOptions.attending(troll) && offers.get(index).getAsBoolean();
+	}
+
+	private abstract static class QuestQuote extends WndOptions implements AgentMinQuestOptions {
+		private final Blacksmith troll;
+		private final BooleanSupplier offer;
+
+		QuestQuote(Blacksmith troll, BooleanSupplier offer, String message, String yes, String no) {
+			super(troll.sprite(), Messages.titleCase(troll.name()), message, yes, no);
+			this.troll = troll;
+			this.offer = offer;
+		}
+
+		@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+			return "selection.option.1".equals(button.agentMinControlId())
+					|| AgentMinQuestOptions.attending(troll) && offer.getAsBoolean();
+		}
+	}
+
 	//public so that it can be directly called for pre-v2.2.0 quest completions
-	public static class WndReforge extends Window {
+	public static class WndReforge extends Window implements AgentMinQuestOptions {
 
 		private static final int WIDTH		= 120;
 
@@ -219,9 +254,15 @@ public class WndBlacksmith extends Window {
 		private ItemButton btnItem1;
 		private ItemButton btnItem2;
 		private RedButton btnReforge;
+		private final Blacksmith troll;
+		private final Window wndParent;
+		private final int cost;
 
 		public WndReforge( Blacksmith troll, Window wndParent ) {
 			super();
+			this.troll = troll;
+			this.wndParent = wndParent;
+			cost = 500 + 1000*Blacksmith.Quest.reforges;
 
 			IconTitle titlebar = new IconTitle();
 			titlebar.icon( troll.sprite() );
@@ -241,6 +282,7 @@ public class WndBlacksmith extends Window {
 					GameScene.selectItem( itemSelector );
 				}
 			};
+			btnItem1.slot().agentMinControlId("selection.quest.smith.reforge.first");
 			btnItem1.setRect( (WIDTH - BTN_GAP) / 2 - BTN_SIZE, message.top() + message.height() + BTN_GAP, BTN_SIZE, BTN_SIZE );
 			add( btnItem1 );
 
@@ -251,6 +293,7 @@ public class WndBlacksmith extends Window {
 					GameScene.selectItem( itemSelector );
 				}
 			};
+			btnItem2.slot().agentMinControlId("selection.quest.smith.reforge.second");
 			btnItem2.setRect( btnItem1.right() + BTN_GAP, btnItem1.top(), BTN_SIZE, BTN_SIZE );
 			add( btnItem2 );
 
@@ -310,12 +353,27 @@ public class WndBlacksmith extends Window {
 					}
 				}
 			};
+			btnReforge.agentMinControlId("selection.quest.smith.reforge.confirm");
 			btnReforge.enable( false );
 			btnReforge.setRect( 0, btnItem1.bottom() + BTN_GAP, WIDTH, 20 );
 			add( btnReforge );
 
 
 			resize( WIDTH, (int)btnReforge.bottom() );
+		}
+
+		@Override public Button[] agentMinCliOptionButtons() {
+			return new Button[]{btnItem1.slot(), btnItem2.slot(), btnReforge};
+		}
+
+		@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+			if (!AgentMinQuestOptions.attending(troll) || cost != 500 + 1000*Blacksmith.Quest.reforges
+					|| wndParent != null && Blacksmith.Quest.favor < cost) return false;
+			if (button != btnReforge) return button == btnItem1.slot() || button == btnItem2.slot();
+			Item first = btnItem1.item(), second = btnItem2.item();
+			return first != null && second != null && first != second && first.getClass() == second.getClass()
+					&& Dungeon.hero.belongings.contains(first) && Dungeon.hero.belongings.contains(second)
+					&& itemSelector.itemSelectable(first) && itemSelector.itemSelectable(second);
 		}
 
 		protected WndBag.ItemSelector itemSelector = new WndBag.ItemSelector() {
@@ -365,6 +423,9 @@ public class WndBlacksmith extends Window {
 	}
 
 	private class HardenSelector extends WndBag.ItemSelector {
+		private final int cost;
+
+		HardenSelector(int cost) { this.cost = cost; }
 
 		@Override
 		public String textPrompt() {
@@ -378,7 +439,8 @@ public class WndBlacksmith extends Window {
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return item.isUpgradable()
+			return AgentMinQuestOptions.attending(troll) && Blacksmith.Quest.favor >= cost
+					&& cost == 500 + 1000*Blacksmith.Quest.hardens && item.isUpgradable()
 					&& item.isIdentified() && !item.cursed
 					&& ((item instanceof Weapon && !((Weapon) item).enchantHardened)
 					|| (item instanceof Armor && !((Armor) item).glyphHardened));
@@ -409,6 +471,9 @@ public class WndBlacksmith extends Window {
 	}
 
 	private class UpgradeSelector extends WndBag.ItemSelector {
+		private final int cost;
+
+		UpgradeSelector(int cost) { this.cost = cost; }
 
 		@Override
 		public String textPrompt() {
@@ -422,7 +487,8 @@ public class WndBlacksmith extends Window {
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return item.isUpgradable()
+			return AgentMinQuestOptions.attending(troll) && Blacksmith.Quest.favor >= cost
+					&& cost == 1000 + 1000*Blacksmith.Quest.upgrades && item.isUpgradable()
 					&& item.isIdentified()
 					&& !item.cursed
 					&& item.level() < 2;
@@ -453,15 +519,19 @@ public class WndBlacksmith extends Window {
 		}
 	}
 
-	public static class WndSmith extends Window {
+	public static class WndSmith extends Window implements AgentMinQuestOptions {
 
 		private static final int WIDTH      = 128;
 		private static final int BTN_SIZE	= 28;
 		private static final int BTN_GAP	= 4;
 		private static final int GAP		= 2;
+		private final Blacksmith troll;
+		private final ArrayList<Item> rewards;
+		private final ArrayList<ItemButton> slots = new ArrayList<>();
 
 		public WndSmith( Blacksmith troll, Hero hero ){
 			super();
+			this.troll = troll;
 
 			IconTitle titlebar = new IconTitle();
 			titlebar.icon(troll.sprite());
@@ -480,8 +550,9 @@ public class WndBlacksmith extends Window {
 				Blacksmith.Quest.generateRewards(false);
 			}
 
+			rewards = Blacksmith.Quest.smithRewards;
 			int count = 0;
-			for (Item i : Blacksmith.Quest.smithRewards){
+			for (Item i : rewards){
 				count++;
 				ItemButton btnReward = new ItemButton(){
 					@Override
@@ -490,6 +561,8 @@ public class WndBlacksmith extends Window {
 					}
 				};
 				btnReward.item( i );
+				btnReward.slot().agentMinControlId("selection.quest.smith.reward." + slots.size());
+				slots.add(btnReward);
 				btnReward.setRect( count*(WIDTH - BTN_GAP) / Blacksmith.Quest.smithRewards.size() - BTN_SIZE,
 						message.top() + message.height() + BTN_GAP,
 						BTN_SIZE, BTN_SIZE );
@@ -501,17 +574,39 @@ public class WndBlacksmith extends Window {
 
 		}
 
+		@Override public Button[] agentMinCliOptionButtons() {
+			return slots.stream().map(ItemButton::slot).toArray(Button[]::new);
+		}
+
+		@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+			for (int i = 0; i < slots.size(); i++) {
+				ItemButton slot = slots.get(i);
+				if (button == slot.slot()) return rewardAvailable(slot.item(), i);
+			}
+			return false;
+		}
+
+		private boolean rewardAvailable(Item item, int index) {
+			return AgentMinQuestOptions.attending(troll) && Blacksmith.Quest.smiths > 0 && rewards == Blacksmith.Quest.smithRewards
+					&& item != null && index >= 0 && index < rewards.size() && rewards.get(index) == item;
+		}
+
 		@Override
 		public void onBackPressed() {
 			//do nothing
 		}
 
-		private class RewardWindow extends WndInfoItem {
+		private class RewardWindow extends WndInfoItem implements AgentMinQuestOptions {
+			private final Item reward;
+			private final int index;
+			private final RedButton btnConfirm, btnCancel;
 
 			public RewardWindow( Blacksmith troll, Hero hero, Item item ) {
 				super(item);
+				reward = item;
+				index = rewards.indexOf(item);
 
-				RedButton btnConfirm = new RedButton(Messages.get(WndSadGhost.class, "confirm")){
+				btnConfirm = new RedButton(Messages.get(WndSadGhost.class, "confirm")){
 					@Override
 					protected void onClick() {
 						RewardWindow.this.hide();
@@ -538,19 +633,27 @@ public class WndBlacksmith extends Window {
 						}
 					}
 				};
+				btnConfirm.agentMinControlId("selection.quest.reward.confirm");
 				btnConfirm.setRect(0, height+2, width/2-1, 16);
 				add(btnConfirm);
 
-				RedButton btnCancel = new RedButton(Messages.get(WndSadGhost.class, "cancel")){
+				btnCancel = new RedButton(Messages.get(WndSadGhost.class, "cancel")){
 					@Override
 					protected void onClick() {
 						RewardWindow.this.hide();
 					}
 				};
+				btnCancel.agentMinControlId("selection.quest.reward.cancel");
 				btnCancel.setRect(btnConfirm.right()+2, height+2, btnConfirm.width(), 16);
 				add(btnCancel);
 
 				resize(width, (int)btnCancel.bottom());
+			}
+
+			@Override public Button[] agentMinCliOptionButtons() { return new Button[]{btnConfirm, btnCancel}; }
+
+			@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+				return button == btnCancel || button == btnConfirm && rewardAvailable(reward, index);
 			}
 		}
 

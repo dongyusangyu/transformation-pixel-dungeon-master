@@ -22,21 +22,35 @@
 package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard;
 
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.Point;
+import com.watabou.utils.Rect;
+
+import java.util.function.Consumer;
 
 public class WaterBridgeRoom extends StandardBridgeRoom {
 
 	protected int maxBridgeWidth( int roomDimension ) {
+		return bridgeWidth(roomDimension);
+	}
+
+	private static int bridgeWidth(int roomDimension) {
 		return roomDimension >= 8 ? 3 : 2;
 	}
 
-	protected int spaceTile(){
-		return Terrain.WATER;
+	public static void paint(Room room, int[] map, int width, java.util.Random source, Consumer<Rect> cacheSpace) {
+		if (room instanceof WaterBridgeRoom) {
+			WaterBridgeRoom live = (WaterBridgeRoom) room;
+			StandardBridgeRoom.paint(room, map, width, source, live::maxBridgeWidth, live::spaceTile, live::bridgeTile,
+					value -> { live.spaceRect = value; cacheSpace.accept(value); }, value -> live.bridgeRect = value);
+		} else {
+			StandardBridgeRoom.paint(room, map, width, source, WaterBridgeRoom::bridgeWidth,
+					() -> Terrain.WATER, () -> Terrain.EMPTY_SP, cacheSpace, ignored -> { });
+		}
 	}
 
-	@Override
-	public boolean canPlaceWater(Point p) {
-		return false;
+	protected int spaceTile(){
+		return spaceTile(WaterBridgeRoom.class);
 	}
 
 }

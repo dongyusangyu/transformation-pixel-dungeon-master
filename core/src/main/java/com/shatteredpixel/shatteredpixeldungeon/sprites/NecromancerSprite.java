@@ -35,6 +35,7 @@ import com.watabou.noosa.particles.Emitter;
 public class NecromancerSprite extends MobSprite {
 	
 	private Animation charging;
+	private final Object summoningBonesLock = new Object();
 	private Emitter summoningBones;
 	
 	public NecromancerSprite(){
@@ -74,47 +75,54 @@ public class NecromancerSprite extends MobSprite {
 	@Override
 	public void update() {
 		super.update();
-		if (summoningBones != null && ((Necromancer) ch).summoningPos != -1){
-			summoningBones.visible = Dungeon.level.heroFOV[((Necromancer) ch).summoningPos];
+		synchronized (summoningBonesLock) {
+			if (summoningBones != null) {
+				int pos = ((Necromancer) ch).summoningPos;
+				if (pos != -1) {
+					summoningBones.visible = Dungeon.level.heroFOV[pos];
+				}
+			}
 		}
 	}
 
 	@Override
 	public void die() {
 		super.die();
-		if (summoningBones != null){
-			summoningBones.on = false;
-			summoningBones = null;
-		}
+		cancelSummoning();
 	}
 
 	@Override
 	public void kill() {
 		super.kill();
-		if (summoningBones != null){
-			summoningBones.on = false;
-			summoningBones = null;
-		}
+		cancelSummoning();
 	}
 
 	public void cancelSummoning(){
-		if (summoningBones != null){
-			summoningBones.on = false;
-			summoningBones = null;
-		}
+		stopSummoningEffects(false);
 	}
 
 	public void finishSummoning(){
-		if (summoningBones != null) {
-			if (summoningBones.visible) {
-				Sample.INSTANCE.play(Assets.Sounds.BONES);
-				summoningBones.burst(Speck.factory(Speck.RATTLE), 5);
-			} else {
-				summoningBones.on = false;
-			}
-			summoningBones = null;
+		if (stopSummoningEffects(true)) {
+			Sample.INSTANCE.play(Assets.Sounds.BONES);
 		}
 		idle();
+	}
+
+	private boolean stopSummoningEffects(boolean finished) {
+		synchronized (summoningBonesLock) {
+			Emitter bones = summoningBones;
+			summoningBones = null;
+			if (bones == null) {
+				return false;
+			}
+			if (finished && bones.visible && bones.on) {
+				// The particle system owns the emitter until the burst is done.
+				bones.burst(Speck.factory(Speck.RATTLE), 5);
+				return true;
+			}
+			bones.on = false;
+			return false;
+		}
 	}
 
 	public void charge(){
@@ -130,13 +138,22 @@ public class NecromancerSprite extends MobSprite {
 			super.zap(cell);
 		}
 		if (ch instanceof Necromancer && ((Necromancer) ch).summoning){
-			if (summoningBones != null){
-				summoningBones.on = false;
+			Necromancer necromancer = (Necromancer) ch;
+			int pos = necromancer.summoningPos;
+			Emitter bones = CellEmitter.get(pos);
+			boolean playCharge;
+			synchronized (summoningBonesLock) {
+				if (!exists || ch != necromancer || !necromancer.summoning || necromancer.summoningPos != pos) {
+					bones.kill();
+					return;
+				}
+				cancelSummoning();
+				bones.pour(Speck.factory(Speck.RATTLE), 0.2f);
+				bones.visible = Dungeon.level.heroFOV[pos];
+				summoningBones = bones;
+				playCharge = visible || bones.visible;
 			}
-			summoningBones = CellEmitter.get(((Necromancer) ch).summoningPos);
-			summoningBones.pour(Speck.factory(Speck.RATTLE), 0.2f);
-			summoningBones.visible = Dungeon.level.heroFOV[((Necromancer) ch).summoningPos];
-			if (visible || summoningBones.visible ) Sample.INSTANCE.play( Assets.Sounds.CHARGEUP, 1f, 0.8f );
+			if (playCharge) Sample.INSTANCE.play( Assets.Sounds.CHARGEUP, 1f, 0.8f );
 		} else if (!SPDSettings.charAnimations()) {
 			callAfterCurrentFrame(new com.watabou.utils.Callback() {
 				@Override

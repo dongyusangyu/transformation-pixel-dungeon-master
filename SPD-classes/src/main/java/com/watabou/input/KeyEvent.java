@@ -67,6 +67,7 @@ public class KeyEvent {
 		}
 
 		for (KeyEvent k : keyEvents){
+			InputActivity.notifyInput();
 			if (KeyBindings.getActionForKey(k) == GameAction.LEFT_CLICK){
 				Game.inputHandler.emulateTouch(ControllerHandler.CONTROLLER_POINTER_ID, PointerEvent.LEFT, k.pressed);
 				if (KeyBindings.bindingKey) keySignal.dispatch(k);

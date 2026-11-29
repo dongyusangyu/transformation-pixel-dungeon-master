@@ -50,6 +50,7 @@ public final class EXItemSpriteSheet {
 	public static final int GREEN_GLOW_FRUIT              = encode(21, 14, 16);
 	public static final int SOUR_WINE_AROMA               = encode(22, 14, 13);
 	public static final int SOUL_ROAST_MEAT                 = encode(23, 15, 11);
+	public static final int WHALE_BUBBLE_BENTO              = encode(24, 15, 14);
 
 	public static final int SCROLL_EXTRACTION = encode(32, 13, 16);
 	public static final int RAID_ACCESS_CARD = encode(33, 16, 11);
@@ -61,6 +62,7 @@ public final class EXItemSpriteSheet {
 	// Green projectile at (48, 96); cells 97-98 are sword trails, not bullets.
 	// Its head and three trail pixels occupy an 8x8 bounding box.
 	public static final int ALCHEMY_CARBINE_BULLET = encode(99, 8, 8);
+	public static final int RETRIBUTION_VAJRA = encode(100, 16, 16);
 
 	// Row 10 (indices 144-159): new tier 6 weapons.
 	public static final int GREAT_GREAT_GREATSWORD = encode(144, 16, 16);

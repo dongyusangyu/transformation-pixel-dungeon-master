@@ -137,11 +137,18 @@ public class Gold extends Item {
 	
 	@Override
 	public Item random() {
-		quantity = Random.IntRange( 30 + Dungeon.scalingDepth() * 10, 60 + Dungeon.scalingDepth() * 20 );
-		GoldIngot existing = Dungeon.hero.belongings.getItem(GoldIngot.class);
-		if (existing != null){
-			quantity -= (int)((0.075+existing.level())*0.075f*quantity);
+		if (Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION) {
+			quantity = Random.IntRange(30 + Dungeon.scalingDepth() * 10,
+					60 + Dungeon.scalingDepth() * 20);
+			GoldIngot existing = Dungeon.hero.belongings.getItem(GoldIngot.class);
+			if (existing != null) {
+				quantity -= (int) ((0.075 + existing.level()) * 0.075f * quantity);
+			}
+			return this;
 		}
+		GoldIngot existing = Dungeon.hero.belongings.getItem(GoldIngot.class);
+		quantity = GenerationPlan.goldQuantity(Dungeon.scalingDepth(),
+				existing == null ? null : existing.level(), null);
 		return this;
 	}
 

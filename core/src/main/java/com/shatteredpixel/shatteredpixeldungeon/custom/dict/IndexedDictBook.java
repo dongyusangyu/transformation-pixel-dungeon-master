@@ -11,7 +11,6 @@ import java.util.ArrayList;
 public class IndexedDictBook extends DictBook {
 
     public static final String AC_READ = "read";
-    public static final DictionaryIndex INDEX = new DictionaryIndex();
     public static final DictionaryIndex.History HISTORY = new DictionaryIndex.History();
 
     {

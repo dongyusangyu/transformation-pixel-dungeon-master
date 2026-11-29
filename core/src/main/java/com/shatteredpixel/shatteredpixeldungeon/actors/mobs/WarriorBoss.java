@@ -323,16 +323,17 @@ public class WarriorBoss extends Mob {
 
 
         GameScene.bossSlain();
-        level.drop( new WornKey( Dungeon.depth ), pos ).sprite.drop();
-
-        level.drop( new SealShard(), pos ).sprite.drop( pos );
-        int blobs = Random.chances(new float[]{0, 6, 3, 1});
-        for (int i = 0; i < blobs; i++){
-            int ofs;
-            do {
-                ofs = PathFinder.NEIGHBOURS8[Random.Int(8)];
-            } while (!level.passable[pos + ofs]);
-            level.drop( new Food(), pos + ofs ).sprite.drop( pos );
+        if (!level.dropContentRewards(WarriorBoss.class, pos)) {
+            level.drop( new WornKey( Dungeon.depth ), pos ).sprite.drop();
+            level.drop( new SealShard(), pos ).sprite.drop( pos );
+            int blobs = Random.chances(new float[]{0, 6, 3, 1});
+            for (int i = 0; i < blobs; i++){
+                int ofs;
+                do {
+                    ofs = PathFinder.NEIGHBOURS8[Random.Int(8)];
+                } while (!level.passable[pos + ofs]);
+                level.drop( new Food(), pos + ofs ).sprite.drop( pos );
+            }
         }
 
         Badges.validateHeroBossSlain(Badges.BossIdentity.WARRIOR_HERO);
@@ -385,7 +386,8 @@ public class WarriorBoss extends Mob {
                 public void call() {
 
                     if (dest != impactPos) {
-                        Actor.add(new Pushing(WarriorBoss.this, impactPos, dest));
+                        // A lethal impact parks the actor thread before it can start this visual.
+                        new Pushing(WarriorBoss.this, impactPos, dest).startImmediately();
                     }
                     WarriorBoss.this.move(dest, false );
                     WarriorBoss.this.sprite.interruptMotion();

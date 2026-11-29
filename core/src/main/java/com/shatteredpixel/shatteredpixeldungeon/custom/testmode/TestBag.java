@@ -2,20 +2,15 @@ package com.shatteredpixel.shatteredpixeldungeon.custom.testmode;
 
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
-import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 
 public class TestBag extends Bag {
     {
-        image = ItemSpriteSheet.LOCKED_CHEST;
+        image = Bag.image(getClass());
     }
 
     @Override
     public boolean canHold( Item item ) {
-        if (item instanceof TestItem){
-            return super.canHold(item);
-        } else {
-            return false;
-        }
+        return Bag.canHold(getClass(), item == null ? null : item.getClass()) && super.canHold(item);
     }
 
     @Override
@@ -24,6 +19,6 @@ public class TestBag extends Bag {
     }
 
     public int capacity(){
-        return 19;
+        return Bag.capacity(getClass());
     }
 }

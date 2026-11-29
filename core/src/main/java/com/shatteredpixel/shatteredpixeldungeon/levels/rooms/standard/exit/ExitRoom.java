@@ -25,44 +25,39 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
-import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.entrance.EntranceRoom;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
+import java.util.function.BiConsumer;
+import java.util.function.IntPredicate;
 
 public class ExitRoom extends StandardRoom {
 	
-	@Override
-	public int minWidth() {
-		return Math.max(super.minWidth(), 5);
-	}
 	
-	@Override
-	public int minHeight() {
-		return Math.max(super.minHeight(), 5);
-	}
 
-	@Override
-	public boolean isExit() {
-		return true;
-	}
 
 	public void paint(Level level) {
+		EntranceRoom.paintTransition(this, level,
+				() -> EntranceRoom.paintEmpty(this, level),
+				cell -> true, Terrain.EXIT, false, false,
+				cell -> level.transitions.add(new LevelTransition(level, cell, LevelTransition.Type.REGULAR_EXIT)));
+	}
 
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY );
-		
-		for (Room.Door door : connected.values()) {
-			door.set( Room.Door.Type.REGULAR );
-		}
-		
-		int exit = level.pointToCell(random( 2 ));
-		Painter.set( level, exit, Terrain.EXIT );
-		level.transitions.add(new LevelTransition(level, exit, LevelTransition.Type.REGULAR_EXIT));
+	public void paint(int[] map, int width, java.util.Random source, IntPredicate occupied,
+			BiConsumer<Integer, LevelTransition.Type> transition) {
+		paint(this, map, width, source, occupied, transition);
+	}
+
+	public static void paint(Room room, int[] map, int width, java.util.Random source, IntPredicate occupied,
+			BiConsumer<Integer, LevelTransition.Type> transition) {
+		EntranceRoom.paintTransition(room, map, width, source, () -> EntranceRoom.paintEmpty(room, map, width),
+				point -> point.x + point.y * width, cell -> true, Terrain.EXIT, false, false,
+				cell -> transition.accept(cell, LevelTransition.Type.REGULAR_EXIT));
 	}
 	
 	@Override
@@ -119,6 +114,11 @@ public class ExitRoom extends StandardRoom {
 	}
 
 	public static StandardRoom createExit(){
-		return Reflection.newInstance(rooms.get(Random.chances(chances[Dungeon.depth])));
+		return Reflection.newInstance(selectExit(Dungeon.depth, null));
+	}
+
+	public static Class<? extends StandardRoom> selectExit(int depth, java.util.Random generator) {
+		if (depth < 1 || depth >= chances.length) throw new IllegalArgumentException("Invalid exit depth: " + depth);
+		return rooms.get(Random.chances(chances[depth], generator));
 	}
 }

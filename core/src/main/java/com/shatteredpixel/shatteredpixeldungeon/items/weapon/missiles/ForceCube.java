@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SnipersMark;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -76,6 +77,14 @@ public class ForceCube extends MissileWeapon {
 	}
 
 	@Override
+	public int proc(Char attacker, Char defender, int damage) {
+		if (attacker.alignment == defender.alignment) {
+			damage /= 2;
+		}
+		return super.proc(attacker, defender, damage);
+	}
+
+	@Override
 	protected void onThrow(int cell) {
 		if ((Dungeon.level.pit[cell] && Actor.findChar(cell) == null)){
 			super.onThrow(cell);
@@ -107,15 +116,17 @@ public class ForceCube extends MissileWeapon {
 		}
 
 		//furthest to closest, mainly for elastic
+		final Char caster = executionCaster();
 		Collections.sort(targets, new Comparator<Char>() {
 			@Override
 			public int compare(Char a, Char b) {
-				return Float.compare(Dungeon.level.trueDistance(b.pos, curUser.pos), Dungeon.level.trueDistance(a.pos, curUser.pos));
+				return Float.compare(Dungeon.level.trueDistance(b.pos, caster.pos), Dungeon.level.trueDistance(a.pos, caster.pos));
 			}
 		});
 
 		for (Char target : targets){
-			curUser.shoot(target, this);
+			if (isContextualExecution() && WarCommander.protects(target)) continue;
+			shootNative(target);
 			if (target == Dungeon.hero && !target.isAlive()){
 				Badges.validateDeathFromFriendlyMagic();
 				Dungeon.fail(this);
@@ -126,7 +137,8 @@ public class ForceCube extends MissileWeapon {
 		if (deferCrystalWear) rangedHit(null, cell);
 
 		//if we're applying sniper's mark, prioritize giving it to the primary target of the attack
-		if (curUser.subClass.is(HeroSubClass.SNIPER) && primaryTarget != null && primaryTarget.isActive()){
+		if (!isContextualExecution() && curUser.subClass.is(HeroSubClass.SNIPER)
+				&& primaryTarget != null && primaryTarget.isActive()){
 			Actor.add(new Actor() {
 
 				{

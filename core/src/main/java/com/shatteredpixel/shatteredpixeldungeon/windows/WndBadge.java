@@ -34,10 +34,14 @@ public class WndBadge extends Window {
 	
 	private static final int MAX_WIDTH = 125;
 	private static final int MARGIN = 4;
+	private final boolean unlocked;
+
+	public boolean agentMinCliUnlocked() { return unlocked; }
 	
 	public WndBadge( Badges.Badge badge, boolean unlocked ) {
 		
 		super();
+		this.unlocked = unlocked;
 		
 		Image icon = BadgeBanner.image( badge.image );
 		icon.scale.set( 2 );

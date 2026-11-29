@@ -113,10 +113,5 @@ public class VaultQuadrantsRoom extends VaultRoom {
 
 	}
 
-	@Override
-	public boolean canConnect(Point p) {
-		Point c = center();
-		return c.x != p.x && c.y != p.y && super.canConnect(p);
-	}
 
 }

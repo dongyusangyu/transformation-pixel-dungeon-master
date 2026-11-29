@@ -75,7 +75,7 @@ public class ScrollOfTerror extends Scroll {
 	}
 	
 	@Override
-	public int value() {
-		return isKnown() ? 40 * quantity : super.value();
-	}
+    public int value() {
+        return Scroll.value(ScrollOfTerror.class, quantity, isKnown());
+    }
 }

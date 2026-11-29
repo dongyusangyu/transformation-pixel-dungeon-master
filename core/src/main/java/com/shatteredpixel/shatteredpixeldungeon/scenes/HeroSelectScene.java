@@ -73,6 +73,12 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 public class HeroSelectScene extends PixelScene {
+    private WndSkins agentMinSkins;
+
+    public boolean agentMinCliOwnsSkins(com.shatteredpixel.shatteredpixeldungeon.ui.Window window) {
+        return ShatteredPixelDungeon.scene() == this && window == agentMinSkins
+                && agentMinSkins != null && agentMinSkins.agentMinCliOwns(GamesInProgress.selectedClass);
+    }
 
 	private Image background;
 	private Image fadeLeft, fadeRight;
@@ -142,16 +148,7 @@ public class HeroSelectScene extends PixelScene {
 			protected void onClick() {
 				super.onClick();
 
-				if (GamesInProgress.selectedClass == null) return;
-
-				Dungeon.hero = null;
-				Dungeon.daily = Dungeon.dailyReplay = false;
-				Dungeon.initSeed();
-				ActionIndicator.clearAction();
-				ActionIndicator1.clearAction();
-				InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
-
-				Game.switchScene( InterlevelScene.class );
+				startNewGame();
 			}
 		};
 		startBtn.icon(Icons.get(Icons.ENTER));
@@ -180,9 +177,9 @@ public class HeroSelectScene extends PixelScene {
 		infoButton.setSize(20, 21);
 		add(infoButton);
 
-		for (HeroClass cl : HeroClass.values()){
-			if(cl==HeroClass.RATKING){break;}
+		for (HeroClass cl : selectableClasses()){
 			HeroBtn button = new HeroBtn(cl);
+			if (cl.isUnlocked()) button.agentMinControlId("hero.choose." + cl.name().toLowerCase(java.util.Locale.ROOT));
 			add(button);
 			heroBtns.add(button);
 		}
@@ -217,6 +214,7 @@ public class HeroSelectScene extends PixelScene {
 		};
 		updateOptionsColor();
 		btnOptions.visible = false;
+		btnOptions.agentMinControlId("hero.options");
 
 		add(btnOptions);
 		if (!DeviceCompat.isDebug() && !Badges.isUnlocked(Badges.Badge.VICTORY)){
@@ -350,6 +348,7 @@ public class HeroSelectScene extends PixelScene {
 		}
 
 		btnExit = new ExitButton();
+		btnExit.agentMinControlId("menu.back");
 		btnExit.setPos( Camera.main.width - insetRight() - btnExit.width(), insetTop() );
 		add( btnExit );
 		btnExit.visible = btnExit.active = !SPDSettings.intro();
@@ -402,6 +401,59 @@ public class HeroSelectScene extends PixelScene {
 	}
 
 
+
+	public static java.util.List<HeroClass> selectableClasses() {
+		ArrayList<HeroClass> result = new ArrayList<>();
+		for (HeroClass cl : HeroClass.values()) {
+			if (cl == HeroClass.RATKING) break;
+			result.add(cl);
+		}
+		return java.util.Collections.unmodifiableList(result);
+	}
+
+	public void selectHeroForNewRun(HeroClass cl) {
+		if (!selectableClasses().contains(cl) || !cl.isUnlocked()) throw new IllegalArgumentException("CLASS_LOCKED");
+		setSelectedHero(cl);
+	}
+
+	public void startNewGame() {
+		if (GamesInProgress.selectedClass == null) return;
+		Dungeon.daily = Dungeon.dailyReplay = false;
+		startSelectedGame();
+	}
+
+	private static final long DAILY_DAY = 86_400_000L;
+
+	public enum DailyMode { TODAY, REPLAY, UNAVAILABLE }
+
+	private static long dailyTimeRemaining() {
+		return SPDSettings.lastDaily() + DAILY_DAY - Game.realTime;
+	}
+
+	public static DailyMode dailyMode() {
+		long remaining = dailyTimeRemaining();
+		return remaining > DAILY_DAY ? DailyMode.UNAVAILABLE : remaining > 0 ? DailyMode.REPLAY : DailyMode.TODAY;
+	}
+
+	public void startDailyGame(boolean replay) {
+		if (GamesInProgress.selectedClass == null) return;
+		if (!replay) {
+			long today = Game.realTime - Game.realTime % DAILY_DAY;
+			SPDSettings.lastDaily(Math.max(today, 19_752 * DAILY_DAY));
+		}
+		Dungeon.dailyReplay = replay;
+		Dungeon.daily = true;
+		startSelectedGame();
+	}
+
+	private void startSelectedGame() {
+		Dungeon.hero = null;
+		Dungeon.initSeed();
+		ActionIndicator.clearAction();
+		ActionIndicator1.clearAction();
+		InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
+		Game.switchScene(InterlevelScene.class);
+	}
 
 	private void setSelectedHero(HeroClass cl){
 		GamesInProgress.selectedClass = cl;
@@ -592,6 +644,9 @@ public class HeroSelectScene extends PixelScene {
 		}
 
 		@Override
+		public String agentMinControlText() { return cl.title(); }
+
+		@Override
 		public void update() {
 			super.update();
 			if (cl != GamesInProgress.selectedClass){
@@ -646,7 +701,7 @@ public class HeroSelectScene extends PixelScene {
 					@Override
 					protected void onClick() {
 						String existingSeedtext = SPDSettings.customSeed();
-						ShatteredPixelDungeon.scene().addToFront( new WndTextInput(Messages.get(HeroSelectScene.class, "custom_seed_title"),
+						WndTextInput input = new WndTextInput(Messages.get(HeroSelectScene.class, "custom_seed_title"),
 								Messages.get(HeroSelectScene.class, "custom_seed_desc"),
 								existingSeedtext,
 								20,
@@ -677,9 +732,12 @@ public class HeroSelectScene extends PixelScene {
 								}
 								updateOptionsColor();
 							}
-						});
+						};
+						input.agentMinCliExpose("hero.seed", "clear");
+						ShatteredPixelDungeon.scene().addToFront(input);
 					}
 				};
+				seedButton.agentMinControlId("hero.custom_seed");
 				seedButton.leftJustify = true;
 				seedButton.icon(Icons.get(Icons.SEED));
 				if (!SPDSettings.customSeed().isEmpty()) seedButton.icon().hardlight(1f, 1.5f, 0.67f);;
@@ -691,15 +749,14 @@ public class HeroSelectScene extends PixelScene {
 					private static final long SECOND = 1000;
 					private static final long MINUTE = 60 * SECOND;
 					private static final long HOUR = 60 * MINUTE;
-					private static final long DAY = 24 * HOUR;
 
 					@Override
 					protected void onClick() {
 						super.onClick();
 
-						long diff = (SPDSettings.lastDaily() + DAY) - Game.realTime;
-						if (diff > 24*HOUR){
-							ShatteredPixelDungeon.scene().addToFront(new WndMessage(Messages.get(HeroSelectScene.class, "daily_unavailable_long", (diff / DAY)+1)));
+						long diff = dailyTimeRemaining();
+						if (diff > DAILY_DAY){
+							ShatteredPixelDungeon.scene().addToFront(new WndMessage(Messages.get(HeroSelectScene.class, "daily_unavailable_long", (diff / DAILY_DAY)+1)));
 							return;
 						}
 
@@ -723,29 +780,7 @@ public class HeroSelectScene extends PixelScene {
 								Messages.get(HeroSelectScene.class, "daily_no")){
 							@Override
 							protected void onSelect(int index) {
-								if (index == 0){
-									if (diff <= 0) {
-										long time = Game.realTime - (Game.realTime % DAY);
-
-										//earliest possible daily for v1.4.0 is Sept 10 2022
-										//which is 19,245 days after Jan 1 1970
-										time = Math.max(time, 19_752 * DAY);
-
-										SPDSettings.lastDaily(time);
-										Dungeon.dailyReplay = false;
-									} else {
-										Dungeon.dailyReplay = true;
-									}
-
-									Dungeon.hero = null;
-									Dungeon.daily = true;
-									Dungeon.initSeed();
-									ActionIndicator.clearAction();
-									ActionIndicator1.clearAction();
-									InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
-
-									Game.switchScene( InterlevelScene.class );
-								}
+								if (index == 0) startDailyGame(diff > 0);
 							}
 						});
 					}
@@ -762,7 +797,7 @@ public class HeroSelectScene extends PixelScene {
 						super.update();
 
 						if (Game.realTime > timeToUpdate && visible){
-							long diff = (SPDSettings.lastDaily() + DAY) - Game.realTime;
+							long diff = dailyTimeRemaining();
 
 							if (diff > 0){
 								if (diff > 30*HOUR){
@@ -835,16 +870,18 @@ public class HeroSelectScene extends PixelScene {
 				SkinButton = new StyledButton(Chrome.Type.BLANK, Messages.get(WndSkins.class, "title"), 6){
 					@Override
 					protected void onClick() {
-						ShatteredPixelDungeon.scene().addToFront(new WndSkins(GamesInProgress.selectedClass) {
+						agentMinSkins = new WndSkins(GamesInProgress.selectedClass) {
 							public void onBackPressed() {
                                 SPDSettings.Skin(GamesInProgress.selectedClass, GamesInProgress.skin);
                                 SPDSettings.Skin(GamesInProgress.skin);
                                 icon(Icons.get(GamesInProgress.skin > 0 ? Icons.SKIN_COLOR : Icons.SKIN_GREY));
                                 super.onBackPressed();
 							}
-						} );
+						};
+                        ShatteredPixelDungeon.scene().addToFront(agentMinSkins);
 					}
 				};
+				SkinButton.agentMinControlId("hero.skins");
 				SkinButton.leftJustify = true;
 				SkinButton.icon(Icons.get(SPDSettings.Skin(GamesInProgress.selectedClass)>0 ? Icons.SKIN_COLOR : Icons.SKIN_GREY));
 				add(SkinButton);

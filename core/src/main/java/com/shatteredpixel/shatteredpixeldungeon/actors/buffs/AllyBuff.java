@@ -36,6 +36,15 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 //generic class for buffs which convert an enemy into an ally
 // There is a decent amount of logic that ties into this, which is why it has its own abstract class
 public abstract class AllyBuff extends Buff {
+	private Char.Alignment conversionAlignment = Char.Alignment.ALLY;
+	@Override public void storeInBundle(com.watabou.utils.Bundle bundle) {
+		super.storeInBundle(bundle); bundle.put("conversion_alignment", conversionAlignment.name());
+	}
+	@Override public void restoreFromBundle(com.watabou.utils.Bundle bundle) {
+		super.restoreFromBundle(bundle);
+		conversionAlignment = bundle.contains("conversion_alignment")
+				? Char.Alignment.valueOf(bundle.getString("conversion_alignment")) : Char.Alignment.ALLY;
+	}
 
 	public interface NoConversionRewards {
 	}
@@ -52,7 +61,7 @@ public abstract class AllyBuff extends Buff {
 			return false;
 		}
 		if (super.attachTo(target)){
-			target.alignment = Char.Alignment.ALLY;
+			target.alignment = conversionAlignment;
 			if (target instanceof Mob) {
 				((Mob) target).onAllyConversion(this);
 			}
@@ -69,15 +78,30 @@ public abstract class AllyBuff extends Buff {
 	//for when applying an ally buff should also cause that enemy to give exp/loot as if they had died
 	//consider that chars with the ally alignment do not drop items or award exp on death
 	public static boolean affectAndLoot(Mob enemy, Hero hero, Class<?extends AllyBuff> buffCls){
+		return affectAndLoot(enemy, hero, Char.Alignment.ALLY, buffCls);
+	}
+
+	public static boolean affectAndLoot(Mob enemy, Char caster, Class<?extends AllyBuff> buffCls){
+		Hero beneficiary = caster instanceof Hero ? (Hero)caster
+				: caster.alignment == Char.Alignment.ALLY ? Dungeon.hero : null;
+		return affectAndLoot(enemy, beneficiary, caster.alignment, buffCls);
+	}
+
+	private static boolean affectAndLoot(Mob enemy, Hero hero, Char.Alignment alignment, Class<?extends AllyBuff> buffCls){
 		// A target may die while its conversion pre-processing is running (for example,
 		// Corpse turns positive healing into damage). Do not convert or reward it again.
 		if (enemy == null || !enemy.isAlive()) return false;
 		boolean wasEnemy = isConversionRewardEligible(enemy)
 				&& (enemy.alignment == Char.Alignment.ENEMY || enemy instanceof Mimic);
-		Buff.affect(enemy, buffCls);
+		if (alignment == Char.Alignment.ALLY) Buff.affect(enemy, buffCls);
+		else if (enemy.buff(buffCls) == null) {
+			AllyBuff conversion = com.watabou.utils.Reflection.newInstance(buffCls);
+			conversion.conversionAlignment = alignment;
+			conversion.attachTo(enemy);
+		}
 
-		if (enemy.buff(buffCls) != null && wasEnemy){
-			enemy.rollToDropLoot();
+		if (hero != null && enemy.buff(buffCls) != null && wasEnemy){
+			enemy.resolveLootDrops();
 
 			Statistics.enemiesSlain++;
 			Badges.validateMonstersSlain();

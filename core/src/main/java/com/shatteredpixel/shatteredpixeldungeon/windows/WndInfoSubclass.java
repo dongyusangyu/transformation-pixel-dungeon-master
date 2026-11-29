@@ -24,9 +24,12 @@ package com.shatteredpixel.shatteredpixeldungeon.windows;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinQuestOptions;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentsPane;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
@@ -75,6 +78,56 @@ public class WndInfoSubclass extends WndTitledMessage {
 		header.onToggle = () -> preview.showMetamorphosed(header.showingNew);
 		// The header is constructed before the window's input blocker.
 		header.toggle.givePointerPriority();
+	}
+
+	void agentMinCliTagHeroReference() {
+		header.toggle.agentMinControlId("hero.reference.subclass.toggle");
+		preview.nativePane.agentMinCliTalentOptions("hero.reference.subclass.native", null);
+		if (preview.metamorphosedPane != preview.nativePane) {
+			preview.metamorphosedPane.agentMinCliTalentOptions("hero.reference.subclass.metamorphosed", null);
+		}
+	}
+
+	public ScrollPane agentMinCliHeroScrollPane() {
+		return sp;
+	}
+
+	public static final class MaskPreview extends WndInfoSubclass implements AgentMinQuestOptions {
+		private final PreviewHeader maskHeader;
+		private final Button[] nativeOptions;
+		private final Button[] metamorphosedOptions;
+
+		MaskPreview(HeroClass cls, HeroSubClass subCls) {
+			super(cls, subCls);
+			WndInfoSubclass info = this;
+			maskHeader = info.header;
+			maskHeader.toggle.agentMinControlId("selection.subclass.preview.toggle");
+			nativeOptions = options(info.preview.nativePane);
+			metamorphosedOptions = info.preview.nativePane == info.preview.metamorphosedPane
+					? nativeOptions : options(info.preview.metamorphosedPane);
+		}
+
+		private Button[] options(TalentsPane.TalentTierPane pane) {
+			ArrayList<Button> buttons = new ArrayList<>();
+			buttons.add(maskHeader.toggle);
+			pane.agentMinCliTalentOptions("selection.subclass.preview.talent", buttons);
+			return buttons.toArray(new Button[0]);
+		}
+
+		@Override public Button[] agentMinCliOptionButtons() {
+			return maskHeader.showingNew ? metamorphosedOptions : nativeOptions;
+		}
+
+		@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+			for (Button option : agentMinCliOptionButtons()) {
+				if (option == button) return true;
+			}
+			return false;
+		}
+
+		public ScrollPane agentMinCliScrollPane() {
+			return sp;
+		}
 	}
 
 	private static class PreviewHeader extends Component {

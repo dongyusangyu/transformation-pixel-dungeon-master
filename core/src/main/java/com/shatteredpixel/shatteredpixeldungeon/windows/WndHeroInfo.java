@@ -39,6 +39,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentsPane;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.ui.Component;
@@ -54,6 +55,7 @@ public class WndHeroInfo extends WndTabbed {
 	private TalentInfoTab talentInfo;
 	private SubclassInfoTab subclassInfo;
 	private ArmorAbilityInfoTab abilityInfo;
+	private Window openDetail;
 
 	private static int WIDTH = 120;
 	private static int MIN_HEIGHT = 125;
@@ -116,7 +118,7 @@ public class WndHeroInfo extends WndTabbed {
 				super.select(value);
 				heroInfo.visible = heroInfo.active = value;
 			}
-		});
+		}).agentMinControlId("hero.reference.tab.class");
 
 		talentInfo = new TalentInfoTab(cl);
 		add(talentInfo);
@@ -129,7 +131,7 @@ public class WndHeroInfo extends WndTabbed {
 				super.select(value);
 				talentInfo.visible = talentInfo.active = value;
 			}
-		});
+		}).agentMinControlId("hero.reference.tab.talents");
 
 		if (Badges.isUnlocked(Badges.Badge.BOSS_SLAIN_2) || DeviceCompat.isDebug()) {
 			subclassInfo = new SubclassInfoTab(cl);
@@ -143,7 +145,7 @@ public class WndHeroInfo extends WndTabbed {
 					super.select(value);
 					subclassInfo.visible = subclassInfo.active = value;
 				}
-			});
+			}).agentMinControlId("hero.reference.tab.subclasses");
 		}
 
 		if (Badges.isUnlocked(Badges.Badge.BOSS_SLAIN_4) || DeviceCompat.isDebug()) {
@@ -158,7 +160,7 @@ public class WndHeroInfo extends WndTabbed {
 					super.select(value);
 					abilityInfo.visible = abilityInfo.active = value;
 				}
-			});
+			}).agentMinControlId("hero.reference.tab.abilities");
 		}
 
 		resize(WIDTH, finalHeight);
@@ -168,6 +170,14 @@ public class WndHeroInfo extends WndTabbed {
 
 		select(0);
 
+	}
+
+	public boolean agentMinCliOwns(Window window) {
+		return window == openDetail;
+	}
+
+	public TalentsPane agentMinCliTalentPane() {
+		return talentInfo.visible ? talentInfo.talentPane : null;
 	}
 
 	@Override
@@ -329,6 +339,7 @@ public class WndHeroInfo extends WndTabbed {
 			talents.get(2).clear(); //we show T3 talents with subclasses
 
 			talentPane = new TalentsPane(TalentButton.Mode.INFO, talents);
+			talentPane.agentMinCliTalentOptions("hero.reference.talent", null);
 			add(talentPane);
 		}
 
@@ -346,7 +357,7 @@ public class WndHeroInfo extends WndTabbed {
 		}
 	}
 
-	private static class SubclassInfoTab extends Component {
+	private class SubclassInfoTab extends Component {
 
 		private RenderedTextBlock title;
 		private RenderedTextBlock message;
@@ -373,9 +384,15 @@ public class WndHeroInfo extends WndTabbed {
 				subClsInfos[i] = new IconButton( Icons.get(Icons.INFO) ){
 					@Override
 					protected void onClick() {
-						Game.scene().addToFront(new WndInfoSubclass(cls, subClasses[finalI]));
+						WndInfoSubclass detail = new WndInfoSubclass(cls, subClasses[finalI]);
+						detail.agentMinCliTagHeroReference();
+						openDetail = detail;
+						Game.scene().addToFront(detail);
 					}
+
+					@Override public String agentMinControlText() { return Messages.titleCase(subClasses[finalI].title()); }
 				};
+				subClsInfos[i].agentMinControlId("hero.reference.subclass." + subClasses[i].name());
 				add(subClsDescs[i]);
 				add(subClsInfos[i]);
 			}
@@ -406,7 +423,7 @@ public class WndHeroInfo extends WndTabbed {
 		}
 	}
 
-	private static class ArmorAbilityInfoTab extends Component {
+	private class ArmorAbilityInfoTab extends Component {
 
 		private RenderedTextBlock title;
 		private RenderedTextBlock message;
@@ -433,9 +450,13 @@ public class WndHeroInfo extends WndTabbed {
 				abilityInfos[i] = new IconButton( Icons.get(Icons.INFO) ){
 					@Override
 					protected void onClick() {
-						Game.scene().addToFront(new WndInfoArmorAbility(cls, abilities[finalI]));
+						openDetail = new WndInfoArmorAbility(cls, abilities[finalI]);
+						Game.scene().addToFront(openDetail);
 					}
+
+					@Override public String agentMinControlText() { return Messages.titleCase(abilities[finalI].name()); }
 				};
+				abilityInfos[i].agentMinControlId("hero.reference.ability." + abilities[i].getClass().getSimpleName());
 				add(abilityDescs[i]);
 				add(abilityInfos[i]);
 			}

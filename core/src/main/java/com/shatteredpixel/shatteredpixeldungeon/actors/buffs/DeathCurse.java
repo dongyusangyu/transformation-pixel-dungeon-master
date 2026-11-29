@@ -74,6 +74,11 @@ public class DeathCurse extends Buff implements Hero.Doom {
 		return sourceId == actorId;
 	}
 
+	@Override
+	public void shortenDuration(int turns) {
+		remaining = shortenedDuration(remaining, turns);
+	}
+
 	public float remaining() {
 		return remaining;
 	}

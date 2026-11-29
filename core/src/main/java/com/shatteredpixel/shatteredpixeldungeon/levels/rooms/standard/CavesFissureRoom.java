@@ -34,39 +34,25 @@ import java.util.ArrayList;
 
 public class CavesFissureRoom extends StandardRoom {
 
-	@Override
-	public int minWidth() {
-		return Math.max(7, super.minWidth());
-	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(7, super.minHeight());
-	}
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{9, 3, 1};
-	}
-
-	@Override
-	public boolean canMerge(Level l, Room other, Point p, int mergeTerrain) {
-		if (mergeTerrain == Terrain.CHASM) {
-			return true;
-		} else {
-			int cell = l.pointToCell(pointInside(p, 1));
-			return l.map[cell] != Terrain.CHASM;
-		}
-	}
 
 	@Override
 	public boolean canPlaceItem(Point p, Level l) {
-		return super.canPlaceItem(p, l) && l.map[l.pointToCell(p)] != Terrain.EMPTY_SP;
+		return super.canPlaceItem(p, l) && canPlaceItem(this, p, l.map, l.width());
 	}
 
 	@Override
 	public boolean canPlaceCharacter(Point p, Level l) {
-		return super.canPlaceCharacter(p, l) && l.map[l.pointToCell(p)] != Terrain.EMPTY_SP;
+		return super.canPlaceCharacter(p, l) && canPlaceCharacter(this, p, l.map, l.width());
+	}
+
+	public static boolean canPlaceItem(Room room, Point p, int[] map, int width) {
+		return room.inside(p) && map[p.x + p.y * width] != Terrain.EMPTY_SP;
+	}
+
+	public static boolean canPlaceCharacter(Room room, Point p, int[] map, int width) {
+		return canPlaceItem(room, p, map, width);
 	}
 
 	@Override
@@ -305,6 +291,262 @@ public class CavesFissureRoom extends StandardRoom {
 			}
 
 		}
+	}
+
+	// Keep paint(Level) above on its original virtual hooks; planning owns its RNG and scratch arrays.
+	public void paint(int[] map, int width, java.util.Random generator) {
+		paint(this, map, width, generator);
+	}
+
+	public static void paint(Room room, int[] map, int width, java.util.Random generator) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			paintArray(room, map, width, generator);
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
+		}
+	}
+
+	private static void paintArray(Room room, int[] map, int width, java.util.Random generator) {
+		StandardRoom standard = (StandardRoom) room;
+		SizeCategory sizeCat = standard.sizeCat;
+
+		boolean pathable = true;
+		int[] distance = new int[(room.width()-2) * (room.height()-2)];
+		int[] queue = new int[distance.length];
+
+		do {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY);
+
+			for (Door door : room.connected.values()) {
+				door.set(Door.Type.REGULAR);
+			}
+
+			PointF center = new PointF(room.center());
+			center.x += 0.5f;
+			center.y += 0.5f;
+
+			//find the angle of each door from our center point
+			ArrayList<Float> doorAngles = new ArrayList<>();
+			for (Door d : room.connected.values()) {
+				PointF doorCenter = new PointF(d.x + 0.5f, d.y + 0.5f);
+				float doorAngle = angleBetweenPoints(center, doorCenter);
+				if (doorAngle < 0) doorAngle += 360f;
+				doorAngles.add(doorAngle);
+			}
+
+			//generate angles for 2-4 fissure lines, they can't be too close to doors or eachother
+			ArrayList<Float> lineAngles = new ArrayList<>();
+			int numLines = 1 + standard.sizeFactor();
+			for (int i = 0; i < numLines; i++) {
+				int tries = 100;
+				boolean valid;
+				do {
+					valid = true;
+					float lineAngle = Random.Float(0, 360, generator);
+					for (float doorAngle : doorAngles) {
+						float angleDiff = Math.abs(lineAngle - doorAngle);
+						if (angleDiff > 180f) angleDiff = 360f - angleDiff;
+						if (angleDiff <= (sizeCat == SizeCategory.NORMAL ? 30f : 15f)) {
+							valid = false;
+							break;
+						}
+					}
+
+					for (float existingLineAngle : lineAngles) {
+						float angleDiff = Math.abs(lineAngle - existingLineAngle);
+						if (angleDiff > 180f) angleDiff = 360f - angleDiff;
+						if (angleDiff <= (numLines == 2 ? 120f : 60f)) {
+							valid = false;
+							break;
+						}
+					}
+
+					if (valid) {
+						lineAngles.add(lineAngle);
+					}
+
+				} while (!valid && --tries > 0);
+			}
+
+			//just become an empty room if we can't make at least 2 lines
+			if (lineAngles.size() < 2) {
+				return;
+			}
+
+			//fill in each fissure
+			for (float lineAngle : lineAngles) {
+				float dX = (float) Math.cos(lineAngle / A - Math.PI / 2.0);
+				float dY = (float) Math.sin(lineAngle / A - Math.PI / 2.0);
+
+				boolean horizontal;
+				if (Math.abs(dX) >= Math.abs(dY)) {
+					horizontal = true;
+					dY /= Math.abs(dX);
+					dX /= Math.abs(dX);
+				} else {
+					horizontal = false;
+					dX /= Math.abs(dY);
+					dY /= Math.abs(dY);
+				}
+
+				PointF curr = new PointF(center);
+				int cell = (int) curr.x + ((int) curr.y) * width;
+				map[cell] = Terrain.CHASM;
+				do {
+					if (!horizontal) {
+						if (map[cell - 1] == Terrain.EMPTY
+								&& ((curr.x % 1 <= 0.5f) || sizeCat == SizeCategory.GIANT)) {
+							map[cell - 1] = Terrain.CHASM;
+						}
+						if (map[cell] == Terrain.EMPTY)
+							map[cell] = Terrain.CHASM;
+						if (map[cell + 1] == Terrain.EMPTY
+								&& ((curr.x % 1 > 0.5f) || sizeCat == SizeCategory.GIANT)) {
+							map[cell + 1] = Terrain.CHASM;
+						}
+					} else {
+						if (map[cell - width] == Terrain.EMPTY
+								&& ((curr.y % 1 <= 0.5f) || sizeCat == SizeCategory.GIANT)) {
+							map[cell - width] = Terrain.CHASM;
+						}
+						if (map[cell] == Terrain.EMPTY)
+							map[cell] = Terrain.CHASM;
+						if (map[cell + width] == Terrain.EMPTY
+								&& ((curr.y % 1 > 0.5f) || sizeCat == SizeCategory.GIANT)) {
+							map[cell + width] = Terrain.CHASM;
+						}
+					}
+
+					curr.x += dX;
+					curr.y += dY;
+					cell = (int) curr.x + ((int) curr.y) * width;
+				} while (map[cell] == Terrain.EMPTY || map[cell] == Terrain.CHASM);
+
+			}
+
+			//add chasm to the center in larger rooms
+			if (lineAngles.size() >= 3) {
+				if (sizeCat == SizeCategory.GIANT) {
+					Painter.fill(map, width, (int) center.x - 2, (int) center.y - 2, 5, 5, Terrain.CHASM);
+				} else {
+					Painter.fill(map, width, (int) center.x - 1, (int) center.y - 1, 3, 3, Terrain.CHASM);
+				}
+			}
+
+			//draw bridges for the chasms
+			if (lineAngles.size() == 2) {
+				buildBridge(room, map, width, generator, Random.element(lineAngles, generator), center, 1);
+			} else {
+				for (float angle : lineAngles) {
+					buildBridge(room, map, width, generator, angle, center, standard.sizeFactor());
+				}
+			}
+
+			int doorPoint = 0;
+			for (Door door : room.connected.values()) {
+				Painter.drawInside(map, width, room, door, 1, Terrain.EMPTY);
+				if (door.x == room.left)         doorPoint = xyToRoomCoords(room, door.x+1, door.y);
+				else if (door.x == room.right)   doorPoint = xyToRoomCoords(room, door.x-1, door.y);
+				else if (door.y == room.top)     doorPoint = xyToRoomCoords(room, door.x, door.y+1);
+				else if (door.y == room.bottom)  doorPoint = xyToRoomCoords(room, door.x, door.y-1);
+			}
+
+			//ensures that there is always a path to any non-chasm tile
+			//TODO some copypasta from PatchRoom here, maybe standardize this as a static function in Room?
+			pathable = true;
+			boolean[] passable = new boolean[distance.length];
+
+			for (Point p : room.shrink().getPoints()){
+				int i = xyToRoomCoords(room, p.x, p.y);
+				passable[i] = map[p.x + p.y * width] != Terrain.CHASM;
+			}
+
+			PathFinder.buildDistanceMap(doorPoint, passable, room.width()-2, distance, queue);
+
+			for (Point p : room.shrink().getPoints()){
+				int i = xyToRoomCoords(room, p.x, p.y);
+				if (passable[i] && distance[i] == Integer.MAX_VALUE){
+					pathable = false;
+					break;
+				}
+			}
+
+		} while (!pathable);
+
+	}
+
+	private static void buildBridge(Room room, int[] map, int width, java.util.Random generator,
+			float fisssureAngle, PointF center, int centerMargin){
+		float dX = (float)Math.cos(fisssureAngle/A - Math.PI/2.0);
+		float dY = (float)Math.sin(fisssureAngle/A - Math.PI/2.0);
+
+		int edgemargin = 2;
+
+		//horizontal bridge
+		if (Math.abs(dY) >= Math.abs(dX)){
+			int Y;
+			if (dY > 0) Y = Random.Int((int)center.y+centerMargin, room.bottom-edgemargin+1, generator);
+			else        Y = Random.Int(room.top+edgemargin, (int)center.y-centerMargin+1, generator);
+
+			boolean foundChasm = false;
+			if (dX <= 0) {
+				for (int X = room.left + 1; X <= room.right - 1; X++) {
+					int cell = X + Y * width;
+					if (map[cell] == Terrain.CHASM) {
+						foundChasm = true;
+						map[cell] = Terrain.EMPTY_SP;
+					} else if (foundChasm) {
+						break;
+					}
+				}
+			} else {
+				for (int X = room.right-1; X >= room.left+1; X--) {
+					int cell = X + Y * width;
+					if (map[cell] == Terrain.CHASM) {
+						foundChasm = true;
+						map[cell] = Terrain.EMPTY_SP;
+					} else if (foundChasm) {
+						break;
+					}
+				}
+			}
+
+		//vertical bridge
+		} else {
+			int X;
+			if (dX > 0) X = Random.Int((int)center.x+centerMargin, room.right-edgemargin+1, generator);
+			else        X = Random.Int(room.left+edgemargin, (int)center.x-centerMargin+1, generator);
+
+			boolean foundChasm = false;
+			if (dY <= 0) {
+				for (int Y = room.top + 1; Y <= room.bottom - 1; Y++) {
+					int cell = X + Y * width;
+					if (map[cell] == Terrain.CHASM) {
+						foundChasm = true;
+						map[cell] = Terrain.EMPTY_SP;
+					} else if (foundChasm){
+						break;
+					}
+				}
+			} else {
+				for (int Y = room.bottom-1; Y >= room.top + 1; Y--) {
+					int cell = X + Y * width;
+					if (map[cell] == Terrain.CHASM) {
+						foundChasm = true;
+						map[cell] = Terrain.EMPTY_SP;
+					} else if (foundChasm){
+						break;
+					}
+				}
+			}
+
+		}
+	}
+
+	private static int xyToRoomCoords(Room room, int x, int y) {
+		return (x-room.left-1) + ((y-room.top-1) * (room.width()-2));
 	}
 
 	private static final double A = 180 / Math.PI;

@@ -161,6 +161,7 @@ public class DeathMark extends ArmorAbility {
 		public static float DURATION = 5f;
 
 		int initialHP = 0;
+		private Char.DeathOrigin lethalOrigin;
 
 		{
 			type = buffType.NEGATIVE;
@@ -200,14 +201,18 @@ public class DeathMark extends ArmorAbility {
 
 		@Override
 		public void detach() {
+			if (target == null || !target.buffs().contains(this)) return;
+			Char.DeathOrigin origin = lethalOrigin;
+			lethalOrigin = null;
 			super.detach();
 			target.deathMarked = false;
-			if (!target.isAlive()){
+			// Actor.remove detaches buffs after removing the character from the live set.
+			if (!target.isAlive() && Actor.chars().contains(target)){
 				target.sprite.flash();
 				target.sprite.bloodBurstA(target.sprite.center(), target.HT*2);
 				Sample.INSTANCE.play(Assets.Sounds.HIT_STAB);
 				Sample.INSTANCE.play(Assets.Sounds.HIT_STRONG);
-				target.die(this);
+				target.dieWithOrigin(this, origin);
 				int shld = Math.round(initialHP * (0.125f*Dungeon.hero.pointsInTalent(Talent.DEATHLY_DURABILITY)));
 				if (shld > 0 && target.alignment != Char.Alignment.ALLY){
 					Dungeon.hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shld), FloatingText.SHIELDING);
@@ -216,18 +221,24 @@ public class DeathMark extends ArmorAbility {
 			}
 		}
 
+		public void rememberLethalOrigin(Char.DeathOrigin origin) {
+			lethalOrigin = origin;
+		}
+
 		private static String INITIAL_HP = "initial_hp";
 
 		@Override
 		public void storeInBundle(Bundle bundle) {
 			super.storeInBundle(bundle);
 			bundle.put(INITIAL_HP, initialHP);
+			if (lethalOrigin != null) lethalOrigin.storeInBundle(bundle);
 		}
 
 		@Override
 		public void restoreFromBundle(Bundle bundle) {
 			super.restoreFromBundle(bundle);
 			initialHP = bundle.getInt(INITIAL_HP);
+			lethalOrigin = Char.DeathOrigin.restoreFromBundle(bundle);
 		}
 	}
 

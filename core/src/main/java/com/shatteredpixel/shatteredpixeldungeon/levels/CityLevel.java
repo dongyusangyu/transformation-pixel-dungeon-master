@@ -31,8 +31,6 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ImpSprite;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
-import com.watabou.noosa.Game;
-import com.watabou.utils.Callback;
 import java.util.ArrayList;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
@@ -42,6 +40,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ElmoParticle;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.CityPainter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BlazingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.CorrosionTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.CursingTrap;
@@ -92,16 +92,12 @@ public class CityLevel extends RegularLevel {
 
 	@Override
 	protected int standardRooms(boolean forceMax) {
-		if (forceMax) return 8;
-		//6 to 8, average 7
-		return 6+Random.chances(new float[]{1, 3, 1});
+		return StandardRoom.roomCount(3, forceMax, null);
 	}
 	
 	@Override
 	protected int specialRooms(boolean forceMax) {
-		if (forceMax) return 3;
-		//2 to 3, average 2.33
-		return 2 + Random.chances(new float[]{2, 1});
+		return SpecialRoom.roomCount(3, forceMax, null);
 	}
 	
 	@Override
@@ -124,6 +120,10 @@ public class CityLevel extends RegularLevel {
 	
 	@Override
 	protected Class<?>[] trapClasses() {
+		return trapClasses(Dungeon.depth);
+	}
+
+	public static Class<?>[] trapClasses(int depth) {
 		return new Class[]{
 				FrostTrap.class, StormTrap.class, CorrosionTrap.class, BlazingTrap.class, CursedFlameTrap.class, DisintegrationTrap.class,
 				RockfallTrap.class, FlashingTrap.class, GuardianTrap.class, WeakeningTrap.class,
@@ -132,6 +132,10 @@ public class CityLevel extends RegularLevel {
 
 	@Override
 	protected float[] trapChances() {
+		return trapChances(Dungeon.depth);
+	}
+
+	public static float[] trapChances(int depth) {
 		return new float[]{
 				4, 4, 4, 4, 1, 4,
 				2, 2, 2, 2,
@@ -148,48 +152,44 @@ public class CityLevel extends RegularLevel {
 	@Override
 	public boolean activateTransition(Hero hero, LevelTransition transition) {
 		if (transition.type == LevelTransition.Type.BRANCH_EXIT && transition.destBranch == VaultLevel.BRANCH) {
+			if (!vaultEntranceCurrent(hero, transition)) return false;
+			GameScene.showOnRenderThread(() -> {
+				if (!vaultEntranceCurrent(hero, transition)) return null;
+				return new WndOptions(new ImpSprite(), Messages.titleCase(Messages.get(Imp.class, "name")),
+						Messages.get(Imp.class, "enter_text"), Messages.get(Imp.class, "enter_yes"),
+						Messages.get(Imp.class, "enter_no")) {
+					{
+						optionControlId(0, "selection.vault.enter");
+						optionControlId(1, "selection.vault.stay_outside");
+					}
 
-			if ( Imp.Quest.isOld() || Imp.Quest.isCompleted() || !Imp.Quest.given()
-					|| hero.buff(AscensionChallenge.class) != null
-					|| hero.buff(LostInventory.class) != null){
-				return false;
-			}
+					@Override
+					protected boolean optionCurrent(int index) {
+						return index != 0 || vaultEntranceCurrent(hero, transition);
+					}
 
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					GameScene.show( new WndOptions( new ImpSprite(),
-							Messages.titleCase(Messages.get(Imp.class, "name")),
-							Messages.get(Imp.class, "enter_text"),
-							Messages.get(Imp.class, "enter_yes"),
-							Messages.get(Imp.class, "enter_no")){
-						@Override
-						protected void onSelect(int index) {
-							if (index == 0){
+					@Override
+					protected void onSelect(int index) {
+						if (index != 0) return;
+						Imp.Quest.mirrorPackageChoice = com.shatteredpixel.shatteredpixeldungeon.Statistics.vaultMirrorPackageChoice();
 
-								Imp.Quest.mirrorPackageChoice = com.shatteredpixel.shatteredpixeldungeon.Statistics.vaultMirrorPackageChoice();
-
-								EscapeCrystal crystal = hero.belongings.getItem(EscapeCrystal.class);
-								if (crystal == null) {
-									crystal = new EscapeCrystal();
-								} else {
-									crystal.detachAll(Dungeon.hero.belongings.backpack);
-								}
-								if (crystal.storedItems == null){
-									crystal.storeHeroBelongings(Dungeon.hero);
-								}
-								crystal.collect();
-								EscapeCrystal.resetHeroForVault(hero);
-								hero.belongings.armor = new ClothArmor();
-								hero.belongings.armor.identify(false);
-								hero.belongings.armor.activate(hero);
-								hero.updateHT(false);
-								hero.HP = hero.HT;
-								CityLevel.super.activateTransition(hero, transition);
-							}
+						EscapeCrystal crystal = hero.belongings.getItem(EscapeCrystal.class);
+						if (crystal == null) {
+							crystal = new EscapeCrystal();
+						} else {
+							crystal.detachAll(hero.belongings.backpack);
 						}
-					} );
-				}
+						if (crystal.storedItems == null) crystal.storeHeroBelongings(hero);
+						crystal.collect();
+						EscapeCrystal.resetHeroForVault(hero);
+						hero.belongings.armor = new ClothArmor();
+						hero.belongings.armor.identify(false);
+						hero.belongings.armor.activate(hero);
+						hero.updateHT(false);
+						hero.HP = hero.HT;
+						CityLevel.super.activateTransition(hero, transition);
+					}
+				};
 			});
 			return false;
 
@@ -198,9 +198,15 @@ public class CityLevel extends RegularLevel {
 		}
 	}
 
+	private boolean vaultEntranceCurrent(Hero hero, LevelTransition transition) {
+		return transitionPromptCurrent(hero, transition) && transition.type == LevelTransition.Type.BRANCH_EXIT
+				&& transition.destBranch == VaultLevel.BRANCH && !Imp.Quest.isOld() && !Imp.Quest.isCompleted()
+				&& Imp.Quest.given() && hero.buff(AscensionChallenge.class) == null && hero.buff(LostInventory.class) == null;
+	}
+
 	@Override
 	protected ArrayList<Room> initRooms() {
-		return Imp.Quest.spawnRoom(super.initRooms());
+		return Imp.Quest.spawnRoom(super.initRooms(), this);
 	}
 
 	@Override

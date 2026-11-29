@@ -38,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Suffering;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Virtue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.cleric.AscendedForm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.cleric.PowerOfMany;
@@ -176,6 +177,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WalkStick;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WornShortsword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingKnife;
@@ -185,29 +187,41 @@ import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator;
 import com.watabou.utils.DeviceCompat;
+import com.watabou.utils.Reflection;
+
+import java.util.Objects;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 public enum HeroClass {
 
 	WARRIOR( HeroSubClass.BERSERKER, HeroSubClass.GLADIATOR ),
 	MAGE( HeroSubClass.BATTLEMAGE, HeroSubClass.WARLOCK ),
-	ROGUE( HeroSubClass.ASSASSIN, HeroSubClass.FREERUNNER ),
+	ROGUE( CloakOfShadows.class, HeroSubClass.ASSASSIN, HeroSubClass.FREERUNNER ),
 	HUNTRESS( HeroSubClass.SNIPER, HeroSubClass.WARDEN ),
 	DUELIST( HeroSubClass.CHAMPION, HeroSubClass.MONK ),
-	CLERIC( HeroSubClass.PRIEST, HeroSubClass.PALADIN ),
+	CLERIC( HolyTome.class, HeroSubClass.PRIEST, HeroSubClass.PALADIN ),
 	FREEMAN(HeroSubClass.FREEMAN),
 	SLIMEGIRL( HeroSubClass.WATERSLIME, HeroSubClass.DARKSLIME),
-	NINJA(HeroSubClass.TATTEKI_NINJA,HeroSubClass.NINJA_MASTER),
-	DM400(HeroSubClass.AT400,HeroSubClass.AU400),
+	NINJA(Shuriken_Box.class,HeroSubClass.TATTEKI_NINJA,HeroSubClass.NINJA_MASTER),
+	DM400(InstructionTool.class,HeroSubClass.AT400,HeroSubClass.AU400),
     PRINCESS(HeroSubClass.RUNEMAGE,HeroSubClass.COMBATMASTER),
     FRIAR(HeroSubClass.ALCHEMIST,HeroSubClass.PIOUS),
-	RATKING(HeroSubClass.KING);
+	RATKING(CloakOfShadows.class,HeroSubClass.KING);
 	//COMMON( HeroSubClass.BERSERKER, HeroSubClass.GLADIATOR ),
     //ADVANCED(HeroSubClass.BERSERKER, HeroSubClass.GLADIATOR );
 
 	private HeroSubClass[] subClasses;
+	public final Class<? extends Artifact> initialArtifact;
 
 	HeroClass( HeroSubClass...subClasses ) {
+		this(null, subClasses);
+	}
+
+	HeroClass(Class<? extends Artifact> initialArtifact,
+			HeroSubClass...subClasses) {
 		this.subClasses = subClasses;
+		this.initialArtifact = initialArtifact;
 	}
 
 	public void initHero( Hero hero ) {
@@ -220,13 +234,11 @@ public enum HeroClass {
 		Item i = new ClothArmor().identify();
 		if (!Challenges.isItemBlocked(i)) hero.belongings.armor = (ClothArmor)i;
 
-		i = new Food();
-		if (!Challenges.isItemBlocked(i)) i.collect();
-		new VelvetPouch().collect();
-		Dungeon.LimitedDrops.VELVET_POUCH.drop();
-        if (Dungeon.isChallenged(Challenges.TEST_MODE)) {
-		    doChallengeSpawn(hero);
-        }
+		Waterskin[] water = new Waterskin[1];
+		collectStartingItems(Dungeon.challenges, (type, quantity) -> {
+			Item item = collectStartingItem(type, quantity, Dungeon.challenges);
+			if (item instanceof Waterskin) water[0] = (Waterskin) item;
+		}, Dungeon.LimitedDrops::drop);
         /*
 		if (AgentMinBridgeConfig.ENABLED) {
 			Item stylus = new Stylus();
@@ -236,13 +248,8 @@ public enum HeroClass {
 		}
 
          */
-		Waterskin waterskin = new Waterskin();
-        if(Dungeon.isChallenged(Challenges.TEST_MODE)){
-            waterskin.fill();
-        }
-		waterskin.collect();
-		new ScrollOfIdentify().identify();
-		new ScrollOfMetamorphosis().identify();
+		Waterskin waterskin = water[0];
+		startingKnownItems(type -> Reflection.newInstance(type).identify());
 		hero.updateHT(true);
 
 		//new ScrollOfEnchantment().quantity(10000).collect();
@@ -323,8 +330,7 @@ public enum HeroClass {
 	private static void initWarrior( Hero hero ) {
 		hero.STR = 11;
 		(hero.belongings.weapon = new WornShortsword()).identify();
-		ThrowingStone stones = new ThrowingStone();
-		stones.identify().collect();
+		Item stones = collectClassItems(hero);
 
 		Dungeon.quickslot.setSlot(0, stones);
 
@@ -333,8 +339,6 @@ public enum HeroClass {
 			Catalog.setSeen(BrokenSeal.class); //as it's not added to the inventory
 		}
 
-		new PotionOfHealing().identify();
-		new ScrollOfRage().identify();
 	}
 
 	private static void initMage( Hero hero ) {
@@ -347,38 +351,30 @@ public enum HeroClass {
 
 		Dungeon.quickslot.setSlot(0, staff);
 
-		new ScrollOfUpgrade().identify();
-		new PotionOfLiquidFlame().identify();
 	}
 
 	private static void initRogue( Hero hero ) {
 		(hero.belongings.weapon = new Dagger()).identify();
 
 		CloakOfShadows cloak = new CloakOfShadows();
-		Generator.claimArtifact(CloakOfShadows.class);
+		Generator.claimArtifact(hero.heroClass.initialArtifact);
 		(hero.belongings.artifact = cloak).identify();
 		hero.belongings.artifact.activate( hero );
 
-		ThrowingKnife knives = new ThrowingKnife();
-		knives.identify().collect();
+		Item knives = collectClassItems(hero);
 
 		Dungeon.quickslot.setSlot(0, cloak);
 		Dungeon.quickslot.setSlot(1, knives);
 
-		new ScrollOfMagicMapping().identify();
-		new PotionOfInvisibility().identify();
 	}
 
 	private static void initHuntress( Hero hero ) {
 
 		(hero.belongings.weapon = new Gloves()).identify();
-		SpiritBow bow = new SpiritBow();
-		bow.identify().collect();
+		Item bow = collectClassItems(hero);
 
 		Dungeon.quickslot.setSlot(0, bow);
 
-		new PotionOfMindVision().identify();
-		new ScrollOfLullaby().identify();
 	}
 
 	private static void initDuelist( Hero hero ) {
@@ -386,14 +382,11 @@ public enum HeroClass {
 		(hero.belongings.weapon = new Rapier()).identify();
 		hero.belongings.weapon.activate(hero);
 
-		ThrowingSpike spikes = new ThrowingSpike();
-		spikes.quantity(2).identify().collect();
+		Item spikes = collectClassItems(hero);
 
 		Dungeon.quickslot.setSlot(0, hero.belongings.weapon);
 		Dungeon.quickslot.setSlot(1, spikes);
 
-		new PotionOfStrength().identify();
-		new ScrollOfMirrorImage().identify();
 	}
 
 	private static void initCleric( Hero hero ) {
@@ -402,30 +395,23 @@ public enum HeroClass {
 		hero.belongings.weapon.activate(hero);
 
 		HolyTome tome = new HolyTome();
-		Generator.claimArtifact(HolyTome.class);
+		Generator.claimArtifact(hero.heroClass.initialArtifact);
 		(hero.belongings.artifact = tome).identify();
 		hero.belongings.artifact.activate( hero );
 
 		Dungeon.quickslot.setSlot(0, tome);
 
-		new PotionOfPurity().identify();
-		new ScrollOfRemoveCurse().identify();
 	}
 	private static void initFreeman( Hero hero ) {
 		(hero.belongings.weapon = new WalkStick()).identify();
-        LuckyCoin coin = new LuckyCoin();
-		coin.quantity(1).identify().collect();
+        Item coin = collectClassItems(hero);
 		Dungeon.quickslot.setSlot(0,coin);
-		new SpecialPackage().collect();
-		new PotionOfExperience().identify();
-		new ScrollOfTransmutation().identify();
 	}
 	private static void initSlimeGirl( Hero hero ) {
 		hero.STR = 9;
 		//hero.HTBoost = 5;
 		;
-		SlimeBall ball = new SlimeBall();
-		ball.quantity(2).identify().collect();
+		Item ball = collectClassItems(hero);
 		Dungeon.quickslot.setSlot(0, ball);
 		(hero.belongings.weapon = new SpearOfConqueror()).identify();
 		hero.belongings.weapon.activate(hero);
@@ -437,27 +423,22 @@ public enum HeroClass {
 		hero.belongings.weapon.activate(hero);
 		hero.updateHT(true);
 		Shuriken_Box box = new Shuriken_Box();
-		Generator.claimArtifact(Shuriken_Box.class);
+		Generator.claimArtifact(hero.heroClass.initialArtifact);
 		(hero.belongings.artifact = box).identify();
 		hero.belongings.artifact.activate( hero );
 		Dungeon.quickslot.setSlot(0, box);
-		new PotionOfToxicGas().identify();
-		new ScrollOfTeleportation().identify();
 	}
 	private static void initDM400( Hero hero ) {
 
 		hero.updateHT(true);
 		InstructionTool tool = new InstructionTool();
-		Generator.claimArtifact(InstructionTool.class);
+		Generator.claimArtifact(hero.heroClass.initialArtifact);
 		(hero.belongings.artifact =tool).identify();
 		hero.belongings.artifact.activate( hero );
-		DamageGear g = new DamageGear();
 		hero.addProperties(Char.Property.INORGANIC);
-		g.quantity(2).identify().collect();
+		Item g = collectClassItems(hero);
 		Dungeon.quickslot.setSlot(0, tool);
 		Dungeon.quickslot.setSlot(1, g);
-		new PotionOfFrost().identify();
-		new ScrollOfRecharging().identify();
 	}
     private static void initPrincess( Hero hero ) {
 
@@ -467,22 +448,16 @@ public enum HeroClass {
         RingOfKing ring = new RingOfKing();
         (hero.belongings.ring = ring).identify();
         hero.belongings.ring.activate(hero);
-        RuneString r = new RuneString();
-        r.quantity(1).identify().collect();
+        Item r = collectClassItems(hero);
         Dungeon.quickslot.setSlot(0, r);
-        new PotionOfLevitation().identify();
-        new ScrollOfRetribution().identify();
     }
     private static void initFriar( Hero hero ) {
         (hero.belongings.weapon = new LatherWhip()).identify();
-        SprayGun sprayGun = new SprayGun();
-        sprayGun.identify().collect();
+        Item sprayGun = collectClassItems(hero);
         Dungeon.quickslot.setSlot(0, sprayGun);
         hero.updateHT(true);
         Buff.affect(hero, Reason.class);
         ActionIndicator.refresh();
-        new PotionOfHaste().identify();
-        new ScrollOfTerror().identify();
     }
 	private static void initRatking( Hero hero ) {
 		// warrior
@@ -495,12 +470,11 @@ public enum HeroClass {
 		hero.belongings.weapon.activate(hero);
 		// rogue
 		CloakOfShadows cloak = new CloakOfShadows();
-		Generator.claimArtifact(CloakOfShadows.class);
+		Generator.claimArtifact(hero.heroClass.initialArtifact);
 		(hero.belongings.artifact = cloak).identify();
 		hero.belongings.artifact.activate( hero );
 		// huntress
-		SpiritBow bow = new SpiritBow();
-		bow.identify().collect();
+		Item bow = collectClassItems(hero);
 		// allocating slots
 		Dungeon.quickslot.setSlot(0, bow);
 		Dungeon.quickslot.setSlot(1, cloak);
@@ -818,87 +792,171 @@ public enum HeroClass {
                 return Badges.isUnlocked(Badges.Badge.UNLOCK_FRIAR);
 		}
 	}
+	/** Common inventory, before class equipment and class-specific carried items. */
+	public static void collectStartingItems(int challenges, BiConsumer<Class<? extends Item>, Integer> grant,
+			Consumer<Dungeon.LimitedDrops> record) {
+		Objects.requireNonNull(grant);
+		Objects.requireNonNull(record);
+		if (!Challenges.isItemBlocked(Food.class, challenges)) grant.accept(Food.class, 1);
+		grant.accept(VelvetPouch.class, 1);
+		record.accept(Dungeon.LimitedDrops.VELVET_POUCH);
+		if ((challenges & Challenges.TEST_MODE) != 0) {
+			doChallengeSpawn(challenges, true, type -> grant.accept(type, 1), record);
+		}
+		grant.accept(Waterskin.class, 1);
+	}
+
+	/** Startup knowledge declarations, without constructing items or publishing identification state. */
+	public void startingKnownItems(Consumer<Class<? extends Item>> identify) {
+		Objects.requireNonNull(identify);
+		identify.accept(ScrollOfIdentify.class);
+		identify.accept(ScrollOfMetamorphosis.class);
+		switch (this) {
+			case WARRIOR:
+				identify.accept(PotionOfHealing.class);
+				identify.accept(ScrollOfRage.class); break;
+			case MAGE:
+				identify.accept(ScrollOfUpgrade.class);
+				identify.accept(PotionOfLiquidFlame.class); break;
+			case ROGUE:
+				identify.accept(ScrollOfMagicMapping.class);
+				identify.accept(PotionOfInvisibility.class); break;
+			case HUNTRESS:
+				identify.accept(PotionOfMindVision.class);
+				identify.accept(ScrollOfLullaby.class); break;
+			case DUELIST:
+				identify.accept(PotionOfStrength.class);
+				identify.accept(ScrollOfMirrorImage.class); break;
+			case CLERIC:
+				identify.accept(PotionOfPurity.class);
+				identify.accept(ScrollOfRemoveCurse.class); break;
+			case FREEMAN:
+				identify.accept(PotionOfExperience.class);
+				identify.accept(ScrollOfTransmutation.class); break;
+			case NINJA:
+				identify.accept(PotionOfToxicGas.class);
+				identify.accept(ScrollOfTeleportation.class); break;
+			case DM400:
+				identify.accept(PotionOfFrost.class);
+				identify.accept(ScrollOfRecharging.class); break;
+			case PRINCESS:
+				identify.accept(PotionOfLevitation.class);
+				identify.accept(ScrollOfRetribution.class); break;
+			case FRIAR:
+				identify.accept(PotionOfHaste.class);
+				identify.accept(ScrollOfTerror.class); break;
+		}
+	}
+
+	/** Class inventory only; equipped items are handled by the original class setup. */
+	public void startingItems(BiConsumer<Class<? extends Item>, Integer> grant) {
+		Objects.requireNonNull(grant);
+		switch (this) {
+			case WARRIOR:
+				grant.accept(ThrowingStone.class, MissileWeapon.defaultQuantity(ThrowingStone.class)); break;
+			case ROGUE:
+				grant.accept(ThrowingKnife.class, MissileWeapon.defaultQuantity(ThrowingKnife.class)); break;
+			case HUNTRESS: case RATKING:
+				grant.accept(SpiritBow.class, 1); break;
+			case DUELIST:
+				grant.accept(ThrowingSpike.class, 2); break;
+			case FREEMAN:
+				grant.accept(LuckyCoin.class, 1);
+				grant.accept(SpecialPackage.class, 1); break;
+			case SLIMEGIRL:
+				grant.accept(SlimeBall.class, 2); break;
+			case DM400:
+				grant.accept(DamageGear.class, 2); break;
+			case PRINCESS:
+				grant.accept(RuneString.class, 1); break;
+			case FRIAR:
+				grant.accept(SprayGun.class, 1); break;
+		}
+	}
+
+	private static Item collectClassItems(Hero hero) {
+		Item[] first = new Item[1];
+		hero.heroClass.startingItems((type, quantity) -> {
+			Item item = startingItem(type, quantity);
+			if (!(item instanceof SpecialPackage)) item.identify();
+			item.collect();
+			if (first[0] == null) first[0] = item;
+		});
+		return first[0];
+	}
+
+	private static Item startingItem(Class<? extends Item> type, int quantity) {
+		Item item = Reflection.newInstance(type);
+		if (item == null) throw new IllegalStateException("Cannot create starting item: " + type.getName());
+		return item.quantity(quantity);
+	}
+
+	private static Item collectStartingItem(Class<? extends Item> type, int quantity, int challenges) {
+		Item item = startingItem(type, quantity);
+		if (item instanceof CustomWeapon) {
+			((CustomWeapon) item).adjustStatus();
+			item.identify();
+		} else if (item instanceof CustomWand) {
+			item.identify();
+		} else if (item instanceof ScrollOfSublimation) {
+			((ScrollOfSublimation) item).type("TENGU");
+		} else if (item instanceof Waterskin && (challenges & Challenges.TEST_MODE) != 0) {
+			((Waterskin) item).fill();
+		}
+		item.collect();
+		return item;
+	}
+
 	public static void doChallengeSpawn(Hero hero) {
-        //new DictBook().collect();
-			/*
-			Mana mana = new Mana();
-			mana.maxMana = 200;
-			mana.curMana = 0;
-			mana.manaRegen = 0.514f;
-			mana.attachTo(hero);
-			 */
-        //new WandOfScanningBeam().identify().collect();
+		doChallengeSpawn(Dungeon.challenges, Dungeon.LimitedDrops.VELVET_POUCH.dropped(),
+				type -> collectStartingItem(type, 1, Dungeon.challenges), Dungeon.LimitedDrops::drop);
+	}
 
-        new TestBag().collect();
-        new TestBag1().collect();
-        new HikingBackpack().collect();
-        new ScrollOfDebug().collect();
-
-        new MobPlacer().collect();
-        new CustomRatSpawner().collect();
-        if (Dungeon.isChallenged(Challenges.TEST_MODE)) {
-            new TowerMobPlacer().collect();
-        }
-
-        CustomWeapon customWeapon = new CustomWeapon();
-        customWeapon.adjustStatus();
-        customWeapon.identify().collect();
-
-        CustomWand customWand = new CustomWand();
-        customWand.identify().collect();
-
-        new TrapPlacer().collect();
-
-        new TimeReverser().collect();
-
-        new ImmortalShieldAffecter().collect();
-
-        new BackpackCleaner().collect();
-
-        new LevelTeleporter().collect();
-
-        new LazyTest().collect();
-
-        new TestArmor().collect();
-        new TestArtifact().collect();
-        new TestMelee().collect();
-        new TestMissile().collect();
-        new TestRing().collect();
-        new TestPotion().collect();
-        new TestAlignment().collect();
-
-        //new PotionBag().collect();
-
-        new ScrollHolder().collect();
-        Dungeon.LimitedDrops.SCROLL_HOLDER.drop();
-
-        new PotionBandolier().collect();
-        Dungeon.LimitedDrops.POTION_BANDOLIER.drop();
-
-        if (!Dungeon.LimitedDrops.VELVET_POUCH.dropped()) {
-            new VelvetPouch().collect();
-            Dungeon.LimitedDrops.VELVET_POUCH.drop();
-        }
-
-        new MagicalHolster().collect();
-        Dungeon.LimitedDrops.MAGICAL_HOLSTER.drop();
-
-        //	new WandOfReflectDisintegration().identify().collect();
-        new ScrollOfSublimation().type("TENGU").collect();
-        //new EnemyAttributeModifier().collect();
-
-        new MobAttributeViewer().collect();
-        new BuffAffecter().collect();
-
-        new TerrainPlacer().collect();
-
-        new BlobsEmitter().collect();
-
-        new StrengthSetting().collect();
-        new TestTalent().collect();
-        new TestSpecialization().collect();
-        new TestSublimation().collect();
-
+	public static void doChallengeSpawn(int challenges, boolean velvetGenerated,
+			Consumer<Class<? extends Item>> grant, Consumer<Dungeon.LimitedDrops> record) {
+		Objects.requireNonNull(grant);
+		Objects.requireNonNull(record);
+		grant.accept(TestBag.class);
+		grant.accept(TestBag1.class);
+		grant.accept(HikingBackpack.class);
+		grant.accept(ScrollOfDebug.class);
+		grant.accept(MobPlacer.class);
+		grant.accept(CustomRatSpawner.class);
+		if ((challenges & Challenges.TEST_MODE) != 0) grant.accept(TowerMobPlacer.class);
+		grant.accept(CustomWeapon.class);
+		grant.accept(CustomWand.class);
+		grant.accept(TrapPlacer.class);
+		grant.accept(TimeReverser.class);
+		grant.accept(ImmortalShieldAffecter.class);
+		grant.accept(BackpackCleaner.class);
+		grant.accept(LevelTeleporter.class);
+		grant.accept(LazyTest.class);
+		grant.accept(TestArmor.class);
+		grant.accept(TestArtifact.class);
+		grant.accept(TestMelee.class);
+		grant.accept(TestMissile.class);
+		grant.accept(TestRing.class);
+		grant.accept(TestPotion.class);
+		grant.accept(TestAlignment.class);
+		grant.accept(ScrollHolder.class);
+		record.accept(Dungeon.LimitedDrops.SCROLL_HOLDER);
+		grant.accept(PotionBandolier.class);
+		record.accept(Dungeon.LimitedDrops.POTION_BANDOLIER);
+		if (!velvetGenerated) {
+			grant.accept(VelvetPouch.class);
+			record.accept(Dungeon.LimitedDrops.VELVET_POUCH);
+		}
+		grant.accept(MagicalHolster.class);
+		record.accept(Dungeon.LimitedDrops.MAGICAL_HOLSTER);
+		grant.accept(ScrollOfSublimation.class);
+		grant.accept(MobAttributeViewer.class);
+		grant.accept(BuffAffecter.class);
+		grant.accept(TerrainPlacer.class);
+		grant.accept(BlobsEmitter.class);
+		grant.accept(StrengthSetting.class);
+		grant.accept(TestTalent.class);
+		grant.accept(TestSpecialization.class);
+		grant.accept(TestSublimation.class);
 	}
 
 	public int getSkinNums(){
@@ -920,7 +978,7 @@ public enum HeroClass {
 			case SLIMEGIRL:
 				return 5;
 			case NINJA:
-				return 4;
+				return 5;
 			case DM400:
 				return 3;
 			case PRINCESS:

@@ -229,20 +229,24 @@ public class Piranha extends Mob {
 	}
 
 	public static Mob random(){
-		float altChance = hero != null && hero.randomMode ? 0.2f * RatSkull.exoticChanceMultiplier() : 1/50f * RatSkull.exoticChanceMultiplier();
+		boolean randomMode = hero != null && hero.randomMode;
+		float rareChanceMultiplier = RatSkull.exoticChanceMultiplier();
 		Hero currentHero = hero;
-		if(currentHero != null && currentHero.pointsNegative(Talent.LAND_SWIMMING)>0){
-			if (Random.Float() < altChance){
-				return new PhantomLandPiranha();
-			} else {
-				return new LandPiranha();
-			}
-		}
+		Class<? extends Mob> type = random(randomMode,
+				currentHero != null && currentHero.pointsNegative(Talent.LAND_SWIMMING) > 0,
+				rareChanceMultiplier, null);
+		if (type == PhantomLandPiranha.class) return new PhantomLandPiranha();
+		if (type == LandPiranha.class) return new LandPiranha();
+		if (type == PhantomPiranha.class) return new PhantomPiranha();
+		return new Piranha();
+	}
 
-		if (Random.Float() < altChance){
-			return new PhantomPiranha();
-		} else {
-			return new Piranha();
-		}
+	/** Selects a type without constructing mobs; null generator retains the caller's RNG stack. */
+	public static Class<? extends Mob> random(boolean randomMode, boolean landSwimming,
+			float rareChanceMultiplier, java.util.Random generator) {
+		float altChance = (randomMode ? 0.2f : 1/50f) * rareChanceMultiplier;
+		boolean phantom = Random.Float(generator) < altChance;
+		if (landSwimming) return phantom ? PhantomLandPiranha.class : LandPiranha.class;
+		return phantom ? PhantomPiranha.class : Piranha.class;
 	}
 }

@@ -9,17 +9,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Dread;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Sleep;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
-import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
-import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.SlimeMucusSprite;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
-import com.watabou.noosa.Game;
-import com.watabou.utils.Callback;
-import com.watabou.utils.Random;
 
 public class SlimeMucus extends NPC{
     {
@@ -92,31 +89,38 @@ public class SlimeMucus extends NPC{
         if (ch != hero){
             return super.interact(ch);
         }
-        if (Dungeon.level.distance(pos, hero.pos) > 1){
-            return false;
-        }
-        Game.runOnRenderThread(new Callback() {
-            @Override
-            public void call() {
-                GameScene.show(new WndOptions( sprite(),
-                        Messages.get(SlimeMucus.class, "absorb_title"),
-                        Messages.get(SlimeMucus.class, "absorb_body"),
-                        Messages.get(SlimeMucus.class, "absorb_confirm"),
-                        Messages.get(SlimeMucus.class, "absorb_cancel") ){
-                    @Override
-                    protected void onSelect(int index) {
-                        int healHP = 0;
-                        if (index == 0){
-                            die(null);
-                            sprite.die();
-                            hero.heal((int)(hero.HT * Math.min(0.1 + 0.025 * hero.pointsInTalent(Talent.WATER_REVIVAL),0.15)));
-                        }
-                    }
-                });
-            }
+        Hero visitor = hero;
+        Level level = Dungeon.level;
+        if (!canAbsorb(visitor, level)) return false;
+        GameScene.showOnRenderThread(() -> {
+            if (!canAbsorb(visitor, level)) return null;
+            return new WndOptions(sprite(),
+                    Messages.get(SlimeMucus.class, "absorb_title"),
+                    Messages.get(SlimeMucus.class, "absorb_body"),
+                    Messages.get(SlimeMucus.class, "absorb_confirm"),
+                    Messages.get(SlimeMucus.class, "absorb_cancel")) {
+                {
+                    optionControlId(0, "quest.slime-mucus.absorb");
+                    optionControlId(1, "quest.slime-mucus.decline");
+                }
+
+                @Override protected boolean optionCurrent(int index) {
+                    return index != 0 || canAbsorb(visitor, level);
+                }
+
+                @Override protected void onSelect(int index) {
+                    if (index != 0) return;
+                    die(null);
+                    sprite.die();
+                    visitor.heal((int)(visitor.HT * Math.min(0.1 + 0.025 * visitor.pointsInTalent(Talent.WATER_REVIVAL), 0.15)));
+                }
+            };
         });
         return true;
     }
-
+    private boolean canAbsorb(Hero visitor, Level level) {
+        return Dungeon.level == level && hero == visitor && visitor.isAlive()
+                && isAlive() && level.mobs.contains(this) && level.distance(pos, visitor.pos) <= 1;
+    }
 
 }

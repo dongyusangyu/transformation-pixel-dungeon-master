@@ -23,6 +23,8 @@ package com.shatteredpixel.shatteredpixeldungeon.items.keys;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
+import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -33,8 +35,11 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.ExtractionRaidLevel;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndJournal;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndSupportPrompt;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
+
+import java.io.IOException;
 
 public abstract class Key extends Item {
 
@@ -80,6 +85,17 @@ public abstract class Key extends Item {
 		return super.isSimilar(item)
 				&& ((Key)item).depth == depth
 				&& ((Key)item).branch == branch;
+	}
+
+	protected final void queueSupportPrompt(Hero hero) {
+		if (SPDSettings.supportNagged()) return;
+		try {
+			Dungeon.saveAll();
+			GameScene.showOnRenderThread(() -> Dungeon.hero == hero && hero.isAlive() && !SPDSettings.supportNagged()
+					? new WndSupportPrompt() : null);
+		} catch (IOException e) {
+			ShatteredPixelDungeon.reportException(e);
+		}
 	}
 
 	@Override

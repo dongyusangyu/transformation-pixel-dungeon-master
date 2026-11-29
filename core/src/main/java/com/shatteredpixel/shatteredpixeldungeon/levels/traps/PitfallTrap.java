@@ -27,7 +27,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
-import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.PitfallParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -36,9 +35,12 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
+import com.watabou.noosa.particles.Emitter;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.PathFinder;
+import com.watabou.utils.PointF;
 
 import java.util.ArrayList;
 
@@ -68,7 +70,7 @@ public class PitfallTrap extends Trap {
 		for (int i : PathFinder.NEIGHBOURS9){
 			int cell = pos + i;
 			if (!Dungeon.level.solid[cell] || Dungeon.level.passable[cell]){
-				CellEmitter.floor(pos+i).burst(PitfallParticle.FACTORY4, 8);
+				emitPitfall(cell, PitfallParticle.FACTORY4, 8);
 				positions.add(pos+i);
 			}
 		}
@@ -80,6 +82,14 @@ public class PitfallTrap extends Trap {
 			GLog.n(Messages.get(this, "triggered"));
 		}
 
+	}
+
+	private static void emitPitfall(int cell, Emitter.Factory particles, int amount) {
+		Emitter emitter = GameScene.floorEmitter();
+		if (emitter == null) return;
+		PointF p = DungeonTilemap.tileToWorld(cell);
+		emitter.pos(p.x, p.y, DungeonTilemap.SIZE, DungeonTilemap.SIZE);
+		emitter.burst(particles, amount);
 	}
 
 	public static class DelayedPit extends FlavourBuff {
@@ -106,7 +116,7 @@ public class PitfallTrap extends Trap {
 						continue;
 					}
 
-					CellEmitter.floor(cell).burst(PitfallParticle.FACTORY8, 12);
+					emitPitfall(cell, PitfallParticle.FACTORY8, 12);
 
 					Char ch = Actor.findChar(cell);
 					//don't trigger on flying chars, or immovable neutral chars

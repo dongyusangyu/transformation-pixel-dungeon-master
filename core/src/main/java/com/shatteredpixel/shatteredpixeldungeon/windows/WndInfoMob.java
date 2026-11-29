@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HealthBar;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.watabou.noosa.ui.Component;
 
 public class WndInfoMob extends WndTitledMessage {
@@ -36,6 +37,10 @@ public class WndInfoMob extends WndTitledMessage {
 
 		super( new MobTitle( mob ), mob.info() );
 		
+	}
+
+	public final ScrollPane agentMinCliScrollPane() {
+		return sp;
 	}
 	
 	private static class MobTitle extends Component {

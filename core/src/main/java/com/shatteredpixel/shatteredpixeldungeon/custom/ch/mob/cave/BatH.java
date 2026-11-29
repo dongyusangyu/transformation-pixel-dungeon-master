@@ -104,8 +104,8 @@ public class BatH extends MobHard {
         int reg = Math.min( damage , HT - HP );
 
         if (reg > 0) {
-            HP += reg;
-            sprite.emitter().burst( Speck.factory( Speck.HEALING ), 1 );
+            int healed = heal(reg, false);
+            if (healed > 0 && sprite != null) sprite.emitter().burst( Speck.factory( Speck.HEALING ), 1 );
         }
 
         return super.attackProc(enemy, damage, damageTags);

@@ -85,13 +85,11 @@ public class Challenges {
 	}
 
 	public static boolean isItemBlocked( Item item ){
+		return isItemBlocked(item == null ? null : item.getClass(), Dungeon.challenges);
+	}
 
-		if (Dungeon.isChallenged(NO_HERBALISM) && item instanceof Dewdrop){
-			return true;
-		}
-
-		return false;
-
+	public static boolean isItemBlocked(Class<? extends Item> type, int challenges) {
+		return (challenges & NO_HERBALISM) != 0 && type != null && Dewdrop.class.isAssignableFrom(type);
 	}
 	public static Image icon(int value) {
 

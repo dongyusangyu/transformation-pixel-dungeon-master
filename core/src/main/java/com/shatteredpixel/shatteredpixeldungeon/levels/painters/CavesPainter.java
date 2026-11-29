@@ -21,35 +21,53 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.levels.painters;
 
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.BlacksmithRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTileSheet;
+import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 
 import java.util.ArrayList;
+import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
 
 public class CavesPainter extends RegularPainter {
 	
 	@Override
 	protected void decorate(Level level, ArrayList<Room> rooms) {
-		
-		int w = level.width();
-		int l = level.length();
-		int[] map = level.map;
+		decorate(level.map, level.width(), Dungeon.depth, rooms, cell -> level.traps.remove(cell), cell -> {
+			Heap heap = level.heaps == null ? null : level.heaps.get(cell);
+			return (heap != null && heap.type == Heap.Type.TOMB)
+					|| (level.plants != null && level.plants.get(cell) != null);
+		}, null);
+		generateGold(level, rooms);
+	}
+
+	// Gold remains separate so the live wrapper preserves MiningLevelPainter's override.
+	public static void decorate(int[] map, int w, int depth, ArrayList<Room> rooms,
+			IntConsumer removeTrap, java.util.Random generator) {
+		decorate(map, w, depth, rooms, removeTrap, cell -> false, generator);
+	}
+
+	private static void decorate(int[] map, int w, int depth, ArrayList<Room> rooms,
+			IntConsumer removeTrap, IntPredicate hasProtectedContent, java.util.Random generator) {
+		int l = map.length;
 
 		for (Room r : rooms) {
 			for (Room n : r.neigbours) {
 				if (!r.connected.containsKey( n )) {
-					mergeRooms(level, r, n, null, Random.Int(3) == 0 ? Terrain.REGION_DECO : Terrain.CHASM);
+					mergeRooms(map, w, depth, r, n, null, Random.Int(3, generator) == 0 ? Terrain.REGION_DECO : Terrain.CHASM, generator);
 				}
 			}
 		}
 
 		for (Room room : rooms) {
-			if (!(room instanceof StandardRoom) || room instanceof BlacksmithRoom) {
+			if (!(room instanceof StandardRoom) || BlacksmithRoom.class.isAssignableFrom(room.layoutType())) {
 				continue;
 			}
 			
@@ -59,49 +77,48 @@ public class CavesPainter extends RegularPainter {
 			
 			int s = room.square();
 
-			//for each corner, we have a chance to fill based on room size
-			//but not if filling that corner replaces solid terrain, blocks a connection, or places a visible trap next to a wall
-			if (Random.Int( s ) > 8) {
+			// Preserve plants, tombs, and connections when rounding corners.
+			if (Random.Int( s, generator ) > 8) {
 				int corner = (room.left + 1) + (room.top + 1) * w;
-				if ((Terrain.flags[map[corner]] & Terrain.SOLID) == 0
-						&& map[corner-1] == Terrain.WALL && !room.connected.containsValue(level.cellToPoint(corner-1))
-						&& map[corner-w] == Terrain.WALL && !room.connected.containsValue(level.cellToPoint(corner-w))
+				if (!hasProtectedContent.test(corner) && (Terrain.flags[map[corner]] & Terrain.SOLID) == 0
+						&& map[corner-1] == Terrain.WALL && !room.connected.containsValue(new Point((corner-1)%w, (corner-1)/w))
+						&& map[corner-w] == Terrain.WALL && !room.connected.containsValue(new Point((corner-w)%w, (corner-w)/w))
 						&& map[corner+1] != Terrain.TRAP && map[corner+w] != Terrain.TRAP) {
 					map[corner] = Terrain.WALL;
-					level.traps.remove(corner);
+					removeTrap.accept(corner);
 				}
 			}
 			
-			if (Random.Int( s ) > 8) {
+			if (Random.Int( s, generator ) > 8) {
 				int corner = (room.right - 1) + (room.top + 1) * w;
-				if ((Terrain.flags[map[corner]] & Terrain.SOLID) == 0
-						&& map[corner+1] == Terrain.WALL && !room.connected.containsValue(level.cellToPoint(corner+1))
-						&& map[corner-w] == Terrain.WALL && !room.connected.containsValue(level.cellToPoint(corner-w))
+				if (!hasProtectedContent.test(corner) && (Terrain.flags[map[corner]] & Terrain.SOLID) == 0
+						&& map[corner+1] == Terrain.WALL && !room.connected.containsValue(new Point((corner+1)%w, (corner+1)/w))
+						&& map[corner-w] == Terrain.WALL && !room.connected.containsValue(new Point((corner-w)%w, (corner-w)/w))
 						&& map[corner-1] != Terrain.TRAP && map[corner+w] != Terrain.TRAP) {
 					map[corner] = Terrain.WALL;
-					level.traps.remove(corner);
+					removeTrap.accept(corner);
 				}
 			}
 			
-			if (Random.Int( s ) > 8) {
+			if (Random.Int( s, generator ) > 8) {
 				int corner = (room.left + 1) + (room.bottom - 1) * w;
-				if ((Terrain.flags[map[corner]] & Terrain.SOLID) == 0
-						&& map[corner-1] == Terrain.WALL && !room.connected.containsValue(level.cellToPoint(corner-1))
-						&& map[corner+w] == Terrain.WALL && !room.connected.containsValue(level.cellToPoint(corner+w))
+				if (!hasProtectedContent.test(corner) && (Terrain.flags[map[corner]] & Terrain.SOLID) == 0
+						&& map[corner-1] == Terrain.WALL && !room.connected.containsValue(new Point((corner-1)%w, (corner-1)/w))
+						&& map[corner+w] == Terrain.WALL && !room.connected.containsValue(new Point((corner+w)%w, (corner+w)/w))
 						&& map[corner+1] != Terrain.TRAP && map[corner-w] != Terrain.TRAP) {
 					map[corner] = Terrain.WALL;
-					level.traps.remove(corner);
+					removeTrap.accept(corner);
 				}
 			}
 			
-			if (Random.Int( s ) > 8) {
+			if (Random.Int( s, generator ) > 8) {
 				int corner = (room.right - 1) + (room.bottom - 1) * w;
-				if ((Terrain.flags[map[corner]] & Terrain.SOLID) == 0
-						&& map[corner+1] == Terrain.WALL && !room.connected.containsValue(level.cellToPoint(corner+1))
-						&& map[corner+w] == Terrain.WALL && !room.connected.containsValue(level.cellToPoint(corner+w))
+				if (!hasProtectedContent.test(corner) && (Terrain.flags[map[corner]] & Terrain.SOLID) == 0
+						&& map[corner+1] == Terrain.WALL && !room.connected.containsValue(new Point((corner+1)%w, (corner+1)/w))
+						&& map[corner+w] == Terrain.WALL && !room.connected.containsValue(new Point((corner+w)%w, (corner+w)/w))
 						&& map[corner-1] != Terrain.TRAP && map[corner-w] != Terrain.TRAP) {
 					map[corner] = Terrain.WALL;
-					level.traps.remove(corner);
+					removeTrap.accept(corner);
 				}
 			}
 
@@ -122,25 +139,24 @@ public class CavesPainter extends RegularPainter {
 				if (map[i-w] == Terrain.WALL) {
 					n++;
 				}
-				if (Random.Int( 6 ) <= n) {
+				if (Random.Int( 6, generator ) <= n) {
 					map[i] = Terrain.EMPTY_DECO;
 				}
 			}
 		}
-		
-		generateGold(level, rooms);
-
 	}
 
 	protected void generateGold(Level level, ArrayList<Room> rooms){
-		int w = level.width();
-		int l = level.length();
-		int[] map = level.map;
+		generateGold(level.map, level.width(), null);
+	}
+
+	public static void generateGold(int[] map, int w, java.util.Random generator){
+		int l = map.length;
 
 		for (int i=0; i < l - w; i++) {
 			if (map[i] == Terrain.WALL &&
 					DungeonTileSheet.floorTile(map[i + w])
-					&& Random.Int( 4 ) == 0) {
+					&& Random.Int( 4, generator ) == 0) {
 				map[i] = Terrain.WALL_DECO;
 			}
 		}

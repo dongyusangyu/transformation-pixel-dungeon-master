@@ -30,6 +30,16 @@ public class Charm extends FlavourBuff {
 
 	public int object = 0;
 	public boolean ignoreHeroAllies = false;
+	private int recoveryCasterId;
+	private Char.Alignment recoveryAlignment;
+
+	/** Optional actual-caster binding; legacy public-field callers retain their original semantics. */
+	public void ignoreAlliesOf(Char caster) {
+		object = caster.id();
+		ignoreHeroAllies = true;
+		recoveryCasterId = object;
+		recoveryAlignment = caster.alignment;
+	}
 
 	public static final float DURATION = 10f;
 
@@ -40,12 +50,18 @@ public class Charm extends FlavourBuff {
 
 	private static final String OBJECT          = "object";
 	private static final String IGNORE_ALLIES    = "ignore_allies";
+	private static final String RECOVERY_CASTER = "recovery_caster";
+	private static final String RECOVERY_ALIGNMENT = "recovery_alignment";
 
 	@Override
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle( bundle );
 		bundle.put( OBJECT, object );
 		bundle.put( IGNORE_ALLIES, ignoreHeroAllies );
+		if (recoveryCasterId != 0 && recoveryAlignment != null) {
+			bundle.put(RECOVERY_CASTER, recoveryCasterId);
+			bundle.put(RECOVERY_ALIGNMENT, recoveryAlignment.name());
+		}
 	}
 
 	@Override
@@ -53,6 +69,9 @@ public class Charm extends FlavourBuff {
 		super.restoreFromBundle( bundle );
 		object = bundle.getInt( OBJECT );
 		ignoreHeroAllies = bundle.getBoolean( IGNORE_ALLIES );
+		recoveryCasterId = bundle.getInt(RECOVERY_CASTER);
+		recoveryAlignment = bundle.contains(RECOVERY_ALIGNMENT)
+				? Char.Alignment.valueOf(bundle.getString(RECOVERY_ALIGNMENT)) : null;
 	}
 
 	@Override
@@ -69,7 +88,10 @@ public class Charm extends FlavourBuff {
 
 	public void recover(Object src) {
 		if (ignoreHeroAllies && src instanceof Char){
-			if (src != Dungeon.hero && ((Char) src).alignment == Char.Alignment.ALLY){
+			Char attacker = (Char)src;
+			if (recoveryCasterId != 0 && object == recoveryCasterId && recoveryAlignment != null) {
+				if (attacker.id() != recoveryCasterId && attacker.alignment == recoveryAlignment) return;
+			} else if (src != Dungeon.hero && attacker.alignment == Char.Alignment.ALLY){
 				return;
 			}
 		}

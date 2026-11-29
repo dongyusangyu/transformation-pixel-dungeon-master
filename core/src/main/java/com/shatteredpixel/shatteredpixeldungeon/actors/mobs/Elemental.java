@@ -89,6 +89,7 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 	
 	@Override
 	public int damageRoll() {
+		if (hasWarShadowBaseStats()) return templateDamageRoll(true, 0, 0);
 		if (!summonedALly) {
 			return Random.NormalIntRange(20, 25);
 		} else {
@@ -99,6 +100,7 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 	
 	@Override
 	public int attackSkill( Char target ) {
+		if (hasWarShadowBaseStats()) return 50;
 		if (!summonedALly) {
 			return 25;
 		} else {
@@ -117,10 +119,22 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 	
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 5);
+		return super.drRoll() + templateArmorRoll(0, 5);
 	}
 	
-	protected int rangedCooldown = Random.NormalIntRange( 3, 5 );
+	protected int rangedCooldown;
+
+	public Elemental() {
+		this(null);
+	}
+
+	protected Elemental(java.util.Random source) {
+		rangedCooldown = initialRangedCooldown(source);
+	}
+
+	public static int initialRangedCooldown(java.util.Random generator) {
+		return Random.NormalIntRange(3, 5, generator);
+	}
 	
 	@Override
 	protected boolean act() {
@@ -220,6 +234,14 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 	}
 	
 	public static class FireElemental extends Elemental {
+
+		public FireElemental() {
+			this(null);
+		}
+
+		public FireElemental(java.util.Random source) {
+			super(source);
+		}
 		
 		{
 			spriteClass = ElementalSprite.Fire.class;
@@ -418,8 +440,10 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 				return;
 			}
 			super.die(cause);
-			if (alignment == Alignment.ENEMY) {
-				Dungeon.level.drop( new Embers(), pos ).sprite.drop();
+			if (alignment == Alignment.ENEMY && !isAlive()) {
+				if (!Dungeon.level.dropContentRewards(NewbornFireElemental.class, pos)) {
+					Dungeon.level.drop( new Embers(), pos ).sprite.drop();
+				}
 				Statistics.questScores[1] = 2000;
 				Game.runOnRenderThread(new Callback() {
 					@Override
@@ -482,6 +506,14 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 	}
 	
 	public static class FrostElemental extends Elemental {
+
+		public FrostElemental() {
+			this(null);
+		}
+
+		public FrostElemental(java.util.Random source) {
+			super(source);
+		}
 		
 		{
 			spriteClass = ElementalSprite.Frost.class;
@@ -510,6 +542,14 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 	}
 	
 	public static class ShockElemental extends Elemental {
+
+		public ShockElemental() {
+			this(null);
+		}
+
+		public ShockElemental(java.util.Random source) {
+			super(source);
+		}
 		
 		{
 			spriteClass = ElementalSprite.Shock.class;
@@ -559,6 +599,14 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 	}
 	
 	public static class ChaosElemental extends Elemental {
+
+		public ChaosElemental() {
+			this(null);
+		}
+
+		public ChaosElemental(java.util.Random source) {
+			super(source);
+		}
 		
 		{
 			spriteClass = ElementalSprite.Chaos.class;
@@ -607,11 +655,15 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 	
 	public static Class<? extends Elemental> random(){
 		float altChance = Dungeon.hero != null && Dungeon.hero.randomMode ? 0.2f * RatSkull.exoticChanceMultiplier() : 1/50f * RatSkull.exoticChanceMultiplier();
-		if (Random.Float() < altChance){
+		return random(altChance, null);
+	}
+
+	public static Class<? extends Elemental> random(float altChance, java.util.Random common){
+		if (Random.Float(common) < altChance){
 			return ChaosElemental.class;
 		}
 		
-		float roll = Random.Float();
+		float roll = Random.Float(common);
 		if (roll < 0.4f){
 			return FireElemental.class;
 		} else if (roll < 0.8f){

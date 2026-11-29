@@ -53,20 +53,6 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.entrance.LibraryHallEntranceRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.exit.LibraryHallExitRoom;
-import com.shatteredpixel.shatteredpixeldungeon.levels.traps.CorrosionTrap;
-import com.shatteredpixel.shatteredpixeldungeon.levels.traps.DigestionTrap;
-import com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisarmingTrap;
-import com.shatteredpixel.shatteredpixeldungeon.levels.traps.FrostTrap;
-import com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap;
-import com.shatteredpixel.shatteredpixeldungeon.levels.traps.InfernalTrap;
-import com.shatteredpixel.shatteredpixeldungeon.levels.traps.MaliceTrap;
-import com.shatteredpixel.shatteredpixeldungeon.levels.traps.RedCrossTrap;
-import com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap;
-import com.shatteredpixel.shatteredpixeldungeon.levels.traps.RoastSheepTrap;
-import com.shatteredpixel.shatteredpixeldungeon.levels.traps.StormTrap;
-import com.shatteredpixel.shatteredpixeldungeon.levels.traps.SummoningTrap;
-import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TransformationTrap;
-import com.shatteredpixel.shatteredpixeldungeon.levels.traps.WarpingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
@@ -309,14 +295,7 @@ public class TowerLevel extends RegularLevel {
 
 	@Override
 	protected Feeling randomLevelFeeling() {
-		int roll = Random.Int(TowerGenerationRules.FEELING_ROLLS);
-		Feeling selected = TowerGenerationRules.feelingForRoll(roll);
-		// Use one NONE slot to double DARK without replacing other special feelings.
-		if (roll == 18 && Dungeon.isChallenged(Challenges.DARKNESS)
-				&& Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT)) {
-			selected = Feeling.DARK;
-		}
-		return withLevelFeelingEffects(selected);
+		return withLevelFeelingEffects(TowerGenerationRules.randomFeeling(Dungeon.challenges, null));
 	}
 
 	@Override
@@ -402,22 +381,7 @@ public class TowerLevel extends RegularLevel {
 
 	@Override
 	protected Class<?>[] trapClasses() {
-		return new Class[]{
-				FrostTrap.class,
-				StormTrap.class,
-				CorrosionTrap.class,
-				GuardianTrap.class,
-				DisarmingTrap.class,
-				SummoningTrap.class,
-				WarpingTrap.class,
-				MaliceTrap.class,
-				InfernalTrap.class,
-				RimeTrap.class,
-				RedCrossTrap.class,
-				DigestionTrap.class,
-				TransformationTrap.class,
-				RoastSheepTrap.class
-		};
+		return TowerTrapRoomTraps.groundTrapClasses();
 	}
 
 	@Override
@@ -436,7 +400,7 @@ public class TowerLevel extends RegularLevel {
 	}
 
 	@Override
-	public Mob createMob() {
+	protected Mob createMob(boolean rollForChampion) {
 		if (feeling == Feeling.GREAT_LAKE) {
 			return TowerMobRules.createNaturalSpawn(TowerMobRules.NaturalSpawnTheme.GREAT_LAKE);
 		}

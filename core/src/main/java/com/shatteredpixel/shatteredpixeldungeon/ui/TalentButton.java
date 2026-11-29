@@ -30,10 +30,13 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ShopBoss;
 import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.AgentMinRewardTracker;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.generator.TestTalent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
@@ -50,13 +53,13 @@ import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
-import com.shatteredpixel.shatteredpixeldungeon.windows.WndHero;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndInfoTalent;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndJournalItem;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndNegative;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.ColorBlock;
 import com.watabou.noosa.Game;
+import com.watabou.noosa.Gizmo;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.PointerArea;
 import com.watabou.noosa.audio.Music;
@@ -156,20 +159,16 @@ public class TalentButton extends Button {
 				&& Dungeon.hero.isAlive()
 				&& Dungeon.hero.talentPointsAvailable(tier) > 0
 				&& Dungeon.hero.canUpgradeTalent(talent)){
-			toAdd = new WndInfoTalent(talent, pointsInTalent, new WndInfoTalent.TalentButtonCallback() {
-
-				@Override
-				public String prompt() {
-					return Messages.titleCase(Messages.get(WndInfoTalent.class, "upgrade"));
-				}
-
-				@Override
-				public void call() {
-					upgradeTalent();
-				}
-			});
+			toAdd = new Upgrade(Dungeon.hero, tier, talent).window(this::upgradeTalent);
 		} else if (mode == Mode.METAMORPH_CHOOSE && Dungeon.hero != null && Dungeon.hero.isAlive()) {
+			ScrollOfMetamorphosis.WndMetamorphChoose owner = ScrollOfMetamorphosis.WndMetamorphChoose.INSTANCE;
 			toAdd = new WndInfoTalent(talent, pointsInTalent, new WndInfoTalent.TalentButtonCallback() {
+
+				@Override public String agentMinCliControlId() {
+					return owner != null && agentMinControlId() != null ? "selection.metamorph.confirm_source" : null;
+				}
+
+				@Override public boolean agentMinCliEnabled() { return owner.agentMinCliOptionEnabled(TalentButton.this); }
 
 				@Override
 				public String prompt() {
@@ -195,7 +194,15 @@ public class TalentButton extends Button {
 				}
 			});
 		}else if (mode == Mode.METAMORPH_ALL && Dungeon.hero != null && Dungeon.hero.isAlive()) {
+			TestTalent.WndMetamorphChoose owner = TestTalent.WndMetamorphChoose.INSTANCE;
 			toAdd = new WndInfoTalent(talent, pointsInTalent, new WndInfoTalent.TalentButtonCallback() {
+				@Override public String agentMinCliControlId() {
+					return owner != null && agentMinControlId() != null ? "selection.transform.confirm_source" : null;
+				}
+
+				@Override public boolean agentMinCliEnabled() {
+					return owner != null && owner.agentMinCliOptionEnabled(TalentButton.this);
+				}
 
 				@Override
 				public String prompt() {
@@ -209,15 +216,31 @@ public class TalentButton extends Button {
 
 				@Override
 				public void call() {
-					if (TestTalent.WndMetamorphChoose.INSTANCE != null){
-						TestTalent.WndMetamorphChoose.INSTANCE.hide();
-					}
+					if (owner == null || owner != TestTalent.WndMetamorphChoose.INSTANCE) return;
+					owner.hide();
 					GameScene.show(new TestTalent.WndType(tier,talent));
 
 				}
 			});
 		} else if (mode == Mode.METAMORPH_REPLACE && Dungeon.hero != null && Dungeon.hero.isAlive()) {
+			Window ancestor = enclosingWindow();
+			final ScrollOfMetamorphosis.WndMetamorphReplace owner = ancestor instanceof ScrollOfMetamorphosis.WndMetamorphReplace
+					? (ScrollOfMetamorphosis.WndMetamorphReplace) ancestor : null;
+			final TestTalent.WndMetamorphReplace transform = ancestor instanceof TestTalent.WndMetamorphReplace
+					? (TestTalent.WndMetamorphReplace) ancestor : null;
 			toAdd = new WndInfoTalent(talent, pointsInTalent, new WndInfoTalent.TalentButtonCallback() {
+
+				@Override public String agentMinCliControlId() {
+					if (agentMinControlId() == null) return null;
+					if (owner != null) return "selection.metamorph.confirm_replacement";
+					return transform != null ? "selection.transform.confirm_replacement" : null;
+				}
+
+				@Override public boolean agentMinCliEnabled() {
+					return owner != null ? owner == ScrollOfMetamorphosis.WndMetamorphReplace.INSTANCE
+							&& owner.agentMinCliOptionEnabled(TalentButton.this)
+							: transform != null && transform.agentMinCliOptionEnabled(TalentButton.this);
+				}
 
 				@Override
 				public String prompt() {
@@ -231,12 +254,15 @@ public class TalentButton extends Button {
 				@Override
 				public void call() {
 					Talent replacing;
-					if (ScrollOfMetamorphosis.WndMetamorphReplace.INSTANCE != null){
-						replacing = ScrollOfMetamorphosis.WndMetamorphReplace.INSTANCE.replacing;
-					}else if(TestTalent.WndMetamorphReplace.INSTANCE != null){
-						replacing = TestTalent.WndMetamorphReplace.INSTANCE.replacing;
-					}else{
-						replacing = TestTalent.WndMetamorphReplace.INSTANCE.replacing;
+					int slot;
+					if (owner != null && owner == ScrollOfMetamorphosis.WndMetamorphReplace.INSTANCE) {
+						replacing = owner.replacing;
+						slot = owner.tier;
+					} else if (transform != null && transform == TestTalent.WndMetamorphReplace.INSTANCE) {
+						replacing = transform.replacing;
+						slot = transform.tier;
+					} else {
+						return;
 					}
 					for (LinkedHashMap<Talent, Integer> tier : Dungeon.hero.talents){
 						if (tier.containsKey(replacing)){
@@ -268,37 +294,32 @@ public class TalentButton extends Button {
 									newTier.put(t, tier.get(t));
 								}
 							}
-							if(ScrollOfMetamorphosis.WndMetamorphReplace.INSTANCE!=null){
-								Dungeon.hero.talents.set(ScrollOfMetamorphosis.WndMetamorphReplace.INSTANCE.tier-1, newTier);
-							}else if(TestTalent.WndMetamorphReplace.INSTANCE!=null){
-								Dungeon.hero.talents.set(TestTalent.WndMetamorphReplace.INSTANCE.tier-1, newTier);
-							}
+							Dungeon.hero.talents.set(slot - 1, newTier);
 							break;
 
 						}
 					}
 
-                    ScrollOfMetamorphosis.TalentSource source = ScrollOfMetamorphosis.TalentSource.METAMORPHOSIS;
-                    if (ScrollOfMetamorphosis.WndMetamorphReplace.INSTANCE == null
-                            && TestTalent.WndMetamorphReplace.INSTANCE != null){
-                        source = ScrollOfMetamorphosis.TalentSource.TRANSFORM_SPELL;
-                    }
+					ScrollOfMetamorphosis.TalentSource source = owner != null ? ScrollOfMetamorphosis.TalentSource.METAMORPHOSIS
+							: ScrollOfMetamorphosis.TalentSource.TRANSFORM_SPELL;
 					ScrollOfMetamorphosis.onMetamorph(replacing, talent, source);
 
 					Statistics.metamorphosis++;
 					Badges.validateFreemanUnlock();
 
-					if (ScrollOfMetamorphosis.WndMetamorphReplace.INSTANCE != null){
-						ScrollOfMetamorphosis.WndMetamorphReplace.INSTANCE.hide();
-					}else if(TestTalent.WndMetamorphReplace.INSTANCE != null){
-						TestTalent.WndMetamorphReplace.INSTANCE.hide();
-					}
+					if (owner != null) owner.hide();
+					else transform.hide();
 
 				}
 			});
 		} else if (mode == Mode.BOSS_METAMORPH_CHOOSE
 				&& Dungeon.hero != null && Dungeon.hero.isAlive()) {
+			MetamorphosisPrism.WndBossTalentChoose window = MetamorphosisPrism.WndBossTalentChoose.INSTANCE;
 			toAdd = new WndInfoTalent(talent, pointsInTalent, new WndInfoTalent.TalentButtonCallback() {
+				@Override public String agentMinCliControlId() { return "selection.prism.confirm_source"; }
+				@Override public boolean agentMinCliEnabled() {
+					return window != null && window.agentMinCliOptionEnabled(TalentButton.this);
+				}
 
 				@Override
 				public String prompt() {
@@ -312,16 +333,17 @@ public class TalentButton extends Button {
 
 				@Override
 				public void call() {
-					MetamorphosisPrism.WndBossTalentChoose window =
-							MetamorphosisPrism.WndBossTalentChoose.INSTANCE;
-					if (window != null) {
-						MetamorphosisPrism.chooseReplacement(window.prism, talent, tier);
-					}
+					MetamorphosisPrism.chooseReplacement(window.prism, talent, tier);
 				}
 			});
 		} else if (mode == Mode.BOSS_METAMORPH_REPLACE
 				&& Dungeon.hero != null && Dungeon.hero.isAlive()) {
+			MetamorphosisPrism.WndBossTalentReplace window = MetamorphosisPrism.WndBossTalentReplace.INSTANCE;
 			toAdd = new WndInfoTalent(talent, pointsInTalent, new WndInfoTalent.TalentButtonCallback() {
+				@Override public String agentMinCliControlId() { return "selection.prism.confirm_replacement"; }
+				@Override public boolean agentMinCliEnabled() {
+					return window != null && window.agentMinCliOptionEnabled(TalentButton.this);
+				}
 
 				@Override
 				public String prompt() {
@@ -335,97 +357,39 @@ public class TalentButton extends Button {
 
 				@Override
 				public void call() {
-					MetamorphosisPrism.WndBossTalentReplace window =
-							MetamorphosisPrism.WndBossTalentReplace.INSTANCE;
-					if (window != null) {
-						MetamorphosisPrism.completeReplacement(window.prism, window.replacing, talent);
-					}
+					MetamorphosisPrism.completeReplacement(window.prism, window.replacing, talent);
 				}
 			});
-		}else if (mode == Mode.SUBLIMATION && Dungeon.hero != null && Dungeon.hero.isAlive()) {
-
+		} else if (mode == Mode.SUBLIMATION && Dungeon.hero != null && Dungeon.hero.isAlive()) {
+			Window ancestor = enclosingWindow();
+			ScrollOfSublimation.WndSublimation window = ancestor instanceof ScrollOfSublimation.WndSublimation
+					? (ScrollOfSublimation.WndSublimation) ancestor : null;
 			toAdd = new WndInfoTalent(talent, pointsInTalent, new WndInfoTalent.TalentButtonCallback() {
+				@Override public String agentMinCliControlId() { return "selection.sublimation.confirm"; }
 
-				@Override
-				public String prompt() {
+				@Override public boolean agentMinCliEnabled() {
+					return window != null && window.agentMinCliOptionEnabled(TalentButton.this);
+				}
+
+				@Override public String prompt() {
 					return Messages.titleCase(Messages.get(ScrollOfSublimation.class, "metamorphose_talent"));
 				}
 
-				@Override
-				public boolean metamorphDesc() {
-					return true;
-				}
+				@Override public boolean metamorphDesc() { return true; }
 
-				@Override
-				public void call() {
-					int tier=1;
-					String type = ScrollOfSublimation.WndSublimation.INSTANCE.type;
-					int index = ScrollOfSublimation.WndSublimation.INSTANCE.index;
-					Talent targetSlot = Talent.bossTalentSlot(type);
-					Talent currentSlotTalent = Talent.bossTalentForSlot(targetSlot, Dungeon.hero.sublimationTalents);
-					switch(type){
-						case "GOO" : case "TENGU" : case "WARRIOR":default:
-							tier=1;
-							break;
-						case "DM300":case "HUNTRESS":case "DWARFKING":
-							tier=2;
-							break;
-						case"YOG":
-							tier=3;
-							break;
-					}
-
-					int cnt=1;
-					for (LinkedHashMap<Talent, Integer> tiers : Dungeon.hero.talents){
-						if(cnt==tier){
-							LinkedHashMap<Talent, Integer> newTier = new LinkedHashMap<>();
-							boolean replacedSlot = false;
-							boolean hasCorrespondingTalent = currentSlotTalent != targetSlot;
-							for (Talent t : tiers.keySet()){
-								if (t == targetSlot || t == currentSlotTalent || Talent.bossTalentSlot(t) == targetSlot){
-									newTier.put(talent, 0);
-									replacedSlot = true;
-									hasCorrespondingTalent = true;
-								} else {
-									newTier.put(t,  tiers.get(t));
-								}
-							}
-							if (!replacedSlot && !hasCorrespondingTalent){
-								newTier.put(talent, 0);
-							}
-							TalentCatalog.countUse(talent);
-							Dungeon.hero.talents.set(tier-1, newTier);
-							Dungeon.hero.sublimationTalents.remove(currentSlotTalent);
-							Dungeon.hero.sublimationTalents.put(targetSlot, talent.name());
-							ArrayList<String> S= new ArrayList<String>();
-							S.add("DM300");
-							S.add("HUNTRESS");
-							S.add("YOG");
-							if(S.contains(type)){
-								Buff.affect(hero, ScrollOfSublimation.Sublimation1.class).setBoosted(index);
-								//Buff.affect(curUser, Haste.class,666);
-							}else{
-								Buff.affect(hero, ScrollOfSublimation.Sublimation.class).setBoosted(index);
-							}
-
-							ScrollOfSublimation.WndSublimation.INSTANCE.use = true;
-
-							WndHero.lastIdx = 1;
-							break;
-						}else{cnt++;}
-					}
-
-					//ScrollOfMetamorphosis.onMetamorph(replacing, talent);
-					if (ScrollOfSublimation.WndSublimation.INSTANCE != null){
-						ScrollOfSublimation.WndSublimation.INSTANCE.hide();
-					}
-                    ScrollOfSublimation.onSublimation(talent);
-
-				}
+				@Override public void call() { window.select(talent); }
 			});
 		}else if (mode == Mode.NEGATIVE && Dungeon.hero != null && Dungeon.hero.isAlive()) {
-
+			WndNegative owner = WndNegative.INSTANCE;
 			toAdd = new WndInfoTalent(talent, pointsInTalent, new WndInfoTalent.TalentButtonCallback() {
+
+				@Override public String agentMinCliControlId() {
+					return owner != null && agentMinControlId() != null ? "selection.negative.confirm" : null;
+				}
+
+				@Override public boolean agentMinCliEnabled() {
+					return owner != null && owner.agentMinCliOptionEnabled(TalentButton.this);
+				}
 
 				@Override
 				public String prompt() {
@@ -439,8 +403,8 @@ public class TalentButton extends Button {
 
 				@Override
 				public void call() {
-					if (WndNegative.INSTANCE != null){
-						WndNegative.INSTANCE.select(talent);
+					if (owner != null && owner == WndNegative.INSTANCE){
+						owner.select(talent);
 					}
 
 				}
@@ -463,9 +427,16 @@ public class TalentButton extends Button {
 				}
 			});
 		} else {
-			toAdd = new WndInfoTalent(talent, pointsInTalent, null);
+			String controlId = agentMinControlId();
+			toAdd = new WndInfoTalent(talent, pointsInTalent, null, mode == Mode.INFO && controlId != null
+					&& (controlId.startsWith("selection.metamorph.catalog.")
+					|| controlId.startsWith("selection.subclass.preview.talent.")));
 		}
 
+		String controlId = agentMinControlId();
+		if (toAdd instanceof WndInfoTalent && controlId != null && controlId.startsWith("hero.")) {
+			((WndInfoTalent) toAdd).agentMinCliHeroOwner(enclosingWindow());
+		}
 		if (ShatteredPixelDungeon.scene() instanceof GameScene){
 			GameScene.show(toAdd);
 		} else {
@@ -511,6 +482,21 @@ public class TalentButton extends Button {
 		return Messages.titleCase(talent.title());
 	}
 
+	private Window enclosingWindow() {
+		Gizmo ancestor = parent;
+		while (ancestor != null && !(ancestor instanceof Window)) ancestor = ancestor.parent;
+		return (Window) ancestor;
+	}
+
+	public void agentMinCliTagTalentOption(String prefix) {
+		agentMinControlId(prefix + "." + tier + "." + talent.name());
+	}
+
+	public boolean agentMinCliMetamorphTalentOwned() {
+		return Dungeon.hero != null && tier > 0 && tier <= Dungeon.hero.talents.size()
+				&& Dungeon.hero.talents.get(tier - 1).containsKey(talent);
+	}
+
 	public void enable(boolean value ) {
 		active = value;
 		icon.alpha( value ? 1.0f : 0.3f );
@@ -518,9 +504,7 @@ public class TalentButton extends Button {
 	}
 
 	public void upgradeTalent(){
-		if (Dungeon.hero.talentPointsAvailable(tier) > 0 && parent != null) {
-			Dungeon.hero.upgradeTalent(talent);
-			AgentMinRewardTracker.onTalentUpgradeDecision(true);
+		if (parent != null && new Upgrade(Dungeon.hero, tier, talent).apply()) {
 			float oldWidth = fill.width();
 			pointsInTalent++;
 			layout();
@@ -529,6 +513,83 @@ public class TalentButton extends Button {
 			emitter.revive();
 			emitter.pos(fill.x + (fill.width() + oldWidth) / 2f, fill.y + fill.height() / 2f);
 			emitter.burst(Speck.factory(Speck.STAR), 12);
+		}
+	}
+
+	/** A native upgrade decision, invalidated when its owner, tier, or allocation changes. */
+	public static final class Upgrade {
+		public final int tier, points, available;
+		public final Talent talent;
+		private final Hero hero;
+		private final Level level;
+		private final int heroLevel;
+		private final HeroClass heroClass;
+		private final HeroSubClass subClass;
+		private final Object armorAbility;
+		private final long challenges;
+		private final ArrayList<LinkedHashMap<Talent, Integer>> allocation = new ArrayList<>();
+		private final LinkedHashMap<Talent, Talent> replacements;
+		private final LinkedHashMap<Talent, String> sublimations;
+
+		public Upgrade(Hero hero, int tier, Talent talent) {
+			this.hero = hero;
+			this.tier = tier;
+			this.talent = talent;
+			level = Dungeon.level;
+			heroLevel = hero.lvl;
+			heroClass = hero.heroClass;
+			subClass = hero.subClass;
+			armorAbility = hero.armorAbility;
+			challenges = Dungeon.challenges;
+			replacements = new LinkedHashMap<>(hero.metamorphedTalents);
+			sublimations = new LinkedHashMap<>(hero.sublimationTalents);
+			for (LinkedHashMap<Talent, Integer> row : hero.talents) allocation.add(new LinkedHashMap<>(row));
+			points = tier > 0 && tier <= allocation.size() ? allocation.get(tier-1).getOrDefault(talent, -1) : -1;
+			available = points >= 0 && tier <= Talent.MAX_TALENT_TIERS ? hero.talentPointsAvailable(tier) : 0;
+		}
+
+		public boolean same(Upgrade other) {
+			return other != null && hero == other.hero && level == other.level && tier == other.tier
+					&& talent == other.talent && heroLevel == other.heroLevel && heroClass == other.heroClass
+					&& subClass == other.subClass && armorAbility == other.armorAbility && challenges == other.challenges
+					&& available == other.available && allocation.equals(other.allocation)
+					&& replacements.equals(other.replacements) && sublimations.equals(other.sublimations);
+		}
+
+		public String reason() {
+			if (hero != Dungeon.hero || level != Dungeon.level) return "STALE_WORLD";
+			if (!hero.isAlive()) return "HERO_DEAD";
+			if (points < 0 || tier > Talent.MAX_TALENT_TIERS || heroLevel != hero.lvl || heroClass != hero.heroClass
+					|| subClass != hero.subClass || armorAbility != hero.armorAbility || challenges != Dungeon.challenges
+					|| !allocation.equals(hero.talents) || !replacements.equals(hero.metamorphedTalents)
+					|| !sublimations.equals(hero.sublimationTalents)) return "INVALID_TALENT";
+			if (hero.lvl+1 < Talent.tierLevelThresholds[tier]
+					|| tier >= 3 && hero.subClass.is(HeroSubClass.NONE) && hero.heroClass != HeroClass.FREEMAN
+					|| tier >= 4 && hero.armorAbility == null) return "LEVEL_LOCKED";
+			if (Talent.isBossTalentPlaceholder(talent)) return "TALENT_LOCKED";
+			if (!hero.canUpgradeTalent(talent)) return "TALENT_MAXED";
+			if (hero.talentPointsAvailable(tier) <= 0) return "NO_TALENT_POINTS";
+			return available == hero.talentPointsAvailable(tier) ? "" : "INVALID_TALENT";
+		}
+
+		public boolean apply() {
+			if (!reason().isEmpty()) return false;
+			hero.upgradeTalent(talent);
+			AgentMinRewardTracker.onTalentUpgradeDecision(true);
+			return true;
+		}
+
+		public WndInfoTalent window(Runnable nativeUpgrade) {
+			return new WndInfoTalent(talent, points, new WndInfoTalent.TalentButtonCallback() {
+				@Override public String prompt() { return Messages.titleCase(Messages.get(WndInfoTalent.class, "upgrade")); }
+				@Override public String agentMinCliControlId() { return "selection.talent.upgrade"; }
+				@Override public boolean agentMinCliEnabled() { return reason().isEmpty(); }
+				@Override public void call() {
+					if (!reason().isEmpty()) return;
+					if (nativeUpgrade != null) nativeUpgrade.run();
+					else if (apply()) Sample.INSTANCE.play(Assets.Sounds.LEVELUP, 0.7f, 1.2f);
+				}
+			});
 		}
 	}
 }

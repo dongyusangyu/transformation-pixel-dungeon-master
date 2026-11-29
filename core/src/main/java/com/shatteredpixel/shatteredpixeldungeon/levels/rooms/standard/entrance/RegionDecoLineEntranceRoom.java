@@ -22,8 +22,50 @@
 package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.entrance;
 
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.BiConsumer;
+import java.util.function.IntPredicate;
+
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+
+import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
+
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.RegionDecoLineRoom;
+
+import com.watabou.utils.Point;
 
 public class RegionDecoLineEntranceRoom extends StatueLineEntranceRoom {
+
+    @Override public void paint(Level level) {
+        paint(this, level.map, level.width(), null, cell -> level.findMob(cell) != null, (cell, type) -> level.transitions.add(new LevelTransition(level, cell, type)));
+    }
+
+    public static void paint(Room room, int[] map, int width, java.util.Random generator,
+            BiConsumer<Integer, LevelTransition.Type> transition) {
+        paint(room, map, width, generator, ignored -> false, transition);
+    }
+
+    public static void paint(Room room, int[] map, int width, java.util.Random generator,
+            IntPredicate occupied, BiConsumer<Integer, LevelTransition.Type> transition) {
+        java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+        try {
+            RegionDecoLineRoom.paint(room, map, width, generator);
+
+		int entrance;
+		do {
+			entrance = cell(room.random(3), width);
+		} while (occupied.test(entrance));
+
+		map[entrance] = Terrain.ENTRANCE ;
+		transition.accept(entrance, LevelTransition.Type.REGULAR_ENTRANCE);
+        } finally {
+            if (generator != null) room.swapLayoutRandom(previous);
+        }
+    }
+
+    private static int cell(Point point, int width) {
+        return point.x + point.y * width;
+    }
 
 	@Override
 	protected int decoTerrain() {

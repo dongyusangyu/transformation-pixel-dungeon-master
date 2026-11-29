@@ -262,7 +262,7 @@ public class TimekeepersHourglass extends Artifact {
 					&& Regeneration.regenOn()) {
 				//90 turns to charge at full, 60 turns to charge at 0/10
 				float chargeGain = 1 / (90f - (chargeCap - charge)*3f);
-				chargeGain *= RingOfEnergy.artifactChargeMultiplier(target);
+				chargeGain *= RingOfEnergy.continuousArtifactChargeMultiplier(target);
 				if(hero.pointsInTalent(Talent.TIME_SAND)==3){
 					chargeGain*=1.2f;
 				}
@@ -405,6 +405,12 @@ public class TimekeepersHourglass extends Artifact {
 				detach();
 			}
 
+		}
+
+		@Override
+		public void shortenDuration(int turns) {
+			float advance = remainingTurns() - TICK;
+			if (advance > 0f) processTime(Math.min(turns, advance));
 		}
 
 		public float remainingTurns() {
@@ -553,9 +559,13 @@ public class TimekeepersHourglass extends Artifact {
 		}
 
 		@Override
-		public int value() {
-			return 30;
-		}
+        public int value() {
+            return value(quantity);
+        }
+
+        public static int value(int quantity) {
+            return 30;
+        }
 
 		@Override
 		public boolean isUpgradable() {

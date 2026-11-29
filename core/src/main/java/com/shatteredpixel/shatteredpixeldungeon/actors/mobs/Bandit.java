@@ -32,6 +32,14 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.BanditSprite;
 import com.watabou.utils.Random;
 
 public class Bandit extends Thief {
+
+	public Bandit() {
+		this(null);
+	}
+
+	public Bandit(java.util.Random source) {
+		super(source);
+	}
 	
 	public Item item;
 	

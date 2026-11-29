@@ -9,7 +9,10 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.watabou.noosa.Camera;
+import com.watabou.noosa.Game;
 import com.watabou.noosa.ui.Component;
+import com.watabou.utils.PlatformSupport;
+import com.watabou.utils.RectF;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -62,6 +65,23 @@ public class WndSeedSearch extends Window {
         copy.enable(false);
         add(copy);
         showText(initial);
+        onSafeInsetsChanged(Game.platform.getSafeInsets(PlatformSupport.INSET_BLK));
+    }
+
+    @Override
+    public void onSafeInsetsChanged(RectF insets) {
+        if (pane != null && copy != null) {
+            float scroll = pane.content().camera.scroll.y;
+            int w = Math.min(260, (int) ((Game.width - insets.left - insets.right) / camera.zoom) - 16);
+            int h = Math.min(220, (int) ((Game.height - insets.top - insets.bottom) / camera.zoom) - 18);
+            resize(w, h);
+            pane.setRect(3, 3, w - 6, h - 27);
+            action.setRect(3, h - 21, (w - 8) / 2f, 18);
+            copy.setRect(action.right() + 2, h - 21, (w - 8) / 2f, 18);
+            showText(body.text());
+            pane.scrollTo(0, scroll);
+        }
+        super.onSafeInsetsChanged(insets);
     }
 
     @Override

@@ -80,8 +80,11 @@ public class GnollTrickster extends Gnoll implements PhysicalRangedAttack {
 		damage = super.attackProc(enemy, damage, damageTags);
 		//The gnoll's attacks get more severe the more the player lets it hit them
 		combo++;
-		int effect = Random.Int(4)+combo;
+		applyDartEffect(enemy, Random.Int(4)+combo);
+		return damage;
+	}
 
+	protected void applyDartEffect(Char enemy, int effect) {
 		if (effect > 2) {
 
 			if (effect >=6 && enemy.buff(Burning.class) == null){
@@ -94,12 +97,15 @@ public class GnollTrickster extends Gnoll implements PhysicalRangedAttack {
 				Buff.affect( enemy, Poison.class).set((effect-2) );
 
 		}
-		return damage;
+	}
+
+	protected final void resetDartCombo() {
+		combo = 0;
 	}
 
 	@Override
 	protected boolean getCloser( int target ) {
-		combo = 0; //if he's moving, he isn't attacking, reset combo.
+		resetDartCombo(); //if he's moving, he isn't attacking, reset combo.
 		if (state == HUNTING) {
 			return enemySeen && getFurther( target );
 		} else {
@@ -139,7 +145,11 @@ public class GnollTrickster extends Gnoll implements PhysicalRangedAttack {
 	public void die( Object cause ) {
 		super.die( cause );
 
-		Ghost.Quest.process();
+		if (countsForGhostQuest()) Ghost.Quest.process();
+	}
+
+	protected boolean countsForGhostQuest() {
+		return true;
 	}
 
 	protected class Wandering extends Mob.Wandering{

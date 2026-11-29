@@ -33,6 +33,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ChaosDisciples;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Golem;
@@ -41,6 +42,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Monk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogFist;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
@@ -48,6 +50,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.InventoryScroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CityLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -69,6 +72,8 @@ import com.watabou.utils.Bundle;
 import com.watabou.utils.Callback;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
+
+import java.util.function.BooleanSupplier;
 public class GreatImp extends NPC {
     {
         spriteClass = ImpSprite.class;
@@ -111,40 +116,7 @@ public class GreatImp extends NPC {
             yell(Messages.get(this, "hello", Messages.titleCase(hero.name())));
         }else{
             if(!Dungeon.level.locked){
-                Game.runOnRenderThread(new Callback() {
-                    @Override
-                    public void call() {
-                        GameScene.show( new WndOptions(new ItemSprite(new Amulet()),
-                                Messages.titleCase(new GreatImp().name()),
-                                Messages.get(GreatImp.class, "warning"),
-                                Messages.get(GreatImp.class, "yes"),
-                                Messages.get(GreatImp.class, "no") ) {
-                            @Override
-                            protected void onSelect( int index ) {
-                                switch (index) {
-                                    case 0:
-                                        Dungeon.level.reseal();
-                                        ScrollOfTeleportation.appear(hero,Dungeon.level.entrance());
-                                        Dungeon.level.occupyCell( hero );
-                                        Dungeon.observe();
-                                        GameScene.updateFog();
-                                        yell(Messages.get(GreatImp.class, "time", Messages.titleCase(hero.name())));
-                                        Game.runOnRenderThread(new Callback() {
-                                            @Override
-                                            public void call() {
-                                                playBattleMusic(Assets.Music.BACKS1_1);
-                                            }
-                                        });
-                                        break;
-                                    case 1:
-                                        //do nothing
-                                        break;
-                                }
-                            }
-                            public void onBackPressed() {}
-                        } );
-                    }
-                });
+                challenge(hero, Dungeon.level);
             } else{
                 boolean sencodPhase=true;
                 for ( Char a : Actor.chars() ){
@@ -169,6 +141,9 @@ public class GreatImp extends NPC {
                     Dungeon.hero.interrupt();
                     GameScene.add( lastBoss );
                     BossHealthBar.assignBoss(lastBoss);
+                    for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
+                        if (mob instanceof DriedRose.GhostHero) ((DriedRose.GhostHero) mob).sayBoss();
+                    }
                     Game.runOnRenderThread(new Callback() {
                         @Override
                         public void call() {
@@ -184,6 +159,38 @@ public class GreatImp extends NPC {
 
         }
         return true;
+    }
+
+    private void challenge(Hero challenger, Level level) {
+        BooleanSupplier canStart = () -> Dungeon.level == level && !level.locked && level.mobs.contains(this)
+                && hero == challenger && challenger.isAlive() && challenger.belongings.getItem(Amulet.class) != null;
+        GameScene.showOnRenderThread(() -> {
+            if (!canStart.getAsBoolean()) return null;
+            return new WndOptions(new ItemSprite(new Amulet()), Messages.titleCase(name()),
+                    Messages.get(this, "warning"), Messages.get(this, "yes"), Messages.get(this, "no")) {
+                {
+                    optionControlId(0, "return.great-imp.start");
+                    optionControlId(1, "return.great-imp.decline");
+                }
+
+                @Override protected boolean optionCurrent(int index) {
+                    return index != 0 || canStart.getAsBoolean();
+                }
+
+                @Override protected void onSelect(int index) {
+                    if (index != 0) return;
+                    ScrollOfTeleportation.appear(challenger, level.entrance());
+                    level.reseal();
+                    level.occupyCell(challenger);
+                    Dungeon.observe();
+                    GameScene.updateFog();
+                    yell(Messages.get(GreatImp.class, "time", Messages.titleCase(challenger.name())));
+                    Game.runOnRenderThread(() -> playBattleMusic(Assets.Music.BACKS1_1));
+                }
+
+                @Override public void onBackPressed() {}
+            };
+        });
     }
 
     private static void playBattleMusic(String fallback) {

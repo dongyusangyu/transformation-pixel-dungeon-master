@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
@@ -216,10 +217,14 @@ public class Tatteki extends Weapon {
     public String info() {
         String info = super.info();
 
-        info += "\n\n" + Messages.get( this, "stats",
+        String stats = Messages.get(this, "stats",
                 Math.round(augment.damageFactor(min())),
                 Math.round(augment.damageFactor(max())),
                 STRReq());
+        int statsEnd = stats.indexOf("\n\n");
+        if (statsEnd < 0) statsEnd = stats.length();
+        info += "\n\n" + stats.substring(0, statsEnd) + RingOfForce.weaponBonusInfo(this)
+                + stats.substring(statsEnd);
 
         switch (augment) {
             case SPEED:

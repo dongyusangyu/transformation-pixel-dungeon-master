@@ -14,12 +14,11 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.bags;
 
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
-import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
 
 public class HikingBackpack extends Bag {
 
 	{
-		image = EXItemSpriteSheet.HIKING_BACKPACK;
+		image = Bag.image(getClass());
 	}
 
 	@Override
@@ -39,11 +38,15 @@ public class HikingBackpack extends Bag {
 
 	@Override
 	public int capacity() {
-		return 19;
+		return Bag.capacity(getClass());
 	}
 
 	@Override
-	public int value() {
+    public int value() {
+        return value(quantity);
+    }
+
+    public static int value(int quantity) {
 		return 40;
 	}
 }

@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CounterBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
@@ -150,13 +151,9 @@ public class MasterThievesArmband extends Artifact {
 								exp += 2;
 							}
 
-							float lootChance = ((Mob) ch).lootChance() * lootMultiplier;
-
-							if (Dungeon.hero.lvl > ((Mob) ch).maxLvl + 2) {
-								lootChance = 0;
-							} else if (ch.buff(StolenTracker.class) != null){
-								lootChance = 0;
-							}
+							Mob mob = (Mob) ch;
+							float lootChance = mob.isWarBattleMinion() || Dungeon.hero.lvl > mob.maxLvl + 2
+									|| ch.buff(StolenTracker.class) != null ? 0 : mob.lootChance() * lootMultiplier;
 
 							if (lootChance == 0){
 								GLog.w(Messages.get(MasterThievesArmband.class, "no_steal"));
@@ -184,6 +181,9 @@ public class MasterThievesArmband extends Artifact {
 							}
 							Buff.prolong(ch, Blindness.class, debuffDuration);
 							Buff.prolong(ch, Cripple.class, debuffDuration);
+							if (surprised){
+								Buff.prolong(ch, Weakness.class, debuffDuration);
+							}
 							artifactProc(ch, visiblyUpgraded(), 1);
 							if(hero.pointsInTalent(Talent.STRENGTH_ARMBAND)==3){
 								Buff.affect(hero, Adrenaline.class,3);

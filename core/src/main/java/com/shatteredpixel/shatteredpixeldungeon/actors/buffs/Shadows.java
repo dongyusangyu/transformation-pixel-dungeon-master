@@ -107,6 +107,11 @@ public class Shadows extends Invisibility {
 		return true;
 	}
 	
+	@Override
+	public void shortenDuration(int turns) {
+		left = shortenedDuration(left, turns);
+	}
+
 	public void prolong() {
 		left = 2;
 	}

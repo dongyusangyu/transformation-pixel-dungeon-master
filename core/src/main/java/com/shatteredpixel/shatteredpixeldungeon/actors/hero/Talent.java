@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.hero;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.eat_item;
@@ -56,6 +58,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArcaneArmor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barkskin;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Berserk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
@@ -547,8 +550,10 @@ public enum Talent {
 	CLEANSE(361, 3, 3, TalentType.SPELL), LIGHT_READING(362, 3, 3, TalentType.SPELL),
 	//Priest T3
 	HOLY_LANCE(363, 3, 3, TalentType.SUBCLASS), HALLOWED_GROUND(364, 3, 3, TalentType.SUBCLASS), MNEMONIC_PRAYER(365, 3, 3, TalentType.SUBCLASS),
+	DIVINE_BODY(704, 3, 3, TalentType.SUBCLASS), MADE_IN_HEAVEN(705, 3, 3, TalentType.SUBCLASS), EVERLASTING_RADIANCE(706, 3, 3, TalentType.SUBCLASS),
 	//Paladin T3
 	LAY_ON_HANDS(366, 3, 3, TalentType.SUBCLASS), AURA_OF_PROTECTION(367, 3, 3, TalentType.SUBCLASS), WALL_OF_LIGHT(368, 3, 3, TalentType.SUBCLASS),
+	KNIGHTS_LANCE(707, 3, 3, TalentType.SUBCLASS), SACRED_RUNES(708, 3, 3, TalentType.SUBCLASS), PURGE_EVIL(709, 3, 3, TalentType.SUBCLASS),
 	//Ascended Form T4
 	DIVINE_INTERVENTION(369, 4, 4, TalentType.ARMOR), JUDGEMENT(370, 4, 4, TalentType.ARMOR), FLASH(371, 4, 4, TalentType.ARMOR),
 	//Trinity T4
@@ -2236,9 +2241,12 @@ public enum Talent {
 			new ReclaimTrap().collect();
 		}
 		if ((talent == HEIGHTENED_SENSES || talent == FARSIGHT || talent==SHORTSIGHTED
-				|| talent == HELLO_WORLD
-				|| talent == null) && Dungeon.level != null){
+				|| talent == DIVINE_SENSE || talent == HELLO_WORLD || talent == null)
+				&& hero == Dungeon.hero && Dungeon.level != null
+				&& hero.pos >= 0 && hero.pos < Dungeon.level.length()){
 			Dungeon.observe();
+			hero.fieldOfView = Dungeon.level.heroFOV;
+			hero.checkVisibleMobs();
 			GameScene.updateFog();
 		}
 
@@ -2258,13 +2266,16 @@ public enum Talent {
 			}
 		}
 		if(talent==REVERSE_POLARITY){
+			int health = hero.HP;
 			if(hero.pointsInTalent(REVERSE_POLARITY)==3){
-				hero.HP=hero.HT;
+				health=hero.HT;
 			}else if(hero.pointsInTalent(REVERSE_POLARITY)==2){
-				hero.HP=hero.HT/2;
+				health=hero.HT/2;
 			}else if(hero.pointsInTalent(REVERSE_POLARITY)==1){
-				hero.HP=1;
+				health=1;
 			}
+			if (health > hero.HP) hero.heal(health - hero.HP, false);
+			else hero.HP = health;
 		}
 
 		if (talent == LIGHT_READING){
@@ -2966,6 +2977,7 @@ public enum Talent {
 
 	public static boolean canRavensEyeInspect( Hero hero, Item item ){
 		return hero != null
+				&& !WarCommander.protects(hero)
 				&& item != null
 				&& hero.hasTalent(RAVENS_EYE)
 				&& isRavensEyeTarget(item)
@@ -3257,9 +3269,9 @@ public enum Talent {
 			dmg = Math.round(dmg * (1.0f + 1.0f*hero.pointsInTalent(PUMP_ATTACK)));
 			GLog.i("此一击积蓄了很强的力量，造成多倍伤害");
 		}
-		if (hero.pointsInTalent(Talent.OVERLOAD_CHARGE)==1 && context.allows(AttackProcChannel.MELEE_DAMAGE) && (hero.buff(Recharging.class)!=null || hero.buff(ArtifactRecharge.class)!=null)){
+		if (hero.pointsInTalent(Talent.OVERLOAD_CHARGE)==1 && context.allows(AttackProcChannel.MELEE_DAMAGE) && (hero.hasBuffOfType(Recharging.class) || hero.hasBuffOfType(ArtifactRecharge.class))){
 			dmg*=1.3;
-		}else if(hero.pointsInTalent(Talent.OVERLOAD_CHARGE)==2 && context.allows(AttackProcChannel.MELEE_DAMAGE) && (hero.buff(Recharging.class)!=null || hero.buff(ArtifactRecharge.class)!=null)){
+		}else if(hero.pointsInTalent(Talent.OVERLOAD_CHARGE)==2 && context.allows(AttackProcChannel.MELEE_DAMAGE) && (hero.hasBuffOfType(Recharging.class) || hero.hasBuffOfType(ArtifactRecharge.class))){
 			dmg*=1.5;
 		}
 		if (hero.pointsInTalent(Talent.OVERWHELMING) >= 1) {
@@ -3486,7 +3498,13 @@ public enum Talent {
 
 	public static int onAttackProc(Hero hero, Char attacker, Char enemy, int dmg,
 			AttackProcContext context, DamageTag... damageTags) {
+		DamageTag attackDelivery = context.delivery() == DamageTag.Delivery.MELEE ? DamageTag.MELEE
+				: context.delivery() == DamageTag.Delivery.RANGED ? DamageTag.RANGED : null;
 		if(attacker==hero){
+			if (hero.hasTalent(BLOODTHIRSTY_BERSERK) && enemy.alignment == Char.Alignment.ENEMY
+					&& context.delivery() != DamageTag.Delivery.NONE) {
+				Buff.affect(hero, Berserk.class);
+			}
 			dmg = onAttackProcMult(hero, enemy, dmg, context)
 					+ onAttackProcBonus(hero, enemy, context);
 
@@ -3572,7 +3590,7 @@ public enum Talent {
 			Buff.affect( enemy, Bleeding.class).set(hero.pointsInTalent(COVER_SCAR));
 		}
 		if(hero.hasTalent(ICE_BREAKING) && !enemy.buffs(Chill.class).isEmpty()  && enemy.isAlive()){
-			enemy.damage(hero.pointsInTalent(ICE_BREAKING), new WandOfMagicMissile(), DamageTag.MAGICAL);
+			enemy.damage(hero.pointsInTalent(ICE_BREAKING), new WandOfMagicMissile(), DamageTag.MAGICAL, attackDelivery);
 		}
 		if (hero.hasTalent(POSION_DAGGER) && MeleeWeapon.hasTrait(
 				context.weapon(), MeleeWeapon.WeaponTrait.DAGGER, hero)) {
@@ -3597,7 +3615,7 @@ public enum Talent {
 		}
 		if(hero.hasTalent(DAMAGED_CORE)  && enemy.isAlive()){
 			//enemy.damage(hero.pointsInTalent(DAMAGED_CORE), new WandOfMagicMissile());
-			enemy.damage(hero.pointsInTalent(DAMAGED_CORE), new WandOfMagicMissile(), DamageTag.MAGICAL);
+			enemy.damage(hero.pointsInTalent(DAMAGED_CORE), new WandOfMagicMissile(), DamageTag.MAGICAL, attackDelivery);
 		}
 		if(hero.pointsInTalent(FUDI_CHOUXIN)> Random.Int(4)){
 			Buff.affect(enemy, Weakness.class,2);
@@ -3628,7 +3646,7 @@ public enum Talent {
 		if(destructionPoints > 0 && (long) enemy.HP * 100 < (long) enemy.HT * (5 + destructionPoints * 5)
 				&& !enemy.isImmune(Grim.class) && enemy.resist(Grim.class)==1f && enemy!=hero){
 			enemy.sprite.emitter().burst( ShadowParticle.UP, 5 );
-			enemy.die(hero);
+			enemy.dieFromCombat(hero, attacker);
 		}
 		if (hero.buff(Talent.SpiritBladesTracker.class) != null
 				&& Random.Int(10) < 3*hero.pointsInTalent(Talent.SPIRIT_BLADES)){
@@ -3758,7 +3776,7 @@ public enum Talent {
             RingOfKing ring = hero.belongings.getItem(RingOfKing.class);
             if((weapon instanceof Weapon && ((Weapon)weapon).getEnchant()!=null) ||
                 (ring != null && ring.enchantment != null && !ring.cursed && ring.isEquipped(hero))){
-                enemy.damage(hero.pointsInTalent(RUNE_BLADE), new WandOfMagicMissile(), DamageTag.MAGICAL);
+                enemy.damage(hero.pointsInTalent(RUNE_BLADE), new WandOfMagicMissile(), DamageTag.MAGICAL, attackDelivery);
             }
         }
 		if(hero.hasTalent(MANA_WREATH)){
@@ -3773,7 +3791,7 @@ public enum Talent {
             hero.heal((int)(dmg*0.2f));
         }
         if(hero.glyphLevel(AntiMagic.class)>=0 && hero.subClass.is(HeroSubClass.COMBATMASTER)  && enemy.isAlive()){
-            enemy.damage(AntiMagic.drRoll(hero, hero.glyphLevel(AntiMagic.class)), new WandOfMagicMissile(), DamageTag.MAGICAL);
+            enemy.damage(AntiMagic.drRoll(hero, hero.glyphLevel(AntiMagic.class)), new WandOfMagicMissile(), DamageTag.MAGICAL, attackDelivery);
         }
         if(hero.glyphLevel(Entanglement.class)>=0 && hero.subClass.is(HeroSubClass.COMBATMASTER) && hero.buff(Earthroot.Armor.class)!=null){
             int shield = hero.buff(Earthroot.Armor.class).getLevel();
@@ -3800,7 +3818,7 @@ public enum Talent {
 
         if(hero.hasTalent(THUNDER_STRIKE)){
             int dst = 1;
-            if((hero.buff(Recharging.class)!=null || hero.buff(ArtifactRecharge.class)!=null)){
+            if((hero.hasBuffOfType(Recharging.class) || hero.hasBuffOfType(ArtifactRecharge.class))){
                 dst += 1;
             }
             Shocking shocking = new Shocking();
@@ -4112,10 +4130,6 @@ public enum Talent {
 			if (shield != null){
 				dmg = shield.absorb(dmg, src);
 			}
-			if (dmg >= hero.HP && triggerDyingWill(dmg, src, unavoidable)){
-				dmg = Math.max(0, hero.HP - 1);
-                Sample.INSTANCE.play( Assets.Sounds.DEATHSDOOR, 1, 1, Random.Float( 0.9f, 1.1f ) );
-			}
 		}
 		if(hero.hasTalent(TBM) && hero.buff(TBMCooldown.class)==null){
 			Buff.affect(hero,Barrier.class).incShield(1+2*hero.pointsInTalent(TBM));
@@ -4256,20 +4270,23 @@ public enum Talent {
 		return src instanceof Reason;
 	}
 
-	private static boolean triggerDyingWill(int dmg, Object src, boolean unavoidable){
+	static boolean triggerDyingWill(Hero hero, Object cause) {
+		int points = hero.pointsInTalent(NEVER_COMPROMISE);
+		// Heart failure is the exception, not every hit that bypasses defenses.
+		if (points <= 0 || cause instanceof Reason || !hasSufferingOrVirtue(hero)) return false;
 
-		if (hero == null || !hero.hasTalent(NEVER_COMPROMISE)
-				|| !hasSufferingOrVirtue(hero) || unavoidable) {
-			return false;
-		}
-		int shift = 60 - 10 * hero.pointsInTalent(NEVER_COMPROMISE);
+		int shift = 60 - 10 * points;
 		if (hero.buff(Suffering.Fear.class) != null) Buff.extend(hero, Suffering.Fear.class, shift);
 		else if (hero.buff(Suffering.Despair.class) != null) Buff.extend(hero, Suffering.Despair.class, shift);
 		else if (hero.buff(Suffering.Paranoia.class) != null) Buff.extend(hero, Suffering.Paranoia.class, shift);
 		else if (hero.buff(Suffering.Ecstasy.class) != null) Buff.extend(hero, Suffering.Ecstasy.class, shift);
-		else if (hero.buff(Virtue.Firm.class) != null) Buff.extend(hero, Virtue.Firm.class, -shift);
-		else if (hero.buff(Virtue.Fearless.class) != null) Buff.extend(hero, Virtue.Fearless.class, -shift);
-		else if (hero.buff(Virtue.Inspire.class) != null) Buff.extend(hero, Virtue.Inspire.class, -shift);
+		else {
+			Virtue virtue = hero.buff(Virtue.Firm.class);
+			if (virtue == null) virtue = hero.buff(Virtue.Fearless.class);
+			if (virtue == null) virtue = hero.buff(Virtue.Inspire.class);
+			if (virtue.cooldown() <= shift) virtue.detach();
+			else Buff.extend(hero, virtue.getClass(), -shift);
+		}
 
 		Buff.affect(hero, DyingWill.class);
 
@@ -4277,6 +4294,7 @@ public enum Talent {
 			hero.sprite.showStatus(CharSprite.NEGATIVE, Messages.get(DyingWill.class, "name"));
 		}
 		GLog.n(Messages.get(DyingWill.class, "get"));
+		Sample.INSTANCE.play(Assets.Sounds.DEATHSDOOR, 1, 1, Random.Float(0.9f, 1.1f));
 		return true;
 	}
 
@@ -5233,33 +5251,16 @@ public enum Talent {
 
 
 	public static ArrayList<Talent> getNegativeTalent(){
-		ArrayList<Talent> Negatives = currentNegativeTalentPool();
-		long seed=Dungeon.seed;
-		Random random = new Random();
-		random.pushGenerator(seed);
-		try {
-			random.shuffle(Negatives);
-			return Negatives;
-		} finally {
-			Random.popGenerator();
+		if (Dungeon.generationVersion > 0 && !Dungeon.negativeTalentOrder.isEmpty()) {
+			return new ArrayList<>(Dungeon.negativeTalentOrder);
 		}
-		/*
-		ArrayList<Talent> Negatives=new ArrayList<>();
-		Collections.addAll(Negatives,ETERNAL_CURSE,EATER, FATE_DECISION,ENDLESS_MALICE,FEEBLE, MALNUTRITION,
-				SHORTSIGHTED,BAT_SERUM, MYOPIA,JIULONGLA_COFFIN, COWBOY,MAMBA_OUT,EXPLOSION_MEAL,
-				HANDON_GROUND,CHILL_WATER,LIFE_SPORT, WEAKEN_CHALICE,MENTAL_COLLAPSE,UNAVOIDABLE,
-				PARASITISM,DUMP_TRUCK,BURNOUT_CHAMPION,PHOTOPHOBY,OUTCONTROL_MAGIC,WINTER_SWIMMING,
-				FIRE_WOOD,BE_INCONSTANT,UNBEAR_HUNGER,VIP_MEAL,FAST_DIE,WASH_HAND,THORNS_SPRANG,LAND_SWIMMING,
-				FULLPASSION,FULLFIGHTING,PHASECLAW,DEEP_FEAR,NO_DOOR,UPDRAFT,BONE_FIRE,JUMP_FACE_SILICONE,GRASS_MOB
-				,DISASTER_CURSE);
-		long seed=Dungeon.seed;
-		Random random = new Random();
-		random.pushGenerator(seed);
+		return getNegativeTalent(Dungeon.seed, currentNegativeTalentPool());
+	}
 
-		random.shuffle(Negatives);
-		return Negatives;
-
-		 */
+	public static ArrayList<Talent> getNegativeTalent(long seed, List<Talent> pool) {
+		ArrayList<Talent> order = new ArrayList<>(pool);
+		Collections.shuffle(order, Random.seeded(seed));
+		return order;
 	}
 
 	private static int negativeTalentGroupForDate(Calendar date) {
@@ -5617,8 +5618,8 @@ public enum Talent {
 				WEAPON_ABILITY_MASTER, SKILLED_PARRY, ALTERNATING_WEAPONS);
 		registerSubclassPool(pools, HeroSubClass.MONK,
 				NATURAL_WAY, INNER_PEACE, YIN_YANG_BALANCE);
-		registerSubclassPool(pools, HeroSubClass.PRIEST);
-		registerSubclassPool(pools, HeroSubClass.PALADIN);
+		registerSubclassPool(pools, HeroSubClass.PRIEST, DIVINE_BODY, MADE_IN_HEAVEN, EVERLASTING_RADIANCE);
+		registerSubclassPool(pools, HeroSubClass.PALADIN, KNIGHTS_LANCE, SACRED_RUNES, PURGE_EVIL);
 		registerSubclassPool(pools, HeroSubClass.WATERSLIME);
 		registerSubclassPool(pools, HeroSubClass.DARKSLIME);
 		registerSubclassPool(pools, HeroSubClass.TATTEKI_NINJA);
@@ -5958,7 +5959,7 @@ public enum Talent {
 	}
 
 
-	private static class WndDivination extends Window {
+	public static final class WndDivination extends Window {
 
 		private static final int WIDTH = 120;
 

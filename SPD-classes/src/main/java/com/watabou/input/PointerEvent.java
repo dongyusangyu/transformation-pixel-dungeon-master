@@ -161,6 +161,7 @@ public class PointerEvent {
 				continue;
 			}
 			clearKeyboardThisPress = true;
+			InputActivity.notifyInput();
 			if (activePointers.containsKey(p.id)){
 				PointerEvent existing = activePointers.get(p.id);
 				existing.current = p.current;

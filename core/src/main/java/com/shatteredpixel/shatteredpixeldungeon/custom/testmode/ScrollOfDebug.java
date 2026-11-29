@@ -11,6 +11,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Rankings;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
 import com.shatteredpixel.shatteredpixeldungeon.journal.SpecialPackageStats;
 import com.shatteredpixel.shatteredpixeldungeon.journal.TalentCatalog;
@@ -28,6 +30,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
@@ -43,6 +47,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 // WndTextInput (added in v0.9.4)
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTextInput;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndWhaleChallenge;
 // Output
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
@@ -124,6 +129,7 @@ public class ScrollOfDebug extends TestItem {
                 "If you set a variable from this command, the return value of the method will be stored into the variable."),
         INSPECT(Object.class, "<object>", "Gives a list of supported methods for the indicated class."),
         GOTO(null, "<depth>", "Sends your character to the indicated depth."),
+        CHALLENGE(null, "大肥鱼", "Starts Dafeiyu's offline challenge from Surface Town."),
         WARP(null, "[<cell>]", "Targeted teleportation. Optionally takes a cell location, most easily assigned by variable"),
         MACRO(null, "<name>",
                 "Store a sequence of scroll of debug commands to a single name",
@@ -200,7 +206,7 @@ public class ScrollOfDebug extends TestItem {
 
         static Command get(String string) { try {
             return string.equals("@") ? VARIABLES :
-                    valueOf(string.toUpperCase());
+                    string.equals("挑战") ? CHALLENGE : valueOf(string.toUpperCase(Locale.ROOT));
         } catch (Exception e) { return null; } }
     }
 
@@ -333,7 +339,7 @@ public class ScrollOfDebug extends TestItem {
         }
         lastCommand = text;
 
-        String[] initialInput = text.split(" ");
+        String[] initialInput = text.trim().split("[\\s\\p{Zs}]+");
         Callback init = null;
 
         final String[] input = handleVariables(initialInput);
@@ -411,10 +417,28 @@ public class ScrollOfDebug extends TestItem {
             if (handleMacro(input)) {
                 return true; // dig your own grave...
             }
+            if (Dungeon.branch == TowerLevel.BRANCH && Dungeon.isChallenged(Challenges.TEST_MODE)) {
+                TowerBossGenerator.Entry boss = TowerBossGenerator.findByName(String.join(" ", input));
+                if (boss != null) {
+                    int target = Dungeon.scheduleTowerBossOverride(boss.id());
+                    if (target == 0) return denyAccess("restricted_access");
+                    GLog.p(Messages.get(this, "tower_boss_scheduled",
+                            Dungeon.displayDepthLabel(target, TowerLevel.BRANCH), boss.displayName()));
+                    return true;
+                }
+            }
             GLog.w(Messages.get(this, "invalid_command", input[0]));
             return false;
         }
 
+        if (command == Command.CHALLENGE) {
+            if (input.length != 2 || !input[1].equals("大肥鱼")) {
+                GLog.w(Messages.get(this, "challenge_usage"));
+            } else if (!WndWhaleChallenge.openFromDebugScroll()) {
+                GLog.w(Messages.get(this, "challenge_unavailable"));
+            }
+            return false; // Stop the macro at the pre-battle input boundary.
+        }
         if(command == Command.CHANGES) {
             GameScene.show(new HelpWindow(Messages.get(this, "changelog")));
         }
@@ -953,6 +977,10 @@ public class ScrollOfDebug extends TestItem {
     }
 
     private static boolean isDebugTargetAllowed(Class<?> type) {
+        String name = type.getName();
+        if (name.equals(ROOT + ".SPDSettings") || name.equals(ROOT + ".SaveManager")
+                || name.startsWith(ROOT + ".services.") || name.startsWith(ROOT + ".custom.testmode.Variable")
+                || name.startsWith(ROOT + ".custom.testmode.ScrollOfDebug")) return false;
         // Keep game objects and ordinary data usable, without exposing reflection or file APIs.
         return type.getName().startsWith(ROOT + ".")
                 || type == Object.class || type == String.class || type == Boolean.class
@@ -962,6 +990,51 @@ public class ScrollOfDebug extends TestItem {
                 || Map.Entry.class.isAssignableFrom(type) || type == Bundle.class
                 || type == com.watabou.utils.SparseArray.class || type == com.watabou.utils.Point.class
                 || type == com.watabou.utils.PointF.class || type == com.watabou.utils.Rect.class;
+    }
+
+    private static boolean canMutate(Class<?> type) {
+        if (!SPDSettings.isInternalTestRun() || !isDebugTargetAllowed(type)) return false;
+        return Item.class.isAssignableFrom(type) || Actor.class.isAssignableFrom(type)
+                || Level.class.isAssignableFrom(type) || type == Statistics.class
+                || Collection.class.isAssignableFrom(type) || Map.class.isAssignableFrom(type)
+                || type == Bundle.class;
+    }
+
+    private static boolean isReadMethod(Class<?> type, String name) {
+        Class<?> owner = statisticsOwner(type);
+        if (owner != null) return isStatisticsRead(owner, name);
+        return Arrays.asList("toString", "name", "title", "desc", "description", "info", "hashCode",
+                "equals", "size", "isEmpty", "contains", "containsKey", "containsValue", "get", "count",
+                "isAlive", "isIdentified", "isKnown", "level", "buffedLvl", "STRReq", "value", "energyVal")
+                .contains(name);
+    }
+
+    static int normalizeChallengeMask(String text) {
+        int mask = Integer.parseInt(text);
+        int allowed = 0;
+        for (int flag : Challenges.MASKS) allowed |= flag;
+        if (mask < 0 || (mask & ~allowed) != 0 || (mask & Challenges.TEST_MODE) == 0) {
+            throw new IllegalArgumentException("Invalid testing challenge mask");
+        }
+        if ((mask & Challenges.EXTREME_ENVIRONMENT) != 0) mask |= Challenges.HARSH_ENVIRONMENT;
+        return mask;
+    }
+
+    private boolean changeChallenges(String text) throws IOException {
+        if (!SPDSettings.isInternalTestRun() || hero == null || !hero.isAlive() || !hero.ready || level == null) {
+            return denyAccess("restricted_access");
+        }
+        int next = normalizeChallengeMask(text);
+        int previous = Dungeon.challenges;
+        Dungeon.challenges = next;
+        try {
+            Dungeon.saveAll();
+        } catch (IOException error) {
+            Dungeon.challenges = previous;
+            throw error;
+        }
+        Dungeon.observe();
+        return true;
     }
 
     private static Class<?> statisticsOwner(Class<?> type) {
@@ -1033,7 +1106,11 @@ public class ScrollOfDebug extends TestItem {
         Collections.sort(methods, (m1, m2) -> m2.getParameterTypes().length - m1.getParameterTypes().length );
         for(Method method : methods) {
             Class<?> methodOwner = owner != null ? owner : statisticsOwner(method.getDeclaringClass());
-            if (methodOwner != null && !isStatisticsRead(methodOwner, method.getName())) {
+            boolean read = isReadMethod(method.getDeclaringClass(), method.getName())
+                    && (args.length == 0 || !method.getName().equals("level"));
+            boolean badgeValidation = SPDSettings.isInternalTestRun() && method.getDeclaringClass() == Badges.class
+                    && method.getName().startsWith("validate");
+            if (!read && !badgeValidation && !canMutate(method.getDeclaringClass())) {
                 return denyAccess("statistics_read_only");
             }
             Object[] arguments; try { arguments = getArguments(method.getParameterTypes(), args); }
@@ -1068,7 +1145,13 @@ public class ScrollOfDebug extends TestItem {
             }
             if(field == null) return false;
             boolean statistics = owner != null || statisticsOwner(field.getDeclaringClass()) != null;
-            if (statistics && args.length > 0) return denyAccess("statistics_read_only");
+            if (args.length > 0 && cls == Dungeon.class && field.getName().equals("challenges")) {
+                return args.length == 1 && changeChallenges(args[0]);
+            }
+            if (args.length > 0 && (!canMutate(field.getDeclaringClass()) || Modifier.isFinal(field.getModifiers())
+                    || !(field.getType().isPrimitive() || field.getType().isEnum() || field.getType() == String.class))) {
+                return denyAccess("statistics_read_only");
+            }
             Object result;
             if(args.length == 0) {
                 result = field.get(obj);
@@ -1202,6 +1285,10 @@ public class ScrollOfDebug extends TestItem {
             }
             // todo determine the exact cases where this is reached.
             if (args[i] == null) throw new IllegalArgumentException("No argument for " + type.getName());
+            if (args[i] instanceof Float && !Float.isFinite((Float)args[i])
+                    || args[i] instanceof Double && !Double.isFinite((Double)args[i])) {
+                throw new NumberFormatException("Non-finite debug argument");
+            }
         }
         return args;
     }

@@ -143,7 +143,7 @@ public class ScrollOfDivination extends ExoticScroll {
 		identify();
 	}
 	
-	private class WndDivination extends Window {
+	public final class WndDivination extends Window {
 		
 		private static final int WIDTH = 120;
 		

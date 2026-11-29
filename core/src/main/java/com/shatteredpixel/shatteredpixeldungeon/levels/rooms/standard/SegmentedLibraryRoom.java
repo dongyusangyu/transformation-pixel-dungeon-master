@@ -31,73 +31,96 @@ import com.watabou.utils.Random;
 import com.watabou.utils.Rect;
 
 //FIXME some copypasta from segmented room with changed constants in here, might want to externalize
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.*;
+
 public class SegmentedLibraryRoom extends StandardRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 3, 1};
-	}
 
-	@Override
-	public void paint( Level level ) {
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1 , Terrain.BOOKSHELF );
-		Painter.fill( level, this, 2 , Terrain.EMPTY_SP );
 
-		for (Door door : connected.values()) {
+    @Override
+    public void paint(Level level) {
+        paintSegments(this, () -> level.map, level::width,
+                (p, tile) -> Painter.set(level, p, tile), null, area -> {
+                    if (EnvironmentVisualProfile.usesSpdCityCarpet(level.tilesTex())
+                            && area.width()+1 >= 2 && area.height()+1 >= 2) {
+                        Carpet carpet = new Carpet();
+                        carpet.setRect(area.left, area.top, area.width()+1, area.height()+1);
+                        level.customTiles.add(carpet);
+                    }
+                });
+    }
+
+    public static void paint(Room room, int[] map, int width, java.util.Random generator) {
+        java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+        try {
+            paintSegments(room, () -> map, () -> width,
+                    (p, tile) -> map[p.x+p.y*width] = tile, generator, area -> {});
+        } finally {
+            if (generator != null) room.swapLayoutRandom(previous);
+        }
+    }
+
+    private static void paintSegments(Room room, Supplier<int[]> map, IntSupplier width,
+            ObjIntConsumer<Point> set, java.util.Random generator, Consumer<Rect> carpet) {
+		StandardBridgeRoom.fill(map, width, room, 0, Terrain.WALL);
+		StandardBridgeRoom.fill(map, width, room, 1, Terrain.BOOKSHELF);
+		StandardBridgeRoom.fill(map, width, room, 2, Terrain.EMPTY_SP);
+
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.REGULAR );
 			//set door areas to be empty to help with create walls logic
-			Painter.drawInside(level, this, door, 2, Terrain.EMPTY_SP);
+			Painter.drawInside(map, width, room, door, 2, Terrain.EMPTY_SP);
 		}
 
-		createWalls( level, new Rect(left+2, top+2, right-2, bottom-2));
+		createWalls(map, width, set, generator, carpet, new Rect(room.left+2, room.top+2, room.right-2, room.bottom-2));
 
 	}
 
-	private void createWalls( Level level, Rect area ){
+	private static void createWalls(Supplier<int[]> map, IntSupplier width, ObjIntConsumer<Point> set, java.util.Random generator, Consumer<Rect> carpet, Rect area ){
 		if (Math.max(area.width()+1, area.height()+1) >= 4
 			&& Math.min(area.width()+1, area.height()+1) >= 3) {
 			int tries = 10;
 
-			//splitting top/bottom
-			if (area.width() > area.height() || (area.width() == area.height() && Random.Int(2) == 0)) {
+			//splitting room.top/room.bottom
+			if (area.width() > area.height() || (area.width() == area.height() && Random.Int(2, generator) == 0)) {
 
 				do {
-					int splitX = Random.IntRange(area.left + 2, area.right - 2);
+					int splitX = Random.Int(area.left + 2, area.right - 2 + 1, generator);
 
-					if (level.map[splitX + level.width() * (area.top - 1)] == Terrain.BOOKSHELF
-							&& level.map[splitX + level.width() * (area.bottom + 1)] == Terrain.BOOKSHELF) {
+					if (map.get()[splitX + width.getAsInt() * (area.top - 1)] == Terrain.BOOKSHELF
+							&& map.get()[splitX + width.getAsInt() * (area.bottom + 1)] == Terrain.BOOKSHELF) {
 
-						Painter.drawLine(level, new Point(splitX, area.top), new Point(splitX, area.bottom), Terrain.BOOKSHELF);
+						Painter.drawLine(map, width, new Point(splitX, area.top), new Point(splitX, area.bottom), Terrain.BOOKSHELF);
 
-						int spaceTop = Random.IntRange(area.top, area.bottom - 1);
-						Painter.set(level, splitX, spaceTop, Terrain.EMPTY_SP);
+						int spaceTop = Random.Int(area.top, area.bottom - 1 + 1, generator);
+						set.accept(new Point(splitX, spaceTop), Terrain.EMPTY_SP);
 						//Painter.set(level, splitX, spaceTop+1, Terrain.EMPTY);
 
-						createWalls(level, new Rect(area.left, area.top, splitX - 1, area.bottom));
-						createWalls(level, new Rect(splitX + 1, area.top, area.right, area.bottom));
+						createWalls(map, width, set, generator, carpet, new Rect(area.left, area.top, splitX - 1, area.bottom));
+						createWalls(map, width, set, generator, carpet, new Rect(splitX + 1, area.top, area.right, area.bottom));
 						return;
 					}
 
 				} while (--tries > 0);
 
-				//splitting left/right
+				//splitting room.left/room.right
 			} else {
 
 				do {
-					int splitY = Random.IntRange(area.top + 2, area.bottom - 2);
+					int splitY = Random.Int(area.top + 2, area.bottom - 2 + 1, generator);
 
-					if (level.map[area.left - 1 + level.width() * splitY] == Terrain.BOOKSHELF
-							&& level.map[area.right + 1 + level.width() * splitY] == Terrain.BOOKSHELF) {
+					if (map.get()[area.left - 1 + width.getAsInt() * splitY] == Terrain.BOOKSHELF
+							&& map.get()[area.right + 1 + width.getAsInt() * splitY] == Terrain.BOOKSHELF) {
 
-						Painter.drawLine(level, new Point(area.left, splitY), new Point(area.right, splitY), Terrain.BOOKSHELF);
+						Painter.drawLine(map, width, new Point(area.left, splitY), new Point(area.right, splitY), Terrain.BOOKSHELF);
 
-						int spaceLeft = Random.IntRange(area.left, area.right - 1);
-						Painter.set(level, spaceLeft, splitY, Terrain.EMPTY_SP);
+						int spaceLeft = Random.Int(area.left, area.right - 1 + 1, generator);
+						set.accept(new Point(spaceLeft, splitY), Terrain.EMPTY_SP);
 						//Painter.set(level, spaceLeft+1, splitY, Terrain.EMPTY);
 
-						createWalls(level, new Rect(area.left, area.top, area.right, splitY - 1));
-						createWalls(level, new Rect(area.left, splitY + 1, area.right, area.bottom));
+						createWalls(map, width, set, generator, carpet, new Rect(area.left, area.top, area.right, splitY - 1));
+						createWalls(map, width, set, generator, carpet, new Rect(area.left, splitY + 1, area.right, area.bottom));
 						return;
 					}
 
@@ -106,13 +129,7 @@ public class SegmentedLibraryRoom extends StandardRoom {
 			}
 		}
 
-		//try to place a carpet if we didn't segment this area for any reason
-		if (EnvironmentVisualProfile.usesSpdCityCarpet(level.tilesTex())
-				&& area.width()+1 >= 2 && area.height()+1 >= 2){
-			Carpet carpet = new Carpet();
-			carpet.setRect(area.left, area.top, area.width()+1, area.height()+1);
-			level.customTiles.add(carpet);
-		}
-	}
-
+		//try to place a carpet if we didn't segment room area for any reason
+        carpet.accept(area);
+    }
 }

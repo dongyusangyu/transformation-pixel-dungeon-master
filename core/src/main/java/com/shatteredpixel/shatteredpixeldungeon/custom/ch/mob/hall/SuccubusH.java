@@ -70,16 +70,18 @@ public class SuccubusH extends MobHard {
 
         //super content
         if (enemy.buff(Charm.class) != null ){
-            int shield = (HP - HT) + (5 + damage);
-            if (shield > 0){
-                HP = HT;
-                Buff.affect(this, Barrier.class).setShield(shield);
-            } else {
-                HP += 5 + damage;
-            }
-            if (Dungeon.level.heroFOV[pos]) {
-                sprite.emitter().burst( Speck.factory( Speck.HEALING ), 2 );
-                Sample.INSTANCE.play( Assets.Sounds.CHARMS );
+            if (!isHealingBlocked()) {
+                int shield = (HP - HT) + (5 + damage);
+                if (shield > 0){
+                    HP = HT;
+                    Buff.affect(this, Barrier.class).setShield(shield);
+                } else {
+                    heal(5 + damage, false);
+                }
+                if (sprite != null && Dungeon.level.heroFOV[pos]) {
+                    sprite.emitter().burst( Speck.factory( Speck.HEALING ), 2 );
+                    Sample.INSTANCE.play( Assets.Sounds.CHARMS );
+                }
             }
         } else if (Random.Int( 3 ) == 0) {
             Charm c = Buff.affect( enemy, Charm.class, Charm.DURATION/2f );

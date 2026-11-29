@@ -67,12 +67,12 @@ public class Skeleton extends Mob {
 	
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 2, 10 );
+		return templateDamageRoll(2, 10);
 	}
 	
 	@Override
 	public void die( Object cause ) {
-		
+		boolean shadow = hasWarShadowBaseStats();
 		super.die( cause );
 		
 		if (cause == Chasm.class) return;
@@ -81,7 +81,7 @@ public class Skeleton extends Mob {
 		for (int i = 0; i < PathFinder.NEIGHBOURS8.length; i++) {
 			Char ch = findChar( pos + PathFinder.NEIGHBOURS8[i] );
 			if (ch != null && ch.isAlive()) {
-				int damage = Math.round(Random.NormalIntRange(6, 12));
+				int damage = Math.round(templateDamageRoll(shadow, 6, 12));
 				damage = Math.round( damage * AscensionChallenge.statModifier(this));
 
 				//all sources of DR are 2x effective vs. bone explosion
@@ -151,12 +151,12 @@ public class Skeleton extends Mob {
 
 	@Override
 	public int attackSkill( Char target ) {
-		return 12;
+		return templateAccuracy(12);
 	}
 	
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 5);
+		return super.drRoll() + templateArmorRoll(0, 5);
 	}
 
 }

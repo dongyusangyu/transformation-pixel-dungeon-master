@@ -27,55 +27,92 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Patch;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Starflower;
+import com.watabou.utils.Point;
 import com.watabou.utils.Random;
+
+import java.util.function.Consumer;
+import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
+import java.util.function.IntSupplier;
+import java.util.function.ObjIntConsumer;
+import java.util.function.Supplier;
+import java.util.function.ToIntBiFunction;
+import java.util.function.ToIntFunction;
 
 public class SecretGardenRoom extends SecretRoom {
 	
-	public void paint( Level level ) {
-		
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.GRASS );
-		
-		boolean[] grass = Patch.generate(width()-2, height()-2, 0.5f, 0, true);
-		for (int i=top + 1; i < bottom; i++) {
-			for (int j=left + 1; j < right; j++) {
-				if (grass[xyToPatchCoords(j, i)]) {
-					level.map[i * level.width() + j] = Terrain.HIGH_GRASS;
+	@Override
+	public void paint(Level level) {
+		java.util.Iterator<com.shatteredpixel.shatteredpixeldungeon.items.Item> planned =
+				level.contentBuild == null ? null : level.contentBuild.take(this).iterator();
+		SecretGardenRoom.<Plant.Seed, Foliage>paint(this, () -> level.map, level::width,
+				level::pointToCell, this::entrance, this::xyToPatchCoords,
+				kind -> planned != null ? (Plant.Seed) planned.next() : kind == 0 ? new Starflower.Seed()
+						: kind == 1 ? new WandOfRegrowth.Seedpod.Seed() : new WandOfRegrowth.Dewcatcher.Seed(),
+				cell -> level.plants.get(cell) != null, (seed, cell) -> level.plant(seed, cell),
+				() -> {
+					Foliage light = (Foliage) level.blobs.get(Foliage.class);
+					return light == null ? new Foliage() : light;
+				}, (light, cell) -> light.seed(level, cell, 1),
+				light -> level.blobs.put(Foliage.class, light), null);
+	}
+
+	/** Seed kinds: 0 starflower, 1 seedpod, 2 dewcatcher. Foliage is resolved last. */
+	public static <S, F> void paint(Room room, int[] map, int width, IntFunction<S> seed,
+			IntPredicate occupied, ObjIntConsumer<S> plant, Supplier<F> foliage,
+			ObjIntConsumer<F> lightSeed, Consumer<F> publish, java.util.Random common) {
+		paint(room, () -> map, () -> width, p -> p.x + p.y * width,
+				() -> room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+						: room.connected.values().iterator().next(),
+				(x, y) -> room instanceof SecretGardenRoom ? ((SecretGardenRoom) room).xyToPatchCoords(x, y)
+						: (x - room.left - 1) + (y - room.top - 1) * (room.width() - 2),
+				seed, occupied, plant, foliage, lightSeed, publish, common);
+	}
+
+	private static <S, F> void paint(Room room, Supplier<int[]> map, IntSupplier width,
+			ToIntFunction<Point> cell, Supplier<Door> entrance, ToIntBiFunction<Integer, Integer> patch,
+			IntFunction<S> seed, IntPredicate occupied, ObjIntConsumer<S> plant, Supplier<F> foliage,
+			ObjIntConsumer<F> lightSeed, Consumer<F> publish, java.util.Random common) {
+		java.util.Random previous = common == null ? null : room.swapLayoutRandom(common);
+		try {
+			fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			fill(map, width, room.left + 1, room.top + 1, room.width() - 2, room.height() - 2, Terrain.GRASS);
+			boolean[] grass = Patch.generate(room.width() - 2, room.height() - 2, .5f, 0, true, common);
+			for (int y = room.top + 1; y < room.bottom; y++) {
+				for (int x = room.left + 1; x < room.right; x++) {
+					if (grass[patch.applyAsInt(x, y)]) map.get()[y * width.getAsInt() + x] = Terrain.HIGH_GRASS;
 				}
 			}
-		}
-		
-		entrance().set( Door.Type.HIDDEN );
-		
-		level.plant(new Starflower.Seed(), plantPos(level));
-		level.plant(new WandOfRegrowth.Seedpod.Seed(), plantPos( level ));
-		level.plant(new WandOfRegrowth.Dewcatcher.Seed(), plantPos( level ));
-		
-		if (Random.Int(2) == 0){
-			level.plant(new WandOfRegrowth.Seedpod.Seed(), plantPos( level ));
-		} else {
-			level.plant(new WandOfRegrowth.Dewcatcher.Seed(), plantPos( level ));
-		}
-		
-		Foliage light = (Foliage)level.blobs.get( Foliage.class );
-		if (light == null) {
-			light = new Foliage();
-		}
-		for (int i=top + 1; i < bottom; i++) {
-			for (int j=left + 1; j < right; j++) {
-				light.seed( level, j + level.width() * i, 1 );
+			entrance.get().set(Door.Type.HIDDEN);
+			plant(room, seed.apply(0), cell, occupied, plant);
+			plant(room, seed.apply(1), cell, occupied, plant);
+			plant(room, seed.apply(2), cell, occupied, plant);
+			plant(room, seed.apply(Random.Int(2, common) == 0 ? 1 : 2), cell, occupied, plant);
+			F light = foliage.get();
+			for (int y = room.top + 1; y < room.bottom; y++) {
+				for (int x = room.left + 1; x < room.right; x++) {
+					lightSeed.accept(light, x + width.getAsInt() * y);
+				}
 			}
+			publish.accept(light);
+		} finally {
+			if (common != null) room.swapLayoutRandom(previous);
 		}
-		level.blobs.put( Foliage.class, light );
 	}
-	
-	private int plantPos( Level level ){
+
+	private static <S> void plant(Room room, S seed, ToIntFunction<Point> cell,
+			IntPredicate occupied, ObjIntConsumer<S> plant) {
 		int pos;
-		do{
-			pos = level.pointToCell(random());
-		} while (level.plants.get(pos) != null);
-		return pos;
+		do { pos = cell.applyAsInt(room.random()); } while (occupied.test(pos));
+		plant.accept(seed, pos);
+	}
+
+	private static void fill(Supplier<int[]> map, IntSupplier width, int x, int y, int w, int h, int terrain) {
+		Painter.fill(map, width.getAsInt(), x, y, w, h, terrain);
 	}
 	
 	protected int xyToPatchCoords(int x, int y){

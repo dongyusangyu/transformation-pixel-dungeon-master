@@ -99,7 +99,7 @@ public class Blade_Star extends TargetedClericSpell {
 
 
         for (Char ch : affected){
-            affectChar(ch);
+            affectChar(hero, ch);
         }
 
 
@@ -111,10 +111,10 @@ public class Blade_Star extends TargetedClericSpell {
 
     }
 
-    private void affectChar( Char ch ){
+    private void affectChar(Hero hero, Char ch) {
         if (ch.alignment != Char.Alignment.ALLY && !(ch instanceof Hero)){
             int dmg = Hero.heroDamageUniformIntRange(4,8);
-            ch.damage(dmg,this, DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
+            ch.damageFromHeroCast(hero, dmg, this, DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
             Buff.affect(ch,Cripple.class,3);
             if (ch.isAlive() && hero.subClass.is(HeroSubClass.PRIEST)){
 

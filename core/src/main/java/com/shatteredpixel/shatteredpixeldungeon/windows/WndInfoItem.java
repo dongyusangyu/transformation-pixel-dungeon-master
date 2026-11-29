@@ -44,6 +44,10 @@ public class WndInfoItem extends Window {
 	//only one WndInfoItem can appear at a time
 	private static WndInfoItem INSTANCE;
 	private ScrollPane infoPane;
+	private IconTitle infoTitle;
+
+	public IconTitle agentMinCliTitlebar() { return infoTitle; }
+	public ScrollPane agentMinCliScrollPane() { return infoPane; }
 
 	private static int maxHeight() {
 		return (int)(PixelScene.uiCamera.height * SCROLLABLE_MAX_HEIGHT);
@@ -116,6 +120,7 @@ public class WndInfoItem extends Window {
 	}
 
 	private void layoutFields(IconTitle title, RenderedTextBlock info, boolean scrollable){
+		infoTitle = title;
 		int width = WIDTH_MIN;
 
 		info.maxWidth(infoWidth(width, scrollable));

@@ -118,14 +118,30 @@ public class Gungnir extends MissileWeapon {
 	}
 
 	@Override
+	protected boolean canStartCharExecution(Char caster) {
+		return caster != null && caster.isAlive() && canThrowWithCurrentHP(caster.HP);
+	}
+
+	@Override
+	protected void onThrow(int cell) {
+		try {
+			super.onThrow(cell);
+		} finally {
+			if (isContextualExecution()) clearBleedingKillTracking();
+		}
+	}
+
+	@Override
 	public int proc(Char attacker, Char defender, int damage) {
-		if (attacker instanceof Hero) {
-			Hero hero = (Hero) attacker;
-			int lifeCost = lifeCostForCurrentHP(hero.HP);
-			hero.HP -= lifeCost;
-			hero.HP = Math.max(1, hero.HP);
-			hero.sprite.showStatusWithIcon(CharSprite.NEGATIVE, Integer.toString(lifeCost),
-					FloatingText.GUNGNIR_LIFE_COST);
+		boolean paysLife = isContextualExecution() ? attacker != null && attacker.isAlive() : attacker instanceof Hero;
+		if (paysLife) {
+			int lifeCost = lifeCostForCurrentHP(attacker.HP);
+			attacker.HP -= lifeCost;
+			attacker.HP = Math.max(1, attacker.HP);
+			if (attacker.sprite != null) {
+				attacker.sprite.showStatusWithIcon(CharSprite.NEGATIVE, Integer.toString(lifeCost),
+						FloatingText.GUNGNIR_LIFE_COST);
+			}
 		}
 		wasBleedingBeforeHit = defender.buff(Bleeding.class) != null;
 		bleedingTargetID = wasBleedingBeforeHit ? defender.id() : 0;
@@ -154,6 +170,14 @@ public class Gungnir extends MissileWeapon {
 		if (qualifiesForBleedingKillHealing(killedBleedingTarget, !enemy.isAlive())) {
 			hero.heal(healingForMaxHP(hero.HT));
 		}
+	}
+
+	@Override
+	protected void onNativeDeath(Char caster, Char enemy, Object cause) {
+		if (!isContextualExecution() || cause != caster || bleedingTargetID != enemy.id()) return;
+		boolean qualifies = wasBleedingBeforeHit && enemy.alignment == Char.Alignment.ENEMY && !enemy.isAlive();
+		clearBleedingKillTracking(); // consume before native healing or callbacks can re-enter
+		if (qualifies && caster.isAlive()) caster.heal(healingForMaxHP(caster.HT));
 	}
 
 	private void recoverToHero() {

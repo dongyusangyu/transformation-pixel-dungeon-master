@@ -78,6 +78,11 @@ public class Dread extends Buff {
 		return true;
 	}
 
+	@Override
+	public void shortenDuration(int turns) {
+		left = (int) shortenedDuration(left, turns);
+	}
+
 	public void extend( float duration ) {
 		left += duration;
 	}

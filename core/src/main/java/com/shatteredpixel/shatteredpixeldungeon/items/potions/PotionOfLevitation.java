@@ -62,7 +62,7 @@ public class PotionOfLevitation extends Potion {
 	}
 	
 	@Override
-	public int value() {
-		return isKnown() ? 40 * quantity : super.value();
-	}
+    public int value() {
+        return Potion.value(PotionOfLevitation.class, quantity, isKnown());
+    }
 }

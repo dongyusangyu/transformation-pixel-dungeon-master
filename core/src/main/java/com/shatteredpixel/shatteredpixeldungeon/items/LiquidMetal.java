@@ -44,6 +44,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -55,6 +56,7 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.audio.Sample;
 
 import java.util.ArrayList;
+import java.util.concurrent.Callable;
 
 //these aren't considered potions internally as most potion effects shouldn't apply to them
 //mainly due to their high quantity
@@ -85,34 +87,38 @@ public class LiquidMetal extends Item {
 	}
 
 	@Override
-	public void execute( Hero hero, String action ) {
-
-		super.execute( hero, action );
-
+	public void execute(Hero user, String action) {
+		super.execute(user, action);
 		if (action.equals(AC_APPLY)) {
-
-			curUser = hero;
-			GameScene.selectItem( itemSelector );
-
+			GameScene.selectItem(new RepairSelector(user));
 		} else if (action.equals(AC_TRANSMUTE)) {
-
-			curUser = hero;
-			GameScene.show(new WndOptions(new ItemSprite(this),
-					Messages.get(this, "transmute_title"),
-					Messages.get(this, "transmute_prompt"),
-					Messages.get(this, "transmute_yes"),
-					Messages.get(this, "transmute_no")){
-				@Override
-				protected void onSelect(int index) {
-					if (index == 0){
-						transmutePotion();
-					}
-				}
-			});
+			GameScene.show(transmuteWindow(user, Dungeon.level, quantity()));
 		}
 	}
 
-	private void transmutePotion(){
+	private boolean currentStack(Hero user, Level floor, int count) {
+		return count > 0 && quantity() == count && hero == user && user.isAlive() && Dungeon.level == floor
+				&& user.belongings.contains(this) && user.belongings.backpack.contains(this);
+	}
+
+	private WndOptions transmuteWindow(Hero user, Level floor, int count) {
+		return new WndOptions(new ItemSprite(this), Messages.get(this, "transmute_title"),
+				Messages.get(this, "transmute_prompt"), Messages.get(this, "transmute_yes"), Messages.get(this, "transmute_no")) {
+			@Override protected boolean optionCurrent(int index) {
+				return index != 0 || currentStack(user, floor, count) && user.hasTalent(Talent.MIDAS_TOUCH);
+			}
+
+			@Override protected void onSelect(int index) {
+				if (index == 0 && optionCurrent(index)) transmutePotion(user, floor);
+			}
+
+			@Override protected Callable<? extends WndOptions> sceneRestoreFactory() {
+				return () -> transmuteWindow(user, floor, count);
+			}
+		};
+	}
+
+	private void transmutePotion(Hero user, Level floor) {
 		if (quantity() < TRANSMUTE_COST){
 			GLog.w(Messages.get(this, "transmute_not_enough"));
 			return;
@@ -123,18 +129,18 @@ public class LiquidMetal extends Item {
 			potion = Generator.randomUsingDefaults(Generator.Category.POTION);
 		} while (potion instanceof PotionOfStrength);
 
-		if (!potion.collect(curUser.belongings.backpack)){
-			Dungeon.level.drop(potion, curUser.pos).sprite.drop();
+		if (!potion.collect(user.belongings.backpack)){
+			floor.drop(potion, user.pos).sprite.drop();
 		}
 
 		if (quantity() > TRANSMUTE_COST){
 			quantity(quantity() - TRANSMUTE_COST);
 		} else {
-			detachAll(curUser.belongings.backpack);
+			detachAll(user.belongings.backpack);
 		}
 
 		GLog.p(Messages.get(this, "transmute", potion.name()));
-		curUser.sprite.operate(curUser.pos);
+		user.sprite.operate(user.pos);
 		Sample.INSTANCE.play(Assets.Sounds.DRINK);
 		updateQuickslot();
 	}
@@ -172,7 +178,14 @@ public class LiquidMetal extends Item {
 		return quantity;
 	}
 
-	private final WndBag.ItemSelector itemSelector = new WndBag.ItemSelector() {
+	private final class RepairSelector extends WndBag.ItemSelector {
+		private final Hero user;
+		private final Level floor = Dungeon.level;
+		private final int count = quantity();
+
+		private RepairSelector(Hero user) {
+			this.user = user;
+		}
 
 		@Override
 		public String textPrompt() {
@@ -186,7 +199,7 @@ public class LiquidMetal extends Item {
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return item != null && item.quantity() > 0 && (
+			return item != null && item.quantity() > 0 && currentStack(user, floor, count) && (
 					(item instanceof Weapon && ((Weapon) item).hasCrystalEnchantment())
 					|| (item instanceof RingOfKing && ((RingOfKing) item).hasCrystalEnchantment())
 					|| (item instanceof MissileWeapon && !(item instanceof Dart) && !(item instanceof RuneString)));
@@ -194,6 +207,8 @@ public class LiquidMetal extends Item {
 
 		@Override
 		public void onSelect( Item item ) {
+			if (!itemSelectable(item) || !user.belongings.contains(item)) return;
+			Bag backpack = user.belongings.backpack;
 			if (item instanceof RingOfKing && ((RingOfKing) item).hasCrystalEnchantment()) {
 				int used = repairCrystalRing((RingOfKing) item, quantity());
 				if (used <= 0) {
@@ -202,9 +217,9 @@ public class LiquidMetal extends Item {
 				}
 				Catalog.countUses(LiquidMetal.class, used);
 				quantity(quantity() - used);
-				if (quantity() <= 0) detachAll(hero.belongings.backpack);
+				if (quantity() <= 0) detachAll(backpack);
 				GLog.i(Messages.get(LiquidMetal.class, "apply", used));
-				finishRepairAnimation();
+				finishRepairAnimation(user);
 				return;
 			}
 			if (item instanceof Weapon && ((Weapon) item).hasCrystalEnchantment()) {
@@ -220,12 +235,12 @@ public class LiquidMetal extends Item {
 				}
 				Catalog.countUses(LiquidMetal.class, used);
 				quantity(quantity() - used);
-				if (quantity() <= 0) detachAll(hero.belongings.backpack);
+				if (quantity() <= 0) detachAll(backpack);
 				GLog.i(Messages.get(LiquidMetal.class, "apply", used));
-				finishRepairAnimation();
+				finishRepairAnimation(user);
 				return;
 			}
-			if (item != null && item instanceof MissileWeapon) {
+			if (item instanceof MissileWeapon) {
 				MissileWeapon m = (MissileWeapon)item;
 
 				float maxToUse = 5*(m.tier+1);
@@ -251,7 +266,7 @@ public class LiquidMetal extends Item {
 								m.damage(100f);
 								m.repair(quantity()*durabilityPerMetal-1);
 								GLog.i(Messages.get(LiquidMetal.class, "apply", quantity()));
-								detachAll(hero.belongings.backpack);
+								detachAll(backpack);
 							}
 						} else {
 							GLog.w(Messages.get(LiquidMetal.class, "already_fixed2"));
@@ -271,22 +286,22 @@ public class LiquidMetal extends Item {
 					Catalog.countUses(LiquidMetal.class, quantity());
 					m.repair(quantity()*durabilityPerMetal);
 					GLog.i(Messages.get(LiquidMetal.class, "apply", quantity()));
-					detachAll(hero.belongings.backpack);
+					detachAll(backpack);
 				}
 
-				finishRepairAnimation();
+				finishRepairAnimation(user);
 			}
 		}
-	};
+	}
 
-	private void finishRepairAnimation() {
-		curUser.sprite.operate(curUser.pos);
+	private void finishRepairAnimation(Hero user) {
+		user.sprite.operate(user.pos);
 		Sample.INSTANCE.play(Assets.Sounds.DRINK);
 		updateQuickslot();
-		if (hero != null && hero.hasTalent(Talent.FAST_RELOAD) && hero.heroClass != HeroClass.FRIAR) {
-			Buff.affect(hero, GreaterHaste.class).set(hero.pointsInTalent(Talent.FAST_RELOAD));
+		if (user.hasTalent(Talent.FAST_RELOAD) && user.heroClass != HeroClass.FRIAR) {
+			Buff.affect(user, GreaterHaste.class).set(user.pointsInTalent(Talent.FAST_RELOAD));
 		}
-		curUser.sprite.emitter().start(Speck.factory(Speck.LIGHT), 0.1f, 10);
+		user.sprite.emitter().start(Speck.factory(Speck.LIGHT), 0.1f, 10);
 	}
 
 	//Each unit of metal adds the same total durability, regardless of stack size.

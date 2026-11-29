@@ -28,52 +28,42 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.Point;
 import com.watabou.utils.Rect;
 
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.*;
+
 public class LibraryRingRoom extends StandardRoom {
 
-	@Override
-	public int minWidth() {
-		return Math.max(super.minWidth(), 9);
-	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(super.minHeight(), 9);
-	}
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{4, 2, 1};
-	}
 
 	//cannot roll odd numbers if it is giant
-	@Override
-	public Rect resize(int w, int h) {
-		super.resize(w, h);
-		if (sizeCat == SizeCategory.GIANT) {
-			if (width() % 2 == 1) right--;
-			if (height() % 2 == 1) bottom--;
+
+
+    @Override
+    public void paint(Level level) {
+        paintRing(this, () -> level.map, level::width);
+    }
+
+    public static void paint(Room room, int[] map, int width, java.util.Random generator) {
+        paintRing(room, () -> map, () -> width);
+    }
+
+    private static void paintRing(Room room, Supplier<int[]> map, IntSupplier width) {
+		StandardBridgeRoom.fill(map, width, room, 0, Terrain.WALL);
+		StandardBridgeRoom.fill(map, width, room, 1, Terrain.BOOKSHELF);
+		StandardBridgeRoom.fill(map, width, room, 2, Terrain.EMPTY);
+
+		StandardBridgeRoom.fill(map, width, room, 4, Terrain.BOOKSHELF);
+
+		if (((StandardRoom) room).sizeCat == SizeCategory.GIANT){
+			Point c = new Point((room.left + room.right) / 2, (room.top + room.bottom) / 2); //always round down
+			Painter.fill(map, width.getAsInt(), c.x-4, c.y, 10, 2, Terrain.EMPTY);
+			Painter.fill(map, width.getAsInt(), c.x, c.y-4, 2, 10, Terrain.EMPTY);
 		}
-		return this;
-	}
 
-	@Override
-	public void paint(Level level) {
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1 , Terrain.BOOKSHELF );
-		Painter.fill( level, this, 2 , Terrain.EMPTY );
-
-		Painter.fill(level, this, 4, Terrain.BOOKSHELF);
-
-		if (sizeCat == SizeCategory.GIANT){
-			Point c = new Point((left + right) / 2, (top + bottom) / 2); //always round down
-			Painter.fill(level, c.x-4, c.y, 10, 2, Terrain.EMPTY);
-			Painter.fill(level, c.x, c.y-4, 2, 10, Terrain.EMPTY);
-		}
-
-		for (Room.Door door : connected.values()) {
+		for (Room.Door door : room.connected.values()) {
 			door.set( Room.Door.Type.REGULAR );
-			Painter.drawInside(level, this, door, 2, Terrain.EMPTY);
+			Painter.drawInside(map, width, room, door, 2, Terrain.EMPTY);
 		}
-	}
-
+    }
 }

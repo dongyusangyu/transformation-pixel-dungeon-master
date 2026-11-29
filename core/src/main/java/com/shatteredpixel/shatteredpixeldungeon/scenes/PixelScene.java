@@ -24,7 +24,10 @@ package com.shatteredpixel.shatteredpixeldungeon.scenes;
 import com.badlogic.gdx.Input;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
+import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BadgeBanner;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -60,6 +63,10 @@ import com.watabou.utils.Reflection;
 import com.watabou.utils.Signal;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.concurrent.Callable;
 
 public class PixelScene extends Scene {
 
@@ -91,6 +98,8 @@ public class PixelScene extends Scene {
 
 	protected boolean inGameScene = false;
 
+	// Deferred banners are owned by the run that earned them and only touched on the render thread.
+	private static final EnumMap<Badges.Badge, Hero> pendingFollowupBadges = new EnumMap<>(Badges.Badge.class);
 
 
 
@@ -213,6 +222,7 @@ public class PixelScene extends Scene {
 		}
 
 		super.update();
+		showReadyFollowupBadges();
 		//20% deadzone
 		if (!Cursor.isCursorCaptured()) {
 			if (Math.abs(ControllerHandler.rightStickPosition.x) >= 0.2f
@@ -285,8 +295,7 @@ public class PixelScene extends Scene {
 		}
 	}
 
-	//this system only preserves windows with a public zero-arg constructor
-	private static ArrayList<Class<?extends Window>> savedWindows = new ArrayList<>();
+	private static final ArrayList<Callable<? extends Window>> savedWindows = new ArrayList<>();
 	private static Class<?extends PixelScene> savedClass = null;
 
 	public synchronized void saveWindows(){
@@ -296,16 +305,20 @@ public class PixelScene extends Scene {
 		savedClass = getClass();
 		for (Gizmo g : members.toArray(new Gizmo[0])){
 			if (g instanceof Window){
-				savedWindows.add((Class<? extends Window>) g.getClass());
+				Window window = (Window) g;
+				Callable<? extends Window> factory = window.preserveForSceneRestore();
+				Class<? extends Window> type = window.getClass();
+				savedWindows.add(factory != null ? factory : () -> Reflection.newInstanceUnhandled(type));
 			}
 		}
 	}
 
 	public synchronized void restoreWindows(){
 		if (getClass().equals(savedClass)){
-			for (Class<?extends Window> w : savedWindows){
+			for (Callable<? extends Window> factory : savedWindows){
 				try{
-					add(Reflection.newInstanceUnhandled(w));
+					Window window = factory.call();
+					if (window != null) addToFront(window);
 				} catch (Exception e){
 					//just eat the exception
 				}
@@ -314,9 +327,13 @@ public class PixelScene extends Scene {
 		savedWindows.clear();
 	}
 
-	/** Reposition open windows without destroying their contents. */
+	/** Menu pages recalculate their layout; live game scenes retain their state. */
 	public void onSafeInsetsChanged() {
-		relayoutOpenWindows(Game.platform.getSafeInsets(PlatformSupport.INSET_BLK));
+		if (!inGameScene) {
+			ShatteredPixelDungeon.seamlessResetScene();
+		} else {
+			relayoutOpenWindows(Game.platform.getSafeInsets(PlatformSupport.INSET_BLK));
+		}
 	}
 
 	protected void relayoutOpenWindows(RectF insets) {
@@ -392,31 +409,53 @@ public class PixelScene extends Scene {
 	}
 
 	public static void showBadge( Badges.Badge badge ) {
-		Game.runOnRenderThread(new Callback() {
-			@Override
-			public void call() {
-				Scene s = Game.scene();
-				if (s != null) {
-					BadgeBanner banner = BadgeBanner.show(badge.image);
-					s.add(banner);
-					float offset = Camera.main.centerOffset.y;
-
-					int left = uiCamera.width/2 - BadgeBanner.SIZE/2;
-					left -= (BadgeBanner.SIZE * BadgeBanner.DEFAULT_SCALE * (BadgeBanner.showing.size()-1))/2;
-					for (int i = 0; i < BadgeBanner.showing.size(); i++){
-						banner = BadgeBanner.showing.get(i);
-						banner.camera = uiCamera;
-						banner.x = align(banner.camera, left);
-						banner.y = align(uiCamera, (uiCamera.height - banner.height) / 2 - banner.height / 2 - 16 - offset);
-						left += BadgeBanner.SIZE * BadgeBanner.DEFAULT_SCALE;
-					}
-
-					WndJournal.last_index = 4;
-					WndJournal.BadgesTab.global = badge.type != Badges.BadgeType.LOCAL;
-
-				}
+		Hero owner = Dungeon.hero;
+		Game.runOnRenderThread(() -> {
+			if (precedingBanner(badge) != null) {
+				pendingFollowupBadges.put(badge, owner);
+			} else if (Game.scene() != null) {
+				showBadgeBanner(Game.scene(), badge);
 			}
 		});
+	}
+
+	private static Badges.Badge precedingBanner(Badges.Badge badge) {
+		switch (badge) {
+			case ENTER_TOWER: return Badges.Badge.VICTORY;
+			case WAR_KNIGHT_DUELIST: return Badges.Badge.WAR_KNIGHT_SLAIN;
+			default: return null;
+		}
+	}
+
+	private void showReadyFollowupBadges() {
+		if (pendingFollowupBadges.isEmpty()) return;
+		Iterator<Map.Entry<Badges.Badge, Hero>> pending = pendingFollowupBadges.entrySet().iterator();
+		while (pending.hasNext()) {
+			Map.Entry<Badges.Badge, Hero> entry = pending.next();
+			Badges.Badge badge = entry.getKey();
+			if (entry.getValue() != Dungeon.hero) {
+				pending.remove();
+			} else if (inGameScene && !Game.switchingScene()
+					&& !BadgeBanner.isShowingBadge(precedingBanner(badge).image)) {
+				pending.remove();
+				showBadgeBanner(this, badge);
+			}
+		}
+	}
+
+	private static void showBadgeBanner(Scene scene, Badges.Badge badge) {
+		scene.add(BadgeBanner.show(badge.image));
+		float offset = Camera.main.centerOffset.y;
+		int left = uiCamera.width/2 - BadgeBanner.SIZE/2;
+		left -= (BadgeBanner.SIZE * BadgeBanner.DEFAULT_SCALE * (BadgeBanner.showing.size()-1))/2;
+		for (BadgeBanner banner : BadgeBanner.showing) {
+			banner.camera = uiCamera;
+			banner.x = align(banner.camera, left);
+			banner.y = align(uiCamera, (uiCamera.height - banner.height) / 2 - banner.height / 2 - 16 - offset);
+			left += BadgeBanner.SIZE * BadgeBanner.DEFAULT_SCALE;
+		}
+		WndJournal.last_index = 4;
+		WndJournal.BadgesTab.global = badge.type != Badges.BadgeType.LOCAL;
 	}
 
 	public static void shake( float magnitude, float duration){

@@ -143,7 +143,7 @@ public class SpectralNecromancer extends Necromancer {
 
 				Char blocker = Actor.findChar(summoningPos);
 				if (blocker.alignment != alignment){
-					blocker.damage( Random.NormalIntRange(2, 10), new SummoningBlockDamage() , DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
+					blocker.damage( templateDamageRoll(2, 10), new SummoningBlockDamage() , DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
 					if (blocker == Dungeon.hero && !blocker.isAlive()){
 						Badges.validateDeathFromEnemyMagic();
 						Dungeon.fail(this);
@@ -158,7 +158,7 @@ public class SpectralNecromancer extends Necromancer {
 
 		summoning = firstSummon = false;
 
-		Wraith wraith = Wraith.spawnAt(summoningPos, Wraith.class, alignment);
+		Wraith wraith = Wraith.spawnAt(summoningPos, Wraith.class, alignment, this);
 		if (wraith == null){
 			spend(TICK);
 			return;

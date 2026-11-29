@@ -89,6 +89,12 @@ public class RingOfEnergy extends Ring {
 		return bonus;
 	}
 
+	/** Natural per-turn artifact charge only; XP, kills, and immediate charge keep the original API. */
+	public static float continuousArtifactChargeMultiplier(Char target) {
+		return artifactChargeMultiplier(target)
+				* com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.MagicDisruption.multiplier(target);
+	}
+
 	static final class EnergyConversion {
 
 		static float multiplier(float speed, int points) {

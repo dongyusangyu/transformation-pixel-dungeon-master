@@ -21,14 +21,20 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrapMechanism;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.SummoningTrap;
 import com.watabou.utils.Point;
+
+import java.util.function.*;
 
 public class SecretSummoningRoom extends SecretRoom {
 	
@@ -46,29 +52,64 @@ public class SecretSummoningRoom extends SecretRoom {
 	
 	@Override
 	public void paint(Level level) {
-		Painter.fill(level, this, Terrain.WALL);
-		Painter.fill(level, this, 1, Terrain.SECRET_TRAP);
-		
-		Point center = center();
-		level.drop(Generator.random(), level.pointToCell(center)).setHauntedIfCursed().type = Heap.Type.SKELETON;
+		paint(this, () -> level.map, level::width, level::pointToCell, null,
+				() -> level.contentBuild != null ? level.contentBuild.takeOne(this, 0)
+						: Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION
+						? plannedRewards(level).get(0).create() : Generator.random(),
+				(item, cell) -> level.drop(item, cell).setHauntedIfCursed().type = Heap.Type.SKELETON,
+				TrapMechanism::revealHiddenTrapChance,
+				(cell, visible) -> level.setTrap(visible ? new SummoningTrap().reveal() : new SummoningTrap().hide(), cell));
+	}
 
-		float revealedChance = TrapMechanism.revealHiddenTrapChance();
-		float revealInc = 0;
-		for (Point p : getPoints()){
-			int cell = level.pointToCell(p);
-			if (level.map[cell] == Terrain.SECRET_TRAP){
-				revealInc += revealedChance;
-				if (revealInc >= 1) {
-					level.setTrap(new SummoningTrap().reveal(), cell);
-					Painter.set(level, cell, Terrain.TRAP);
-					revealInc--;
-				} else {
-					level.setTrap(new SummoningTrap().hide(), cell);
+	/** The percentage is sampled only after the reward publication and haunting complete. */
+	public static <T> void paint(Room room, int[] map, int width, java.util.Random common,
+			Supplier<T> reward, ObjIntConsumer<T> skeleton, Supplier<Float> revealedChance,
+			BiConsumer<Integer, Boolean> trap) {
+		paint(room, () -> map, () -> width, p -> p.x + p.y * width, common,
+				reward, skeleton, revealedChance, trap);
+	}
+
+	private static <T> void paint(Room room, Supplier<int[]> map, IntSupplier width, ToIntFunction<Point> cell,
+			java.util.Random common, Supplier<T> reward, ObjIntConsumer<T> skeleton,
+			Supplier<Float> revealedChance, BiConsumer<Integer, Boolean> trap) {
+		java.util.Random previous = common == null ? null : room.swapLayoutRandom(common);
+		try {
+			fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			fill(map, width, room.left + 1, room.top + 1, room.width() - 2, room.height() - 2, Terrain.SECRET_TRAP);
+			Point center = room.center();
+			skeleton.accept(reward.get(), cell.applyAsInt(center));
+			float chance = revealedChance.get();
+			float revealInc = 0;
+			for (Point p : room.getPoints()) {
+				int pos = cell.applyAsInt(p);
+				if (map.get()[pos] == Terrain.SECRET_TRAP) {
+					revealInc += chance;
+					if (revealInc >= 1) {
+						trap.accept(pos, true);
+						map.get()[pos] = Terrain.TRAP;
+						revealInc--;
+					} else {
+						trap.accept(pos, false);
+					}
 				}
 			}
+			(room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next()).set(Door.Type.HIDDEN);
+		} finally {
+			if (common != null) room.swapLayoutRandom(previous);
 		}
-		
-		entrance().set(Door.Type.HIDDEN);
+	}
+
+	private static void fill(Supplier<int[]> map, IntSupplier width, int x, int y, int w, int h, int terrain) {
+		Painter.fill(map, width.getAsInt(), x, y, w, h, terrain);
 	}
 	
+
+	private static java.util.List<GenerationPlan.Drop> plannedRewards(Level level) {
+		java.util.Random source = level.itemGenerationRandom();
+		Generator.State state = source == null ? null : Generator.snapshot();
+		java.util.List<GenerationPlan.Drop> result = GenerationPlan.roomRewards(SecretSummoningRoom.class, GenerationPlan.Context.capture(), Dungeon.challenges, state, source);
+		if (state != null) Generator.restore(state);
+		return result;
+	}
 }

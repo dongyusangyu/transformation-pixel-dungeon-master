@@ -29,20 +29,8 @@ import com.watabou.utils.Rect;
 
 public class ChasmRoom extends PatchRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{4, 2, 1};
-	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(5, super.minHeight());
-	}
 
-	@Override
-	public int minWidth() {
-		return Math.max(5, super.minWidth());
-	}
 
 	@Override
 	protected float fill() {
@@ -70,27 +58,55 @@ public class ChasmRoom extends PatchRoom {
 	}
 
 	@Override
-	public void merge(Level l, Room other, Rect merge, int mergeTerrain) {
-		if (mergeTerrain == Terrain.EMPTY
-				&& (other instanceof ChasmRoom || other instanceof PlatformRoom)){
-			super.merge(l, other, merge, Terrain.CHASM);
-			Painter.set(l, connected.get(other), Terrain.EMPTY);
-		} else {
-			super.merge(l, other, merge, mergeTerrain);
+	public void paint(Level level) {
+		paintGeometry(() -> level.map, level::width, () -> {
+			setupPatch(level);
+			fillPatch(level, Terrain.CHASM);
+		});
+	}
+
+	public void paint(int[] map, int width, java.util.Random source) {
+		java.util.Random previous = source == null ? null : swapLayoutRandom(source);
+		try {
+			paintGeometry(() -> map, () -> width, () -> {
+				setupPatch(width, map.length / width, source);
+				fillPatch(map, width, Terrain.CHASM);
+			});
+		} finally {
+			if (source != null) swapLayoutRandom(previous);
 		}
 	}
 
-	@Override
-	public void paint(Level level) {
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1 , Terrain.EMPTY );
+	private void paintGeometry(java.util.function.Supplier<int[]> map,
+			java.util.function.IntSupplier width, Runnable patchPainter) {
+		StandardBridgeRoom.fill(map, width, this, 0, Terrain.WALL);
+		StandardBridgeRoom.fill(map, width, this, 1, Terrain.EMPTY);
 		for (Room.Door door : connected.values()) {
 			door.set( Room.Door.Type.REGULAR );
 		}
 
-		setupPatch(level);
+		patchPainter.run();
+	}
 
-		fillPatch(level, Terrain.CHASM);
+	public static void paint(Room room, int[] map, int width, java.util.Random source) {
+		if (room instanceof ChasmRoom) {
+			((ChasmRoom) room).paint(map, width, source);
+			return;
+		}
+		java.util.Random previous = source == null ? null : room.swapLayoutRandom(source);
+		try {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY);
+			for (Room.Door door : room.connected.values()) door.set(Room.Door.Type.REGULAR);
+			boolean[][] mask = new boolean[1][];
+			setupPatch(room, width, source, () -> 0.30f + Math.min(room.width()*room.height(), 18*18)/1024f,
+					() -> 1, () -> !room.connected.isEmpty(), value -> mask[0] = value,
+					() -> true, () -> cleanDiagonalEdges(mask[0], room.width()-2));
+			for (int y=room.top+1; y<room.bottom; y++) for (int x=room.left+1; x<room.right; x++)
+				if (mask[0][x-room.left-1 + (y-room.top-1)*(room.width()-2)]) map[x+y*width] = Terrain.CHASM;
+		} finally {
+			if (source != null) room.swapLayoutRandom(previous);
+		}
 	}
 
 }

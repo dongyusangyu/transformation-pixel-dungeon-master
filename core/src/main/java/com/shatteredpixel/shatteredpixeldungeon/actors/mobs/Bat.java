@@ -52,17 +52,17 @@ public class Bat extends Mob {
 	
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 5, 18 );
+		return templateDamageRoll(5, 18);
 	}
 	
 	@Override
 	public int attackSkill( Char target ) {
-		return 16;
+		return templateAccuracy(16);
 	}
 	
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 4);
+		return super.drRoll() + templateArmorRoll(0, 4);
 	}
 
 	@Override

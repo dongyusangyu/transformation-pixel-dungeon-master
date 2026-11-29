@@ -101,15 +101,15 @@ public class Sunray extends TargetedClericSpell {
 
 			if (Char.hasProp(ch, Char.Property.UNDEAD) || Char.hasProp(ch, Char.Property.DEMONIC)){
 				if (hero.pointsInTalent(Talent.SUNRAY) == 2) {
-					ch.damage(12, Sunray.this, DamageTag.MAGICAL);
+					ch.damageFromHeroCast(hero, 12, Sunray.this, DamageTag.MAGICAL);
 				} else {
-					ch.damage(8, Sunray.this, DamageTag.MAGICAL);
+					ch.damageFromHeroCast(hero, 8, Sunray.this, DamageTag.MAGICAL);
 				}
 			} else {
 				if (hero.pointsInTalent(Talent.SUNRAY) == 2) {
-					ch.damage(Hero.heroDamageIntRange(6, 12), Sunray.this, DamageTag.MAGICAL);
+					ch.damageFromHeroCast(hero, Hero.heroDamageIntRange(6, 12), Sunray.this, DamageTag.MAGICAL);
 				} else {
-					ch.damage(Hero.heroDamageIntRange(4, 8), Sunray.this, DamageTag.MAGICAL);
+					ch.damageFromHeroCast(hero, Hero.heroDamageIntRange(4, 8), Sunray.this, DamageTag.MAGICAL);
 				}
 			}
 

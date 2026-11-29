@@ -25,12 +25,22 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.Random;
 import com.watabou.utils.Rect;
 
+import java.util.function.BooleanSupplier;
+
 public class Maze {
 	
 	public static boolean EMPTY     = false;
 	public static boolean FILLED    = true;
 	
 	public static boolean[][] generate(Room r){
+		return generate(outline(r));
+	}
+
+	public static boolean[][] generate(Room r, java.util.Random generator, boolean diagonals) {
+		return generate(outline(r), generator, () -> diagonals);
+	}
+
+	private static boolean[][] outline(Room r) {
 		boolean[][] maze = new boolean[r.width()][r.height()];
 		
 		for (int x = 0; x < maze.length; x++) {
@@ -49,7 +59,7 @@ public class Maze {
 			maze[d.x - r.left][d.y - r.top] = EMPTY;
 		}
 		
-		return generate(maze);
+		return maze;
 	}
 	
 	public static boolean[][] generate(Rect r){
@@ -74,6 +84,11 @@ public class Maze {
 	}
 	
 	public static boolean[][] generate(boolean[][] maze){
+		return generate(maze, null, () -> allowDiagonals);
+	}
+
+	private static boolean[][] generate(boolean[][] maze, java.util.Random generator,
+			BooleanSupplier diagonals) {
 		int fails = 0;
 		int x, y, moves;
 		int[] mov;
@@ -81,12 +96,12 @@ public class Maze {
 			
 			//find a random wall point
 			do {
-				x = Random.Int(maze.length);
-				y = Random.Int(maze[0].length);
+				x = Random.Int(maze.length, generator);
+				y = Random.Int(maze[0].length, generator);
 			} while (!maze[x][y]);
 			
 			//decide on how we're going to move
-			mov = decideDirection(maze, x, y);
+			mov = decideDirection(maze, x, y, generator, diagonals);
 			if (mov == null) {
 				fails++;
 			} else {
@@ -98,7 +113,7 @@ public class Maze {
 					y += mov[1];
 					maze[x][y] = FILLED;
 					moves++;
-				} while (Random.Int(moves) == 0 && checkValidMove(maze, x, y, mov));
+				} while (Random.Int(moves, generator) == 0 && checkValidMove(maze, x, y, mov, diagonals));
 				
 			}
 			
@@ -107,29 +122,30 @@ public class Maze {
 		return maze;
 	}
 	
-	private static int[] decideDirection(boolean[][] maze, int x, int y){
+	private static int[] decideDirection(boolean[][] maze, int x, int y,
+			java.util.Random generator, BooleanSupplier diagonals){
 		
 		//attempts to move up
-		if (Random.Int(4) == 0 && //1 in 4 chance
-				checkValidMove(maze, x, y, new int[]{0, -1})){
+		if (Random.Int(4, generator) == 0 && //1 in 4 chance
+				checkValidMove(maze, x, y, new int[]{0, -1}, diagonals)){
 			return new int[]{0, -1};
 		}
 		
 		//attempts to move right
-		if (Random.Int(3) == 0 && //1 in 3 chance
-				checkValidMove(maze, x, y, new int[]{1, 0})){
+		if (Random.Int(3, generator) == 0 && //1 in 3 chance
+				checkValidMove(maze, x, y, new int[]{1, 0}, diagonals)){
 			return new int[]{1, 0};
 		}
 		
 		//attempts to move down
-		if (Random.Int(2) == 0 && //1 in 2 chance
-				checkValidMove(maze, x, y, new int[]{0, 1})){
+		if (Random.Int(2, generator) == 0 && //1 in 2 chance
+				checkValidMove(maze, x, y, new int[]{0, 1}, diagonals)){
 			return new int[]{0, 1};
 		}
 		
 		//attempts to move left
 		if (
-				checkValidMove(maze, x, y, new int[]{-1, 0})){
+				checkValidMove(maze, x, y, new int[]{-1, 0}, diagonals)){
 			return new int[]{-1, 0};
 		}
 		
@@ -138,7 +154,8 @@ public class Maze {
 	
 	public static boolean allowDiagonals = false;
 	
-	private static boolean checkValidMove( boolean[][] maze, int x, int y, int[] mov){
+	private static boolean checkValidMove(boolean[][] maze, int x, int y, int[] mov,
+			BooleanSupplier diagonals){
 		int sideX = 1 - Math.abs(mov[0]);
 		int sideY = 1 - Math.abs(mov[1]);
 		
@@ -158,7 +175,7 @@ public class Maze {
 			return false;
 		} else if (maze[x][y]){
 			return false;
-		} else if (!allowDiagonals && (maze[x + sideX][y + sideY] || maze[x - sideX][y - sideY])){
+		} else if (!diagonals.getAsBoolean() && (maze[x + sideX][y + sideY] || maze[x - sideX][y - sideY])){
 			return false;
 		}
 		

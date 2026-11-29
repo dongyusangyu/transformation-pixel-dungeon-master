@@ -23,25 +23,33 @@ package com.shatteredpixel.shatteredpixeldungeon.windows;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Combo;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinQuestOptions;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.watabou.noosa.Image;
 
-public class WndCombo extends Window {
+import java.util.LinkedHashMap;
+import java.util.Locale;
+
+public class WndCombo extends Window implements AgentMinQuestOptions {
 
 	private static final int WIDTH_P = 120;
 	private static final int WIDTH_L = 180;
 
 	private static final int MARGIN  = 2;
+	private final Combo combo;
+	private final LinkedHashMap<Button, Combo.ComboMove> moves = new LinkedHashMap<>();
 
 	public WndCombo( Combo combo ){
 		super();
+		this.combo = combo;
 
 		int width = PixelScene.landscape() ? WIDTH_L : WIDTH_P;
 
@@ -79,6 +87,8 @@ public class WndCombo extends Window {
 			moveBtn.setSize(width, moveBtn.reqHeight());
 			moveBtn.setRect(0, pos, width, moveBtn.reqHeight());
 			moveBtn.enable(combo.canUseMove(move));
+			moveBtn.agentMinControlId("selection.combo." + move.name().toLowerCase(Locale.ROOT));
+			moves.put(moveBtn, move);
 			add(moveBtn);
 			pos = moveBtn.bottom() + MARGIN;
 		}
@@ -87,5 +97,15 @@ public class WndCombo extends Window {
 
 	}
 
+	@Override
+	public Button[] agentMinCliOptionButtons() {
+		return moves.keySet().toArray(new Button[0]);
+	}
 
+	@Override
+	public boolean agentMinCliQuestOptionCurrent(Button button) {
+		Combo.ComboMove move = moves.get(button);
+		return move != null && Dungeon.hero != null && Dungeon.hero.buff(Combo.class) == combo
+				&& combo.canUseMove(move);
+	}
 }

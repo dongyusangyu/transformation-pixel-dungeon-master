@@ -30,10 +30,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Blowpipe;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Blindweed;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot;
@@ -55,6 +57,7 @@ import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.concurrent.Callable;
 
 public abstract class TippedDart extends Dart {
 	
@@ -75,59 +78,50 @@ public abstract class TippedDart extends Dart {
 	}
 	
 	@Override
-	public void execute(final Hero hero, String action) {
+	public void execute(Hero hero, String action) {
 		super.execute(hero, action);
-		if (action.equals( AC_CLEAN )){
-
-			String[] options;
-			if (quantity() > 1){
-				options = new String[]{
-					Messages.get(this, "clean_all"),
-					Messages.get(this, "clean_one"),
-					Messages.get(this, "cancel")
-				};
-			} else {
-				options = new String[]{
-					Messages.get(this, "clean_one"),
-					Messages.get(this, "cancel")
-				};
-			}
-			
-			GameScene.show(new WndOptions(new ItemSprite(this),
-					Messages.titleCase(name()),
-					Messages.get(this, "clean_desc"),
-					options){
-				@Override
-				protected void onSelect(int index) {
-					if (index == 0){
-						detachAll(hero.belongings.backpack);
-						new Dart().quantity(quantity).collect();
-						
-						hero.spend( 1f );
-						hero.busy();
-						hero.sprite.operate(hero.pos);
-					} else if (index == 1 && quantity() > 1){
-						detach(hero.belongings.backpack);
-						if (!new Dart().quantity(1).collect()) Dungeon.level.drop(new Dart().quantity(1), hero.pos).sprite.drop();
-
-						//reset durability if there are darts left in the stack
-						durability = MAX_DURABILITY;
-						
-						hero.spend( 1f );
-						hero.busy();
-						hero.sprite.operate(hero.pos);
-					}
-				}
-			});
-			
+		if (action.equals(AC_CLEAN)) {
+			GameScene.show(cleanWindow(hero, Dungeon.level, quantity()));
 		}
+	}
+
+	private WndOptions cleanWindow(Hero user, Level floor, int count) {
+		String one = Messages.get(this, "clean_one"), cancel = Messages.get(this, "cancel");
+		String[] options = count > 1 ? new String[]{Messages.get(this, "clean_all"), one, cancel}
+				: new String[]{one, cancel};
+		return new WndOptions(new ItemSprite(this), Messages.titleCase(name()), Messages.get(this, "clean_desc"), options) {
+			@Override protected boolean optionCurrent(int index) {
+				return index == options.length - 1 || count > 0 && quantity() == count
+						&& Dungeon.hero == user && user.isAlive() && Dungeon.level == floor
+						&& user.belongings.contains(TippedDart.this) && user.belongings.backpack.contains(TippedDart.this);
+			}
+
+			@Override protected void onSelect(int index) {
+				if (index == options.length - 1 || !optionCurrent(index)) return;
+				Bag backpack = user.belongings.backpack;
+				if (index == 0) detachAll(backpack);
+				else {
+					if (detach(backpack) == null) return;
+					durability = MAX_DURABILITY;
+				}
+				Item result = new Dart().quantity(index == 0 ? count : 1);
+				if (!result.collect(backpack)) floor.drop(result, user.pos).sprite.drop();
+				user.spend(1f);
+				user.busy();
+				user.sprite.operate(user.pos);
+			}
+
+			@Override protected Callable<? extends WndOptions> sceneRestoreFactory() {
+				return () -> cleanWindow(user, floor, count);
+			}
+		};
 	}
 	
 	//exact same damage as regular darts, despite being higher tier.
 
 	@Override
 	protected void rangedHit(Char enemy, int cell) {
-		targetPos = cell;
+		if (!isContextualExecution()) targetPos = cell;
 		super.rangedHit( enemy, cell);
 		
 		//need to spawn a dart
@@ -174,6 +168,8 @@ public abstract class TippedDart extends Dart {
 
 	@Override
 	public float durabilityPerUse(int level) {
+		// No physical tip use: do not read/consume the Hero's shared target or preservation state.
+		if (isContextualExecution()) return 0f;
 		float use = super.durabilityPerUse(level);
 
 		if (Dungeon.hero != null) {
@@ -222,10 +218,13 @@ public abstract class TippedDart extends Dart {
 	}
 	
 	@Override
-	public int value() {
-		//value of regular dart plus half of the seed
-		return enchantmentValueBonus(Math.round(7.5d * quantity));
-	}
+    public int value() {
+        return value(quantity, hasCrystalEnchantment() ? 9 : hasGoodEnchant() ? 3 : 2);
+    }
+
+    public static int value(int quantity, int bonusNumerator) {
+        return com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.enchantmentValueBonus(Math.round(7.5d * quantity), bonusNumerator);
+    }
 	
 	public static final LinkedHashMap<Class<?extends Plant.Seed>, Class<?extends TippedDart>> types = new LinkedHashMap<>();
 	static {

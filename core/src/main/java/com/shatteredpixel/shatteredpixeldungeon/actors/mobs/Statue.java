@@ -35,7 +35,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Resurrection;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Necronomicon;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfElements;
@@ -56,6 +58,9 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.StatueSprite;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
+
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 public class Statue extends Mob {
 	
@@ -82,6 +87,12 @@ public class Statue extends Mob {
 	}
 
 	public void createWeapon( boolean useDecks ){
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			weapon = (MeleeWeapon) GenerationPlan.roomEquipment(Statue.class,
+					GenerationPlan.Context.capture(), useDecks, null, null).create();
+			levelGenStatue = useDecks;
+			return;
+		}
 		if (useDecks) {
 			weapon = (MeleeWeapon) Generator.random(Generator.Category.WEAPON);
 		} else {
@@ -97,6 +108,36 @@ public class Statue extends Mob {
 
 	public Weapon weapon(){
 		return weapon;
+	}
+
+	/** Materialize an already rolled guardian without selecting equipment or advancing a deck. */
+	public static Statue fromContent(int pos, int scalingDepth, Weapon weapon, Armor armor) {
+		if (!(weapon instanceof MeleeWeapon) || scalingDepth < 1) {
+			throw new IllegalArgumentException("Invalid planned statue equipment or depth");
+		}
+		Statue statue = armor == null ? new Statue() : new ArmoredStatue();
+		statue.pos = pos;
+		statue.weapon = weapon;
+		statue.levelGenStatue = true;
+		statue.HP = statue.HT = armor == null ? 15 + scalingDepth * 5 : 30 + scalingDepth * 10;
+		statue.defenseSkill = 4 + scalingDepth;
+		if (armor != null) ((ArmoredStatue) statue).armor = armor;
+		return statue;
+	}
+
+	public void createWeapon(boolean useDecks, GenerationPlan.Context context,
+			Generator.State state, java.util.Random source) {
+		if (context == null) throw new IllegalArgumentException("Missing statue generation context");
+		if (context.generationVersion < GenerationPlan.SEPARATE_ITEM_RANDOM_VERSION) {
+			createWeapon(useDecks);
+			return;
+		}
+		if (state == null || source == null) {
+			throw new IllegalArgumentException("Missing statue item generation inputs");
+		}
+		weapon = (MeleeWeapon) GenerationPlan.roomEquipment(Statue.class,
+				context, useDecks, state, source).create();
+		levelGenStatue = useDecks;
 	}
 
 	private static final String WEAPON	= "weapon";
@@ -295,24 +336,53 @@ public class Statue extends Mob {
 	}
 
 	public static Statue random( boolean useDecks ){
-		Statue statue;
+		return random(false, Dungeon.hero != null && Dungeon.hero.randomMode,
+				RatSkull.exoticChanceMultiplier(), null, Statue::createType,
+				(statue, child) -> statue.createWeapon(useDecks));
+	}
+
+	public static Statue random(boolean useDecks, GenerationPlan.Context context,
+			Generator.State state, java.util.Random source) {
+		if (context == null) throw new IllegalArgumentException("Missing statue generation context");
+		if (context.generationVersion < GenerationPlan.SEPARATE_ITEM_RANDOM_VERSION) return random(useDecks);
+		if (state == null || source == null) {
+			throw new IllegalArgumentException("Missing statue item generation inputs");
+		}
+		return random(true, Dungeon.hero != null && Dungeon.hero.randomMode,
+				RatSkull.exoticChanceMultiplier(), null, Statue::createType,
+				(statue, child) -> statue.createWeapon(useDecks, context, state, source));
+	}
+
+	/** A null common retains the caller stack; split equipment callbacks capture their item source. */
+	public static <T> T random(boolean separateItems, boolean randomMode, float exoticMultiplier,
+			java.util.Random common, Function<Class<? extends Statue>, T> create,
+			BiConsumer<T, java.util.Random> equipment) {
 		float altChance;
-		if (Dungeon.hero != null && Dungeon.hero.randomMode) {
-			altChance = 0.4f * Math.max(1f, RatSkull.exoticChanceMultiplier()/2f);
+		if (randomMode) {
+			altChance = 0.4f * Math.max(1f, exoticMultiplier/2f);
 		} else {
-			altChance = 1/10f * RatSkull.exoticChanceMultiplier();
+			altChance = 1/10f * exoticMultiplier;
 			if (altChance > 0.1f) altChance = (altChance+0.1f)/2f; //rat skull is 1/2 as effective here
 		}
-		if (Random.Float() < altChance){
-			statue = new ArmoredStatue();
+		T statue = create.apply(Random.Float(common) < altChance ? ArmoredStatue.class : Statue.class);
+		if (separateItems) {
+			equipment.accept(statue, null);
+		} else if (common != null) {
+			equipment.accept(statue, Random.seeded(common.nextLong()));
 		} else {
-			statue = new Statue();
+			// Keep legacy equipment in its child scope, including virtual live callbacks.
+			Random.pushGenerator(Random.Long());
+			try {
+				equipment.accept(statue, null);
+			} finally {
+				Random.popGenerator();
+			}
 		}
-		//Keep statue weapon rolls from changing the dungeon generation stream.
-		Random.pushGenerator(Random.Long());
-		statue.createWeapon(useDecks);
-		Random.popGenerator();
 		return statue;
+	}
+
+	private static Statue createType(Class<? extends Statue> type) {
+		return type == ArmoredStatue.class ? new ArmoredStatue() : new Statue();
 	}
 	
 }

@@ -25,15 +25,19 @@ import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.ClericSpell;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.GuidingLight;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HorizontalScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
@@ -44,6 +48,8 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.input.PointerEvent;
 import com.watabou.noosa.ColorBlock;
+import com.watabou.noosa.Camera;
+import com.watabou.noosa.Gizmo;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.NinePatch;
 import com.watabou.noosa.ui.Component;
@@ -61,8 +67,11 @@ public class WndClericSpells extends Window {
 	private static final int ROW_HEIGHT = BTN_SIZE + 3;
 	private final ArrayList<SpellButton> agentMinSpellButtons = new ArrayList<>();
 	private final ArrayList<HorizontalScrollPane> horizontalPanes = new ArrayList<>();
+	private final AgentMinCliSpellState agentMinCliState;
+	private Button agentMinCliModeButton;
 
 	public WndClericSpells(HolyTome tome, Hero cleric, boolean info){
+		agentMinCliState = new AgentMinCliSpellState(tome, cleric);
 
 		IconTitle title;
 		if (!info){
@@ -80,7 +89,14 @@ public class WndClericSpells extends Window {
 				GameScene.show(new WndClericSpells(tome, cleric, !info));
 				hide();
 			}
+
+			@Override
+			public String agentMinControlText() {
+				return Messages.get(WndClericSpells.class, info ? "cast_title" : "info_title");
+			}
 		};
+		btnInfo.agentMinControlId(info ? "selection.spells.cast" : "selection.spells.info");
+		agentMinCliModeButton = btnInfo;
 		btnInfo.setRect(WIDTH-16, 0, 16, 16);
 		add(btnInfo);
 
@@ -154,6 +170,15 @@ public class WndClericSpells extends Window {
 	}
 
 	@Override
+	public void resize(int width, int height) {
+		super.resize(width, height);
+		// Each horizontal row owns a camera positioned before the window's final resize.
+		for (HorizontalScrollPane pane : horizontalPanes) {
+			pane.setPos(pane.left(), pane.top());
+		}
+	}
+
+	@Override
 	public void offset(int xOffset, int yOffset) {
 		super.offset(xOffset, yOffset);
 		for (HorizontalScrollPane pane : horizontalPanes) {
@@ -173,6 +198,85 @@ public class WndClericSpells extends Window {
 		return true;
 	}
 
+	/** CLI only: keep the training action space and its indices unchanged. */
+	public Button[] agentMinCliOptionButtons() {
+		ArrayList<Button> buttons = new ArrayList<>(agentMinSpellButtons);
+		buttons.add(agentMinCliModeButton);
+		return buttons.toArray(new Button[0]);
+	}
+
+	public HorizontalScrollPane[] agentMinCliScrollPanes() {
+		return horizontalPanes.toArray(new HorizontalScrollPane[0]);
+	}
+
+	public boolean agentMinCliScrollEnabled(HorizontalScrollPane pane) {
+		return agentMinCliState != null && agentMinCliState.valid() && horizontalPanes.contains(pane)
+				&& agentMinCliInViewport(pane, this);
+	}
+
+	public boolean agentMinCliOptionEnabled(Button button) {
+		if (agentMinCliState == null || !agentMinCliState.valid()
+				|| !agentMinCliInViewport(button, this)) return false;
+		if (button == agentMinCliModeButton) return true;
+		if (!agentMinSpellButtons.contains(button)) return false;
+		SpellButton spell = (SpellButton) button;
+		return spell.tome == agentMinCliState.tome && (spell.info
+				|| !spell.tome.cursed && spell.tome.canCast(Dungeon.hero, spell.spell));
+	}
+
+	/** Snapshot list prerequisites, not a second spell catalog. No list reconstruction on reads. */
+	static final class AgentMinCliSpellState {
+		private static final Talent[] TALENTS = Talent.values();
+		final Item tome;
+		private final Hero hero;
+		private final Level level;
+		private final HeroClass heroClass;
+		private final HeroSubClass subClass;
+		private final int[] talentPoints = new int[TALENTS.length];
+
+		AgentMinCliSpellState(Item tome, Hero hero) {
+			this.tome = tome;
+			this.hero = hero;
+			level = Dungeon.level;
+			heroClass = hero.heroClass;
+			subClass = hero.subClass;
+			for (int i = 0; i < TALENTS.length; i++) talentPoints[i] = hero.pointsInTalent(TALENTS[i]);
+		}
+
+		boolean valid() {
+			if (hero != Dungeon.hero || level == null || level != Dungeon.level
+					|| heroClass != hero.heroClass || subClass != hero.subClass
+					|| tome.quantity() <= 0 || !hero.belongings.contains(tome)) return false;
+			for (int i = 0; i < TALENTS.length; i++) {
+				if (talentPoints[i] != hero.pointsInTalent(TALENTS[i])) return false;
+			}
+			return true;
+		}
+	}
+
+	static boolean agentMinCliInViewport(Component button, Window window) {
+		if (window.parent == null || window.members == null || !window.exists) return false;
+		if (button == null || !button.exists || !button.isVisible() || !button.isActive()) return false;
+		// A context menu is a Component, not a Window; do not click through its blocker.
+		for (Gizmo child : window.members) {
+			if (child instanceof RightClickMenu && child.exists && child.isVisible()) return false;
+		}
+		for (Gizmo node = button.parent; node != null; node = node.parent) {
+			if (!node.exists || !node.isVisible() || !node.isActive()) return false;
+			if (node == window) return true;
+			if (node instanceof Window) return false;
+			if (node instanceof HorizontalScrollPane) {
+				Camera camera = ((HorizontalScrollPane) node).content().camera;
+				// Conservative full visibility: clipped icons require a real scroll, never an implicit one.
+				if (camera == null || !camera.visible || button.width() <= 0 || button.height() <= 0
+						|| button.left() < camera.scroll.x || button.top() < camera.scroll.y
+						|| button.right() > camera.scroll.x + camera.width
+						|| button.bottom() > camera.scroll.y + camera.height) return false;
+			}
+		}
+		return false;
+	}
+
 	public class SpellButton extends IconButton {
 
 		ClericSpell spell;
@@ -187,10 +291,11 @@ public class WndClericSpells extends Window {
 			this.spell = spell;
 			this.tome = tome;
 			this.info = info;
+			agentMinControlId("selection.spell." + spell.getClass().getSimpleName());
 
 			if (!tome.canCast(Dungeon.hero, spell)){
 				icon.alpha( 0.3f );
-			} else if (spell == GuidingLight.INSTANCE && spell.chargeUse(Dungeon.hero) == 0){
+			} else if (spell.highlightFreeCast(Dungeon.hero)){
 				icon.brightness(3);
 			}
 
@@ -201,7 +306,7 @@ public class WndClericSpells extends Window {
 		@Override
 		protected void onPointerDown() {
 			super.onPointerDown();
-			if (spell == GuidingLight.INSTANCE && spell.chargeUse(Dungeon.hero) == 0){
+			if (spell.highlightFreeCast(Dungeon.hero)){
 				icon.brightness(4);
 			}
 		}
@@ -211,7 +316,7 @@ public class WndClericSpells extends Window {
 			super.onPointerUp();
 			if (!tome.canCast(Dungeon.hero, spell)){
 				icon.alpha( 0.3f );
-			} else if (spell == GuidingLight.INSTANCE && spell.chargeUse(Dungeon.hero) == 0){
+			} else if (spell.highlightFreeCast(Dungeon.hero)){
 				icon.brightness(3);
 			}
 		}
@@ -298,6 +403,11 @@ public class WndClericSpells extends Window {
 			PointF mousePos = PointerEvent.currentHoverPos();
 			mousePos = camera.screenToCamera((int)mousePos.x, (int)mousePos.y);
 			r.setPos(mousePos.x-3, mousePos.y-3);
+		}
+
+		@Override
+		public String agentMinControlText() {
+			return Messages.get(WndClericSpells.class, info ? "info" : "cast") + ": " + spell.name();
 		}
 
 		@Override

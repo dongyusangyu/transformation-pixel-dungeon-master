@@ -29,15 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.RingRoom;
 
 public class RingEntranceRoom extends RingRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 1, 0};
-	}
 
-	@Override
-	public boolean isEntrance() {
-		return true;
-	}
 
 	protected int centerDecoTiles(){
 		return Terrain.EMPTY_SP;

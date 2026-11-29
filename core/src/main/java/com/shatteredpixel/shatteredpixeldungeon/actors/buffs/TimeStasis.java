@@ -40,6 +40,7 @@ public class TimeStasis extends FlavourBuff {
 
 			target.invisible++;
 			target.paralysed++;
+			target.onActionBlockStateChanged();
 			target.next();
 
 			if (Dungeon.hero != null) {
@@ -68,6 +69,7 @@ public class TimeStasis extends FlavourBuff {
 		if (target.invisible > 0) target.invisible--;
 		if (target.paralysed > 0) target.paralysed--;
 		super.detach();
+		target.onActionBlockStateChanged();
 		Dungeon.observe();
 	}
 

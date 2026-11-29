@@ -26,6 +26,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.cleric.Trinity;
@@ -41,6 +42,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.CursedWand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.Gungnir;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
@@ -98,10 +100,29 @@ public class MindForm extends ClericSpell {
 	public static class targetSelector extends CellSelector.Listener {
 
 		private Bundlable effect;
+		private ClassArmor armor;
+		private final Hero caster = Dungeon.hero;
+		private final Level floor = Dungeon.level;
+		private final Object ability = caster.armorAbility;
+		private boolean used;
 
-		public void setEffect(Bundlable effect){
+		public void setEffect(Bundlable effect, ClassArmor armor){
 			this.effect = effect;
+			this.armor = armor;
 		}
+
+		private boolean inOriginalRun() {
+			return Dungeon.hero == caster && Dungeon.level == floor && caster.isAlive();
+		}
+
+		private boolean available(int cell) {
+			return !used && inOriginalRun() && floor != null && cell >= 0 && cell < floor.length()
+					&& caster.armorAbility == ability && armor != null && caster.belongings.armor() == armor
+					&& effect != null && armor.charge >= Trinity.trinityChargeUsePerEffect(effect.getClass())
+					&& (!(effect instanceof Wand) || caster.buff(MagicImmune.class) == null);
+		}
+
+		@Override public boolean agentMinCliCanSelect(int cell) { return available(cell); }
 
 		private Wand wand(){
 			if (effect instanceof Wand){
@@ -126,7 +147,7 @@ public class MindForm extends ClericSpell {
 
 		@Override
 		public void onSelect(Integer target) {
-			if (target == null){
+			if (target == null || !available(target)){
 				return;
 			}
 			if (wand() != null){
@@ -141,6 +162,9 @@ public class MindForm extends ClericSpell {
 						return;
 					}
 
+					used = true;
+					caster.busy();
+					wand.setCurrent(caster);
 					Dungeon.hero.sprite.zap(cell);
 
 					//attempts to target the cell aimed at if something is there, otherwise targets the collision pos.
@@ -152,6 +176,8 @@ public class MindForm extends ClericSpell {
 					wand.beginChaosCast(hero, cell);
 					wand.fx(shot, new Callback() {
 						public void call() {
+							if (!inOriginalRun()) return;
+							wand.setCurrent(caster);
 							wand.onZap(shot);
 							if (Random.Float() < WondrousResin.extraCurseEffectChance()){
 								WondrousResin.forcePositive = true;
@@ -164,7 +190,7 @@ public class MindForm extends ClericSpell {
 											}
 										});
 							}
-							((ClassArmor) hero.belongings.armor()).charge -= Trinity.trinityChargeUsePerEffect(wand.getClass());
+							armor.charge -= Trinity.trinityChargeUsePerEffect(wand.getClass());
 							if(hero.pointsInTalent(Talent.SUMMON_FOLLOWER)>=1){
 								ArrayList<Integer> respawnPoints = new ArrayList<>();
 
@@ -213,8 +239,9 @@ public class MindForm extends ClericSpell {
 				if (!canUseThrownEffect(thrown)) {
 					return;
 				}
+				used = true;
 				thrown.cast(hero, target);
-				((ClassArmor) hero.belongings.armor()).charge -= Trinity.trinityChargeUsePerEffect(thrown.getClass());
+				armor.charge -= Trinity.trinityChargeUsePerEffect(thrown.getClass());
 				if(hero.pointsInTalent(Talent.SUMMON_FOLLOWER)>=1){
 					ArrayList<Integer> respawnPoints = new ArrayList<>();
 

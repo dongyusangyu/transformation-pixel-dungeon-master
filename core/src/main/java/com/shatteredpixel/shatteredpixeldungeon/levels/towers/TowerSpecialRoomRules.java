@@ -31,7 +31,6 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.StatueRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.StorageRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.ToxicGasRoom;
-import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.TrapsRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.TreasuryRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretLaboratoryRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -64,7 +63,7 @@ final class TowerSpecialRoomRules {
 					StatueRoom.class,
 					StorageRoom.class,
 					ToxicGasRoom.class,
-					TrapsRoom.class,
+					TowerTrapsRoom.class,
 					TreasuryRoom.class));
 	private static final List<Class<? extends SpecialRoom>> CRYSTAL_KEY_ROOMS =
 			Arrays.asList(
@@ -78,7 +77,7 @@ final class TowerSpecialRoomRules {
 					StorageRoom.class,
 					ToxicGasRoom.class,
 					MagicalFireRoom.class,
-					TrapsRoom.class);
+					TowerTrapsRoom.class);
 
 	private TowerSpecialRoomRules() {
 	}

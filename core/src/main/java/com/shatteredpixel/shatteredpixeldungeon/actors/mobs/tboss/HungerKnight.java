@@ -39,7 +39,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCle
 import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
-import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossRewardGenerator;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.tboss.HungerKnightSprite;
@@ -714,6 +713,9 @@ public class HungerKnight extends TowerBoss {
         }
         transition = Transition.NONE;
         enterPhase(phase);
+        if (phase == Phase.DEPLETION && Dungeon.level instanceof TowerBossLevel) {
+            ((TowerBossLevel) Dungeon.level).onHungerKnightSecondPhase(this);
+        }
         finishBossAction();
         if (sprite instanceof HungerKnightSprite) {
             ((HungerKnightSprite) sprite).phaseTransition();
@@ -853,7 +855,7 @@ public class HungerKnight extends TowerBoss {
         } else {
             int remainingHP = Math.max(0, target.HP);
             Buff.detach(target, ChampionEnemy.class);
-            target.dieWithoutRewards(this);
+            target.dieWithoutRewardsFromCombat(this);
             healing = pullHealingForTarget(false, remainingHP);
             PotionOfCleansing.cleanse(this, 5f, false);
             Buff.affect(this, HungerKnightConsumedProtection.class, 5f).setOwnerId(id());
@@ -861,7 +863,8 @@ public class HungerKnight extends TowerBoss {
 
         int ceiling = phase == Phase.AWAKENING ? HT
                 : phase == Phase.DEPLETION ? FIRST_LOCK_HP : SECOND_LOCK_HP;
-        HP = Math.min(ceiling, HP + healing);
+        heal(Math.max(0, Math.min(healing, ceiling - HP)), false);
+        HP = Math.min(ceiling, HP);
         Buff.affect(this, Adrenaline.class, 10f);
         pullCooldownUntil = Actor.absoluteTime() + pullCooldownForTarget(target == Dungeon.hero);
     }
@@ -923,7 +926,7 @@ public class HungerKnight extends TowerBoss {
         announceSkill(skill);
         showPendingTelegraph();
         finishBossAction();
-        spend(TICK);
+        spendWarningStep(pendingTurns);
         return true;
     }
 
@@ -933,7 +936,7 @@ public class HungerKnight extends TowerBoss {
             pendingTurns--;
             showPendingTelegraph();
             finishBossAction();
-            spend(TICK);
+            spendWarningStep(pendingTurns);
             return true;
         }
         Skill skill = pendingSkill;
@@ -1205,7 +1208,7 @@ public class HungerKnight extends TowerBoss {
         showPendingTelegraph();
         GLog.w(Messages.get(this, "rearm"));
         finishBossAction();
-        spend(TICK);
+        spendWarningStep(pendingTurns);
         return true;
     }
 
@@ -1214,7 +1217,7 @@ public class HungerKnight extends TowerBoss {
         pendingPaused = false;
         showPendingTelegraph();
         finishBossAction();
-        spend(TICK);
+        spendWarningStep(pendingTurns);
         return true;
     }
 
@@ -1362,11 +1365,11 @@ public class HungerKnight extends TowerBoss {
             owners.add(buff.ownerId());
         }
         for (HungerKnightMagicLease buff : hero.buffs(HungerKnightMagicLease.class)) {
-            owners.add(buff.ownerId());
+            if (buff.isHungerLease()) owners.add(buff.ownerId());
         }
         for (Char character : Actor.chars()) {
             for (HungerKnightMagicLease buff : character.buffs(HungerKnightMagicLease.class)) {
-                owners.add(buff.ownerId());
+                if (buff.isHungerLease()) owners.add(buff.ownerId());
             }
         }
         for (HungerKnightDegradeLease buff : hero.buffs(HungerKnightDegradeLease.class)) {
@@ -1399,8 +1402,7 @@ public class HungerKnight extends TowerBoss {
         if (!rewardDropped) {
             rewardDropped = true;
             if (Dungeon.level != null) {
-                Dungeon.level.drop(TowerBossRewardGenerator.createReward(
-                        Dungeon.seed, Dungeon.depth, towerBossId()), pos).sprite.drop(pos);
+                Dungeon.level.drop(towerReward(), pos).sprite.drop(pos);
             }
             if (sprite != null) yell(Messages.get(this, "defeated"));
         }

@@ -33,6 +33,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Honeypot;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
@@ -48,6 +50,8 @@ import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
 
 public class CrystalMimic extends Mimic {
 
@@ -178,10 +182,23 @@ public class CrystalMimic extends Mimic {
 	@Override
 	protected void generatePrize( boolean useDecks ) {
 		//Crystal mimic already contains a prize item. Just guarantee it isn't cursed.
-		for (Item i : items){
+		generatePrize(items, i -> {
 			i.cursed = false;
 			i.cursedKnown = true;
-		}
+			return i;
+		});
+	}
+
+	public static <T> List<T> generatePrize(List<T> items, Function<T, T> clearCurse) {
+		List<T> result = new ArrayList<>();
+		for (T item : items) result.add(clearCurse.apply(item));
+		return result;
+	}
+
+	@Override
+	protected void generatePrize(boolean useDecks, GenerationPlan.Context context, boolean stealthy,
+			int challenges, Generator.State itemState, java.util.Random itemSource) {
+		generatePrize(useDecks);
 	}
 
 	private class Fleeing extends Mob.Fleeing {

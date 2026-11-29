@@ -25,20 +25,42 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.CavesFissureRoom;
 import com.watabou.utils.PathFinder;
+import com.watabou.utils.Point;
+
+import java.util.function.BiConsumer;
+import java.util.function.IntPredicate;
 
 public class CavesFissureEntranceRoom extends CavesFissureRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{3, 1, 0};
+	public static void paint(Room room,
+			int[] map, int width, java.util.Random generator,
+			IntPredicate occupied,
+			BiConsumer<Integer, LevelTransition.Type> transition) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			CavesFissureRoom.paint(room, map, width, generator);
+			int entrance;
+			do {
+				Point point = room.random(2);
+				entrance = point.x + point.y * width;
+			} while (map[entrance] == Terrain.CHASM || map[entrance] == Terrain.EMPTY_SP
+					|| occupied.test(entrance));
+
+			for (int offset : new int[]{-width, -1, 1, width}) {
+				if (map[entrance + offset] == Terrain.CHASM) map[entrance + offset] = Terrain.EMPTY;
+			}
+			map[entrance] = Terrain.ENTRANCE;
+			transition.accept(entrance, LevelTransition.Type.REGULAR_ENTRANCE);
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
+		}
 	}
 
-	@Override
-	public boolean isEntrance() {
-		return true;
-	}
+
+
 
 	@Override
 	public void paint(Level level) {

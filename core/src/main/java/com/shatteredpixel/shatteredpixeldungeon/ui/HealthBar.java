@@ -110,6 +110,10 @@ public class HealthBar extends Component {
 		}
 	}
 
+	protected int displayedHealthQuarter() {
+		return width > 0f && Hp.width() > 0f ? Math.min(4, (int) Math.ceil(4f * Hp.width() / width)) : 0;
+	}
+
 	static float clampDamageFraction(float healthFraction, float damageFraction) {
 		return Math.max(0f, Math.min(Math.max(0f, healthFraction), damageFraction));
 	}

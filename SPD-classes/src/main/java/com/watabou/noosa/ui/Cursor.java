@@ -33,6 +33,7 @@ import com.watabou.utils.PointF;
 public class Cursor {
 
 	private static com.badlogic.gdx.graphics.Cursor currentCursor;
+	private static com.badlogic.gdx.Graphics cursorGraphics;
 
 	public enum Type {
 
@@ -56,6 +57,12 @@ public class Cursor {
 		//custom cursors (i.e. images which replace the mouse icon) are only supported on desktop
 		if (!DeviceCompat.isDesktop()){
 			return;
+		}
+
+		if (cursorGraphics != Gdx.graphics) {
+			// The previous backend owns and disposes its cursors on shutdown.
+			currentCursor = null;
+			cursorGraphics = Gdx.graphics;
 		}
 
 		if (currentCursor != null){

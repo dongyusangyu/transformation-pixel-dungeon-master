@@ -53,7 +53,7 @@ public class ArtifactRecharge extends Buff {
 							continue;
 						}
 						if (!((Artifact.ArtifactBuff) b).isCursed()) {
-							((Artifact.ArtifactBuff) b).charge((Hero) target, chargeAmount);
+							((Artifact.ArtifactBuff) b).chargeOverTime((Hero) target, chargeAmount);
 						}
 					}
 				}
@@ -71,7 +71,10 @@ public class ArtifactRecharge extends Buff {
 	}
 	
 	public ArtifactRecharge set( float amount ){
-		amount = BronzeWatch.adjustDuration(target, amount);
+		return setUnadjusted(BronzeWatch.adjustDuration(target, amount));
+	}
+
+	public ArtifactRecharge setUnadjusted(float amount) {
 		if (left < amount) left = amount;
 		return this;
 	}
@@ -79,6 +82,11 @@ public class ArtifactRecharge extends Buff {
 	public ArtifactRecharge extend(float amount ){
 		left += BronzeWatch.adjustDuration(target, amount);
 		return this;
+	}
+
+	@Override
+	public void shortenDuration(int turns) {
+		left -= Math.min(Math.max(0f, left), turns);
 	}
 
 	public float left(){

@@ -35,13 +35,28 @@ public class InputHandler extends InputAdapter {
 	public InputHandler( Input input ){
 		multiplexer = new InputMultiplexer();
 		input.setInputProcessor(multiplexer);
-		addInputProcessor(this);
+		multiplexer.addProcessor(this);
+		multiplexer.addProcessor(0, new InputAdapter() {
+			// A third processor is a direct input stage, beyond this listener and the queued handler.
+			private boolean beforeDirectInput() {
+				if (multiplexer.size() > 2) InputActivity.notifyInput();
+				return false;
+			}
+			@Override public boolean keyDown(int keycode) { return beforeDirectInput(); }
+			@Override public boolean keyUp(int keycode) { return beforeDirectInput(); }
+			@Override public boolean keyTyped(char character) { return beforeDirectInput(); }
+			@Override public boolean touchDown(int x, int y, int pointer, int button) { return beforeDirectInput(); }
+			@Override public boolean touchUp(int x, int y, int pointer, int button) { return beforeDirectInput(); }
+			@Override public boolean touchCancelled(int x, int y, int pointer, int button) { return beforeDirectInput(); }
+			@Override public boolean touchDragged(int x, int y, int pointer) { return beforeDirectInput(); }
+			@Override public boolean scrolled(float x, float y) { return beforeDirectInput(); }
+		});
 		input.setCatchKey( Input.Keys.BACK, true);
 		input.setCatchKey( Input.Keys.MENU, true);
 	}
 
 	public void addInputProcessor(InputProcessor processor){
-		multiplexer.addProcessor(0, processor);
+		multiplexer.addProcessor(1, processor);
 	}
 
 	public void removeInputProcessor(InputProcessor processor){

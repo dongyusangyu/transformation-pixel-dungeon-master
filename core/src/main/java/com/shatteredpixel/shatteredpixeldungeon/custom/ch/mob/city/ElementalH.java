@@ -241,8 +241,8 @@ public abstract class ElementalH extends MobHard implements MagicalRangedAttack 
         @Override
         public boolean act(){
             if(Blob.volumeAt(pos, Freezing.class)>0 && isAlive()){
-                HP = Math.min(HP + (HT-HP)/4, HT);
-                sprite.emitter().burst(Speck.factory(Speck.HEALING), 2);
+                int healed = heal((HT-HP)/4, false);
+                if (healed > 0 && sprite != null) sprite.emitter().burst(Speck.factory(Speck.HEALING), 2);
             }
             return super.act();
         }
@@ -312,8 +312,8 @@ public abstract class ElementalH extends MobHard implements MagicalRangedAttack 
         @Override
         public boolean act(){
             if(Blob.volumeAt(pos, Fire.class)>0 && isAlive()){
-                HP = Math.min(HP + (HT-HP)/4, HT);
-                sprite.emitter().burst(Speck.factory(Speck.HEALING), 2);
+                int healed = heal((HT-HP)/4, false);
+                if (healed > 0 && sprite != null) sprite.emitter().burst(Speck.factory(Speck.HEALING), 2);
             }
             return super.act();
         }

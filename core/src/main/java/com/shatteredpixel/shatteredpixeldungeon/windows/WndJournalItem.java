@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentIcon;
 import com.watabou.input.PointerEvent;
@@ -30,6 +31,12 @@ import com.watabou.noosa.Image;
 import com.watabou.noosa.PointerArea;
 
 public class WndJournalItem extends WndTitledMessage {
+	private final String internalState = InternalCatalog.state();
+
+	@Override public void update() {
+		super.update();
+		if (!internalState.equals(InternalCatalog.state())) hide();
+	}
 
 	public WndJournalItem(Image icon, String title, String message ) {
 		super( icon, title, message);

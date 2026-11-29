@@ -46,7 +46,7 @@ public class ArmoredBrute extends Brute {
 	
 	@Override
 	public int drRoll() {
-		return super.drRoll() + 4; //4-12 DR total
+		return super.drRoll() + templateArmorBonus(4); //native: 4-12 DR total
 	}
 	
 	@Override

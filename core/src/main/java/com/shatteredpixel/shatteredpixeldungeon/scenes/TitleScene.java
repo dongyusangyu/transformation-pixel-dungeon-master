@@ -30,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.SaveManager;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.AgentMinTrainingBootstrap;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinCliPolicy;
 import com.shatteredpixel.shatteredpixeldungeon.custom.seedfinder.SeedFindScene;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BannerSprites;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Fireball;
@@ -73,6 +74,7 @@ public class TitleScene extends PixelScene {
 	private Image signs;
 
 	private StyledButton btnPlay;
+	private StyledButton btnSeed;
 	private StyledButton btnSupport;
 	private StyledButton btnRankings;
 	private StyledButton btnJournal;
@@ -172,22 +174,19 @@ public class TitleScene extends PixelScene {
 			}
 		};
 		btnPlay.icon(Icons.get(Icons.ENTER));
+		btnPlay.agentMinControlId("menu.play");
 		add(btnPlay);
 
-		/*
-
-		StyledButton btnSupport = new SupportButton(GREY_TR, Messages.get(this, "support"));
-		add(btnSupport);
-
-		 */
-
-		btnSupport = new StyledButton(GREY_TR,Messages.get(this, "seedfind")){
+		btnSeed = new StyledButton(GREY_TR,Messages.get(this, "seedfind")){
 			@Override
 			protected void onClick() {
 				ShatteredPixelDungeon.switchNoFade(SeedFindScene.class);
 			}
 		};
-		btnSupport.icon(Icons.get(Icons.MAGNIFY));
+		btnSeed.icon(Icons.get(Icons.MAGNIFY));
+		add(btnSeed);
+
+		btnSupport = new SupportButton(GREY_TR, Messages.get(this, "discussion"));
 		add(btnSupport);
 
 		btnRankings = new StyledButton(GREY_TR,Messages.get(this, "rankings")){
@@ -197,6 +196,7 @@ public class TitleScene extends PixelScene {
 			}
 		};
 		btnRankings.icon(Icons.get(Icons.RANKINGS));
+		btnRankings.agentMinControlId("menu.rankings");
 		add(btnRankings);
 		Dungeon.daily = Dungeon.dailyReplay = false;
 
@@ -207,6 +207,7 @@ public class TitleScene extends PixelScene {
 			}
 		};
 		btnJournal.icon(Icons.get(Icons.JOURNAL));
+		btnJournal.agentMinControlId("menu.journal");
 		add(btnJournal);
 		/*
 		btnNews = new NewsButton(GREY_TR, Messages.get(this, "news"));
@@ -217,12 +218,14 @@ public class TitleScene extends PixelScene {
 
 		btnChanges = new ChangesButton(GREY_TR, Messages.get(this, "changes"));
 		btnChanges.icon(Icons.get(Icons.CHANGES));
+		btnChanges.agentMinControlId("menu.changes");
 		add(btnChanges);
 
 		btnSettings = new SettingsButton(GREY_TR, Messages.get(this, "settings"));
+		btnSettings.agentMinControlId("menu.settings");
 		add(btnSettings);
 
-		btnAbout = new StyledButton(GREY_TR, Messages.get(this, "about")){
+		btnAbout = new StyledButton(GREY_TR, Messages.get(this, "about"), landscape() ? 8 : 9){
 			@Override
 			protected void onClick() {
 				ShatteredPixelDungeon.switchScene( AboutScene.class );
@@ -231,10 +234,11 @@ public class TitleScene extends PixelScene {
 		//btnAbout.icon(Icons.get(Icons.SHPX));
 
 		btnAbout.icon(Icons.TPX.get());
+		btnAbout.agentMinControlId("menu.about");
 		add(btnAbout);
 		
 		final int BTN_HEIGHT = 20;
-		int GAP = (int)(h - topRegion - (landscape() ? 3 : 4)*BTN_HEIGHT)/3;
+		int GAP = (int)(h - topRegion - (landscape() ? 3 : 5)*BTN_HEIGHT)/3;
 		GAP /= landscape() ? 3 : 5;
 		GAP = Math.max(GAP, 2);
 
@@ -243,19 +247,19 @@ public class TitleScene extends PixelScene {
 		if (landscape()) {
 			btnPlay.setRect(btnAreaLeft, insets.top + topRegion+GAP, (buttonAreaWidth/2)-1, BTN_HEIGHT);
 			align(btnPlay);
-			btnSupport.setRect(btnPlay.right()+2, btnPlay.top(), btnPlay.width(), BTN_HEIGHT);
-			btnRankings.setRect(btnPlay.left(), btnPlay.bottom()+ GAP, (btnPlay.width()*.67f)-1, BTN_HEIGHT);
-			btnJournal.setRect(btnRankings.right()+2, btnRankings.top(), btnRankings.width(), BTN_HEIGHT);
-			/*btnNews.setRect(btnBadges.right()+2, btnBadges.top(), btnRankings.width(), BTN_HEIGHT);
-
-			 */
-			btnSettings.setRect(btnJournal.right()+2, btnJournal.top(), btnRankings.width(), BTN_HEIGHT);
-			btnChanges.setRect(btnRankings.left(), btnJournal.bottom()+GAP, btnRankings.width(), BTN_HEIGHT);
-			btnAbout.setRect(btnChanges.right()+2, btnSettings.bottom()+GAP, btnRankings.width(), BTN_HEIGHT);
+			btnSeed.setRect(btnPlay.right()+2, btnPlay.top(), btnPlay.width(), BTN_HEIGHT);
+			float thirdWidth = (buttonAreaWidth - 4) / 3f;
+			btnSupport.setRect(btnPlay.left(), btnPlay.bottom()+GAP, thirdWidth, BTN_HEIGHT);
+			btnRankings.setRect(btnSupport.right()+2, btnSupport.top(), thirdWidth, BTN_HEIGHT);
+			btnJournal.setRect(btnRankings.right()+2, btnSupport.top(), thirdWidth, BTN_HEIGHT);
+			btnSettings.setRect(btnSupport.left(), btnSupport.bottom()+GAP, thirdWidth, BTN_HEIGHT);
+			btnChanges.setRect(btnRankings.left(), btnSettings.top(), thirdWidth, BTN_HEIGHT);
+			btnAbout.setRect(btnJournal.left(), btnSettings.top(), thirdWidth, BTN_HEIGHT);
 		} else {
-			btnPlay.setRect(title.x, topRegion+GAP, title.width(), BTN_HEIGHT);
+			btnPlay.setRect(title.x, insets.top + topRegion+GAP, title.width(), BTN_HEIGHT);
 			align(btnPlay);
-			btnSupport.setRect(btnPlay.left(), btnPlay.bottom()+ GAP, btnPlay.width(), BTN_HEIGHT);
+			btnSeed.setRect(btnPlay.left(), btnPlay.bottom()+GAP, (btnPlay.width()/2)-1, BTN_HEIGHT);
+			btnSupport.setRect(btnSeed.right()+2, btnSeed.top(), btnSeed.width(), BTN_HEIGHT);
 			btnRankings.setRect(btnPlay.left(), btnSupport.bottom()+ GAP, (btnPlay.width()/2)-1, BTN_HEIGHT);
 			btnJournal.setRect(btnRankings.right()+2, btnRankings.top(), btnRankings.width(), BTN_HEIGHT);
 			/*btnNews.setRect(btnRankings.left(), btnRankings.bottom()+ GAP, btnRankings.width(), BTN_HEIGHT);
@@ -315,7 +319,7 @@ public class TitleScene extends PixelScene {
 
 		if (DeviceCompat.isDesktop()) {
 			btnExit = new ExitButton();
-			btnExit.setPos( w - btnExit.width(), 0 );
+			btnExit.setPos(insets.left + w - btnExit.width(), insets.top);
 			add( btnExit );
 		}
 
@@ -340,6 +344,7 @@ public class TitleScene extends PixelScene {
 		//signs.am = alpha; handles this itself
 
 		btnPlay.enable(alpha != 0);
+		btnSeed.enable(alpha != 0);
 		btnSupport.enable(alpha != 0);
 		btnRankings.enable(alpha != 0);
 		btnJournal.enable(alpha != 0);
@@ -349,6 +354,7 @@ public class TitleScene extends PixelScene {
 		btnAbout.enable(alpha != 0);
 
 		btnPlay.alpha(alpha);
+		btnSeed.alpha(alpha);
 		btnSupport.alpha(alpha);
 		btnRankings.alpha(alpha);
 		btnJournal.alpha(alpha);
@@ -420,7 +426,7 @@ public class TitleScene extends PixelScene {
 
 		public ChangesButton( Chrome.Type type, String label ){
 			super(type, label);
-			if (SPDSettings.updates()) Updates.checkForUpdate();
+			if (!AgentMinCliPolicy.cloudDisabled() && SPDSettings.updates()) Updates.checkForUpdate();
 		}
 
 		boolean updateShown = false;
@@ -429,7 +435,7 @@ public class TitleScene extends PixelScene {
 		public void update() {
 			super.update();
 
-			if (!updateShown && Updates.updateAvailable()){
+			if (!AgentMinCliPolicy.cloudDisabled() && !updateShown && Updates.updateAvailable()){
 				updateShown = true;
 				text(Messages.get(TitleScene.class, "update"));
 			}
@@ -441,7 +447,7 @@ public class TitleScene extends PixelScene {
 
 		@Override
 		protected void onClick() {
-			if (Updates.updateAvailable()){
+			if (!AgentMinCliPolicy.cloudDisabled() && Updates.updateAvailable()){
 				AvailableUpdateData update = Updates.updateData();
 
 				ShatteredPixelDungeon.scene().addToFront( new WndOptions(
@@ -504,8 +510,7 @@ public class TitleScene extends PixelScene {
 
 		public SupportButton( Chrome.Type type, String label ){
 			super(type, label);
-			icon(Icons.get(Icons.GOLD));
-			textColor(Window.TITLE_COLOR);
+			icon(Icons.get(Icons.DISCUSSION));
 		}
 
 		@Override

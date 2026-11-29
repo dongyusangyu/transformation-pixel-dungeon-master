@@ -18,9 +18,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greatsword;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.VaultMirrorSprite;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
-import com.watabou.noosa.Game;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Bundlable;
 import com.watabou.utils.Random;
@@ -57,18 +57,26 @@ public class VaultMirror extends NPC {
     }
 
     public boolean selectTemplate(int stableCode) {
-        if (generated || claiming || Imp.Quest.mirrorUsed || !seedSet) return false;
+        if (!canSelectTemplate()) return false;
         if (stableCode < 1 || stableCode > 6) return false;
         profile = VaultMirrorProfile.fromCode(stableCode);
         generate();
         return generated;
     }
 
+    private boolean canSelectTemplate() {
+        return !generated && !claiming && !Imp.Quest.mirrorUsed && seedSet;
+    }
+
     public int pendingRewards() { return pending.size(); }
+
+    private boolean canClaimRewards() {
+        return !pending.isEmpty() && (claiming || !Imp.Quest.mirrorUsed);
+    }
 
     /** Starts once and resumes the same pending items after an interrupted grant. */
     public void grantRewards(Hero hero) {
-        if (pending.isEmpty() || (!claiming && Imp.Quest.mirrorUsed)) return;
+        if (!canClaimRewards()) return;
         claiming = true;
         Imp.Quest.mirrorUsed = true;
         while (!pending.isEmpty()) {
@@ -105,37 +113,54 @@ public class VaultMirror extends NPC {
     @Override public boolean interact(Char c) {
         if (!(c instanceof Hero)) return false;
         Hero hero = (Hero)c;
-        Game.runOnRenderThread(() -> {
-            if (!generated && !Imp.Quest.mirrorUsed) createReward(hero.heroClass);
-            if (!generated && profile == VaultMirrorProfile.WAITING && !Imp.Quest.mirrorUsed) {
-                String[] options = new String[6];
-                String[] keys = {"warrior", "mage", "rogue", "huntress", "duelist", "cleric"};
-                for (int i=0; i<6; i++) options[i] = Messages.get(VaultMirror.class, "choice_"+keys[i]);
-                GameScene.show(new WndOptions(sprite(), Messages.titleCase(name()), Messages.get(VaultMirror.class, "choose_missing"), options) {
-                    @Override protected void onSelect(int index) {
-                        if (selectTemplate(index+1)) VaultMirror.this.interact(hero);
-                    }
-                });
-            } else if (!pending.isEmpty()) {
-                String key = "scene_" + profile.name().toLowerCase(java.util.Locale.ROOT);
-                String scene = hero.heroClass == HeroClass.FREEMAN
-                        ? Messages.get(VaultMirror.class, "scene_freeman", pending.get(0).name())
-                        : Messages.get(VaultMirror.class, key);
-                String text = Messages.get(VaultMirror.class, "approach") + "\n\n"
-                        + scene + "\n\n" + Messages.get(VaultMirror.class, "scene_final");
-                GameScene.show(new WndOptions(sprite(), Messages.titleCase(name()), text, Messages.get(VaultMirror.class, "take")) {
-                    @Override protected void onSelect(int index) {
-                        if (index == 0) {
-                            grantRewards(hero);
-                            GameScene.show(new WndTitledMessage(sprite(), Messages.titleCase(name()), Messages.get(VaultMirror.class, "scene_take")));
-                        }
-                    }
-                });
-            } else {
-                GameScene.show(new WndTitledMessage(sprite(), Messages.titleCase(name()), Messages.get(VaultMirror.class, "scene_nothing")));
-            }
-        });
+        GameScene.showOnRenderThread(() -> Dungeon.hero == hero && hero.isAlive() ? rewardWindow(hero) : null);
         return false;
+    }
+
+    private Window rewardWindow(Hero hero) {
+        if (!generated && !Imp.Quest.mirrorUsed) createReward(hero.heroClass);
+        String title = Messages.titleCase(name());
+        if (profile == VaultMirrorProfile.WAITING && canSelectTemplate()) {
+            String[] keys = {"warrior", "mage", "rogue", "huntress", "duelist", "cleric"};
+            String[] options = new String[keys.length];
+            for (int i = 0; i < options.length; i++) {
+                options[i] = Messages.get(VaultMirror.class, "choice_" + keys[i]);
+            }
+            return new WndOptions(sprite(), title, Messages.get(VaultMirror.class, "choose_missing"), options) {
+                {
+                    for (int i = 0; i < keys.length; i++) optionControlId(i, "vault.mirror.template." + keys[i]);
+                }
+
+                @Override protected boolean optionCurrent(int index) {
+                    return Dungeon.hero == hero && hero.isAlive() && canSelectTemplate();
+                }
+
+                @Override protected void onSelect(int index) {
+                    if (selectTemplate(index + 1)) GameScene.show(rewardWindow(hero));
+                }
+            };
+        }
+        if (canClaimRewards()) {
+            String key = "scene_" + profile.name().toLowerCase(java.util.Locale.ROOT);
+            String scene = hero.heroClass == HeroClass.FREEMAN
+                    ? Messages.get(VaultMirror.class, "scene_freeman", pending.get(0).name())
+                    : Messages.get(VaultMirror.class, key);
+            String text = Messages.get(VaultMirror.class, "approach") + "\n\n"
+                    + scene + "\n\n" + Messages.get(VaultMirror.class, "scene_final");
+            return new WndOptions(sprite(), title, text, Messages.get(VaultMirror.class, "take")) {
+                { optionControlId(0, "vault.mirror.take"); }
+
+                @Override protected boolean optionCurrent(int index) {
+                    return Dungeon.hero == hero && hero.isAlive() && canClaimRewards();
+                }
+
+                @Override protected void onSelect(int index) {
+                    grantRewards(hero);
+                    GameScene.show(new WndTitledMessage(sprite(), title, Messages.get(VaultMirror.class, "scene_take")));
+                }
+            };
+        }
+        return new WndTitledMessage(sprite(), title, Messages.get(VaultMirror.class, "scene_nothing"));
     }
 
     @Override public int defenseSkill(Char enemy) { return INFINITE_EVASION; }

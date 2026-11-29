@@ -59,6 +59,11 @@ public class Neurotoxin extends Buff implements Hero.Doom, Buff.TotalDamage {
 		return 1 + Math.max(0, scalingDepth) / 5;
 	}
 
+	@Override
+	public void shortenDuration(int turns) {
+		remaining = shortenedDuration(remaining, turns);
+	}
+
 	public float remaining() {
 		return remaining;
 	}

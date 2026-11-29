@@ -36,6 +36,7 @@ public class WndSupportPrompt extends Window {
 
 	protected static final int WIDTH_P    = 120;
 	protected static final int WIDTH_L    = 200;
+	private final RedButton close;
 
 	public WndSupportPrompt(){
 
@@ -81,7 +82,7 @@ public class WndSupportPrompt extends Window {
 		link.setRect(0, text.bottom() + 4, width, 18);
 		add(link);
 
-		RedButton close = new RedButton(Messages.get(this, "close")){
+		close = new RedButton(Messages.get(this, "close")){
 			@Override
 			protected void onClick() {
 				super.onClick();
@@ -89,11 +90,16 @@ public class WndSupportPrompt extends Window {
 				WndSupportPrompt.super.hide();
 			}
 		};
+		close.agentMinControlId("support.prompt.close");
 		close.setRect(0, link.bottom() + 2, width, 18);
 		add(close);
 
 		resize(width, (int)close.bottom());
 
+	}
+
+	public RedButton agentMinCliCloseButton() {
+		return close;
 	}
 
 	@Override

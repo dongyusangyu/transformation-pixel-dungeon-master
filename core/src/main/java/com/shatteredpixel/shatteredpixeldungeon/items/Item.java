@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
@@ -79,6 +81,7 @@ import com.watabou.utils.Reflection;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.List;
 
 public class Item implements Bundlable {
 
@@ -105,6 +108,45 @@ public class Item implements Bundlable {
 	public boolean dropsDownHeap = false;
 
 	private long extractionRaidId = 0L;
+	private long whaleOwner;
+	private int whaleAssetId;
+	private List<GenerationSource> generationSources = Collections.emptyList();
+
+	/** Immutable generated-unit ranges; merging stacks does not merge their origins. */
+	public static final class GenerationSource {
+		public final String id;
+		public final int first, quantity;
+
+		GenerationSource(String id, int first, int quantity) {
+			this.id = id;
+			this.first = first;
+			this.quantity = quantity;
+		}
+	}
+
+	final void setGenerationSource(String id) {
+		generationSources = quantity > 0 ? Collections.singletonList(new GenerationSource(id, 0, quantity))
+				: Collections.emptyList();
+	}
+
+	public final List<GenerationSource> generationSources() {
+		return sourceSlice(0, quantity);
+	}
+
+	private List<GenerationSource> sourceSlice(int first, int count) {
+		if (generationSources.isEmpty() || count <= 0) return Collections.emptyList();
+		ArrayList<GenerationSource> result = new ArrayList<>();
+		long end = (long) first + count;
+		long position = 0;
+		for (GenerationSource source : generationSources) {
+			long from = Math.max(first, position), to = Math.min(end, position + source.quantity);
+			if (from < to) result.add(new GenerationSource(source.id,
+					source.first + (int) (from - position), (int) (to - from)));
+			position += source.quantity;
+			if (position >= end) break;
+		}
+		return Collections.unmodifiableList(result);
+	}
 	
 	private int level = 0;
 	public int upgradeScrollUses = 0;
@@ -170,25 +212,28 @@ public class Item implements Bundlable {
 			}
 		}
 		if (hero!=null && hero.belongings!=null && collect( hero.belongings.backpack )) {
-			
-			GameScene.pickUp( this, pos );
-			if(hero.pointsNegative(Talent.ENDLESS_MALICE)>0 && Random.Int(10)<2+hero.pointsNegative(Talent.ENDLESS_MALICE)){
-				hero.damage((int)(hero.HT*hero.pointsNegative(Talent.ENDLESS_MALICE)*0.05), Talent.ENDLESS_MALICE, DamageTag.PHYSICAL, DamageTag.ENDLESS_MALICE);
-				if (!hero.isAlive()) {
-					Dungeon.fail( Talent.ENDLESS_MALICE );
-					GLog.n( Messages.get(Talent.ENDLESS_MALICE, Talent.ENDLESS_MALICE.name()+".kill") );
-				}
-			}
-
-			Sample.INSTANCE.play( Assets.Sounds.ITEM );
-			AgentMinRewardTracker.onPickup(this, pos);
-			hero.spendAndNext( pickupDelay() );
+			finishPickup(hero, pos);
 			return true;
 			
 		} else {
 			AgentMinRewardTracker.onPickupFailed(this, pos);
 			return false;
 		}
+	}
+
+	protected void finishPickup(Hero hero, int pos) {
+		GameScene.pickUp( this, pos );
+		if(hero.pointsNegative(Talent.ENDLESS_MALICE)>0 && Random.Int(10)<2+hero.pointsNegative(Talent.ENDLESS_MALICE)){
+			hero.damage((int)(hero.HT*hero.pointsNegative(Talent.ENDLESS_MALICE)*0.05), Talent.ENDLESS_MALICE, DamageTag.PHYSICAL, DamageTag.ENDLESS_MALICE);
+			if (!hero.isAlive()) {
+				Dungeon.fail( Talent.ENDLESS_MALICE );
+				GLog.n( Messages.get(Talent.ENDLESS_MALICE, Talent.ENDLESS_MALICE.name()+".kill") );
+			}
+		}
+
+		Sample.INSTANCE.play( Assets.Sounds.ITEM );
+		AgentMinRewardTracker.onPickup(this, pos);
+		hero.spendAndNext( pickupDelay() );
 	}
 
 	
@@ -213,6 +258,7 @@ public class Item implements Bundlable {
 	}
 	
 	public void execute( Hero hero, String action ) {
+		if (WarCommander.protects(hero)) return;
 
 		GameScene.cancel();
 		curUser = hero;
@@ -276,9 +322,18 @@ public class Item implements Bundlable {
 	
 	//takes two items and merges them (if possible)
 	public Item merge( Item other ){
-		if (hasSameExtractionRaidOrigin(other) && isSimilar( other )){
+		if (hasSameStackOrigins(other) && isSimilar( other )){
+			List<GenerationSource> sources = generationSources();
+			List<GenerationSource> incoming = other.generationSources();
+			generationSources = sources;
+			if (!incoming.isEmpty()) {
+				ArrayList<GenerationSource> combined = new ArrayList<>(sources);
+				combined.addAll(incoming);
+				generationSources = Collections.unmodifiableList(combined);
+			}
 			quantity += other.quantity;
 			other.quantity = 0;
+			other.generationSources = Collections.emptyList();
 		}
 		return this;
 	}
@@ -320,7 +375,7 @@ public class Item implements Bundlable {
 		
 		if (stackable) {
 			for (Item item:items) {
-				if (hasSameExtractionRaidOrigin(item) && isSimilar( item )) {
+				if (hasSameStackOrigins(item) && isSimilar( item )) {
 					int sourceQuantityBefore = quantity;
 					int destinationQuantityBefore = item.quantity;
 					item.merge( this );
@@ -401,6 +456,7 @@ public class Item implements Bundlable {
 			this.storeInBundle(copy);
 			split.restoreFromBundle(copy);
 			split.quantity(amount);
+			generationSources = sourceSlice(amount, quantity - amount);
 			quantity -= amount;
 			
 			return split;
@@ -468,8 +524,20 @@ public class Item implements Bundlable {
 	
 	public boolean isSimilar( Item item ) {
 		return item != null
-				&& hasSameExtractionRaidOrigin(item)
+				&& hasSameStackOrigins(item)
 				&& getClass() == item.getClass();
+	}
+
+	public final void markWhaleOwner(long owner, int assetId) {
+		whaleOwner = owner > 0 && assetId > 0 ? owner : 0;
+		whaleAssetId = whaleOwner != 0 ? assetId : 0;
+	}
+
+	public final long whaleOwner() { return whaleOwner; }
+	public final int whaleAssetId() { return whaleAssetId; }
+
+	public final boolean hasSameStackOrigins(Item other) {
+		return hasSameExtractionRaidOrigin(other) && whaleOwner == other.whaleOwner && whaleAssetId == other.whaleAssetId;
 	}
 
 	public Item markForExtractionRaid(long raidId) {
@@ -667,22 +735,25 @@ public class Item implements Bundlable {
 	public Emitter emitter() { return null; }
 	
 	public String info() {
+		return infoWithDesc(desc());
+	}
 
+	protected String infoWithDesc(String description) {
 		if (hero != null) {
 			Notes.CustomRecord note = Notes.findCustomRecord(customNoteID);
 			if (note != null) {
 				//we swap underscore(0x5F) with low macron(0x2CD) here to avoid highlighting in the item window
-				return Messages.get(this, "custom_note", note.title().replace('_', 'ˍ')) + "\n\n" + desc();
+				return Messages.get(this, "custom_note", note.title().replace('_', 'ˍ')) + "\n\n" + description;
 			} else {
 				note = Notes.findCustomRecord(getClass());
 				if (note != null) {
 					//we swap underscore(0x5F) with low macron(0x2CD) here to avoid highlighting in the item window
-					return Messages.get(this, "custom_note_type", note.title().replace('_', 'ˍ')) + "\n\n" + desc();
+					return Messages.get(this, "custom_note_type", note.title().replace('_', 'ˍ')) + "\n\n" + description;
 				}
 			}
 		}
 
-		return desc();
+		return description;
 	}
 	
 	public String desc() {
@@ -694,6 +765,7 @@ public class Item implements Bundlable {
 	}
 	
 	public Item quantity( int value ) {
+		if (value < quantity) generationSources = sourceSlice(0, value);
 		quantity = value;
 		return this;
 	}
@@ -715,6 +787,7 @@ public class Item implements Bundlable {
 		item.quantity = 0;
 		item.level = level;
 		item.extractionRaidId = extractionRaidId;
+		item.markWhaleOwner(whaleOwner, whaleAssetId);
 		return item;
 	}
 	
@@ -724,6 +797,11 @@ public class Item implements Bundlable {
 	
 	public String status() {
 		return quantity != 1 ? Integer.toString( quantity ) : null;
+	}
+
+	/** Player-visible status without repairing or advancing live item state. */
+	public String statusForObservation() {
+		return status();
 	}
 
 	public static void updateQuickslot() {
@@ -740,6 +818,10 @@ public class Item implements Bundlable {
 	private static final String CUSTOM_NOTE_ID = "custom_note_id";
 	private static final String UPGRADE_SCROLL_USES = "upgrade_scroll_uses";
 	private static final String EXTRACTION_RAID_ID = "extraction_raid_id";
+	private static final String WHALE_OWNER = "whale_owner", WHALE_ASSET = "whale_asset";
+	private static final String GENERATION_SOURCES = "generation_sources";
+	private static final String GENERATION_SOURCE_FIRST = "generation_source_first";
+	private static final String GENERATION_SOURCE_QUANTITY = "generation_source_quantity";
 
 	@Override
 	public void storeInBundle( Bundle bundle ) {
@@ -747,6 +829,24 @@ public class Item implements Bundlable {
 		bundle.put( LEVEL, level );
 		bundle.put( UPGRADE_SCROLL_USES, upgradeScrollUses );
 		if (extractionRaidId != 0L) bundle.put(EXTRACTION_RAID_ID, extractionRaidId);
+		if (whaleOwner != 0L) {
+			bundle.put(WHALE_OWNER, whaleOwner);
+			bundle.put(WHALE_ASSET, whaleAssetId);
+		}
+		List<GenerationSource> sources = generationSources();
+		if (!sources.isEmpty()) {
+			String[] ids = new String[sources.size()];
+			int[] first = new int[ids.length], counts = new int[ids.length];
+			for (int i = 0; i < ids.length; i++) {
+				GenerationSource source = sources.get(i);
+				ids[i] = source.id;
+				first[i] = source.first;
+				counts[i] = source.quantity;
+			}
+			bundle.put(GENERATION_SOURCES, ids);
+			bundle.put(GENERATION_SOURCE_FIRST, first);
+			bundle.put(GENERATION_SOURCE_QUANTITY, counts);
+		}
 		bundle.put( LEVEL_KNOWN, levelKnown );
 		bundle.put( CURSED, cursed );
 		bundle.put( CURSED_KNOWN, cursedKnown );
@@ -760,6 +860,23 @@ public class Item implements Bundlable {
 	@Override
 	public void restoreFromBundle( Bundle bundle ) {
 		quantity	= bundle.getInt( QUANTITY );
+		generationSources = Collections.emptyList();
+		if (bundle.contains(GENERATION_SOURCES)) {
+			String[] ids = bundle.getStringArray(GENERATION_SOURCES);
+			int[] first = bundle.getIntArray(GENERATION_SOURCE_FIRST);
+			int[] counts = bundle.getIntArray(GENERATION_SOURCE_QUANTITY);
+			if (ids == null || first == null || counts == null || ids.length != first.length || ids.length != counts.length)
+				throw new IllegalArgumentException("Invalid generation source arrays");
+			ArrayList<GenerationSource> sources = new ArrayList<>();
+			long total = 0;
+			for (int i = 0; i < ids.length; i++) {
+				if (ids[i] == null || ids[i].isEmpty() || first[i] < 0 || counts[i] <= 0
+						|| (long) first[i] + counts[i] > Integer.MAX_VALUE || (total += counts[i]) > quantity)
+					throw new IllegalArgumentException("Invalid generated-unit range");
+				sources.add(new GenerationSource(ids[i], first[i], counts[i]));
+			}
+			generationSources = Collections.unmodifiableList(sources);
+		}
 		levelKnown	= bundle.getBoolean( LEVEL_KNOWN );
 		cursedKnown	= bundle.getBoolean( CURSED_KNOWN );
 		upgradeScrollUses = bundle.contains(UPGRADE_SCROLL_USES)
@@ -768,6 +885,7 @@ public class Item implements Bundlable {
 		extractionRaidId = bundle.contains(EXTRACTION_RAID_ID)
 				? bundle.getLong(EXTRACTION_RAID_ID)
 				: 0L;
+		markWhaleOwner(bundle.getLong(WHALE_OWNER), bundle.getInt(WHALE_ASSET));
 		
 		int level = bundle.getInt( LEVEL );
 		if (level > 0) {
@@ -807,11 +925,12 @@ public class Item implements Bundlable {
 	}
 	
 	public void cast( final Hero user, final int dst ) {
+		if (WarCommander.protects(user)) return;
 		AgentMinDatasetRecorder.onItemCast(this, user, dst);
 		
 		final int cell = throwPos( user, dst );
 		user.sprite.zap( cell );
-		user.busy();
+		user.beginRangedAction();
 
 		throwSound();
 
@@ -829,6 +948,7 @@ public class Item implements Bundlable {
 							new Callback() {
 						@Override
 						public void call() {
+							if (WarCommander.protects(user)) { user.next(); return; }
 							projectileImpactSound();
 							curUser = user;
 							Item i = Item.this.detach(user.belongings.backpack);
@@ -859,6 +979,7 @@ public class Item implements Bundlable {
 							new Callback() {
 						@Override
 						public void call() {
+							if (WarCommander.protects(user)) { user.next(); return; }
 							projectileImpactSound();
 							curUser = user;
 							Item i = Item.this.detach(user.belongings.backpack);
@@ -894,7 +1015,7 @@ public class Item implements Bundlable {
 	protected static CellSelector.Listener thrower = new CellSelector.Listener() {
 		@Override
 		public void onSelect( Integer target ) {
-			if (target != null) {
+			if (target != null && !WarCommander.protects(curUser)) {
 				curItem.cast( curUser, target );
 			}
 		}

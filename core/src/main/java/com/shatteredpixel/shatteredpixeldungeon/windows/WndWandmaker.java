@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.windows;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinQuestOptions;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.CorpseDust;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.Embers;
@@ -32,12 +33,13 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ItemButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
-public class WndWandmaker extends Window {
+public class WndWandmaker extends Window implements AgentMinQuestOptions {
 
 	private static final int WIDTH		= 120;
 	private static final int BTN_SIZE	= 32;
@@ -46,6 +48,7 @@ public class WndWandmaker extends Window {
 
 	Wandmaker wandmaker;
 	Item questItem;
+	private final ItemButton btnWand1, btnWand2;
 
 	public WndWandmaker( final Wandmaker wandmaker, final Item item ) {
 		
@@ -74,7 +77,7 @@ public class WndWandmaker extends Window {
 		message.setPos(0, titlebar.bottom() + GAP);
 		add( message );
 
-		ItemButton btnWand1 = new ItemButton(){
+		btnWand1 = new ItemButton(){
 			@Override
 			protected void onClick() {
 				if (Dungeon.hero.belongings.contains(questItem) && item() != null) {
@@ -85,10 +88,11 @@ public class WndWandmaker extends Window {
 			}
 		};
 		btnWand1.item(Wandmaker.Quest.wand1);
+		btnWand1.slot().agentMinControlId("selection.quest.wandmaker.first");
 		btnWand1.setRect( (WIDTH - BTN_GAP) / 2 - BTN_SIZE, message.top() + message.height() + BTN_GAP, BTN_SIZE, BTN_SIZE );
 		add( btnWand1 );
 		
-		ItemButton btnWand2 = new ItemButton(){
+		btnWand2 = new ItemButton(){
 			@Override
 			protected void onClick() {
 				if (Dungeon.hero.belongings.contains(questItem) && item() != null) {
@@ -99,10 +103,25 @@ public class WndWandmaker extends Window {
 			}
 		};
 		btnWand2.item(Wandmaker.Quest.wand2);
+		btnWand2.slot().agentMinControlId("selection.quest.wandmaker.second");
 		btnWand2.setRect( btnWand1.right() + BTN_GAP, btnWand1.top(), BTN_SIZE, BTN_SIZE );
 		add(btnWand2);
 		
 		resize(WIDTH, (int) btnWand2.bottom());
+	}
+
+	@Override public Button[] agentMinCliOptionButtons() {
+		return new Button[]{btnWand1.slot(), btnWand2.slot()};
+	}
+
+	@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+		return button == btnWand1.slot() ? rewardAvailable(btnWand1.item(), true)
+				: button == btnWand2.slot() && rewardAvailable(btnWand2.item(), false);
+	}
+
+	private boolean rewardAvailable(Item item, boolean first) {
+		return AgentMinQuestOptions.attending(wandmaker) && Dungeon.hero.belongings.contains(questItem)
+				&& item != null && item == (first ? Wandmaker.Quest.wand1 : Wandmaker.Quest.wand2);
 	}
 	
 	private void selectReward( Item reward ) {
@@ -132,12 +151,17 @@ public class WndWandmaker extends Window {
 		Wandmaker.Quest.complete();
 	}
 
-	private class RewardWindow extends WndInfoItem {
+	private class RewardWindow extends WndInfoItem implements AgentMinQuestOptions {
+		private final Item reward;
+		private final boolean first;
+		private final RedButton btnConfirm, btnCancel;
 
 		public RewardWindow( Item item ) {
 			super(item);
+			reward = item;
+			first = item == btnWand1.item();
 
-			RedButton btnConfirm = new RedButton(Messages.get(WndSadGhost.class, "confirm")){
+			btnConfirm = new RedButton(Messages.get(WndSadGhost.class, "confirm")){
 				@Override
 				protected void onClick() {
 					RewardWindow.this.hide();
@@ -145,19 +169,27 @@ public class WndWandmaker extends Window {
 					selectReward( item );
 				}
 			};
+			btnConfirm.agentMinControlId("selection.quest.reward.confirm");
 			btnConfirm.setRect(0, height+2, width/2-1, 16);
 			add(btnConfirm);
 
-			RedButton btnCancel = new RedButton(Messages.get(WndSadGhost.class, "cancel")){
+			btnCancel = new RedButton(Messages.get(WndSadGhost.class, "cancel")){
 				@Override
 				protected void onClick() {
 					hide();
 				}
 			};
+			btnCancel.agentMinControlId("selection.quest.reward.cancel");
 			btnCancel.setRect(btnConfirm.right()+2, height+2, btnConfirm.width(), 16);
 			add(btnCancel);
 
 			resize(width, (int)btnCancel.bottom());
+		}
+
+		@Override public Button[] agentMinCliOptionButtons() { return new Button[]{btnConfirm, btnCancel}; }
+
+		@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+			return button == btnCancel || button == btnConfirm && rewardAvailable(reward, first);
 		}
 	}
 

@@ -64,7 +64,7 @@ public class ScrollOfRecharging extends Scroll {
 	}
 	
 	@Override
-	public int value() {
-		return isKnown() ? 30 * quantity : super.value();
-	}
+    public int value() {
+        return Scroll.value(ScrollOfRecharging.class, quantity, isKnown());
+    }
 }

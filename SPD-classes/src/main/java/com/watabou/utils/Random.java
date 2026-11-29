@@ -44,12 +44,33 @@ public class Random {
 		generators.push(new java.util.Random());
 	}
 
+	/** Detach all caller streams, including the base; restore nested scopes in reverse order. */
+	public static synchronized Runnable isolateGenerators() {
+		ArrayDeque<java.util.Random> previous = generators;
+		resetGenerators();
+		return () -> {
+			synchronized (Random.class) {
+				generators = previous;
+			}
+		};
+	}
+
 	public static synchronized void pushGenerator(){
 		generators.push( new java.util.Random() );
 	}
 
 	public static synchronized void pushGenerator( long seed ){
-		generators.push( new java.util.Random( scrambleSeed(seed) ) );
+		generators.push( seeded(seed) );
+	}
+
+	/** Continue the same local stream through calculations and live generation. */
+	public static synchronized void pushGenerator( java.util.Random generator ){
+		generators.push( generator );
+	}
+
+	/** An independent generator with exactly the same seed mapping as the stack. */
+	public static java.util.Random seeded(long seed) {
+		return new java.util.Random(scrambleSeed(seed));
 	}
 
 	//scrambles a given seed, this helps eliminate patterns between the outputs of similar seeds
@@ -78,6 +99,10 @@ public class Random {
 		return Float(true);
 	}
 
+	public static float Float(java.util.Random generator) {
+		return generator == null ? Float() : generator.nextFloat();
+	}
+
 	public static synchronized float Float( boolean useGeneratorStack ) {
 		if (useGeneratorStack)  return generators.peekFirst().nextFloat();
 		else                    return generators.peekLast().nextFloat();
@@ -88,9 +113,17 @@ public class Random {
 		return Float() * max;
 	}
 
+	public static float Float(float max, java.util.Random generator) {
+		return Float(generator) * max;
+	}
+
 	//returns a uniformly distributed float in the range [min, max)
 	public static float Float( float min, float max ) {
 		return min + Float(max - min);
+	}
+
+	public static float Float(float min, float max, java.util.Random generator) {
+		return min + Float(max - min, generator);
 	}
 	
 	//returns a triangularly distributed float in the range [min, max)
@@ -115,6 +148,10 @@ public class Random {
 		return Int(max, true);
 	}
 
+	public static int Int(int max, java.util.Random generator) {
+		return max <= 0 ? 0 : generator == null ? Int(max) : generator.nextInt(max);
+	}
+
 	//returns a uniformly distributed int in the range [0, max)
 	//can either use the current generator in the stack, or force the first generator (pure random)
 	public static synchronized int Int( int max, boolean useGeneratorStack ) {
@@ -128,6 +165,10 @@ public class Random {
 		return min + Int(max - min);
 	}
 
+	public static int Int(int min, int max, java.util.Random generator) {
+		return min + Int(max - min, generator);
+	}
+
 	//returns a uniformly distributed int in the range [min, max]
 	public static int IntRange( int min, int max ) {
 		return min + Int(max - min + 1);
@@ -136,7 +177,11 @@ public class Random {
 	//returns a triangularly distributed int in the range [min, max]
 	//this makes results more likely as they get closer to the middle of the range
 	public static int NormalIntRange( int min, int max ) {
-		return min + (int)((Float() + Float()) * (max - min + 1) / 2f);
+		return NormalIntRange(min, max, null);
+	}
+
+	public static int NormalIntRange(int min, int max, java.util.Random generator) {
+		return min + (int)((Float(generator) + Float(generator)) * (max - min + 1) / 2f);
 	}
 
 	//returns an inverse triangularly distributed int in the range [min, max]
@@ -173,7 +218,11 @@ public class Random {
 	//returns an index from chances, the probability of each index is the weight values in changes
 	//negative values are treated as 0
 	public static int chances( float[] chances ) {
-		
+		return chances(chances, null);
+	}
+
+	/** A null generator retains the ordinary stack-based draw. */
+	public static int chances(float[] chances, java.util.Random generator) {
 		int length = chances.length;
 		
 		float sum = 0;
@@ -185,7 +234,7 @@ public class Random {
 			return -1;
 		}
 		
-		float value = Float( sum );
+		float value = (generator == null ? Float() : generator.nextFloat()) * sum;
 		sum = 0;
 		for (int i=0; i < length; i++) {
 			sum += Math.max(0, chances[i]);
@@ -197,9 +246,13 @@ public class Random {
 		return -1;
 	}
 	
-	@SuppressWarnings("unchecked")
 	//returns a key element from chances, the probability of each key is the weight value it maps to
 	public static <K> K chances( HashMap<K,Float> chances ) {
+		return chances(chances, null);
+	}
+
+	@SuppressWarnings("unchecked")
+	public static <K> K chances(HashMap<K, Float> chances, java.util.Random generator) {
 		
 		int size = chances.size();
 
@@ -215,7 +268,7 @@ public class Random {
 			return null;
 		}
 		
-		float value = Float( sum );
+		float value = Float(sum, generator);
 		
 		sum = probs[0];
 		for (int i=0; i < size; i++) {
@@ -245,16 +298,25 @@ public class Random {
 		return array[Int(max)];
 	}
 	
-	@SuppressWarnings("unchecked")
 	public static<T> T element( Collection<? extends T> collection ) {
+		return element(collection, null);
+	}
+
+	@SuppressWarnings("unchecked")
+	public static<T> T element(Collection<? extends T> collection, java.util.Random generator) {
 		int size = collection.size();
 		return size > 0 ?
-			(T)collection.toArray()[Int( size )] :
+			(T)collection.toArray()[Int(size, generator)] :
 			null;
 	}
 
 	public synchronized static<T> void shuffle( List<?extends T> list){
 		Collections.shuffle(list, generators.peek());
+	}
+
+	public static<T> void shuffle(List<? extends T> list, java.util.Random generator) {
+		if (generator == null) shuffle(list);
+		else Collections.shuffle(list, generator);
 	}
 	public static void shuffle( int[] array ) {
 		for (int i=0; i < array.length - 1; i++) {

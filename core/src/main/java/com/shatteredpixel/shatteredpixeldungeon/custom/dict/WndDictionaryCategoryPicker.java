@@ -4,6 +4,8 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 
+import java.util.Locale;
+
 public class WndDictionaryCategoryPicker extends Window {
 
     public WndDictionaryCategoryPicker(final DictionaryPane owner) {
@@ -19,6 +21,7 @@ public class WndDictionaryCategoryPicker extends Window {
                 owner.setCategory(null);
             }
         };
+        all.agentMinControlId("journal.dictionary.category.all");
         add(all);
         all.setRect(2, 2, width - 4, 16);
 
@@ -34,6 +37,7 @@ public class WndDictionaryCategoryPicker extends Window {
                     owner.setCategory(category);
                 }
             };
+            button.agentMinControlId("journal.dictionary.category." + category.name().toLowerCase(Locale.ROOT));
             add(button);
             button.setRect(2 + (i % 2) * (buttonWidth + 2), top + (i / 2) * 20,
                     buttonWidth, 18);

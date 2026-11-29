@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
@@ -30,57 +31,99 @@ import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
+
+import java.util.List;
+import java.util.function.Function;
+import java.util.function.IntPredicate;
+import java.util.function.IntSupplier;
+import java.util.function.ObjIntConsumer;
+import java.util.function.Supplier;
 
 public class ArmoryRoom extends SpecialRoom {
 
 	public void paint( Level level ) {
-		
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY );
-		
-		Door entrance = entrance();
-		Point statue = null;
-		if (entrance.x == left) {
-			statue = new Point( right-1, Random.Int( 2 ) == 0 ? top+1 : bottom-1 );
-		} else if (entrance.x == right) {
-			statue = new Point( left+1, Random.Int( 2 ) == 0 ? top+1 : bottom-1 );
-		} else if (entrance.y == top) {
-			statue = new Point( Random.Int( 2 ) == 0 ? left+1 : right-1, bottom-1 );
-		} else if (entrance.y == bottom) {
-			statue = new Point( Random.Int( 2 ) == 0 ? left+1 : right-1, top+1 );
-		}
-		if (statue != null) {
-			Painter.set( level, statue, Terrain.STATUE );
-		}
-		
-		int n = Random.IntRange( 2, 3 );
-		prizeCats = new float[]{1,1,1,1};
-		for (int i=0; i < n; i++) {
-			int pos;
-			do {
-				pos = level.pointToCell(random());
-			} while (level.map[pos] != Terrain.EMPTY || level.heaps.get( pos ) != null);
-			level.drop( prize( level ), pos );
-		}
+		ArmoryRoom.<Item>paint(this, level.map, level.width(), cell -> level.heaps.get(cell) != null,
+				() -> {
+					if (level.contentBuild != null) return level.contentBuild.take(this, 0,
+							level.contentBuild.source(this).rewards.size() - 1);
+					java.util.Random source = level.itemGenerationRandom();
+					if (source == null) return null;
+					Generator.State state = Generator.snapshot();
+					List<Item> rewards = GenerationPlan.roomRewards(ArmoryRoom.class, GenerationPlan.Context.capture(),
+							level::findPrizeItem, GenerationPlan.Drop::create, state, source);
+					Generator.restore(state);
+					return rewards;
+				}, cats -> prize(level, cats), () -> level.findPrizeItem(TrinketCatalyst.class),
+				level::drop, () -> level.addItemToSpawn(level.contentBuild == null ? new IronKey(Dungeon.depth)
+						: level.contentBuild.takeOne(this, level.contentBuild.source(this).rewards.size() - 1)), null,
+				() -> 2 + Random.Int(2, level.itemGenerationRandom()));
+	}
 
-		Item cata = level.findPrizeItem(TrinketCatalyst.class);
-		if (cata != null){
-			int pos;
-			do {
-				pos = level.pointToCell(random());
-			} while (level.map[pos] != Terrain.EMPTY || level.heaps.get( pos ) != null);
-			level.drop( cata, pos );
+	/** A null prepared batch preserves legacy reward draws after each accepted landing. */
+	public static <T> void paint(Room room, int[] map, int width, IntPredicate occupied,
+			Supplier<List<T>> prepareRewards, Function<float[], T> prize, Supplier<T> catalyst,
+			ObjIntConsumer<T> drop, Runnable key, java.util.Random common) {
+		paint(room, map, width, occupied, prepareRewards, prize, catalyst, drop, key, common,
+				() -> 2 + Random.Int(2, common));
+	}
+
+	private static <T> void paint(Room room, int[] map, int width, IntPredicate occupied,
+			Supplier<List<T>> prepareRewards, Function<float[], T> prize, Supplier<T> catalyst,
+			ObjIntConsumer<T> drop, Runnable key, java.util.Random common, IntSupplier legacyCount) {
+		java.util.Random previous = common == null ? null : room.swapLayoutRandom(common);
+		try {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left + 1, room.top + 1, room.width() - 2, room.height() - 2, Terrain.EMPTY);
+			Door entrance = room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next();
+			Point statue = null;
+			if (entrance.x == room.left) {
+				statue = new Point(room.right - 1, Random.Int(2, common) == 0 ? room.top + 1 : room.bottom - 1);
+			} else if (entrance.x == room.right) {
+				statue = new Point(room.left + 1, Random.Int(2, common) == 0 ? room.top + 1 : room.bottom - 1);
+			} else if (entrance.y == room.top) {
+				statue = new Point(Random.Int(2, common) == 0 ? room.left + 1 : room.right - 1, room.bottom - 1);
+			} else if (entrance.y == room.bottom) {
+				statue = new Point(Random.Int(2, common) == 0 ? room.left + 1 : room.right - 1, room.top + 1);
+			}
+			if (statue != null) map[statue.x + statue.y * width] = Terrain.STATUE;
+			List<T> rewards = prepareRewards.get();
+			int n = rewards == null ? legacyCount.getAsInt() : rewards.size();
+			float[] prizeCats = {1, 1, 1, 1};
+			for (int i = 0; i < n; i++) {
+				int cell = landing(room, map, width, occupied);
+				drop.accept(rewards == null ? prize.apply(prizeCats) : rewards.get(i), cell);
+			}
+			T extra = rewards == null ? catalyst.get() : null;
+			if (extra != null) drop.accept(extra, landing(room, map, width, occupied));
+			entrance.set(Door.Type.LOCKED);
+			key.run();
+		} finally {
+			if (common != null) room.swapLayoutRandom(previous);
 		}
-		
-		entrance.set( Door.Type.LOCKED );
-		level.addItemToSpawn( new IronKey( Dungeon.depth ) );
+	}
+
+	private static int landing(Room room, int[] map, int width, IntPredicate occupied) {
+		int cell;
+		do {
+			Point point = room.random();
+			cell = point.x + point.y * width;
+		} while (map[cell] != Terrain.EMPTY || occupied.test(cell));
+		return cell;
 	}
 
 	//only a max of 1 prize from each category can be dropped at a time
-	private static float[] prizeCats;
-	private static Item prize( Level level ) {
+	private static Item prize( Level level, float[] prizeCats ) {
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			java.util.Random source = level.itemGenerationRandom();
+			Generator.State state = source == null ? null : Generator.snapshot();
+			GenerationPlan.Drop reward = GenerationPlan.armoryReward(GenerationPlan.Context.capture(), prizeCats, state, source);
+			if (state != null) Generator.restore(state);
+			return reward.create();
+		}
 		int index = Random.chances(prizeCats);
 		prizeCats[index] = 0;
 		switch (index){

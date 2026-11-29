@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -48,6 +49,7 @@ import com.watabou.utils.Bundle;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.concurrent.Callable;
 
 public class BrokenSeal extends Item {
 
@@ -117,8 +119,7 @@ public class BrokenSeal extends Item {
 		super.execute(hero, action);
 
 		if (action.equals(AC_AFFIX)){
-			curItem = this;
-			GameScene.selectItem(armorSelector);
+			GameScene.selectItem(new ArmorSelector(hero, Dungeon.level));
 		} else if (action.equals(AC_INFO)) {
 			GameScene.show(new WndUseItem(null, this));
 		}
@@ -156,66 +157,139 @@ public class BrokenSeal extends Item {
 	public boolean isUpgradable() {
 		return level() == 0;
 	}
-	public void affixToArmor(Armor armor, Item outgoing){
-		if (armor != null) {
-			if (!armor.cursedKnown){
-				GLog.w(Messages.get(BrokenSeal.class, "unknown_armor"));
+	public void offerTransfer(Hero user, Armor oldArmor, Armor newArmor) {
+		GameScene.show(new Affix(user, Dungeon.level, newArmor, oldArmor).transferWindow());
+	}
 
-			} else if (armor.cursed && (getGlyph() == null || !getGlyph().curse())){
-				GLog.w(Messages.get(BrokenSeal.class, "cursed_armor"));
+	private boolean inBackpack(Hero user, Level floor) {
+		return Dungeon.hero == user && Dungeon.level == floor && user.isAlive()
+				&& user.belongings.contains(this) && user.belongings.backpack.contains(this);
+	}
 
-			}else if (armor.glyph != null && getGlyph() != null
-					&& canTransferGlyph()
-					&& armor.glyph.getClass() != getGlyph().getClass()) {
+	private final class Affix {
+		private final Hero user;
+		private final Level floor;
+		private final Armor armor, previous;
+		private final Armor.Glyph armorGlyph, sealGlyph;
+		private final Heap droppedArmor;
 
-				GameScene.show(new WndOptions(new ItemSprite(ItemSpriteSheet.SEAL),
-						Messages.get(BrokenSeal.class, "choose_title"),
-						Messages.get(BrokenSeal.class, "choose_desc", armor.glyph.name(), getGlyph().name()),
-						armor.glyph.name(),
-						getGlyph().name()){
-					@Override
-					protected void onSelect(int index) {
-						if (index == -1) return;
+		private Affix(Hero user, Level floor, Armor armor, Armor previous) {
+			this.user = user;
+			this.floor = floor;
+			this.armor = armor;
+			this.previous = previous;
+			armorGlyph = armor.glyph;
+			sealGlyph = glyph;
+			droppedArmor = findDroppedArmor();
+		}
 
-						if (outgoing == BrokenSeal.this) {
-							detach(Dungeon.hero.belongings.backpack);
-						} else if (outgoing instanceof Armor){
-							((Armor) outgoing).detachSeal();
-						}
+		private Heap findDroppedArmor() {
+			if (previous != null && !user.belongings.contains(previous)) {
+				// Unequipping can drop the old armor if the backpack has no space.
+				for (Heap heap : floor.heaps.valueList()) if (heap.items.contains(previous)) return heap;
+			}
+			return null;
+		}
 
-						if (index == 0) setGlyph(null);
-						//if index is 1, then the glyph transfer happens in affixSeal
+		private boolean current() {
+			if (Dungeon.hero != user || Dungeon.level != floor || !user.isAlive()
+					|| armor.checkSeal() != null || armor.glyph != armorGlyph || glyph != sealGlyph) return false;
+			if (previous == null) return inBackpack(user, floor) && user.belongings.contains(armor);
+			return armor.isEquipped(user) && previous.checkSeal() == BrokenSeal.this
+					&& (user.belongings.contains(previous) || droppedArmor != null
+					&& floor.heaps.get(droppedArmor.pos) == droppedArmor && droppedArmor.items.contains(previous));
+		}
 
-						GLog.p(Messages.get(BrokenSeal.class, "affix"));
-						Dungeon.hero.sprite.operate(Dungeon.hero.pos);
-						Sample.INSTANCE.play(Assets.Sounds.UNLOCK);
-						armor.affixSeal(BrokenSeal.this);
-					}
+		private boolean canAttach() {
+			return current() && armor.cursedKnown && (!armor.cursed || sealGlyph != null && sealGlyph.curse());
+		}
 
-					@Override
-					public void hide() {
-						super.hide();
-						Dungeon.hero.next();
-					}
-				});
+		private void begin() {
+			if (current()) {
+				if (!armor.cursedKnown) {
+					GLog.w(Messages.get(BrokenSeal.class, "unknown_armor"));
+				} else if (!canAttach()) {
+					GLog.w(Messages.get(BrokenSeal.class, "cursed_armor"));
+				} else if (armorGlyph != null && canTransferGlyph() && armorGlyph.getClass() != sealGlyph.getClass()) {
+					GameScene.show(glyphWindow());
+					return;
+				} else {
+					attach(false);
+				}
+			}
+			finish();
+		}
 
-			} else {
-				if (outgoing == this) {
-					detach(Dungeon.hero.belongings.backpack);
-				} else if (outgoing instanceof Armor){
-					((Armor) outgoing).detachSeal();
+		private WndOptions transferWindow() {
+			return new WndOptions(new ItemSprite(ItemSpriteSheet.SEAL), Messages.titleCase(title()),
+					Messages.get(Armor.class, "seal_transfer"), Messages.get(Armor.class, "seal_transfer_yes"),
+					Messages.get(Armor.class, "seal_transfer_no")) {
+				@Override protected boolean optionCurrent(int index) { return index == 1 || canAttach(); }
+				@Override public boolean agentMinCliCanCancel() { return false; }
+				@Override public void hide() { /* Must answer the prompt after equipping. */ }
+
+				@Override protected void onSelect(int index) {
+					if (!optionCurrent(index)) return;
+					super.hide();
+					if (index == 0) begin();
+					else finish();
 				}
 
-				GLog.p(Messages.get(BrokenSeal.class, "affix"));
-				Dungeon.hero.sprite.operate(Dungeon.hero.pos);
-				Sample.INSTANCE.play(Assets.Sounds.UNLOCK);
-				armor.affixSeal(this);
-				Dungeon.hero.next();
+				@Override protected Callable<? extends WndOptions> sceneRestoreFactory() { return Affix.this::transferWindow; }
+			};
+		}
+
+		private WndOptions glyphWindow() {
+			return new WndOptions(new ItemSprite(ItemSpriteSheet.SEAL), Messages.get(BrokenSeal.class, "choose_title"),
+					Messages.get(BrokenSeal.class, "choose_desc", armorGlyph.name(), sealGlyph.name()),
+					armorGlyph.name(), sealGlyph.name()) {
+				@Override protected boolean optionCurrent(int index) { return canAttach() && canTransferGlyph(); }
+				@Override public boolean agentMinCliCanCancel() { return true; }
+				@Override public void hide() { /* Finish the action after applying the choice. */ }
+
+				@Override protected void onSelect(int index) {
+					if (!optionCurrent(index)) return;
+					attach(index == 0);
+					onBackPressed();
+				}
+
+				@Override public void onBackPressed() {
+					super.hide();
+					finish();
+				}
+
+				@Override protected Callable<? extends WndOptions> sceneRestoreFactory() { return Affix.this::glyphWindow; }
+			};
+		}
+
+		private void attach(boolean keepArmorGlyph) {
+			if (previous == null) detach(user.belongings.backpack);
+			else previous.detachSeal();
+			if (keepArmorGlyph) setGlyph(null);
+
+			armor.affixSeal(BrokenSeal.this);
+			GLog.p(Messages.get(BrokenSeal.class, "affix"));
+			user.sprite.operate(user.pos);
+			Sample.INSTANCE.play(Assets.Sounds.UNLOCK);
+			updateQuickslot();
+		}
+
+		private void finish() {
+			if (Dungeon.hero == user && Dungeon.level == floor) {
+				if (previous != null) user.busy();
+				user.next();
 			}
 		}
 	}
 
-	protected static WndBag.ItemSelector armorSelector = new WndBag.ItemSelector() {
+	private final class ArmorSelector extends WndBag.ItemSelector {
+		private final Hero user;
+		private final Level floor;
+
+		private ArmorSelector(Hero user, Level floor) {
+			this.user = user;
+			this.floor = floor;
+		}
 
 		@Override
 		public String textPrompt() {
@@ -229,60 +303,16 @@ public class BrokenSeal extends Item {
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return item instanceof Armor;
+			return item instanceof Armor && ((Armor) item).checkSeal() == null && inBackpack(user, floor);
 		}
 
-		/*
 		@Override
 		public void onSelect( Item item ) {
-			BrokenSeal seal = (BrokenSeal) curItem;
-			if (item != null && item instanceof Armor) {
-				Armor armor = (Armor)item;
-				if (!armor.levelKnown){
-					GLog.w(Messages.get(BrokenSeal.class, "unknown_armor"));
-
-				} else if (armor.cursed && (seal.getGlyph() == null || !seal.getGlyph().curse())){
-					GLog.w(Messages.get(BrokenSeal.class, "cursed_armor"));
-
-				} else if (armor.glyph != null && seal.getGlyph() != null
-						&& armor.glyph.getClass() != seal.getGlyph().getClass()) {
-					GameScene.show(new WndOptions(new ItemSprite(seal),
-							Messages.get(BrokenSeal.class, "choose_title"),
-							Messages.get(BrokenSeal.class, "choose_desc"),
-							armor.glyph.name(),
-							seal.getGlyph().name()){
-						@Override
-						protected void onSelect(int index) {
-							if (index == 0) seal.setGlyph(null);
-							//if index is 1, then the glyph transfer happens in affixSeal
-
-							GLog.p(Messages.get(BrokenSeal.class, "affix"));
-							Dungeon.hero.sprite.operate(Dungeon.hero.pos);
-							Sample.INSTANCE.play(Assets.Sounds.UNLOCK);
-							armor.affixSeal(seal);
-							seal.detach(Dungeon.hero.belongings.backpack);
-						}
-					});
-
-				} else {
-					GLog.p(Messages.get(BrokenSeal.class, "affix"));
-					Dungeon.hero.sprite.operate(Dungeon.hero.pos);
-					Sample.INSTANCE.play(Assets.Sounds.UNLOCK);
-					armor.affixSeal((BrokenSeal)curItem);
-					curItem.detach(Dungeon.hero.belongings.backpack);
-				}
+			if (itemSelectable(item) && user.belongings.contains(item)) {
+				new Affix(user, floor, (Armor) item, null).begin();
 			}
 		}
-
-		 */
-		@Override
-		public void onSelect( Item item ) {
-			if (item instanceof Armor) {
-				BrokenSeal seal = (BrokenSeal) curItem;
-				seal.affixToArmor((Armor)item, seal);
-			}
-		}
-	};
+	}
 
 	private static final String GLYPH = "glyph";
 

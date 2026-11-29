@@ -57,7 +57,7 @@ public class VaultGridBuilder extends Builder {
 			}
 		}
 
-		if (!entrance.forceSize(ROOM_SIZE, ROOM_SIZE)){
+		if (!entrance.forceSize(ROOM_SIZE, ROOM_SIZE, generator)){
 			throw new RuntimeException("rigid room sizes for now!");
 		}
 		entrance.setPos(0, 0);
@@ -80,7 +80,7 @@ public class VaultGridBuilder extends Builder {
 		// 'poke' out of the boundary and also are handled by the extra multiplier)
 		int maxWidth = 0, maxHeight = 0;
 		while ((maxWidth * maxHeight) < rooms.size()*1.25f){
-			if (maxWidth < maxHeight || (maxWidth == maxHeight && Random.Int(2) == 0)){
+			if (maxWidth < maxHeight || (maxWidth == maxHeight && Random.Int(2, generator) == 0)){
 				maxWidth++;
 			} else {
 				maxHeight++;
@@ -103,21 +103,21 @@ public class VaultGridBuilder extends Builder {
 		int entryY;
 		//always place entrance along the perimeter
 		//yes this intentionally makes corners a bit more likely)
-		switch (Random.Int(4)){
+		switch (Random.Int(4, generator)){
 			case 0: default:
 				entryX = 0;
-				entryY = Random.Int(0, maxHeight);
+				entryY = Random.Int(0, maxHeight, generator);
 				break;
 			case 1:
-				entryX = Random.Int(0, maxWidth);
+				entryX = Random.Int(0, maxWidth, generator);
 				entryY = 0;
 				break;
 			case 2:
 				entryX = maxWidth-1;
-				entryY = Random.Int(0, maxHeight);
+				entryY = Random.Int(0, maxHeight, generator);
 				break;
 			case 3:
-				entryX = Random.Int(0, maxWidth);
+				entryX = Random.Int(0, maxWidth, generator);
 				entryY = maxHeight-1;
 				break;
 		}
@@ -143,11 +143,11 @@ public class VaultGridBuilder extends Builder {
 			int cellWidth = 1;
 			int cellHeight = 1;
 			//TODO this works on rigid multiples atm, would be nicer to buffer rooms that don't work on that
-			if (!r.forceSize(ROOM_SIZE, ROOM_SIZE)){
+			if (!r.forceSize(ROOM_SIZE, ROOM_SIZE, generator)){
 				//TODO tries larger width first, perhaps randomize that?
-				if (!r.forceSize(2*ROOM_SIZE-1, 2*ROOM_SIZE-1)) {
-					if (!r.forceSize(ROOM_SIZE, 2*ROOM_SIZE-1)) {
-						if (!r.forceSize(2*ROOM_SIZE-1, ROOM_SIZE)) {
+				if (!r.forceSize(2*ROOM_SIZE-1, 2*ROOM_SIZE-1, generator)) {
+					if (!r.forceSize(ROOM_SIZE, 2*ROOM_SIZE-1, generator)) {
+						if (!r.forceSize(2*ROOM_SIZE-1, ROOM_SIZE, generator)) {
 							throw new RuntimeException("rigid room sizes for now!");
 						} else {
 							cellWidth = 2; cellHeight = 1;
@@ -183,7 +183,7 @@ public class VaultGridBuilder extends Builder {
 					nIdx = getIdx(entryX, entryY);
 				} else {
 					int[] keys = gridCells.keyArray();
-					nIdx = keys[Random.Int(keys.length)];
+					nIdx = keys[Random.Int(keys.length, generator)];
 					n = gridCells.get(nIdx, null);
 				}
 				int rIdx = nIdx;
@@ -193,7 +193,7 @@ public class VaultGridBuilder extends Builder {
 				//farther out from the center = more likely to pull to center
 				// 67-100% chance to pull to center at 0-4 tiles of distance
 				//also always go toward center on first room placement
-				if (Random.Float(12) < 8+dist || (placed.size() == 1)){
+				if (Random.Float(12, generator) < 8+dist || (placed.size() == 1)){
 					if (Math.abs(xDiff) >= Math.abs(yDiff)){
 						if (xDiff > 0){
 							//move right
@@ -212,7 +212,7 @@ public class VaultGridBuilder extends Builder {
 						}
 					}
 				} else {
-					switch (Random.Int(4)) {
+					switch (Random.Int(4, generator)) {
 						case 0:
 							rIdx += 1;
 							break;
@@ -260,8 +260,8 @@ public class VaultGridBuilder extends Builder {
 					if (valid) {
 						//randomly place the room within available space.
 						// We could do more with this probably, e.g. preferred DIR
-						x = space.left + Random.Int(excessWidth+1);
-						y = space.top + Random.Int(excessHeight+1);
+						x = space.left + Random.Int(excessWidth+1, generator);
+						y = space.top + Random.Int(excessHeight+1, generator);
 						rIdx = getIdx(x, y);
 					}
 				} else {
@@ -273,7 +273,7 @@ public class VaultGridBuilder extends Builder {
 				if (valid){
 					r.setPos(x*(ROOM_SIZE-1), y*(ROOM_SIZE-1));
 					for (Room other : placed){
-						if (other.getClass() == r.getClass()){
+					if (other.layoutType() == r.layoutType()){
 							Rect i = r.intersect(other);
 							if (i.width() > 0 || i.height() > 0){
 								valid = false;
@@ -300,7 +300,7 @@ public class VaultGridBuilder extends Builder {
 		for (Room r : rooms){
 			for (Room n : r.neigbours){
 				if (!n.connected.containsKey(r)
-						&& Random.Float() < extraConnectionChance){
+						&& Random.Float(generator) < extraConnectionChance){
 					r.connect(n);
 				}
 			}

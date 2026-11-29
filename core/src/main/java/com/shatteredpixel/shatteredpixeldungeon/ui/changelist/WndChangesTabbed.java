@@ -23,11 +23,13 @@ package com.shatteredpixel.shatteredpixeldungeon.ui.changelist;
 
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.windows.IconTitle;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTabbed;
 import com.watabou.input.PointerEvent;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.PointerArea;
+import com.watabou.noosa.ui.Component;
 
 import java.util.ArrayList;
 
@@ -38,6 +40,14 @@ public class WndChangesTabbed extends WndTabbed {
 	protected static final int GAP	= 2;
 
 	private ArrayList<RenderedTextBlock> texts = new ArrayList<>();
+	private final ArrayList<ScrollPane> panes = new ArrayList<>();
+	private IconTitle titlebar;
+
+	public Component agentMinCliTitlebar() { return titlebar; }
+	public ScrollPane agentMinCliScrollPane() {
+		for (int i = 0; i < tabs.size(); i++) if (tabs.get(i) == selected) return panes.get(i);
+		return null;
+	}
 
 	public WndChangesTabbed(Image icon, String title, String... messages ) {
 
@@ -54,7 +64,7 @@ public class WndChangesTabbed extends WndTabbed {
 		blocker.camera = PixelScene.uiCamera;
 		add(blocker);
 
-		IconTitle titlebar = new IconTitle( icon, title );
+		titlebar = new IconTitle( icon, title );
 		titlebar.setRect( 0, 0, width, 0 );
 		add(titlebar);
 
@@ -63,7 +73,11 @@ public class WndChangesTabbed extends WndTabbed {
 			RenderedTextBlock text = PixelScene.renderTextBlock( 6 );
 			text.text( messages[i], width );
 			text.setPos( titlebar.left(), titlebar.bottom() + 2*GAP );
-			add( text );
+			Component content = new Component();
+			content.add(text);
+			ScrollPane pane = new ScrollPane(content);
+			panes.add(pane);
+			add(pane);
 			texts.add(text);
 
 			if (largest == null || text.height() > largest.height()){
@@ -71,13 +85,16 @@ public class WndChangesTabbed extends WndTabbed {
 			}
 
 			int finalI = i;
-			add(new LabeledTab(numToNumeral(finalI + 1)){
+			LabeledTab tab = new LabeledTab(numToNumeral(finalI + 1)){
 				@Override
 				protected void select(boolean value) {
 					super.select( value );
 					texts.get(finalI).visible = value;
+					panes.get(finalI).visible = panes.get(finalI).active = value;
 				}
-			});
+			};
+			tab.agentMinControlId("changes.detail.tab." + (i + 1));
+			add(tab);
 		}
 
 		while (PixelScene.landscape()
@@ -98,7 +115,15 @@ public class WndChangesTabbed extends WndTabbed {
 
 		bringToFront(titlebar);
 
-		resize( width, (int)largest.bottom() + 2 );
+		int height = (int)Math.min(largest.bottom() + 2, PixelScene.uiCamera.height * 0.8f);
+		resize(width, height);
+		for (int i = 0; i < panes.size(); i++) {
+			RenderedTextBlock text = texts.get(i);
+			text.setPos(0, 0);
+			ScrollPane pane = panes.get(i);
+			pane.content().setSize(width, text.bottom() + GAP);
+			pane.setRect(0, titlebar.bottom() + 2*GAP, width, Math.max(1, height - titlebar.bottom() - 2*GAP));
+		}
 
 		layoutTabs();
 		select(0);

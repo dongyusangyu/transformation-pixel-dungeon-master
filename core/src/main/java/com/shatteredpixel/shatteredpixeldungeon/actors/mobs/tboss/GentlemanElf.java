@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.DamageIconResolver;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -30,6 +31,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MissileSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.tboss.GentlemanElfSprite;
@@ -253,7 +255,7 @@ public class GentlemanElf extends TowerBoss implements ElfWineCup.Listener {
 		if (pendingSkill != Skill.NONE && restoreGrace) {
 			restoreGrace = false;
 			showPendingTelegraph();
-			spend(TICK);
+			spendWarningStep(1);
 			return true;
 		}
 		if (pendingSkill != Skill.NONE) return resolvePendingSkill();
@@ -292,7 +294,8 @@ public class GentlemanElf extends TowerBoss implements ElfWineCup.Listener {
 			cancelWineWarning();
 			ensureFinalDrunkenness();
 			if (arena != null) arena.onFinalPhaseEntered();
-			if (Dungeon.hero != null && Dungeon.hero.isAlive()) initializeEncounterTarget(Dungeon.hero);
+			Char participant = duelParticipant();
+			if (participant != null && participant.isAlive()) initializeEncounterTarget(participant);
 		}
 		announce("phase");
 		spend(TICK);
@@ -393,13 +396,13 @@ public class GentlemanElf extends TowerBoss implements ElfWineCup.Listener {
 		advanceWineSequence();
 		announce("toast"); showPendingTelegraph();
 		if (sprite instanceof GentlemanElfSprite) ((GentlemanElfSprite) sprite).toast();
-		spend(TICK);
+		spendWarningStep(1);
 		return true;
 	}
 	private void stageWineWarning(Char target) {
 		if (target == null || Dungeon.level == null || phase == Phase.FINAL_DUEL) return;
 		stageWineWarningForTest(target.pos,
-				GentlemanElfTelegraph.square(currentGrid(), target.pos, 1), nextWineState, TICK);
+				GentlemanElfTelegraph.square(currentGrid(), target.pos, 1), nextWineState, protectedWarningDelay(TICK));
 		advanceWineSequence();
 		announce("toast");
 		showWineWarning();
@@ -468,7 +471,7 @@ public class GentlemanElf extends TowerBoss implements ElfWineCup.Listener {
 		if (pendingCells.length == 0) { clearPendingSkill(); return performNormalAction(); }
 		announce("devour"); showPendingTelegraph();
 		if (sprite instanceof GentlemanElfSprite) ((GentlemanElfSprite) sprite).devour();
-		spend(TICK);
+		spendWarningStep(1);
 		return true;
 	}
 	private boolean telegraphCupDash(ElfWineCup cup) {
@@ -480,7 +483,7 @@ public class GentlemanElf extends TowerBoss implements ElfWineCup.Listener {
 		announce("cup_dash");
 		showPendingTelegraph();
 		if (sprite instanceof GentlemanElfSprite) ((GentlemanElfSprite) sprite).dash();
-		spend(TICK);
+		spendWarningStep(1);
 		return true;
 	}
 	private boolean telegraphBanquet() { return telegraphBanquet(true); }
@@ -489,7 +492,7 @@ public class GentlemanElf extends TowerBoss implements ElfWineCup.Listener {
 		pendingSkill = Skill.BANQUET;
 		pendingAdvancesRhythm = advanceRhythm;
 		arena.warnBanquetNow();
-		spend(TICK);
+		spendWarningStep(1);
 		return true;
 	}
 	private boolean telegraphTableShock(ElfWineCup cup) {
@@ -497,7 +500,7 @@ public class GentlemanElf extends TowerBoss implements ElfWineCup.Listener {
 		pendingEntityId = cup.id(); pendingTargetCell = cup.pos;
 		pendingCells = GentlemanElfTelegraph.square(currentGrid(), cup.pos, 2);
 		announce("table_shock"); showPendingTelegraph();
-		spend(TICK);
+		spendWarningStep(1);
 		return true;
 	}
 
@@ -582,14 +585,13 @@ public class GentlemanElf extends TowerBoss implements ElfWineCup.Listener {
 			if (phase == Phase.FINAL_DUEL) {
 				hit = true;
 				int stacks = target.buff(HeavyInjury.class) == null ? 0 : target.buff(HeavyInjury.class).stacks();
-				boolean hadHeavyInjury = heroHadHeavyInjury(target);
 				int damage = Math.round(Random.NormalIntRange(20, 30) * (1f + stacks * 0.1f));
 				target.damage(damage, this, DamageTag.PHYSICAL);
 				if (target.isAlive()) markSkillHit(target);
-				if (target instanceof Hero) {
+				if (receivesEncounterWine(target)) {
 					ownedHeroWine = true;
 					HeavyInjury.apply(target);
-					if (hasDrunkenness(target)) applyPounceSelfDamage(hadHeavyInjury);
+					if (hasDrunkenness(target)) applyPounceSelfDamage(stacks > 0);
 				}
 			} else {
 				hit = true;
@@ -984,33 +986,36 @@ public class GentlemanElf extends TowerBoss implements ElfWineCup.Listener {
 				&& ((GentlemanElf) ch).phase == Phase.FINAL_DUEL) return true;
 		return false;
 	}
+	/** The campaign always assigns the hero; other encounter hosts may assign their own duelist. */
+	protected Char duelParticipant() { return Dungeon.hero; }
+	protected boolean receivesEncounterWine(Char target) { return target instanceof Hero; }
+
 	private void ensureFinalDrunkenness() {
-		if (Dungeon.hero != null && Dungeon.hero.isAlive()) {
+		Char participant = duelParticipant();
+		if (participant != null && participant.isAlive()) {
 			ownedHeroWine = true;
-			Drunkenness.affect(Dungeon.hero);
+			Drunkenness.affect(participant);
 		}
 	}
 	public void clearEncounterWine() {
-		if (!ownedHeroWine || Dungeon.hero == null) return;
-		Buff.detach(Dungeon.hero, Drunkenness.class);
-		Buff.detach(Dungeon.hero, Exhilaration.class);
-		Buff.detach(Dungeon.hero, HeavyInjury.class);
+		Char participant = duelParticipant();
+		if (!ownedHeroWine || participant == null) return;
+		Buff.detach(participant, Drunkenness.class);
+		Buff.detach(participant, Exhilaration.class);
+		Buff.detach(participant, HeavyInjury.class);
 		ownedHeroWine = false;
 	}
 	int pounceSelfDamage(boolean hadHeavyInjury) {
 		return mirrorsProtectingBody() ? 1 : hadHeavyInjury ? 100 : 50;
 	}
 
-	static boolean heroHadHeavyInjury(Char target) {
-		if (!(target instanceof Hero)) return false;
-		HeavyInjury injury = target.buff(HeavyInjury.class);
-		return injury != null && injury.stacks() > 0;
-	}
-
 	private void applyPounceSelfDamage(boolean hadHeavyInjury) {
 		int loss = pounceSelfDamage(hadHeavyInjury);
 		HP = Math.max(0, HP - loss);
-		if (sprite != null) sprite.showStatus(com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite.NEGATIVE, Integer.toString(loss));
+		if (sprite != null) {
+			int icon = DamageIconResolver.resolve(DamageTag.of(DamageTag.PHYSICAL, DamageTag.NO_ARMOR));
+			sprite.showStatusWithIcon(CharSprite.NEGATIVE, Integer.toString(loss), icon);
+		}
 		if (HP <= 0) die(this);
 	}
 	void stageWineWarningForTest(int target, int[] cells, WineState state, float delay) {

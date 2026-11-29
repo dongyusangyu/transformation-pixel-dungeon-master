@@ -40,7 +40,11 @@ public class Patch {
 	 * achieved. This is tracked with the fillDiff variable.
 	*/
 	public static boolean[] generate( int w, int h, float fill, int clustering, boolean forceFillRate ) {
-		
+		return generate(w, h, fill, clustering, forceFillRate, null);
+	}
+
+	public static boolean[] generate(int w, int h, float fill, int clustering, boolean forceFillRate,
+			java.util.Random generator) {
 		int length = w * h;
 
 		boolean[] cur = new boolean[length];
@@ -53,7 +57,7 @@ public class Patch {
 		}
 
 		for (int i=0; i < length; i++) {
-			off[i] = Random.Float() < fill;
+			off[i] = Random.Float(generator) < fill;
 			if (off[i]) fillDiff++;
 		}
 		
@@ -126,7 +130,7 @@ public class Patch {
 				//random cell, not in the map's borders
 				// try length/10 times to find a cell we can grow from, and not start a new patch/hole
 				do {
-					cell = Random.Int(1, w - 1) + Random.Int(1, h - 1) * w;
+					cell = Random.Int(1, w - 1, generator) + Random.Int(1, h - 1, generator) * w;
 					tries++;
 				} while (off[cell] != growing && tries * 10 < length);
 

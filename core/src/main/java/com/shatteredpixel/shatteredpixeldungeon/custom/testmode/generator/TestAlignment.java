@@ -10,6 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.levels.TestArenaLevel;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChallengeRun;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
@@ -50,7 +51,7 @@ public class TestAlignment extends TestGenerator {
     @Override
     public ArrayList<String> actions(Hero hero) {
         ArrayList<String> actions = super.actions(hero);
-        actions.add(AC_ARENA);
+        if (!WhaleChallengeRun.protectsHero(hero)) actions.add(AC_ARENA);
         return actions;
     }
 
@@ -65,6 +66,7 @@ public class TestAlignment extends TestGenerator {
 
     @Override
     public void execute(Hero hero, String action) {
+        if (AC_ARENA.equals(action) && WhaleChallengeRun.protectsHero(hero)) return;
         super.execute(hero, action);
         if (action.equals(AC_GIVE)) {
             GameScene.show(new SettingsWindow());

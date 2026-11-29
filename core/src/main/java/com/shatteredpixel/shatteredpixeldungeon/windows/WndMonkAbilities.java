@@ -23,23 +23,31 @@ package com.shatteredpixel.shatteredpixeldungeon.windows;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MonkEnergy;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinQuestOptions;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 
-public class WndMonkAbilities extends Window {
+import java.util.LinkedHashMap;
+import java.util.Locale;
+
+public class WndMonkAbilities extends Window implements AgentMinQuestOptions {
 
 	private static final int WIDTH_P = 120;
 	private static final int WIDTH_L = 180;
 
 	private static final int MARGIN  = 2;
+	private final MonkEnergy energyBuff;
+	private final LinkedHashMap<Button, MonkEnergy.MonkAbility> moves = new LinkedHashMap<>();
 
 	public WndMonkAbilities( MonkEnergy energyBuff ){
 		super();
+		this.energyBuff = energyBuff;
 
 		int width = PixelScene.landscape() ? WIDTH_L : WIDTH_P;
 
@@ -72,12 +80,26 @@ public class WndMonkAbilities extends Window {
 			moveBtn.setSize(width, moveBtn.reqHeight());
 			moveBtn.setRect(0, pos, width, moveBtn.reqHeight());
 			moveBtn.enable(abil.usable(energyBuff));
+			moveBtn.agentMinControlId("selection.monk." + abil.getClass().getSimpleName().toLowerCase(Locale.ROOT));
+			moves.put(moveBtn, abil);
 			add(moveBtn);
 			pos = moveBtn.bottom() + MARGIN;
 		}
 
 		resize(width, (int)pos);
 
+	}
+
+	@Override
+	public Button[] agentMinCliOptionButtons() {
+		return moves.keySet().toArray(new Button[0]);
+	}
+
+	@Override
+	public boolean agentMinCliQuestOptionCurrent(Button button) {
+		MonkEnergy.MonkAbility move = moves.get(button);
+		return move != null && Dungeon.hero != null && Dungeon.hero.buff(MonkEnergy.class) == energyBuff
+				&& energyBuff.usable() && move.usable(energyBuff);
 	}
 
 	MonkEnergy.MonkAbility abilityBeingUsed;

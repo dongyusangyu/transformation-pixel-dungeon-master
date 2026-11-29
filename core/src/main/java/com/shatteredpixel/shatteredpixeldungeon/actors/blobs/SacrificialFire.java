@@ -145,6 +145,11 @@ public class SacrificialFire extends Blob {
 		this.prize = prize;
 	}
 
+	/** Returns only an already generated reward from an unfinished sacrifice. */
+	public Item prize() {
+		return volume > 0 ? prize : null;
+	}
+
 	public void sacrifice( Char ch ) {
 
 		int firePos = -1;

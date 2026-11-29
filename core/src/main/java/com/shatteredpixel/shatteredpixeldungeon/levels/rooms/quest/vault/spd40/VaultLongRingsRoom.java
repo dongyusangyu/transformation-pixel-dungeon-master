@@ -32,10 +32,6 @@ import com.watabou.utils.Point;
 
 public class VaultLongRingsRoom extends VaultLongRoom {
 
-	@Override
-	public boolean canConnect(Room room) {
-		return super.canConnect(room) && !(room instanceof VaultEntranceRoom);
-	}
 
 	@Override
 	public void paint(Level level) {

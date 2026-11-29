@@ -67,9 +67,13 @@ public abstract class InventoryStone extends Runestone {
 	}
 
 	protected void useAnimation() {
-		curUser.spend( 1f );
-		curUser.busy();
-		curUser.sprite.operate(curUser.pos);
+		useAnimation(curUser);
+	}
+
+	protected void useAnimation(Hero user) {
+		user.spend( 1f );
+		user.busy();
+		user.sprite.operate(user.pos);
 
 		Sample.INSTANCE.play( Assets.Sounds.READ );
 		Invisibility.dispel();

@@ -145,6 +145,7 @@ public class WndVictoryCongrats extends Window {
 				hide();
 			}
 		};
+		btnClose.agentMinControlId("victory.close");
 		btnClose.icon(Icons.EXIT.get());
 		btnClose.setRect(btnSupport.right() + 1, height, width / 2 - 1, 18);
 		add(btnClose);

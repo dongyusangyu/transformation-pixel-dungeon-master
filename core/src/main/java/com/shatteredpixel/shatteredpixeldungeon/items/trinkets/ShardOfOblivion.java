@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
@@ -79,15 +80,27 @@ public class ShardOfOblivion extends Trinket {
 	@Override
 	public void execute(Hero hero, String action) {
 		if (action.equals(AC_IDENTIFY)){
-			curUser = hero;
-			curItem = this;
-			GameScene.selectItem(identifySelector);
+			if (hero != Dungeon.hero || !hero.isAlive() || !hero.belongings.contains(this)) return;
+			GameScene.selectItem(new IdentifySelector(hero));
 		} else {
 			super.execute(hero, action);
 		}
 	}
 
-	public static WndBag.ItemSelector identifySelector = new WndBag.ItemSelector() {
+	private final class IdentifySelector extends WndBag.ItemSelector {
+		private final Hero user;
+		private final Level level = Dungeon.level;
+		private boolean settled;
+
+		private IdentifySelector(Hero user) {
+			this.user = user;
+		}
+
+		@Override
+		public String agentMinCliItemPrefix() {
+			return "selection.oblivion.item.";
+		}
+
 		@Override
 		public String textPrompt() {
 			return Messages.get(ShardOfOblivion.class, "identify_prompt");
@@ -95,40 +108,59 @@ public class ShardOfOblivion extends Trinket {
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return !item.isIdentified() && item.isUpgradable();
+			return !settled && user != null && user == Dungeon.hero && user.isAlive()
+					&& level == Dungeon.level && quantity() > 0 && user.belongings.contains(ShardOfOblivion.this)
+					&& item != null && user.belongings.contains(item)
+					&& !item.isIdentified() && item.isUpgradable();
 		}
 
 		@Override
 		public void onSelect(Item item) {
 			if (item == null){
+				settled = true;
 				return;
 			}
+			if (!itemSelectable(item)) return;
+			settled = true;
+			if (!ready(item)) {
+				GLog.w(Messages.get(ShardOfOblivion.class, "identify_not_yet"));
+				return;
+			}
+			item.identify();
+			Badges.validateItemLevelAquired(item);
+			user.sprite.operate(user.pos);
+			Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
+			user.sprite.parent.add(new Identification(user.sprite.center().offset(0, -16)));
+			GLog.p(Messages.get(ShardOfOblivion.class, "identify"));
+		}
+
+		private boolean ready(Item item) {
 			boolean ready = false;
 			if (item instanceof Weapon){
 				ready = ((Weapon) item).readyToIdentify();
-				if (item.isEquipped(curUser) && curUser.pointsInTalent(Talent.ADVENTURERS_INTUITION) == 2){
+				if (item.isEquipped(user) && user.pointsInTalent(Talent.ADVENTURERS_INTUITION) == 2){
 					ready = true;
 				}
-                if (curUser.pointsInTalent(Talent.ADVENTURERS_INTUITION) == 2){
+                if (user.pointsInTalent(Talent.ADVENTURERS_INTUITION) == 2){
                     ready = true;
                 }
 			} else if (item instanceof Armor){
 				ready = ((Armor) item).readyToIdentify();
-				if (item.isEquipped(curUser) && curUser.pointsInTalent(Talent.VETERANS_INTUITION) == 2){
+				if (item.isEquipped(user) && user.pointsInTalent(Talent.VETERANS_INTUITION) == 2){
 					ready = true;
 				}
 			} else if (item instanceof Ring){
 				ready = ((Ring) item).readyToIdentify();
-				if (item.isEquipped(curUser) && curUser.pointsInTalent(Talent.THIEFS_INTUITION) == 2){
+				if (item.isEquipped(user) && user.pointsInTalent(Talent.THIEFS_INTUITION) == 2){
 					ready = true;
 				}
 			} else if (item instanceof Wand){
 				ready = ((Wand) item).readyToIdentify();
 			}
-            if(curUser.pointsInTalent(Talent.WIDE_KNOWLEDGE)>=2 && !item.isIdentified()){
+            if(user.pointsInTalent(Talent.WIDE_KNOWLEDGE)>=2 && !item.isIdentified()){
                 ready = true;
             }
-            if (curUser.pointsInTalent(Talent.MANA_SENSE)>1){
+            if (user.pointsInTalent(Talent.MANA_SENSE)>1){
                 if(item instanceof Weapon && ((Weapon) item).enchantment!=null){
                     ready = true;
                 }
@@ -136,18 +168,9 @@ public class ShardOfOblivion extends Trinket {
                     ready = true;
                 }
             }
-			if (ready){
-				item.identify();
-				Badges.validateItemLevelAquired(item);
-				curUser.sprite.operate(curUser.pos);
-				Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
-				curUser.sprite.parent.add( new Identification( curUser.sprite.center().offset( 0, -16 ) ) );
-				GLog.p(Messages.get(ShardOfOblivion.class, "identify"));
-			} else {
-				GLog.w(Messages.get(ShardOfOblivion.class, "identify_not_yet"));
-			}
+			return ready;
 		}
-	};
+	}
 
 	public static boolean passiveIDDisabled(){
 		return trinketLevel(ShardOfOblivion.class) >= 0;

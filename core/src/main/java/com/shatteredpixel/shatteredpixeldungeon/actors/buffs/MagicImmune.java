@@ -45,28 +45,19 @@ public class MagicImmune extends FlavourBuff {
 	protected void spend(float time) {
 		float before = cooldown();
 		super.spend(time);
-		reportExternalDuration(before);
+		HungerKnightMagicLease.recordExternalDuration(target, before, time, cooldown(), true);
 	}
 
 	@Override
 	protected void postpone(float time) {
 		float before = cooldown();
 		super.postpone(time);
-		reportExternalDuration(before);
+		HungerKnightMagicLease.recordExternalDuration(target, before, time, cooldown(), false);
 	}
 
 	/** Sets a minimum already-adjusted duration without applying source modifiers again. */
 	public void postponeUnadjusted(float duration) {
 		super.postpone(duration);
-	}
-
-	private void reportExternalDuration(float before) {
-		if (target != null) {
-			float added = Math.max(0f, cooldown() - before);
-			if (added > 0f) {
-				HungerKnightMagicLease.recordExternalDuration(target, added, cooldown());
-			}
-		}
 	}
 
 	@Override

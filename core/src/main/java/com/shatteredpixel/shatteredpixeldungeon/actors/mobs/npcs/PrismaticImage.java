@@ -78,6 +78,7 @@ public class PrismaticImage extends NPC {
 	public int armTier;
 	
 	private int deathTimer = -1;
+	private DeathOrigin fadeOrigin;
 	
 	@Override
 	protected boolean act() {
@@ -89,8 +90,11 @@ public class PrismaticImage extends NPC {
 				sprite.alpha((deathTimer + 3) / 8f);
 				spend(TICK);
 			} else {
-				destroy();
-				sprite.die();
+				DeathOrigin origin = fadeOrigin;
+				fadeOrigin = null;
+				Hero owner = owner();
+				finishDeathFade(owner != null && owner.isAlive() && Actor.findById(heroID) == owner
+						? origin : null);
 			}
 			return true;
 		}
@@ -98,6 +102,7 @@ public class PrismaticImage extends NPC {
 		if (deathTimer != -1){
 			if (paralysed == 0) sprite.remove(CharSprite.State.PARALYSED);
 			deathTimer = -1;
+			fadeOrigin = null;
 			sprite.resetColor();
 		}
 		
@@ -116,6 +121,18 @@ public class PrismaticImage extends NPC {
 		}
 		
 		return super.act();
+	}
+
+	@Override
+	protected void onLethalHealthLoss(Object source) {
+		super.onLethalHealthLoss(source);
+		fadeOrigin = combatDeathOrigin(source);
+	}
+
+	@Override
+	protected void onRescuedFromZeroHP() {
+		super.onRescuedFromZeroHP();
+		fadeOrigin = null;
 	}
 	
 	@Override
@@ -148,6 +165,7 @@ public class PrismaticImage extends NPC {
 		super.storeInBundle( bundle );
 		bundle.put( HEROID, heroID );
 		bundle.put( TIMER, deathTimer );
+		if (fadeOrigin != null) fadeOrigin.storeInBundle(bundle);
 	}
 	
 	@Override
@@ -155,6 +173,7 @@ public class PrismaticImage extends NPC {
 		super.restoreFromBundle( bundle );
 		heroID = bundle.getInt( HEROID );
 		deathTimer = bundle.getInt( TIMER );
+		fadeOrigin = DeathOrigin.restoreFromBundle(bundle);
 	}
 	
 	public void duplicate( Hero hero, int HP ) {

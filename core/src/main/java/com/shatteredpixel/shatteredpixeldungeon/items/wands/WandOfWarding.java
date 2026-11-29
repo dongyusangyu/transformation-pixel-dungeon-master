@@ -51,6 +51,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.particles.EnergyParticle
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -59,7 +60,6 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.WardSprite;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
-import com.watabou.noosa.Game;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Callback;
@@ -75,6 +75,8 @@ public class WandOfWarding extends Wand {
 
 	@Override
 	public int collisionProperties(int target) {
+		if (castInputs() != null) return caster().fieldOfView != null && caster().fieldOfView[target]
+				? Ballistica.STOP_TARGET : Ballistica.PROJECTILE;
 		if (cursed)                                 return super.collisionProperties(target);
 		else if (!Dungeon.level.heroFOV[target])    return Ballistica.PROJECTILE;
 		else                                        return Ballistica.STOP_TARGET;
@@ -89,6 +91,21 @@ public class WandOfWarding extends Wand {
 
 	private boolean wardAvailable = true;
 	private boolean pendingUpgradeRefund;
+
+	@Override protected int castTarget(Ballistica bolt) { return wardTarget(bolt); }
+	@Override protected boolean canCastAt(Ballistica bolt) {
+		int target = wardTarget(bolt);
+		Char occupant = Actor.findChar(target);
+		if (occupant != null && (!(occupant instanceof Ward) || !((Ward)occupant).ownedBy(caster()))) return false;
+		if (occupant == null && !Dungeon.level.passable[target]) return false;
+		int energy = 0;
+		for (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob : Dungeon.level.mobs)
+			if (mob instanceof Ward && ((Ward)mob).ownedBy(caster())) energy += ((Ward)mob).tier;
+		if (Stasis.getStasisAlly() instanceof Ward && ((Ward)Stasis.getStasisAlly()).ownedBy(caster()))
+			energy += ((Ward)Stasis.getStasisAlly()).tier;
+		wardAvailable = energy < castInputs().wardCapacity;
+		return occupant instanceof Ward && ((Ward)occupant).tier > 3 || wardAvailable;
+	}
 	
 	@Override
 	public boolean tryToZap(Hero owner, int target) {
@@ -100,12 +117,12 @@ public class WandOfWarding extends Wand {
 		
 		int currentWardEnergy = 0;
 		for (Char ch : Actor.chars()){
-			if (ch instanceof Ward){
+			if (ch instanceof Ward && ((Ward)ch).ownedBy(owner)){
 				currentWardEnergy += ((Ward) ch).tier;
 			}
 		}
 
-		if (Stasis.getStasisAlly() instanceof Ward){
+		if (Stasis.getStasisAlly() instanceof Ward && ((Ward)Stasis.getStasisAlly()).ownedBy(owner)){
 			currentWardEnergy += ((Ward) Stasis.getStasisAlly()).tier;
 		}
 		
@@ -123,6 +140,7 @@ public class WandOfWarding extends Wand {
 		Ballistica bolt = new Ballistica(owner.pos, target, collisionProperties(target));
 		Char ch = Actor.findChar(wardTarget(bolt));
 		if (ch instanceof Ward){
+			if (!((Ward)ch).ownedBy(owner)) return false;
 			if (!wardAvailable && ((Ward) ch).tier <= 3){
 				GLog.w( Messages.get(this, "no_more_wards"));
 				return false;
@@ -151,6 +169,7 @@ public class WandOfWarding extends Wand {
 		pendingUpgradeRefund = false;
 		int target = wardTarget(bolt);
 		Char ch = Actor.findChar(target);
+		if (ch instanceof Ward && !((Ward)ch).ownedBy(caster())) return;
 		if (ch != null && !(ch instanceof Ward)){
 			GLog.w( Messages.get(this, "bad_location"));
 			Dungeon.level.pressCell(bolt.collisionPos);
@@ -163,12 +182,12 @@ public class WandOfWarding extends Wand {
 					int previousTier = ((Ward) ch).tier;
 					((Ward) ch).upgrade( buffedLvl() );
 					pendingUpgradeRefund = ((Ward) ch).tier > previousTier
-							&& curUser.pointsInTalent(Talent.RECONSTRUCT_CRYSTAL) >= 2
+							&& heroCaster() != null && heroCaster().pointsInTalent(Talent.RECONSTRUCT_CRYSTAL) >= 2
 							&& Random.Float() < 0.3f;
 				} else {
 					((Ward) ch).wandHeal( buffedLvl() );
 				}
-				ch.sprite.emitter().burst(MagicMissile.WardParticle.UP, ((Ward) ch).tier);
+				if (hasCastVisuals() && ch.sprite != null) ch.sprite.emitter().burst(MagicMissile.WardParticle.UP, ((Ward) ch).tier);
 			} else {
 				GLog.w( Messages.get(this, "bad_location"));
 				Dungeon.level.pressCell(target);
@@ -180,14 +199,16 @@ public class WandOfWarding extends Wand {
 
 		} else {
 			Ward ward = new Ward();
+			ward.ownerCasterId = caster() == Dungeon.hero ? 0 : caster().id();
+			ward.alignment = caster().alignment;
 			ward.pos = target;
 			ward.wandLevel = buffedLvl();
-			if (curUser.hasTalent(Talent.RECONSTRUCT_CRYSTAL)) {
+			if (heroCaster() != null && heroCaster().hasTalent(Talent.RECONSTRUCT_CRYSTAL)) {
 				ward.upgrade(buffedLvl());
 			}
-			GameScene.add(ward, 1f);
+			addCastSummon(ward, 1f);
 			Dungeon.level.occupyCell(ward);
-			ward.sprite.emitter().burst(MagicMissile.WardParticle.UP, ward.tier);
+			if (hasCastVisuals() && ward.sprite != null) ward.sprite.emitter().burst(MagicMissile.WardParticle.UP, ward.tier);
 			Dungeon.level.pressCell(target);
 
 		}
@@ -208,9 +229,10 @@ public class WandOfWarding extends Wand {
 
 	@Override
 	public void fx(Ballistica bolt, Callback callback) {
-		MagicMissile m = MagicMissile.boltFromChar(curUser.sprite.parent,
+		if (!hasCastVisuals()) { callback.call(); return; }
+		MagicMissile m = MagicMissile.boltFromChar(caster().sprite.parent,
 				MagicMissile.WARD,
-				curUser.sprite,
+				caster().sprite,
 				bolt.collisionPos,
 				callback);
 		
@@ -233,7 +255,7 @@ public class WandOfWarding extends Wand {
 			float powerMulti = Math.max(1f, procChance);
 
 			for (Char ch : Actor.chars()){
-				if (ch instanceof Ward){
+				if (ch instanceof Ward && ((Ward)ch).ownedBy(attacker)){
 					((Ward) ch).wandHeal(staff.buffedLvl(), powerMulti);
 					ch.sprite.emitter().burst(MagicMissile.WardParticle.UP, ((Ward) ch).tier);
 				}
@@ -272,6 +294,9 @@ public class WandOfWarding extends Wand {
 	}
 
 	public static class Ward extends NPC {
+		private int ownerCasterId;
+		private boolean ownedBy(Char owner) { return owner != null && (ownerCasterId == 0 ? owner == Dungeon.hero : ownerCasterId == owner.id()); }
+		public final boolean allowsHeroSpellTalents() { return ownerCasterId == 0; }
 
 		public int tier = 1;
 		private int wandLevel = 1;
@@ -417,25 +442,27 @@ public class WandOfWarding extends Wand {
 		private void zap() {
 			spend( 1f );
 
-			//always hits
-			int dmg = Hero.heroDamageIntRange( 2 + wandLevel, 8 + 4*wandLevel );
-
 			Char enemy = this.enemy;
-            dmg = Talent.onWandDamage(null,enemy, dmg);
-			enemy.damage( dmg, this , DamageTag.MAGICAL);
-			if (enemy.isAlive()){
-				TwinDemonEyes.onSuccessfulRangedHit(Dungeon.hero, enemy);
-				Wand.wandProc(enemy, wandLevel, 1);
-                Talent.onWandProc(enemy, wandLevel, 1,dmg);
-                if(enemy.buff(RuneMark.class)!=null){
-                    enemy.buff(RuneMark.class).explore(null);
-                }
-			}
+			if (!enemy.rejectsAttackDelivery(this)) {
+				//always hits
+				int dmg = ownerCasterId == 0 ? Hero.heroDamageIntRange( 2 + wandLevel, 8 + 4*wandLevel )
+						: Random.NormalIntRange(2 + wandLevel, 8 + 4*wandLevel);
+				if (ownerCasterId == 0) dmg = Talent.onWandDamage(null,enemy, dmg);
+				enemy.damage( dmg, this , DamageTag.MAGICAL);
+				if (enemy.isAlive() && ownerCasterId == 0){
+					TwinDemonEyes.onSuccessfulRangedHit(Dungeon.hero, enemy);
+					Wand.wandProc(enemy, wandLevel, 1);
+					Talent.onWandProc(enemy, wandLevel, 1,dmg);
+					if(enemy.buff(RuneMark.class)!=null){
+						enemy.buff(RuneMark.class).explore(null);
+					}
+				}
 
-			if (!enemy.isAlive() && enemy == Dungeon.hero) {
-				Badges.validateDeathFromFriendlyMagic();
-				GLog.n(Messages.capitalize(Messages.get( this, "kill", name() )));
-				Dungeon.fail( WandOfWarding.class );
+				if (!enemy.isAlive() && enemy == Dungeon.hero) {
+					if (ownerCasterId == 0) Badges.validateDeathFromFriendlyMagic();
+					GLog.n(Messages.capitalize(Messages.get( this, "kill", name() )));
+					Dungeon.fail( WandOfWarding.class );
+				}
 			}
 
 			totalZaps++;
@@ -482,6 +509,7 @@ public class WandOfWarding extends Wand {
 		@Override
 		public void updateSpriteState() {
 			super.updateSpriteState();
+			if (sprite == null) return;
 			((WardSprite)sprite).updateTier(tier);
 			sprite.place(pos);
 		}
@@ -494,35 +522,40 @@ public class WandOfWarding extends Wand {
 		}
 		@Override
 		public void die(Object cause) {
-			if(hero.pointsInTalent(Talent.BEHEST)>=1){
+			if(ownerCasterId == 0 && hero.pointsInTalent(Talent.BEHEST)>=1){
 				Buff.affect(hero, Adrenaline.class,hero.pointsInTalent(Talent.BEHEST)*5);}
 			super.die(cause);
 		}
 		@Override
 		public boolean canInteract(Char c) {
-			return true;
+			return ownedBy(c);
 		}
 
 		@Override
 		public boolean interact( Char c ) {
-			if (c != Dungeon.hero){
+			if (c != Dungeon.hero || !ownedBy(c)){
 				return true;
 			}
-			Game.runOnRenderThread(new Callback() {
+			Hero visitor = (Hero) c;
+			Level level = Dungeon.level;
+			showConversation(() -> new WndOptions(sprite(),
+					Messages.get(Ward.this, "dismiss_title"),
+					Messages.get(Ward.this, "dismiss_body"),
+					Messages.get(Ward.this, "dismiss_confirm"),
+					Messages.get(Ward.this, "dismiss_cancel")) {
+				{
+					optionControlId(0, "selection.ward.dismiss");
+					optionControlId(1, "selection.ward.keep");
+				}
+
 				@Override
-				public void call() {
-					GameScene.show(new WndOptions( sprite(),
-							Messages.get(Ward.this, "dismiss_title"),
-							Messages.get(Ward.this, "dismiss_body"),
-							Messages.get(Ward.this, "dismiss_confirm"),
-							Messages.get(Ward.this, "dismiss_cancel") ){
-						@Override
-						protected void onSelect(int index) {
-							if (index == 0){
-								die(null);
-							}
-						}
-					});
+				protected boolean optionCurrent(int index) {
+					return index != 0 || (canContinueConversation(visitor, level) && Actor.findChar(pos) == Ward.this);
+				}
+
+				@Override
+				protected void onSelect(int index) {
+					if (index == 0 && optionCurrent(index)) die(null);
 				}
 			});
 			return true;
@@ -560,6 +593,7 @@ public class WandOfWarding extends Wand {
 			bundle.put(TIER, tier);
 			bundle.put(WAND_LEVEL, wandLevel);
 			bundle.put(TOTAL_ZAPS, totalZaps);
+			bundle.put("caster_id", ownerCasterId);
 		}
 
 		@Override
@@ -569,6 +603,7 @@ public class WandOfWarding extends Wand {
 			viewDistance = 3 + tier;
 			wandLevel = bundle.getInt(WAND_LEVEL);
 			totalZaps = bundle.getInt(TOTAL_ZAPS);
+			ownerCasterId = bundle.getInt("caster_id");
 		}
 	}
 }

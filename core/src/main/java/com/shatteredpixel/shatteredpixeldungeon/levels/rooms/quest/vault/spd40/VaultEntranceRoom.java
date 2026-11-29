@@ -147,15 +147,7 @@ public class VaultEntranceRoom extends VaultRoom {
 				LevelTransition.Type.BRANCH_EXIT));
 	}
 
-	@Override
-	public boolean isEntrance() {
-		return true;
-	}
 
-	@Override
-	public boolean canConnect(Point p) {
-		return (p.x > left+1 && p.x < right-1) || (p.y > top+1 && p.y < bottom-1);
-	}
 
 	public static class QuestEntranceInternal extends CustomTilemap {
 

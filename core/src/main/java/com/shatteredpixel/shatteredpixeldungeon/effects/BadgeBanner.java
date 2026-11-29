@@ -220,6 +220,13 @@ public class BadgeBanner extends Image {
 	public static boolean isShowingBadges(){
 		return !showing.isEmpty();
 	}
+
+	public static boolean isShowingBadge(int image) {
+		for (BadgeBanner banner : showing) {
+			if (banner.index == image) return true;
+		}
+		return false;
+	}
 	
 	public static Image image( int index ) {
 		Image image = new Image( Assets.Interfaces.BADGES );

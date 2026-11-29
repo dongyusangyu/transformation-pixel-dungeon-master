@@ -40,6 +40,11 @@ public class ItemStatusHandler<T extends Item> {
 	private LinkedHashSet<Class<? extends T>> known;
 
 	public ItemStatusHandler( Class<? extends T>[] items, HashMap<String, Integer> labelImages ) {
+		this(items, labelImages, (java.util.Random) null);
+	}
+
+	public ItemStatusHandler(Class<? extends T>[] items, HashMap<String, Integer> labelImages,
+			java.util.Random generator) {
 
 		this.items = items;
 
@@ -53,7 +58,7 @@ public class ItemStatusHandler<T extends Item> {
 
 			Class<? extends T> item = items[i];
 
-			int index = Random.Int( labelsLeft.size() );
+			int index = generator == null ? Random.Int(labelsLeft.size()) : generator.nextInt(labelsLeft.size());
 
 			itemLabels.put( item, labelsLeft.get( index ) );
 			labelsLeft.remove( index );

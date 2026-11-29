@@ -22,8 +22,12 @@
 package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Skeleton;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.ContentPlan;
+import com.shatteredpixel.shatteredpixeldungeon.items.ContentObjectives;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -43,32 +47,54 @@ import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
+import java.util.function.Supplier;
 
 public class MassGraveRoom extends SpecialRoom {
 
-	@Override
-	public int minWidth() { return 11; }
-	public int maxWidth() { return 11; }
-	public int minHeight() { return 10; }
-	public int maxHeight() { return 10; }
-
 	public void paint(Level level){
-
-		Door entrance = entrance();
-		entrance.set(Door.Type.BARRICADE);
-		level.addItemToSpawn(new PotionOfLiquidFlame());
-
-		Painter.fill(level, this, Terrain.WALL);
-		Painter.fill(level, this, 1, Terrain.CUSTOM_DECO_EMPTY);
-
-		Painter.fill(level, left+1, top+1, 3, 1, Terrain.WALL);
-		Painter.fill(level, left+1, top+2, 2, 1, Terrain.WALL);
-		Painter.fill(level, right-3, top+1, 3, 1, Terrain.WALL);
-		Painter.fill(level, right-2, top+2, 2, 1, Terrain.WALL);
-		Painter.set(level, left+5, top, Terrain.WALL_DECO);
-
-		Painter.set(level, left+3, top+2, Terrain.STATUE);
-		Painter.set(level, right-3, top+2, Terrain.STATUE);
+		paint(this, level.map, level.width(), null,
+				() -> level.addItemToSpawn(level.contentBuild == null ? new PotionOfLiquidFlame()
+						: level.contentBuild.takeOne(this, level.contentBuild.source(this).rewards.size() - 1)),
+				pos -> level.findMob(pos) != null,
+				pos -> {
+					Skeleton skeleton = new Skeleton();
+					skeleton.pos = pos;
+					level.mobs.add(skeleton);
+				}, () -> {
+					ArrayList<Item> items = new ArrayList<>();
+					if (level.contentBuild != null) {
+						items.addAll(level.contentBuild.take(this));
+						for (ContentPlan.Source source : level.contentBuild.floor.sources) {
+							if (source.kind == ContentPlan.Kind.OBJECTIVE
+									&& source.carrier == MassGraveRoom.class
+									&& source.objective.trigger == ContentObjectives.Trigger.OPEN_REMAINS) {
+								items.addAll(level.contentBuild.take(source));
+							}
+						}
+						return items;
+					}
+					if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+						for (GenerationPlan.Drop reward : plannedRewards(level)) items.add(reward.create());
+					} else {
+						//100% corpse dust, 2x100% 1 coin, 2x30% coins, 1x60% random item, 1x30% armor
+						items.add(new CorpseDust());
+						items.add(new Gold(1));
+						items.add(new Gold(1));
+						if (Random.Float() <= 0.3f) items.add(new Gold());
+						if (Random.Float() <= 0.3f) items.add(new Gold());
+						if (Random.Float() <= 0.6f) items.add(Generator.random());
+						if (Random.Float() <= 0.3f) items.add(Generator.randomArmor());
+					}
+					return items;
+				}, pos -> level.heaps.get(pos) != null, (item, pos) -> {
+					Heap heap = level.drop(item, pos);
+					heap.setHauntedIfCursed();
+					heap.type = Heap.Type.SKELETON;
+				});
 
 		MassGraveDeco b = new MassGraveDeco();
 		b.setRect(left+1, top, width()-2, height()-1);
@@ -82,81 +108,52 @@ public class MassGraveRoom extends SpecialRoom {
 		statue.setRect(right-3, top+2, 1, 1);
 		level.customTerrain.add(statue);
 
-		//50% 1 skeleton, 50% 2 skeletons
-		for (int i = 0; i <= Random.Int(2); i++){
-			Skeleton skele = new Skeleton();
-
-			int pos;
-			Point p;
-			do {
-				p = random(1);
-				//pull in range for top two rows
-				if (p.y <= top+2) p.x = Random.IntRange(left+4, right-4);
-				pos = level.pointToCell(p);
-			} while (p.y > top+3 || level.findMob(pos) != null);
-			skele.pos = pos;
-			level.mobs.add( skele );
-		}
-
-		ArrayList<Item> items = new ArrayList<>();
-		//100% corpse dust, 2x100% 1 coin, 2x30% coins, 1x60% random item, 1x30% armor
-		items.add(new CorpseDust());
-		items.add(new Gold(1));
-		items.add(new Gold(1));
-		if (Random.Float() <= 0.3f) items.add(new Gold());
-		if (Random.Float() <= 0.3f) items.add(new Gold());
-		if (Random.Float() <= 0.6f) items.add(Generator.random());
-		if (Random.Float() <= 0.3f) items.add(Generator.randomArmor());
-
-		for (Item item : items){
-			int pos;
-			Point p;
-			do {
-				p = random(1);
-				//pull in range for top two rows
-				if (p.y <= top+2) p.x = Random.IntRange(left+4, right-4);
-				pos = level.pointToCell(p);
-			} while (p.y > top+5 || level.heaps.get(pos) != null);
-			Heap h = level.drop(item, pos);
-			h.setHauntedIfCursed();
-			h.type = Heap.Type.SKELETON;
-		}
 	}
 
-	@Override
-	public boolean canConnect(int direction) {
-		return super.canConnect(direction) && direction == BOTTOM;
-	}
+	public static <T> void paint(Room room, int[] map, int width, java.util.Random generator,
+			Runnable addFlamePotion, IntPredicate mobOccupied, IntConsumer spawnSkeleton,
+			Supplier<List<T>> rewards, IntPredicate heapOccupied, BiConsumer<T, Integer> drop) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			Door entrance = room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next();
+			entrance.set(Door.Type.BARRICADE);
+			addFlamePotion.run();
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.CUSTOM_DECO_EMPTY);
+			Painter.fill(map, width, room.left+1, room.top+1, 3, 1, Terrain.WALL);
+			Painter.fill(map, width, room.left+1, room.top+2, 2, 1, Terrain.WALL);
+			Painter.fill(map, width, room.right-3, room.top+1, 3, 1, Terrain.WALL);
+			Painter.fill(map, width, room.right-2, room.top+2, 2, 1, Terrain.WALL);
+			Painter.fill(map, width, room.left+5, room.top, 1, 1, Terrain.WALL_DECO);
+			Painter.fill(map, width, room.left+3, room.top+2, 1, 1, Terrain.STATUE);
+			Painter.fill(map, width, room.right-3, room.top+2, 1, 1, Terrain.STATUE);
 
-	@Override
-	public boolean canConnect(Point p) {
-		return Math.abs(p.x- center().x) <= 2;
-	}
-
-	@Override
-	public boolean canConnect(Room r) {
-		if (r.isEntrance()){
-			return false;
-		}
-
-		//must have at least 3 rooms between it and the entrance room
-		for (Room r1 : r.connected.keySet()) {
-			if (r1.isEntrance()){
-				return false;
+			// The condition deliberately draws again on every iteration, including termination.
+			for (int i = 0; i <= Random.Int(2, generator); i++) {
+				int pos;
+				Point p;
+				do {
+					p = room.random(1);
+					if (p.y <= room.top+2) p.x = Random.Int(room.left+4, room.right-3, generator);
+					pos = p.x + p.y * width;
+				} while (p.y > room.top+3 || mobOccupied.test(pos));
+				spawnSkeleton.accept(pos);
 			}
-			for (Room r2 : r1.connected.keySet()) {
-				if (r2.isEntrance()){
-					return false;
-				}
-				for (Room r3 : r2.connected.keySet()) {
-					if (r3.isEntrance()){
-						return false;
-					}
-				}
-			}
-		}
 
-		return super.canConnect(r);
+			for (T item : rewards.get()) {
+				int pos;
+				Point p;
+				do {
+					p = room.random(1);
+					if (p.y <= room.top+2) p.x = Random.Int(room.left+4, room.right-3, generator);
+					pos = p.x + p.y * width;
+				} while (p.y > room.top+5 || heapOccupied.test(pos));
+				drop.accept(item, pos);
+			}
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
+		}
 	}
 
 	// for pre-v4.0 saves, which still use the old room layout
@@ -268,5 +265,13 @@ public class MassGraveRoom extends SpecialRoom {
 			v.map(data, tileW);
 			return v;
 		}
+	}
+
+	private static java.util.List<GenerationPlan.Drop> plannedRewards(Level level) {
+		java.util.Random source = level.itemGenerationRandom();
+		Generator.State state = source == null ? null : Generator.snapshot();
+		java.util.List<GenerationPlan.Drop> result = GenerationPlan.roomRewards(MassGraveRoom.class, GenerationPlan.Context.capture(), Dungeon.challenges, state, source);
+		if (state != null) Generator.restore(state);
+		return result;
 	}
 }

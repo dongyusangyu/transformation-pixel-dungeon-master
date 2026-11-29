@@ -1,20 +1,27 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.testmode.levels;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithArena;
+import com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerMobRules;
 
-public class TestArenaLevel extends Level {
+public class TestArenaLevel extends Level implements BlacksmithArena {
 
 	public static final int DEPTH = 30;
 	public static final int BRANCH = 2;
 	public static final int RADIUS = 15;
 	public static final int SIZE = RADIUS * 2 + 3;
 	public static final int CENTER = SIZE / 2;
+	public static final int BLACKSMITH_COMBAT_RADIUS = 10;
+	private transient BlacksmithEncounter blacksmithTrial;
+	private transient Mob blacksmithCombatant;
 
 	{
 		color1 = 0x801500;
@@ -61,8 +68,30 @@ public class TestArenaLevel extends Level {
 				com.shatteredpixel.shatteredpixeldungeon.Dungeon.branch);
 	}
 
+	public boolean beginBlacksmithTrial(Mob combatant) {
+		if (Dungeon.level != this || !Dungeon.isChallenged(Challenges.TEST_MODE)
+				|| blacksmithTrial != null || combatant == null) return false;
+		blacksmithCombatant = combatant;
+		blacksmithTrial = new BlacksmithEncounter(this);
+		if (blacksmithTrial.tryStart(Dungeon.hero)) return true;
+		blacksmithTrial = null;
+		blacksmithCombatant = null;
+		return false;
+	}
+
+	@Override public Level level() { return this; }
+	@Override public BlacksmithEncounter blacksmithEncounter() { return blacksmithTrial; }
+	@Override public boolean ordinaryBossDefeated() { return false; }
+	@Override public Char standaloneCombatant() { return blacksmithCombatant; }
+	@Override public boolean containsCombatCell(int cell) {
+		return insideMap(cell) && (blacksmithTrial == null || distance(centerCell(), cell) <= BLACKSMITH_COMBAT_RADIUS);
+	}
+	@Override public int safeArrivalCell() { return centerCell(); }
+	@Override public void lockReturnArena() { locked = true; }
+	@Override public void unlockReturnArena() { locked = false; }
+
 	@Override
-	public Mob createMob() {
+	protected Mob createMob(boolean rollForChampion) {
 		return TowerMobRules.createNaturalSpawn();
 	}
 

@@ -49,6 +49,7 @@ import com.watabou.glwrap.Matrix;
 import com.watabou.glwrap.Quad;
 import com.watabou.input.PointerEvent;
 import com.watabou.noosa.Camera;
+import com.watabou.utils.RectF;
 import com.watabou.noosa.ColorBlock;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Group;
@@ -107,9 +108,12 @@ public class SurfaceScene extends PixelScene {
 		//add( archs );
         TitleBackground BG = new TitleBackground(w, h);
         add( BG );
+		RectF insets = getCommonInsets();
+		w -= (int) (insets.left + insets.right);
+		h -= (int) (insets.top + insets.bottom);
 
-		float vx = align((w - SKY_WIDTH) / 2f);
-		float vy = align((h - SKY_HEIGHT - BUTTON_HEIGHT) / 2f);
+		float vx = align(insets.left + (w - SKY_WIDTH) / 2f);
+		float vy = align(insets.top + (h - SKY_HEIGHT - BUTTON_HEIGHT) / 2f);
 
 		Point s = Camera.main.cameraToScreen( vx, vy );
 		viewport = new Camera( s.x, s.y, SKY_WIDTH, SKY_HEIGHT, defaultZoom );
@@ -269,6 +273,7 @@ public class SurfaceScene extends PixelScene {
 				Game.switchScene( RankingsScene.class );
 			}
 		};
+		gameOver.agentMinControlId("surface.exit");
 		gameOver.setSize( SKY_WIDTH - FRAME_MARGIN_X * 2, BUTTON_HEIGHT );
 		gameOver.setPos( frame.x + FRAME_MARGIN_X * 2, frame.y + frame.height + 4 );
 		add( gameOver );

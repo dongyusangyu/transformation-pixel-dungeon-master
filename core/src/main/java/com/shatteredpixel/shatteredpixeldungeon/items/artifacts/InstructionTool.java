@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.dm400.Hone
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AttackDrone;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AuxiliaryDrone;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.DirectableAlly;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage;
@@ -78,12 +79,10 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndNinjaAbilities;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.BitmapText;
-import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.Visual;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
-import com.watabou.utils.Callback;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 import com.watabou.utils.Reflection;
@@ -137,7 +136,8 @@ public class InstructionTool extends Artifact {
     @Override
     public ArrayList<String> actions(Hero hero ) {
         ArrayList<String> actions = super.actions( hero );
-        if ((isEquipped( hero ) || hero.hasTalent(Talent.QUICK_TOOL)) && !cursed && hero.buff(MagicImmune.class) == null && hero.buff(MagicImmune.class) == null) {
+        if ((isEquipped( hero ) || hero.hasTalent(Talent.QUICK_TOOL))
+                && !visiblyCursed() && hero.buff(MagicImmune.class) == null) {
             actions.add(AC_MAKE);
             actions.add(AC_ENTER);
             //actions.add(AC_GUIDE);
@@ -536,7 +536,7 @@ public class InstructionTool extends Artifact {
                 if (activeBuff == null && Regeneration.regenOn()) {
 
                     float turnsToCharge = 80-4*level();
-                    turnsToCharge /= RingOfEnergy.artifactChargeMultiplier(target);
+                    turnsToCharge /= RingOfEnergy.continuousArtifactChargeMultiplier(target);
                     float chargeToGain = (1f / turnsToCharge);
 
                     if (!isEquipped(hero)){
@@ -899,67 +899,73 @@ public class InstructionTool extends Artifact {
 
         @Override
         public boolean interact(Char c) {
-            if(c instanceof Hero && distance(c)>1){
-                if(hero.hasTalent(Talent.ALLY_WARP) && Dungeon.level.distance(pos, c.pos) <= 2* hero.pointsInTalent(Talent.ALLY_WARP)){
-                    Game.runOnRenderThread(new Callback() {
-                        @Override
-                        public void call() {
-                            GameScene.show(new WndOptions(new ItemSprite(ItemSpriteSheet.ARTIFACT_TOOL),
-                                    Messages.get(InstructionTool.class, "name"),
-                                    Messages.get(InstructionTool.class, "prompt3"),
-                                    Messages.get(InstructionTool.class, "huanwei"),
-                                    Messages.get(InstructionTool.class, "guide2")){
-                                @Override
-                                protected void onSelect(int index) {
-                                    if (index == 0){
-                                        //((Mob)(Drone.this)).interact(hero);
-                                        Drone.super.interact(hero);
-                                        //GLog.i("2");
-                                    } else if(index == 1){
-                                        Game.runOnRenderThread(new Callback() {
-                                            @Override
-                                            public void call() {
-                                                GameScene.selectCell(droneDirector2);
-                                            }
-                                        });
-                                    }
-                                }
-                            });
-                        }
-                    });
-                }else{
-                    Game.runOnRenderThread(new Callback() {
-                        @Override
-                        public void call() {
-                            GameScene.selectCell(droneDirector2);
-                        }
-                    });
-                }
-                return true;
-            }else{
-                return super.interact(c);
+            if (c != Dungeon.hero || distance(c) <= 1) return super.interact(c);
+            Hero visitor = (Hero) c;
+            Level level = Dungeon.level;
+            if (canWarp(visitor, level)) {
+                showConversation(() -> canDirect(visitor, level) ? new WndOptions(
+                        new ItemSprite(ItemSpriteSheet.ARTIFACT_TOOL),
+                        Messages.get(InstructionTool.class, "name"),
+                        Messages.get(InstructionTool.class, "prompt3"),
+                        Messages.get(InstructionTool.class, "huanwei"),
+                        Messages.get(InstructionTool.class, "guide2")) {
+                    {
+                        optionControlId(0, "selection.drone.swap");
+                        optionControlId(1, "selection.drone.direct");
+                    }
+
+                    @Override
+                    protected boolean optionCurrent(int index) {
+                        return canDirect(visitor, level) && (index != 0 || canWarp(visitor, level));
+                    }
+
+                    @Override
+                    protected void onSelect(int index) {
+                        if (!optionCurrent(index)) return;
+                        if (index == 0) Drone.super.interact(visitor);
+                        else GameScene.selectCell(director(visitor, level));
+                    }
+                } : null);
+            } else {
+                GameScene.selectCellOnRenderThread(() -> canDirect(visitor, level) ? director(visitor, level) : null);
             }
+            return true;
         }
-        public CellSelector.Listener droneDirector2 = new CellSelector.Listener(){
-            @Override
-            public void onSelect(Integer cell) {
-                if (cell == null) return;
-                Drone.this.directTocell(cell);
-                if(Drone.this instanceof AuxiliaryDrone.ChaosDrone){
-                    Sample.INSTANCE.play( Assets.Sounds.CONTROLM,1f);
-                }else if(Drone.this instanceof AuxiliaryDrone){
-                    Sample.INSTANCE.play( Assets.Sounds.CONTROLU ,1f);
-                }else if(Drone.this instanceof AttackDrone){
-                    Sample.INSTANCE.play( Assets.Sounds.CONTROLA ,1f);
-                }else{
-                    Sample.INSTANCE.play( Assets.Sounds.CONTROL ,1f);
+
+        private boolean canDirect(Hero visitor, Level level) {
+            return canContinueConversation(visitor, level) && alignment == Alignment.ALLY && heroShouldInteract()
+                    && invisible == 0 && pos >= 0 && pos < level.length() && level.heroFOV[pos]
+                    && Actor.findChar(pos) == this;
+        }
+
+        private boolean canWarp(Hero visitor, Level level) {
+            int points = visitor.pointsInTalent(Talent.ALLY_WARP);
+            return points > 0 && level.distance(pos, visitor.pos) <= 2 * points;
+        }
+
+        private CellSelector.Listener director(Hero visitor, Level level) {
+            return new CellSelector.Listener() {
+                @Override
+                public void onSelect(Integer cell) {
+                    if (cell == null || !canDirect(visitor, level)) return;
+                    directTocell(cell);
+                    if (Drone.this instanceof AuxiliaryDrone.ChaosDrone) {
+                        Sample.INSTANCE.play(Assets.Sounds.CONTROLM, 1f);
+                    } else if (Drone.this instanceof AuxiliaryDrone) {
+                        Sample.INSTANCE.play(Assets.Sounds.CONTROLU, 1f);
+                    } else if (Drone.this instanceof AttackDrone) {
+                        Sample.INSTANCE.play(Assets.Sounds.CONTROLA, 1f);
+                    } else {
+                        Sample.INSTANCE.play(Assets.Sounds.CONTROL, 1f);
+                    }
                 }
-            }
-            @Override
-            public String prompt() {
-                return  Messages.get(InstructionTool.class, "direct_prompt");
-            }
-        };
+
+                @Override
+                public String prompt() {
+                    return Messages.get(InstructionTool.class, "direct_prompt");
+                }
+            };
+        }
 
         public static void appear( Char ch, int pos ) {
 
@@ -1096,11 +1102,11 @@ public class InstructionTool extends Artifact {
 
         if (hero!=null && (isEquipped( Dungeon.hero ) || hero.hasTalent(Talent.QUICK_TOOL))){
             desc += "\n\n";
-            if (cursed){
+            if (visiblyCursed()){
                 desc += Messages.get(this, "desc_cursed");
             }else{
 
-                if(level()==levelCap){
+                if(levelKnown && level()==levelCap){
                     desc += Messages.get(this, "desc_maxlvl");
                 }else{
                     desc += Messages.get(this, "desc_equipped");
@@ -1142,6 +1148,10 @@ public class InstructionTool extends Artifact {
     }
     @Override
     public int value() {
+        return value(quantity);
+    }
+
+    public static int value(int quantity) {
         return 0;
     }
 

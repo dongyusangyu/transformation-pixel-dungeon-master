@@ -34,7 +34,12 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
+
+import java.util.ArrayList;
+import java.util.concurrent.Callable;
+import java.util.function.BooleanSupplier;
 
 public class WndEnergizeItem extends WndInfoItem {
 
@@ -42,11 +47,34 @@ public class WndEnergizeItem extends WndInfoItem {
 	private static final int BTN_HEIGHT	= 18;
 
 	private WndBag owner;
+	private final ArrayList<Button> agentMinButtons = new ArrayList<>();
+	private final Hero agentMinHero;
+	private final Item agentMinItem;
+	private final int agentMinQuantity, agentMinEnergy;
+
+	public Button[] agentMinCliOptionButtons() {
+		return agentMinButtons.toArray(new Button[0]);
+	}
+
+	public boolean agentMinCliQuoteValid() {
+		return Dungeon.hero == agentMinHero && agentMinHero != null && agentMinHero.isAlive()
+				&& agentMinHero.belongings.contains(agentMinItem) && agentMinItem.quantity() == agentMinQuantity
+				&& agentMinItem.energyVal() == agentMinEnergy && agentMinEnergy > 0;
+	}
+
+	private void registerCliButton(Button button, String id) {
+		button.agentMinControlId("selection.energize." + id);
+		agentMinButtons.add(button);
+	}
 
 	public WndEnergizeItem(Item item, WndBag owner) {
 		super(item);
 
 		this.owner = owner;
+		agentMinHero = Dungeon.hero;
+		agentMinItem = item;
+		agentMinQuantity = item.quantity();
+		agentMinEnergy = item.energyVal();
 
 		float pos = height;
 
@@ -63,6 +91,7 @@ public class WndEnergizeItem extends WndInfoItem {
 			};
 			btnEnergize.setRect( 0, pos + GAP, width, BTN_HEIGHT );
 			btnEnergize.icon(new ItemSprite(ItemSpriteSheet.ENERGY));
+			registerCliButton(btnEnergize, "all");
 			add( btnEnergize );
 
 			pos = btnEnergize.bottom();
@@ -79,6 +108,7 @@ public class WndEnergizeItem extends WndInfoItem {
 			};
 			btnEnergize1.setRect( 0, pos + GAP, width, BTN_HEIGHT );
 			btnEnergize1.icon(new ItemSprite(ItemSpriteSheet.ENERGY));
+			registerCliButton(btnEnergize1, "one");
 			add( btnEnergize1 );
 			RedButton btnEnergizeAll = new RedButton( Messages.get(this, "energize_all", energyAll ) ) {
 				@Override
@@ -89,6 +119,7 @@ public class WndEnergizeItem extends WndInfoItem {
 			};
 			btnEnergizeAll.setRect( 0, btnEnergize1.bottom() + 1, width, BTN_HEIGHT );
 			btnEnergizeAll.icon(new ItemSprite(ItemSpriteSheet.ENERGY));
+			registerCliButton(btnEnergizeAll, "all");
 			add( btnEnergizeAll );
 
 			pos = btnEnergizeAll.bottom();
@@ -111,20 +142,35 @@ public class WndEnergizeItem extends WndInfoItem {
 	}
 
 	public static void confirmEnergize(Item item, Runnable onConfirm) {
+		confirmEnergize(item, null, onConfirm);
+	}
+
+	public static void confirmEnergize(Item item, BooleanSupplier current, Runnable onConfirm) {
+		if (current != null && !current.getAsBoolean()) return;
 		if (item instanceof Trinket) {
-			ShatteredPixelDungeon.scene().addToFront(new WndOptions(
-					new ItemSprite(item), Messages.titleCase(item.name()),
-					Messages.get(WndEnergizeItem.class, "trinket_warn"),
-					Messages.get(WndEnergizeItem.class, "trinket_yes"),
-					Messages.get(WndEnergizeItem.class, "trinket_no")) {
-				@Override
-				protected void onSelect(int index) {
-					if (index == 0) onConfirm.run();
-				}
-			});
+			ShatteredPixelDungeon.scene().addToFront(trinketWarning(item, current, onConfirm));
 		} else {
 			onConfirm.run();
 		}
+	}
+
+	private static WndOptions trinketWarning(Item item, BooleanSupplier current, Runnable onConfirm) {
+		return new WndOptions(new ItemSprite(item), Messages.titleCase(item.name()),
+				Messages.get(WndEnergizeItem.class, "trinket_warn"),
+				Messages.get(WndEnergizeItem.class, "trinket_yes"),
+				Messages.get(WndEnergizeItem.class, "trinket_no")) {
+			@Override protected boolean optionCurrent(int index) {
+				return index != 0 || current == null || current.getAsBoolean();
+			}
+
+			@Override protected void onSelect(int index) {
+				if (index == 0 && optionCurrent(index)) onConfirm.run();
+			}
+
+			@Override protected Callable<? extends WndOptions> sceneRestoreFactory() {
+				return current == null ? null : () -> trinketWarning(item, current, onConfirm);
+			}
+		};
 	}
 
 	public static void energizeAll(Item item ) {

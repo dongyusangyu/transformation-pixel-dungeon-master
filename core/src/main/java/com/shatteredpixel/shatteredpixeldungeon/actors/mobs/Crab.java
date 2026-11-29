@@ -44,16 +44,16 @@ public class Crab extends Mob {
 	
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 1, 7 );
+		return templateDamageRoll(1, 7);
 	}
 	
 	@Override
 	public int attackSkill( Char target ) {
-		return 12;
+		return templateAccuracy(12);
 	}
 	
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 4);
+		return super.drRoll() + templateArmorRoll(0, 4);
 	}
 }

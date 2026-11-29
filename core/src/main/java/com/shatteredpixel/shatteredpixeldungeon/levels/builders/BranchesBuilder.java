@@ -42,33 +42,33 @@ public class BranchesBuilder extends RegularBuilder {
 		
 		ArrayList<Room> branchable = new ArrayList<>();
 		
-		entrance.setSize();
+		entrance.setSize(generator);
 		entrance.setPos(0, 0);
 		branchable.add(entrance);
 		
 		if (shop != null){
-			placeRoom(branchable, entrance, shop, Random.Float(360f));
+			placeRoom(branchable, entrance, shop, Random.Float(360f, generator), generator);
 		}
 
 		//we place up to 2 or 3 main path rooms first so that levelgen has a starting point for branches
-		int mainBranchRooms = Math.max(Random.Int(2, 3), mainPathRooms.size());
+		int mainBranchRooms = Math.max(Random.Int(2, 3, generator), mainPathRooms.size());
 		float[] pathTunnels = pathTunnelChances.clone();
 		for (int i = 1; i < mainBranchRooms; i++){
 			Room prev = entrance;
 			Room r = mainPathRooms.get(0);
 
-			int tunnels = Random.chances(pathTunnels);
+			int tunnels = Random.chances(pathTunnels, generator);
 			if (tunnels == -1){
 				pathTunnels = pathTunnelChances.clone();
-				tunnels = Random.chances(pathTunnels);
+				tunnels = Random.chances(pathTunnels, generator);
 			}
 			pathTunnels[tunnels]--;
 
 			for (int j = 0; j < tunnels; j++){
-				ConnectionRoom t = ConnectionRoom.createRoom();
+				ConnectionRoom t = createConnectionRoom();
 				float result;
 				do {
-					result = placeRoom(rooms, prev, t, Random.Float(360f));
+					result = placeRoom(rooms, prev, t, Random.Float(360f, generator), generator);
 				} while (result == -1);
 				branchable.add(t);
 				rooms.add(t);
@@ -77,7 +77,7 @@ public class BranchesBuilder extends RegularBuilder {
 
 			float result;
 			do {
-				result = placeRoom(rooms, prev, r, Random.Float(360f));
+				result = placeRoom(rooms, prev, r, Random.Float(360f, generator), generator);
 			} while (result == -1);
 			branchable.add(r);
 			mainPathRooms.remove(r);
@@ -97,7 +97,7 @@ public class BranchesBuilder extends RegularBuilder {
 		for (Room r : rooms){
 			for (Room n : r.neigbours){
 				if (!n.connected.containsKey(r)
-						&& Random.Float() < extraConnectionChance){
+						&& Random.Float(generator) < extraConnectionChance){
 					r.connect(n);
 				}
 			}
@@ -108,14 +108,14 @@ public class BranchesBuilder extends RegularBuilder {
 
 	@Override
 	protected float randomBranchAngle( Room r ) {
-		PointF entranceCenter = new PointF(entrance.center());
+		PointF entranceCenter = new PointF(entrance.center(generator));
 		//generate four angles randomly and return the one which points closer to the entrance
 		float toCenter = angleBetweenPoints( new PointF((r.left + r.right)/2f, (r.top + r.bottom)/2f), entranceCenter);
 		if (toCenter < 0) toCenter += 360f;
 
-		float currAngle = Random.Float(360f);
+		float currAngle = Random.Float(360f, generator);
 		for( int i = 0; i < 4; i ++){
-			float newAngle = Random.Float(360f);
+			float newAngle = Random.Float(360f, generator);
 			if (Math.abs(toCenter - newAngle) < Math.abs(toCenter - currAngle)){
 				currAngle = newAngle;
 			}

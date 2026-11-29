@@ -12,7 +12,11 @@ import com.watabou.noosa.TextureFilm;
 public class PowerfulWraithSprite extends MobSprite {
 
 	public PowerfulWraithSprite() {
-		texture(Assets.Sprites.POWERFUL_WRAITH);
+		this(Assets.Sprites.POWERFUL_WRAITH);
+	}
+
+	protected PowerfulWraithSprite(String asset) {
+		texture(asset);
 		TextureFilm frames = new TextureFilm(texture, 14, 15);
 
 		idle = new Animation(5, true);

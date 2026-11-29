@@ -11,11 +11,6 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRo
 public class RaidRoom extends StandardRoom {
 
 	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{4, 1, 0};
-	}
-
-	@Override
 	public void paint(Level level) {
 		Painter.fill(level, this, Terrain.WALL);
 		Painter.fill(level, this, 1, Terrain.EMPTY);

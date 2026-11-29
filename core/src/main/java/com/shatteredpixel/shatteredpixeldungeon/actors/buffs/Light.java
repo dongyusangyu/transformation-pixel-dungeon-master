@@ -40,6 +40,12 @@ public class Light extends FlavourBuff {
 	public static final float DURATION	= 250f;
 	public static final int DISTANCE	= 6;
 
+	public static int litDistance(int baseDistance) {
+		int distance = Math.max(baseDistance, DISTANCE);
+		return distance == DISTANCE && Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT)
+				&& Dungeon.isChallenged(Challenges.DARKNESS) ? 4 : distance;
+	}
+
 	// Apply at grant sites, not attachTo: restoring a saved buff must not add time.
 	public static float durationWithTalentBonus(Char target, float duration) {
 		if (target instanceof Hero && duration > 0) {
@@ -59,10 +65,7 @@ public class Light extends FlavourBuff {
 		}
 		if (super.attachTo( target )) {
 			if (Dungeon.level != null) {
-				target.viewDistance = Math.max( Dungeon.level.viewDistance, DISTANCE );
-				if(target.viewDistance == Light.DISTANCE && Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT) && Dungeon.isChallenged(Challenges.DARKNESS)){
-					target.viewDistance = 4;
-				}
+				target.viewDistance = litDistance(Dungeon.level.viewDistance);
 				Dungeon.observe();
 			}
 			return true;
@@ -74,8 +77,8 @@ public class Light extends FlavourBuff {
 	@Override
 	public void detach() {
 		target.viewDistance = Dungeon.level.viewDistance;
-		Dungeon.observe();
 		super.detach();
+		Dungeon.observe();
 	}
 
 	public void weaken( int amount ){

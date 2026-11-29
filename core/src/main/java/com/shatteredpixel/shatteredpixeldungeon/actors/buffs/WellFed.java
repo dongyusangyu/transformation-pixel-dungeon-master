@@ -77,6 +77,11 @@ public class WellFed extends Buff {
 		left = BronzeWatch.adjustDuration(target, left);
 	}
 
+	@Override
+	public void shortenDuration(int turns) {
+		left -= Math.min(Math.max(0, left), Math.round(turns * SaltCube.hungerGainMultiplier()));
+	}
+
 	public void extend( float duration ) {
 		left += Math.round(BronzeWatch.adjustDuration(target, duration));
 	}

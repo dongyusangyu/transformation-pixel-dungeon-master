@@ -32,10 +32,6 @@ import java.util.Arrays;
 
 public abstract class VaultTreasureRoom extends VaultRoom {
 
-	@Override
-	public int maxConnections(int direction) {
-		return 1;
-	}
 
 	private Door entrance;
 
@@ -72,10 +68,8 @@ public abstract class VaultTreasureRoom extends VaultRoom {
 			VaultManyScansRoom.class, VaultMultipleEnemyTreasureRoom.class, VaultHardLaserTreasureRoom.class
 	));
 
-	public static ArrayList<Class<? extends VaultTreasureRoom>> treasuresToSpawn = new ArrayList<>();
-
 	//no need to persist this over time like specials, so we just generate once
-	public static void generateRoomList() {
+	public static ArrayList<Class<? extends VaultTreasureRoom>> generateRoomList() {
 		ArrayList<Class<? extends VaultTreasureRoom>> T1s = new ArrayList<>(T1_ROOMS);
 		Random.shuffle(T1s);
 		ArrayList<Class<? extends VaultTreasureRoom>> T2s = new ArrayList<>(T2_ROOMS);
@@ -89,7 +83,7 @@ public abstract class VaultTreasureRoom extends VaultRoom {
 		fullList.add(T2s);
 		fullList.add(T3s);
 
-		treasuresToSpawn = new ArrayList<>();
+		ArrayList<Class<? extends VaultTreasureRoom>> treasuresToSpawn = new ArrayList<>();
 		while (!fullList.isEmpty()){
 			ArrayList<Class<? extends VaultTreasureRoom>> current = fullList.remove(0);
 			treasuresToSpawn.add(current.remove(0));
@@ -97,9 +91,10 @@ public abstract class VaultTreasureRoom extends VaultRoom {
 				fullList.add(current);
 			}
 		}
+		return treasuresToSpawn;
 	}
 
-	public static VaultTreasureRoom nextRoom(){
+	public static VaultTreasureRoom nextRoom(ArrayList<Class<? extends VaultTreasureRoom>> treasuresToSpawn){
 		return Reflection.newInstance(treasuresToSpawn.remove(0));
 	}
 

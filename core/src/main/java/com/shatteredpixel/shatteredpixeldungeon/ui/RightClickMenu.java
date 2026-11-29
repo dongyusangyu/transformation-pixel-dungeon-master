@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.ui;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -101,7 +103,7 @@ public class RightClickMenu extends Component {
 				@Override
 				protected void onClick() {
 					super.onClick();
-					if (item != null){
+					if (item != null && !WarCommander.protects(Dungeon.hero)){
 						item.execute(Dungeon.hero, options[finalI]);
 
 						if (options[finalI].equals(item.defaultAction()) && item.usesTargeting){

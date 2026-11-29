@@ -26,9 +26,6 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.watabou.utils.Bundle;
-import com.watabou.utils.Random;
-
-import java.util.ArrayList;
 
 public class TrapMechanism extends Trinket {
 
@@ -75,60 +72,30 @@ public class TrapMechanism extends Trinket {
 		}
 	}
 
-	//true for traps, false for chasm
-	//ensures a little consistency of RNG
-	private ArrayList<Boolean> levelFeels = new ArrayList<>();
-	private int shuffles = 0;
+	// True for traps, false for chasm.
+	public final LevelFeelings levelFeelings = new LevelFeelings();
 
 	public static Level.Feeling getNextFeeling(){
 		TrapMechanism mech = Dungeon.hero.belongings.getItem(TrapMechanism.class);
 		if (mech == null) {
 			return Level.Feeling.NONE;
 		}
-		if (mech.levelFeels.isEmpty()){
-			Random.pushGenerator(Dungeon.seed+1);
-				mech.levelFeels.add(true);
-				mech.levelFeels.add(true);
-				mech.levelFeels.add(true);
-				mech.levelFeels.add(false);
-				mech.levelFeels.add(false);
-				mech.levelFeels.add(false);
-				for (int i = 0; i <= mech.shuffles; i++) {
-					Random.shuffle(mech.levelFeels);
-				}
-				mech.shuffles++;
-			Random.popGenerator();
-		}
-
-		return mech.levelFeels.remove(0) ? Level.Feeling.TRAPS : Level.Feeling.CHASM;
+		return (Dungeon.generationVersion < com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan.SHARED_RULES_VERSION
+				? mech.levelFeelings.nextLegacy(Dungeon.seed, 3)
+				: mech.levelFeelings.next(Dungeon.seed, 3))
+				? Level.Feeling.TRAPS : Level.Feeling.CHASM;
 	}
-
-	private static final String FEELS = "feels";
-	private static final String SHUFFLES = "shuffles";
 
 	@Override
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
-		if (!levelFeels.isEmpty()){
-			boolean[] storeFeels = new boolean[levelFeels.size()];
-			for (int i = 0; i < storeFeels.length; i++){
-				storeFeels[i] = levelFeels.get(i);
-			}
-			bundle.put(FEELS, storeFeels);
-		}
-		bundle.put( SHUFFLES, shuffles );
+		levelFeelings.storeInBundle(bundle);
 	}
 
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
-		levelFeels.clear();
-		if (bundle.contains(FEELS)){
-			for (boolean b : bundle.getBooleanArray(FEELS)){
-				levelFeels.add(b);
-			}
-		}
-		shuffles = bundle.getInt( SHUFFLES );
+		levelFeelings.restoreFromBundle(bundle);
 	}
 
 }

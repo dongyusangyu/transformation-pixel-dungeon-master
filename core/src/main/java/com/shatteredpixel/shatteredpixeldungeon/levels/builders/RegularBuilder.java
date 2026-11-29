@@ -35,6 +35,10 @@ import java.util.LinkedHashSet;
 //Introduces the concept of a main path, and branches
 // with tunnels padding rooms placed in them
 public abstract class RegularBuilder extends Builder {
+
+	protected ConnectionRoom createConnectionRoom() {
+		return generator == null ? ConnectionRoom.createRoom() : ConnectionRoom.createRoom(depth, generator);
+	}
 	
 	// *** Parameter values for level building logic ***
 	// note that implementations do not have to use al of these variables
@@ -100,7 +104,7 @@ public abstract class RegularBuilder extends Builder {
 				entrance = r;
 			} else if (r.isExit()) {
 				exit = r;
-			} else if (r instanceof ShopRoom && r.maxConnections(Room.ALL) == 1){
+			} else if (ShopRoom.class.isAssignableFrom(r.layoutType()) && r.maxConnections(Room.ALL) == 1){
 				shop = r;
 			} else if (r.maxConnections(Room.ALL) > 1){
 				multiConnections.add(r);
@@ -111,12 +115,12 @@ public abstract class RegularBuilder extends Builder {
 
 		//this weights larger rooms to be much more likely to appear in the main loop, by placing them earlier in the multiconnections list
 		weightRooms(multiConnections);
-		Random.shuffle(multiConnections);
+		Random.shuffle(multiConnections, generator);
 		multiConnections = new ArrayList<>(new LinkedHashSet<>(multiConnections));
 		//shuffle one more time to ensure that the actual ordering of the path doesn't put big rooms early
-		Random.shuffle(multiConnections);
+		Random.shuffle(multiConnections, generator);
 
-		int roomsOnMainPath = (int)(multiConnections.size()*pathLength) + Random.chances(pathLenJitterChances);
+		int roomsOnMainPath = (int)(multiConnections.size()*pathLength) + Random.chances(pathLenJitterChances, generator);
 
 		while (roomsOnMainPath > 0 && !multiConnections.isEmpty()){
 			Room r = multiConnections.remove(0);
@@ -163,22 +167,23 @@ public abstract class RegularBuilder extends Builder {
 			connectingRoomsThisBranch.clear();
 			
 			do {
-				curr = Random.element(branchable);
-			} while( r instanceof SecretRoom && curr instanceof ConnectionRoom);
+				curr = Random.element(branchable, generator);
+			} while(SecretRoom.class.isAssignableFrom(r.layoutType()) && curr instanceof ConnectionRoom);
 			
-			int connectingRooms = Random.chances(connectionChances);
+			int connectingRooms = Random.chances(connectionChances, generator);
 			if (connectingRooms == -1){
 				connectionChances = connChances.clone();
-				connectingRooms = Random.chances(connectionChances);
+				connectingRooms = Random.chances(connectionChances, generator);
 			}
 			connectionChances[connectingRooms]--;
 			
 			for (int j = 0; j < connectingRooms; j++){
-				ConnectionRoom t = r instanceof SecretRoom ? new MazeConnectionRoom() : ConnectionRoom.createRoom();
+				ConnectionRoom t = SecretRoom.class.isAssignableFrom(r.layoutType())
+						? new MazeConnectionRoom() : createConnectionRoom();
 				tries = 3;
 				
 				do {
-					angle = placeRoom(rooms, curr, t, randomBranchAngle(curr));
+					angle = placeRoom(rooms, curr, t, randomBranchAngle(curr), generator);
 					tries--;
 				} while (angle == -1 && tries > 0);
 				
@@ -206,7 +211,7 @@ public abstract class RegularBuilder extends Builder {
 			tries = 10;
 			
 			do {
-				angle = placeRoom(rooms, curr, r, randomBranchAngle(curr));
+				angle = placeRoom(rooms, curr, r, randomBranchAngle(curr), generator);
 				tries--;
 			} while (angle == -1 && tries > 0);
 			
@@ -222,9 +227,9 @@ public abstract class RegularBuilder extends Builder {
 			}
 			
 			for (int j = 0; j <connectingRoomsThisBranch.size(); j++){
-				if (Random.Int(3) <= 1) branchable.add(connectingRoomsThisBranch.get(j));
+				if (Random.Int(3, generator) <= 1) branchable.add(connectingRoomsThisBranch.get(j));
 			}
-			if (r.maxConnections(Room.ALL) > 1 && Random.Int(3) == 0) {
+			if (r.maxConnections(Room.ALL) > 1 && Random.Int(3, generator) == 0) {
 				if (r instanceof StandardRoom){
 					for (int j = 0; j < ((StandardRoom) r).connectionWeight(); j++){
 						branchable.add(r);
@@ -241,7 +246,7 @@ public abstract class RegularBuilder extends Builder {
 	}
 	
 	protected float randomBranchAngle( Room r ){
-		return Random.Float(360f);
+		return Random.Float(360f, generator);
 	}
 	
 }

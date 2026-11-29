@@ -22,12 +22,18 @@
 package com.shatteredpixel.shatteredpixeldungeon.ui.changelist;
 
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
+import com.watabou.noosa.Gizmo;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
 import com.watabou.input.PointerEvent;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.PointerArea;
 
 public class WndChanges extends WndTitledMessage {
+	public ScrollPane agentMinCliScrollPane() {
+		for (Gizmo child : members) if (child instanceof ScrollPane) return (ScrollPane) child;
+		return null;
+	}
 	
 	public WndChanges( Image icon, String title, String message ) {
 		super( icon, title, message);

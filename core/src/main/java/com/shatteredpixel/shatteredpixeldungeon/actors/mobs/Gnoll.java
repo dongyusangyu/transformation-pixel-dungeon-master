@@ -43,16 +43,16 @@ public class Gnoll extends Mob {
 	
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 1, 6 );
+		return templateDamageRoll(1, 6);
 	}
 	
 	@Override
 	public int attackSkill( Char target ) {
-		return 10;
+		return templateAccuracy(10);
 	}
 	
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 2);
+		return super.drRoll() + templateArmorRoll(0, 2);
 	}
 }

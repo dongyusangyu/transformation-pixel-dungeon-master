@@ -48,6 +48,11 @@ public class GreaterHaste extends Buff {
 		return true;
 	}
 
+	@Override
+	public void shortenDuration(int turns) {
+		left = (int) shortenedDuration(left, turns);
+	}
+
 	public void spendMove(){
 		left--;
 		if (left <= 0){

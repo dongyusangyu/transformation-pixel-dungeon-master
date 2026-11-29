@@ -248,6 +248,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingSt
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.Tomahawk;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.Trident;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Blindweed;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Fadeleaf;
@@ -271,8 +272,99 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.EnumMap;
+import java.util.Map;
 
 public class Generator {
+
+	/** Owned deck copy, used for rollback or independent generation without live mutation. */
+	public static final class State {
+		private boolean firstDeck;
+		private final EnumMap<Category, Float> categoryProbs;
+		private final EnumMap<Category, Float> defaultCategoryProbs;
+		private final EnumMap<Category, float[]> itemProbs;
+		private final EnumMap<Category, Boolean> secondDecks;
+		private final EnumMap<Category, Long> seeds;
+		private final EnumMap<Category, Integer> dropped;
+		private final HashSet<Class<? extends Artifact>> claimedArtifacts;
+		private final float[] scrollDefaults;
+		private final boolean orderedArtifacts;
+
+		private State(boolean firstDeck, EnumMap<Category, Float> categoryProbs,
+				EnumMap<Category, Float> defaultCategoryProbs, EnumMap<Category, float[]> itemProbs,
+				EnumMap<Category, Boolean> secondDecks, EnumMap<Category, Long> seeds,
+				EnumMap<Category, Integer> dropped,
+				HashSet<Class<? extends Artifact>> claimedArtifacts, float[] scrollDefaults, boolean orderedArtifacts) {
+			this.firstDeck = firstDeck;
+			this.categoryProbs = categoryProbs;
+			this.defaultCategoryProbs = defaultCategoryProbs;
+			this.itemProbs = itemProbs;
+			this.secondDecks = secondDecks;
+			this.seeds = seeds;
+			this.dropped = dropped;
+			this.claimedArtifacts = claimedArtifacts;
+			this.scrollDefaults = scrollDefaults.clone();
+			this.orderedArtifacts = orderedArtifacts;
+		}
+
+		public State copy() {
+			EnumMap<Category, float[]> items = new EnumMap<>(Category.class);
+			for (Map.Entry<Category, float[]> entry : itemProbs.entrySet()) {
+				items.put(entry.getKey(), entry.getValue().clone());
+			}
+			return new State(firstDeck, new EnumMap<>(categoryProbs), new EnumMap<>(defaultCategoryProbs),
+					items, new EnumMap<>(secondDecks), new EnumMap<>(seeds), new EnumMap<>(dropped),
+					new HashSet<>(claimedArtifacts), scrollDefaults, orderedArtifacts);
+		}
+
+		/** Draws a base class only; attributes and exotic conversion are separate steps. */
+		public Class<?> nextClass(Category cat, boolean randomMode, java.util.Random generator) {
+			if (cat == null || cat == Category.WEAPON || cat == Category.MISSILE || cat == Category.ARMOR) {
+				throw new IllegalArgumentException("A concrete item category is required");
+			}
+			if (seeds.get(cat) == null && generator == null) {
+				throw new IllegalArgumentException("An unseeded category requires a local random source");
+			}
+			return drawClass(cat, this, randomMode, generator);
+		}
+
+		public Category nextCategory(boolean randomMode, java.util.Random generator) {
+			if (generator == null) throw new IllegalArgumentException("A local random source is required");
+			return drawCategory(this, randomMode, generator);
+		}
+
+		/** Equipment type selection shares the live tier rules, without constructing an item. */
+		public Class<?> nextClass(Category cat, int floorSet, int depth, int branch,
+				boolean randomMode, boolean useDefaults, java.util.Random generator) {
+			if (generator == null) throw new IllegalArgumentException("A local random source is required");
+			return drawEquipmentClass(cat, this, floorSet, depth, branch, randomMode, useDefaults, generator);
+		}
+
+		/** Final type only. A null category draws from the general deck; attributes follow separately. */
+		public Class<?> nextClass(Category cat, int floorSet, int depth, int branch,
+				boolean randomMode, boolean useDefaults, float exoticChance, java.util.Random generator) {
+			if (generator == null) throw new IllegalArgumentException("A local random source is required");
+			return drawItemClass(cat, this, floorSet, depth, branch, randomMode, useDefaults, exoticChance, generator);
+		}
+
+		/** Full local roll; does not construct an item or access the live dungeon. */
+		public GenerationPlan.Drop nextItem(Category cat, GenerationPlan.Context context, java.util.Random generator) {
+			return nextItem(cat, context, false, generator);
+		}
+
+		public GenerationPlan.Drop nextItem(Category cat, GenerationPlan.Context context,
+				boolean useDefaults, java.util.Random generator) {
+			return nextItem(cat, context.depth / 5, context, useDefaults, generator);
+		}
+
+		/** Room rewards may request a different tier region without changing the actual depth. */
+		public GenerationPlan.Drop nextItem(Category cat, int floorSet, GenerationPlan.Context context,
+				boolean useDefaults, java.util.Random generator) {
+			if (generator == null) throw new IllegalArgumentException("A local random source is required");
+			return drawItem(cat, this, floorSet, context, useDefaults, generator);
+		}
+
+	}
 
 	public enum Category {
 		TRINKET ( 0, 0, Trinket.class),
@@ -324,6 +416,7 @@ public class Generator {
 		public boolean using2ndProbs = false;
 		//but in such cases we still need a reference to the full deck in case of non-deck generation
 		public float[] defaultProbsTotal = null;
+		private float[] initialProbs;
 
 		//These variables are used as a part of the deck system, to ensure that drops are consistent
 		// regardless of when they occur (either as part of seeded levelgen, or random item drops)
@@ -356,18 +449,22 @@ public class Generator {
 
 		//in case there are multiple matches, this will return the latest match
 		public static int order( Item item ) {
+			return order(item == null ? null : item.getClass(), () -> item.image());
+		}
+
+		public static int order( Class<?> type, java.util.function.IntSupplier image ) {
 			int catResult = -1, subResult = 0;
 			for (int i=0; i < values().length; i++) {
 				ArrayList<Class> subOrdering = subOrderings.get(values()[i].superClass);
 				if (subOrdering != null){
 					for (int j=0; j < subOrdering.size(); j++){
-						if (subOrdering.get(j).isInstance(item)){
+						if (type != null && subOrdering.get(j).isAssignableFrom(type)){
 							catResult = i;
 							subResult = j;
 						}
 					}
 				} else {
-					if (values()[i].superClass.isInstance(item)) {
+					if (type != null && values()[i].superClass.isAssignableFrom(type)) {
 						catResult = i;
 						subResult = 0;
 					}
@@ -376,7 +473,7 @@ public class Generator {
 			if (catResult != -1) return catResult*100 + subResult;
 
 			//items without a category-defined order are sorted based on the spritesheet
-			return Short.MAX_VALUE+item.image();
+			return Short.MAX_VALUE+image.getAsInt();
 		}
 
 		static {
@@ -724,6 +821,8 @@ public class Generator {
 			TRINKET.probs = TRINKET.defaultProbs.clone();
 
 			for (Category cat : Category.values()){
+				float[] initial = cat.defaultProbs != null ? cat.defaultProbs : cat.probs;
+				cat.initialProbs = initial == null ? null : initial.clone();
 				if (cat.defaultProbs2 != null){
 					cat.defaultProbsTotal = new float[cat.defaultProbs.length];
 					for (int i = 0; i < cat.defaultProbs.length; i++){
@@ -764,7 +863,11 @@ public class Generator {
 	}
 
 	private static float[] effectiveProbs(float[] probs){
-		if (!randomMode()){
+		return effectiveProbs(probs, randomMode());
+	}
+
+	private static float[] effectiveProbs(float[] probs, boolean randomMode){
+		if (!randomMode){
 			return probs;
 		}
 		float[] result = new float[probs.length];
@@ -777,21 +880,17 @@ public class Generator {
 	}
 
 	private static float[] randomModeEquipmentProbs(float[] probs, int firstAllowedIndex){
-		float[] result = effectiveProbs(probs);
+		float[] result = effectiveProbs(probs, true);
 		for (int i = 0; i < firstAllowedIndex && i < result.length; i++){
 			result[i] = 0;
 		}
 		return result;
 	}
 
-	private static HashMap<Category,Float> effectiveProbs(HashMap<Category,Float> probs){
-		if (!randomMode()){
-			return probs;
-		}
-		HashMap<Category,Float> result = new LinkedHashMap<>();
-		for (Category cat : probs.keySet()){
-			result.put(cat, probs.get(cat) > 0 ? 1f : 0f);
-		}
+	private static HashMap<Category, Float> effectiveProbs(HashMap<Category, Float> probs) {
+		if (!randomMode()) return probs;
+		HashMap<Category, Float> result = new LinkedHashMap<>();
+		for (Category cat : probs.keySet()) result.put(cat, probs.get(cat) > 0 ? 1f : 0f);
 		return result;
 	}
 
@@ -849,11 +948,11 @@ public class Generator {
 	}
 
 	private static float[] armorTierProbs(int floorSet, int depth, int branch,
-			boolean randomMode) {
+			boolean randomMode, float[] armorProbs) {
 		floorSet = (int)GameMath.gate(0, floorSet, floorSetTierProbs.length - 1);
 		if (!isTowerEquipmentLocation(depth, branch)) {
 			return randomMode
-					? randomModeEquipmentProbs(Category.ARMOR.probs, 1)
+					? randomModeEquipmentProbs(armorProbs, 1)
 					: floorSetTierProbs[floorSet];
 		}
 
@@ -869,17 +968,110 @@ public class Generator {
 	}
 
 	public static void fullReset() {
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			restore(initialState(null, scrollDefaults(Dungeon.challenges)));
+			return;
+		}
 		usingFirstDeck = Random.Int(2) == 0;
 		claimedArtifacts.clear();
 		generalReset();
 		for (Category cat : Category.values()) {
-			cat.using2ndProbs =  cat.defaultProbs2 != null && Random.Int(2) == 0;
+			cat.using2ndProbs = cat.defaultProbs2 != null && Random.Int(2) == 0;
 			reset(cat);
 			if (cat.defaultProbs != null) {
 				cat.seed = Random.Long();
 				cat.dropped = 0;
 			}
 		}
+	}
+
+	/** Uses an already-positioned local RNG; does not initialize a dungeon or change live decks. */
+	public static State initialState(java.util.Random generator, int challenges) {
+		if (generator == null) throw new IllegalArgumentException("A local random source is required");
+		return initialState(generator, scrollDefaults(challenges));
+	}
+
+	private static State initialState(java.util.Random generator, float[] scrollDefaults) {
+		boolean firstDeck = (generator == null ? Random.Int(2) : generator.nextInt(2)) == 0;
+		EnumMap<Category, Float> categories = new EnumMap<>(Category.class);
+		EnumMap<Category, Float> defaults = new EnumMap<>(Category.class);
+		EnumMap<Category, float[]> items = new EnumMap<>(Category.class);
+		EnumMap<Category, Boolean> secondDecks = new EnumMap<>(Category.class);
+		EnumMap<Category, Long> seeds = new EnumMap<>(Category.class);
+		EnumMap<Category, Integer> dropped = new EnumMap<>(Category.class);
+		for (Category cat : Category.values()) {
+			categories.put(cat, firstDeck ? cat.firstProb : cat.secondProb);
+			defaults.put(cat, cat.firstProb + cat.secondProb);
+			// Legacy fullReset toggles the initial dual-deck coin once in reset(cat).
+			boolean second = cat.defaultProbs2 != null
+					&& (generator == null ? Random.Int(2) : generator.nextInt(2)) != 0;
+			secondDecks.put(cat, second);
+			float[] first = cat == Category.SCROLL ? scrollDefaults : cat.initialProbs;
+			float[] probs = second ? cat.defaultProbs2 : first;
+			if (probs != null) items.put(cat, probs.clone());
+			if (cat.defaultProbs != null) {
+				seeds.put(cat, generator == null ? Random.Long() : generator.nextLong());
+			}
+			dropped.put(cat, 0);
+		}
+		return new State(firstDeck, categories, defaults, items, secondDecks, seeds, dropped,
+				new HashSet<Class<? extends Artifact>>(), scrollDefaults, false);
+	}
+
+	private static float[] scrollDefaults(int challenges) {
+		int harshRunes = Challenges.NO_SCROLLS | Challenges.HARSH_ENVIRONMENT;
+		return (challenges & harshRunes) == harshRunes
+				? new float[]{0, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1}
+				: new float[]{0, 3, 2, 1, 2, 1, 1, 1, 1, 1, 1, 1};
+	}
+
+	private static void restoreScrollDefaults(float[] defaults) {
+		Category cat = Category.SCROLL;
+		cat.defaultProbs = defaults.clone();
+		cat.defaultProbsTotal = defaults.clone();
+		for (int i = 0; i < defaults.length; i++) cat.defaultProbsTotal[i] += cat.defaultProbs2[i];
+	}
+
+	/** Captures all mutable deck state without consuming the active random source. */
+	public static State snapshot() {
+		EnumMap<Category, Float> categoryCopy = new EnumMap<>(Category.class);
+		categoryCopy.putAll(categoryProbs);
+		EnumMap<Category, Float> defaultCategoryCopy = new EnumMap<>(Category.class);
+		defaultCategoryCopy.putAll(defaultCatProbs);
+		EnumMap<Category, float[]> itemCopy = new EnumMap<>(Category.class);
+		EnumMap<Category, Boolean> secondCopy = new EnumMap<>(Category.class);
+		EnumMap<Category, Long> seedCopy = new EnumMap<>(Category.class);
+		EnumMap<Category, Integer> droppedCopy = new EnumMap<>(Category.class);
+		for (Category cat : Category.values()) {
+			if (cat.probs != null) itemCopy.put(cat, cat.probs.clone());
+			secondCopy.put(cat, cat.using2ndProbs);
+			if (cat.seed != null) seedCopy.put(cat, cat.seed);
+			droppedCopy.put(cat, cat.dropped);
+		}
+		return new State(usingFirstDeck, categoryCopy, defaultCategoryCopy, itemCopy,
+				secondCopy, seedCopy, droppedCopy, new HashSet<>(claimedArtifacts), Category.SCROLL.defaultProbs,
+				Dungeon.generationVersion >= ContentPlan.VERSION);
+	}
+
+	/** Restores a captured deck state without calling fullReset or consuming RNG. */
+	public static void restore(State state) {
+		if (state == null) throw new IllegalArgumentException("state");
+		restoreScrollDefaults(state.scrollDefaults);
+		usingFirstDeck = state.firstDeck;
+		categoryProbs.clear();
+		categoryProbs.putAll(state.categoryProbs);
+		defaultCatProbs.clear();
+		defaultCatProbs.putAll(state.defaultCategoryProbs);
+		for (Category cat : Category.values()) {
+			float[] probs = state.itemProbs.get(cat);
+			cat.probs = probs == null ? null : probs.clone();
+			cat.using2ndProbs = state.secondDecks.get(cat);
+			cat.seed = state.seeds.get(cat);
+			Integer count = state.dropped.get(cat);
+			cat.dropped = count == null ? 0 : count;
+		}
+		claimedArtifacts.clear();
+		claimedArtifacts.addAll(state.claimedArtifacts);
 	}
 
 	public static void generalReset(){
@@ -907,12 +1099,18 @@ public class Generator {
 	}
 
 	public static void undoDrop(Class cls){
+		undoDrop(cls, null);
+	}
+
+	static void undoDrop(Class<?> cls, State state){
 		for (Category cat : Category.values()){
+			// Keep the historical eligibility rule so existing generation versions stay reproducible.
 			if (cls.isAssignableFrom(cat.superClass)){
 				if (cat.defaultProbs == null) continue;
+				float[] probs = state == null ? cat.probs : state.itemProbs.get(cat);
 				for (int i = 0; i < cat.classes.length; i++){
 					if (cls == cat.classes[i]){
-						cat.probs[i]++;
+						probs[i]++;
 					}
 				}
 			}
@@ -920,22 +1118,49 @@ public class Generator {
 	}
 	
 	public static Item random() {
-		Category cat = Random.chances( effectiveProbs(categoryProbs) );
-		if (cat == null){
-			usingFirstDeck = !usingFirstDeck;
-			generalReset();
-			cat = Random.chances( effectiveProbs(categoryProbs) );
+		if (Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION) {
+			Category cat = Random.chances(effectiveProbs(categoryProbs));
+			if (cat == null) {
+				usingFirstDeck = !usingFirstDeck;
+				generalReset();
+				cat = Random.chances(effectiveProbs(categoryProbs));
+			}
+			categoryProbs.put(cat, categoryProbs.get(cat) - 1);
+			return cat == Category.SEED ? randomUsingDefaults(cat) : random(cat);
 		}
-		categoryProbs.put( cat, categoryProbs.get( cat ) - 1);
+		return random((Category) null);
+	}
 
-		if (cat == Category.SEED) {
-			//We specifically use defaults for seeds here because, unlike other item categories
-			// their predominant source of drops is grass, not levelgen. This way the majority
-			// of seed drops still use a deck, but the few that are spawned by levelgen are consistent
-			return randomUsingDefaults(cat);
-		} else {
-			return random(cat);
+	private static Category drawCategory(State state, boolean randomMode, java.util.Random generator) {
+		Map<Category, Float> probs = state == null ? categoryProbs : state.categoryProbs;
+		Category[] categories = Category.values();
+		int selected = Random.chances(categoryWeights(probs, categories, randomMode), generator);
+		if (selected < 0) {
+			if (state == null) {
+				usingFirstDeck = !usingFirstDeck;
+				generalReset();
+			} else {
+				state.firstDeck = !state.firstDeck;
+				for (Category cat : categories) {
+					probs.put(cat, state.firstDeck ? cat.firstProb : cat.secondProb);
+					state.defaultCategoryProbs.put(cat, cat.firstProb + cat.secondProb);
+				}
+			}
+			selected = Random.chances(categoryWeights(probs, categories, randomMode), generator);
 		}
+		if (selected < 0) throw new IllegalStateException("No item categories available");
+		Category cat = categories[selected];
+		probs.put(cat, probs.get(cat) - 1);
+		return cat;
+	}
+
+	private static float[] categoryWeights(Map<Category, Float> probs, Category[] categories, boolean randomMode) {
+		float[] weights = new float[categories.length];
+		for (int i = 0; i < categories.length; i++) {
+			Float value = probs.get(categories[i]);
+			weights[i] = value == null ? 0f : randomMode ? (value > 0 ? 1f : 0f) : value;
+		}
+		return weights;
 	}
 
 	/**
@@ -943,40 +1168,128 @@ public class Generator {
 	 * This is used by the seed finder before floor generation starts.
 	 */
 	public static ArrayList<String> seededGenerationOrder(Category cat, int count) {
-		ArrayList<String> result = new ArrayList<>();
 		if (cat == null || count <= 0 || cat.defaultProbs == null || cat.seed == null || cat.classes == null) {
+			return new ArrayList<>();
+		}
+		return seededGenerationOrder(cat, count, snapshot(), randomMode());
+	}
+
+	public static ArrayList<String> seededGenerationOrder(Category cat, int count, State state, boolean randomMode) {
+		if (state == null) throw new IllegalArgumentException("state");
+		ArrayList<String> result = new ArrayList<>();
+		if (cat == null || count <= 0 || cat.defaultProbs == null || cat.classes == null || state.seeds.get(cat) == null) {
 			return result;
 		}
-		float[] remaining = cat.probs == null ? cat.defaultProbs.clone() : cat.probs.clone();
-		Random.pushGenerator(cat.seed);
-		try {
-			for (int i = 0; i < cat.dropped; i++) Random.Long();
-			for (int i = 0; i < count; i++) {
-				float[] available = remaining.clone();
-				if (cat == Category.ARTIFACT) {
-					for (int j = 0; j < cat.classes.length; j++) {
-						if (claimedArtifacts.contains(cat.classes[j])) available[j] = 0;
-					}
+		State preview = state.copy();
+		for (int i = 0; i < count; i++) {
+			Class<?> type = preview.nextClass(cat, randomMode, null);
+			if (type == null) break;
+			// Item.trueName() only resolves this key; constructors can consume RNG.
+			result.add(Messages.get(type, "name"));
+		}
+		return result;
+	}
+
+	/**
+	 * Selects one entry using the same seeded draw as the live deck. The caller
+	 * owns deck counters and applies the resulting mutation, so previews can
+	 * use this path without changing the live category state.
+	 */
+	private static int seededCategoryIndex(Category cat, float[] available, Long seed,
+			int dropped, boolean randomMode, java.util.Random rng) {
+		if (cat.defaultProbs != null && seed != null) {
+			rng = Random.seeded(seed);
+			for (int skipped = 0; skipped < dropped; skipped++) rng.nextLong();
+		}
+		return Random.chances(cat == Category.ARTIFACT
+				? available : effectiveProbs(available, randomMode), rng);
+	}
+
+	/** A null state commits to the live deck; a supplied state owns every mutation. */
+	static Class<?> drawClass(Category cat, State state, boolean randomMode,
+			java.util.Random generator) {
+		float[] remaining = state == null ? cat.probs : state.itemProbs.get(cat);
+		Long seed = state == null ? cat.seed : state.seeds.get(cat);
+		int dropped = state == null ? cat.dropped : state.dropped.get(cat);
+		boolean second = state == null ? cat.using2ndProbs : state.secondDecks.get(cat);
+		HashSet<Class<? extends Artifact>> claims = state == null ? claimedArtifacts : state.claimedArtifacts;
+		if (cat == Category.ARTIFACT && seed != null && (state == null
+				? Dungeon.generationVersion >= ContentPlan.VERSION : state.orderedArtifacts)) {
+			if (state == null) cat.dropped++;
+			else state.dropped.put(cat, dropped + 1);
+			for (int index : artifactOrder(seed)) {
+				Class<? extends Artifact> type = cat.classes[index].asSubclass(Artifact.class);
+				if (remaining[index] > 0 && claims.add(type)) {
+					remaining[index] = 0;
+					return type;
 				}
-				int selected = Random.chances(effectiveProbs(available));
-				if (selected < 0) {
-					if (cat == Category.ARTIFACT) break;
-					remaining = cat.defaultProbs.clone();
-					selected = Random.chances(effectiveProbs(remaining));
-				}
-				if (selected < 0 || selected >= cat.classes.length) break;
-				remaining[selected]--;
-				Item item = (Item) Reflection.newInstance(cat.classes[selected]);
-				result.add(item.trueName());
 			}
-		} finally {
-			Random.popGenerator();
+			return null;
+		}
+		float[] available = remaining;
+		if (cat == Category.ARTIFACT) {
+			available = remaining.clone();
+			for (int i = 0; i < available.length; i++) {
+				if (claims.contains(cat.classes[i])) available[i] = 0;
+			}
+		}
+		int selected = seededCategoryIndex(cat, available, seed, dropped, randomMode, generator);
+		if (selected < 0 && cat != Category.ARTIFACT && cat.defaultProbs != null) {
+			if (cat.defaultProbs2 != null) second = !second;
+			float[] first = state != null && cat == Category.SCROLL ? state.scrollDefaults : cat.defaultProbs;
+			remaining = cat.defaultProbs2 != null && second
+					? cat.defaultProbs2.clone() : first.clone();
+			selected = seededCategoryIndex(cat, remaining, seed, dropped, randomMode, generator);
+		}
+		if (cat.defaultProbs != null && seed != null) dropped++;
+		if (selected >= 0) {
+			if (cat == Category.ARTIFACT) {
+				claims.add((Class<? extends Artifact>) cat.classes[selected]);
+				remaining[selected] = 0;
+			} else if (cat.defaultProbs != null) {
+				remaining[selected]--;
+			}
+		}
+		if (state == null) {
+			cat.probs = remaining;
+			cat.dropped = dropped;
+			cat.using2ndProbs = second;
+		} else {
+			state.itemProbs.put(cat, remaining);
+			state.dropped.put(cat, dropped);
+			state.secondDecks.put(cat, second);
+		}
+		return selected < 0 ? null : cat.classes[selected];
+	}
+
+	// Replay the unmodified seeded deck, then skip live claims instead of rerolling the remainder.
+	private static ArrayList<Integer> artifactOrder(long seed) {
+		Category cat = Category.ARTIFACT;
+		float[] remaining = cat.initialProbs.clone();
+		ArrayList<Integer> order = new ArrayList<>();
+		for (int dropped = 0; dropped < remaining.length; dropped++) {
+			int selected = seededCategoryIndex(cat, remaining, seed, dropped, false, null);
+			if (selected < 0) break;
+			order.add(selected);
+			remaining[selected] = 0;
+		}
+		return order;
+	}
+
+	static ArrayList<Class<?>> liveArtifactOrder() {
+		ArrayList<Class<?>> result = new ArrayList<>();
+		Category cat = Category.ARTIFACT;
+		if (cat.seed != null) {
+			for (int index : artifactOrder(cat.seed)) result.add(cat.classes[index]);
 		}
 		return result;
 	}
 
 	public static Item randomUsingDefaults(){
-		return randomUsingDefaults(Random.chances( effectiveProbs(defaultCatProbs) ));
+		if (Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION) {
+			return randomUsingDefaults(Random.chances(effectiveProbs(defaultCatProbs)));
+		}
+		return randomUsingDefaults((Category) null);
 	}
 
 	public static Class<?> randomClassUsingDefaultsExcluding(
@@ -1006,23 +1319,22 @@ public class Generator {
 	}
 	
 	public static Item random( Category cat ) {
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			return drawItem(cat, null, GenerationPlan.Context.capture(), false, null).create();
+		}
+		if (cat == null) return random();
 		switch (cat) {
-			case ARMOR:
-				return randomArmor();
-			case WEAPON:
-				return randomWeapon();
-			case MISSILE:
-				return randomMissile();
+			case ARMOR: return randomArmor();
+			case WEAPON: return randomWeapon();
+			case MISSILE: return randomMissile();
 			case ARTIFACT:
 				Item item = randomArtifact();
-				//if we're out of artifacts, return a ring instead.
 				return item != null ? item : randomUsingDefaults(Category.RING);
 			default:
-				if (cat.defaultProbs != null && cat.seed != null){
+				if (cat.defaultProbs != null && cat.seed != null) {
 					Random.pushGenerator(cat.seed);
 					for (int i = 0; i < cat.dropped; i++) Random.Long();
 				}
-
 				int i = Random.chances(effectiveProbs(cat.probs));
 				if (i == -1) {
 					reset(cat);
@@ -1030,22 +1342,17 @@ public class Generator {
 				}
 				if (cat.defaultProbs != null) cat.probs[i]--;
 				Class<?> itemCls = cat.classes[i];
-
-				if (cat.defaultProbs != null && cat.seed != null){
+				if (cat.defaultProbs != null && cat.seed != null) {
 					Random.popGenerator();
 					cat.dropped++;
 				}
-
-				if (ExoticPotion.regToExo.containsKey(itemCls)){
-					if (Random.Float() < ExoticCrystals.consumableExoticChance()){
-						itemCls = ExoticPotion.regToExo.get(itemCls);
-					}
-				} else if (ExoticScroll.regToExo.containsKey(itemCls)){
-					if (Random.Float() < ExoticCrystals.consumableExoticChance()){
-						itemCls = ExoticScroll.regToExo.get(itemCls);
-					}
+				if (ExoticPotion.regToExo.containsKey(itemCls)
+						&& Random.Float() < ExoticCrystals.consumableExoticChance()) {
+					itemCls = ExoticPotion.regToExo.get(itemCls);
+				} else if (ExoticScroll.regToExo.containsKey(itemCls)
+						&& Random.Float() < ExoticCrystals.consumableExoticChance()) {
+					itemCls = ExoticScroll.regToExo.get(itemCls);
 				}
-
 				return ((Item) Reflection.newInstance(itemCls)).random();
 		}
 	}
@@ -1053,32 +1360,96 @@ public class Generator {
 	//overrides any deck systems and always uses default probs
 	// except for artifacts, which must always use a deck
 	public static Item randomUsingDefaults( Category cat ){
-		if (cat == Category.WEAPON){
-			return randomWeapon(true);
-		} else if (cat == Category.MISSILE){
-			return randomMissile(true);
-		} else if (cat.defaultProbs == null || cat == Category.ARTIFACT) {
-			return random(cat);
-		} else if (cat.defaultProbsTotal != null){
-			return ((Item) Reflection.newInstance(cat.classes[Random.chances(effectiveProbs(cat.defaultProbsTotal))])).random();
-		} else {
-			Class<?> itemCls = cat.classes[Random.chances(effectiveProbs(cat.defaultProbs))];
-
-			if (ExoticPotion.regToExo.containsKey(itemCls)){
-				if (Random.Float() < ExoticCrystals.consumableExoticChance()){
-					itemCls = ExoticPotion.regToExo.get(itemCls);
-				}
-			} else if (ExoticScroll.regToExo.containsKey(itemCls)){
-				if (Random.Float() < ExoticCrystals.consumableExoticChance()){
-					itemCls = ExoticScroll.regToExo.get(itemCls);
-				}
-			}
-
-			return ((Item) Reflection.newInstance(itemCls)).random();
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			return drawItem(cat, null, GenerationPlan.Context.capture(), true, null).create();
 		}
+		if (cat == null) return randomUsingDefaults();
+		if (cat == Category.WEAPON) return randomWeapon(true);
+		if (cat == Category.MISSILE) return randomMissile(true);
+		if (cat.defaultProbs == null || cat == Category.ARTIFACT) return random(cat);
+		if (cat.defaultProbsTotal != null) {
+			return ((Item) Reflection.newInstance(cat.classes[
+					Random.chances(effectiveProbs(cat.defaultProbsTotal))])).random();
+		}
+		Class<?> itemCls = cat.classes[Random.chances(effectiveProbs(cat.defaultProbs))];
+		if (ExoticPotion.regToExo.containsKey(itemCls)
+				&& Random.Float() < ExoticCrystals.consumableExoticChance()) {
+			itemCls = ExoticPotion.regToExo.get(itemCls);
+		} else if (ExoticScroll.regToExo.containsKey(itemCls)
+				&& Random.Float() < ExoticCrystals.consumableExoticChance()) {
+			itemCls = ExoticScroll.regToExo.get(itemCls);
+		}
+		return ((Item) Reflection.newInstance(itemCls)).random();
+	}
+
+	static GenerationPlan.Drop drawItem(Category cat, State state, GenerationPlan.Context context,
+			boolean useDefaults, java.util.Random generator) {
+		return drawItem(cat, state, context.depth / 5, context, useDefaults, generator);
+	}
+
+	static float[] defaultWeights(Category cat, State state) {
+		if (state != null && cat == Category.SCROLL) {
+			float[] weights = state.scrollDefaults.clone();
+			if (cat.defaultProbs2 != null) {
+				for (int i = 0; i < weights.length; i++) weights[i] += cat.defaultProbs2[i];
+			}
+			return weights;
+		}
+		return cat.defaultProbsTotal != null ? cat.defaultProbsTotal : cat.defaultProbs;
+	}
+
+	static GenerationPlan.Drop drawItem(Category cat, State state, int floorSet,
+			GenerationPlan.Context context, boolean useDefaults, java.util.Random generator) {
+		Class<?> type = drawItemClass(cat, state, floorSet, context.depth, context.branch,
+				context.randomMode, useDefaults, context.exoticChance, generator);
+		GenerationPlan.Drop drop = GenerationPlan.randomItem(type.asSubclass(Item.class), context, state, generator);
+		Category consumable = Potion.class.isAssignableFrom(type) ? Category.POTION
+				: Scroll.class.isAssignableFrom(type) ? Category.SCROLL : null;
+		return consumable != null && (!useDefaults || consumable.defaultProbsTotal == null)
+				? drop.withExoticConversion() : drop;
+	}
+
+	private static Class<?> drawItemClass(Category cat, State state, int floorSet, int depth,
+			int branch, boolean randomMode, boolean useDefaults, float exoticChance, java.util.Random generator) {
+		if (cat == null) {
+			if (useDefaults) {
+				cat = Category.values()[Random.chances(categoryWeights(state == null
+						? defaultCatProbs : state.defaultCategoryProbs, Category.values(), randomMode), generator)];
+			} else {
+				cat = drawCategory(state, randomMode, generator);
+				// Natural seeds use defaults; grass draws from their deck instead.
+				useDefaults = cat == Category.SEED;
+			}
+		}
+		if (cat == Category.WEAPON || cat == Category.MISSILE || cat == Category.ARMOR) {
+			return drawEquipmentClass(cat, state, floorSet, depth, branch, randomMode, useDefaults, generator);
+		}
+		if (cat == Category.ARTIFACT) {
+			Class<?> type = drawClass(cat, state, randomMode, generator);
+			return type != null ? type : drawItemClass(Category.RING, state, floorSet, depth, branch,
+					randomMode, true, exoticChance, generator);
+		}
+		Class<?> type;
+		if (useDefaults && cat.defaultProbs != null) {
+			float[] weights = defaultWeights(cat, state);
+			type = cat.classes[Random.chances(effectiveProbs(weights, randomMode), generator)];
+			// Combined default decks historically bypass exotic conversion.
+			if (cat.defaultProbsTotal != null) return type;
+		} else {
+			type = drawClass(cat, state, randomMode, generator);
+		}
+		Class<?> exotic = ExoticPotion.regToExo.get(type);
+		if (exotic == null) exotic = ExoticScroll.regToExo.get(type);
+		if (exotic != null && (generator == null ? Random.Float() : generator.nextFloat()) < exoticChance) {
+			return exotic;
+		}
+		return type;
 	}
 	
 	public static Item random( Class<? extends Item> cl ) {
+		if (Dungeon.generationVersion >= 4) {
+			return GenerationPlan.randomItem(cl, GenerationPlan.Context.capture(), null, null).create();
+		}
 		return Reflection.newInstance(cl).random();
 	}
 
@@ -1087,11 +1458,12 @@ public class Generator {
 	}
 	
 	public static Armor randomArmor(int floorSet) {
-
-		floorSet = (int)GameMath.gate(0, floorSet, floorSetTierProbs.length-1);
-		
-		Armor a = (Armor)Reflection.newInstance(Category.ARMOR.classes[Random.chances(
-				armorTierProbs(floorSet, Dungeon.depth, Dungeon.branch, randomMode()))]);
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			return (Armor) drawItem(Category.ARMOR, null, floorSet, GenerationPlan.Context.capture(), false, null).create();
+		}
+		floorSet = (int) GameMath.gate(0, floorSet, floorSetTierProbs.length - 1);
+		Armor a = (Armor) Reflection.newInstance(Category.ARMOR.classes[Random.chances(
+				armorTierProbs(floorSet, Dungeon.depth, Dungeon.branch, randomMode(), Category.ARMOR.probs))]);
 		a.random();
 		return a;
 	}
@@ -1118,18 +1490,14 @@ public class Generator {
 	}
 	
 	public static MeleeWeapon randomWeapon(int floorSet, boolean useDefaults) {
-
-		floorSet = (int)GameMath.gate(0, floorSet, floorSetTierProbs.length-1);
-
-		MeleeWeapon w;
-		int tier = Random.chances(weaponTierProbs(
-				floorSet, Dungeon.depth, Dungeon.branch, randomMode()));
-		if (useDefaults){
-			w = (MeleeWeapon) randomUsingDefaults(wepTiers[tier]);
-		} else {
-			w = (MeleeWeapon) random(wepTiers[tier]);
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			return (MeleeWeapon) drawItem(Category.WEAPON, null, floorSet,
+					GenerationPlan.Context.capture(), useDefaults, null).create();
 		}
-		return w;
+		floorSet = (int) GameMath.gate(0, floorSet, floorSetTierProbs.length - 1);
+		int tier = Random.chances(weaponTierProbs(floorSet, Dungeon.depth, Dungeon.branch, randomMode()));
+		return useDefaults ? (MeleeWeapon) randomUsingDefaults(wepTiers[tier])
+				: (MeleeWeapon) random(wepTiers[tier]);
 	}
 	
 	public static final Category[] misTiers = new Category[]{
@@ -1170,53 +1538,63 @@ public class Generator {
 	}
 
 	public static MissileWeapon randomMissile(int floorSet, boolean useDefaults) {
-		
-		floorSet = (int)GameMath.gate(0, floorSet, floorSetTierProbs.length-1);
-
-		MissileWeapon w;
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			return (MissileWeapon) drawItem(Category.MISSILE, null, floorSet,
+					GenerationPlan.Context.capture(), useDefaults, null).create();
+		}
+		floorSet = (int) GameMath.gate(0, floorSet, floorSetTierProbs.length - 1);
 		int tier = availableMissileTier(Random.chances(
 				weaponTierProbs(floorSet, Dungeon.depth, Dungeon.branch, randomMode())));
-		if (useDefaults){
-			w = (MissileWeapon)randomUsingDefaults(misTiers[tier]);
-		} else {
-			w = (MissileWeapon)random(misTiers[tier]);
+		return useDefaults ? (MissileWeapon) randomUsingDefaults(misTiers[tier])
+				: (MissileWeapon) random(misTiers[tier]);
+	}
+
+	static Class<?> drawEquipmentClass(Category cat, State state, int floorSet, int depth,
+			int branch, boolean randomMode, boolean useDefaults, java.util.Random generator) {
+		if (cat != Category.ARMOR && cat != Category.WEAPON && cat != Category.MISSILE) {
+			throw new IllegalArgumentException("An equipment category is required");
 		}
-		return w;
+		floorSet = (int)GameMath.gate(0, floorSet, floorSetTierProbs.length - 1);
+		if (cat == Category.ARMOR) {
+			float[] probs = state == null ? cat.probs : state.itemProbs.get(cat);
+			return cat.classes[Random.chances(armorTierProbs(floorSet, depth, branch, randomMode, probs), generator)];
+		}
+		int tier = Random.chances(weaponTierProbs(floorSet, depth, branch, randomMode), generator);
+		Category concrete = cat == Category.MISSILE ? misTiers[availableMissileTier(tier)] : wepTiers[tier];
+		if (useDefaults) {
+			float[] weights = concrete.defaultProbsTotal != null ? concrete.defaultProbsTotal : concrete.defaultProbs;
+			return concrete.classes[Random.chances(effectiveProbs(weights, randomMode), generator)];
+		}
+		return drawClass(concrete, state, randomMode, generator);
 	}
 
 	//enforces uniqueness of artifacts throughout a run.
 	public static Artifact randomArtifact() {
-
-		Category cat = Category.ARTIFACT;
-
-		if (cat.defaultProbs != null && cat.seed != null){
-			Random.pushGenerator(cat.seed);
-			for (int i = 0; i < cat.dropped; i++) Random.Long();
-		}
-
-		float[] availableProbs = cat.probs.clone();
-		for (int j = 0; j < availableProbs.length; j++) {
-			if (claimedArtifacts.contains(cat.classes[j])) {
-				availableProbs[j] = 0;
+		if (Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION) {
+			Category cat = Category.ARTIFACT;
+			if (cat.defaultProbs != null && cat.seed != null) {
+				Random.pushGenerator(cat.seed);
+				for (int i = 0; i < cat.dropped; i++) Random.Long();
 			}
+			float[] available = cat.probs.clone();
+			for (int i = 0; i < available.length; i++) if (claimedArtifacts.contains(cat.classes[i])) available[i] = 0;
+			int i = Random.chances(available);
+			if (cat.defaultProbs != null && cat.seed != null) {
+				Random.popGenerator();
+				cat.dropped++;
+			}
+			if (i == -1) return null;
+			Class<? extends Artifact> artifactClass = (Class<? extends Artifact>) cat.classes[i];
+			claimArtifact(artifactClass);
+			return (Artifact) Reflection.newInstance(artifactClass).random();
 		}
-
-		int i = Random.chances( availableProbs );
-
-		if (cat.defaultProbs != null && cat.seed != null){
-			Random.popGenerator();
-			cat.dropped++;
+		Class<?> artifactClass = drawClass(Category.ARTIFACT, null, randomMode(), null);
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			return artifactClass == null ? null
+					: (Artifact) GenerationPlan.randomItem(artifactClass.asSubclass(Item.class),
+					GenerationPlan.Context.capture(), null, null).create();
 		}
-
-		//if no artifacts are left, return null
-		if (i == -1){
-			return null;
-		}
-
-		Class<? extends Artifact> artifactClass = (Class<? extends Artifact>) cat.classes[i];
-		claimArtifact(artifactClass);
-		return (Artifact) Reflection.newInstance(artifactClass).random();
-
+		return artifactClass == null ? null : (Artifact) ((Item) Reflection.newInstance(artifactClass)).random();
 	}
 
 	public static boolean removeArtifact(Class<?extends Artifact> artifact) {
@@ -1231,14 +1609,20 @@ public class Generator {
 
 	// Records both generated and fixed rewards, so every normal reward path shares one uniqueness rule.
 	public static boolean claimArtifact(Class<? extends Artifact> artifact) {
-		if (!claimedArtifacts.add(artifact)) {
+		return claimArtifact(artifact, null);
+	}
+
+	public static boolean claimArtifact(Class<? extends Artifact> artifact, State state) {
+		HashSet<Class<? extends Artifact>> claims = state == null ? claimedArtifacts : state.claimedArtifacts;
+		if (!claims.add(artifact)) {
 			return false;
 		}
 
 		Category cat = Category.ARTIFACT;
+		float[] probs = state == null ? cat.probs : state.itemProbs.get(cat);
 		for (int i = 0; i < cat.classes.length; i++){
 			if (cat.classes[i].equals(artifact)) {
-				cat.probs[i] = 0;
+				probs[i] = 0;
 				break;
 			}
 		}
@@ -1253,9 +1637,12 @@ public class Generator {
 	private static final String CATEGORY_DROPPED = "_dropped";
 	private static final String ARTIFACT_CLASSES = "artifact_classes";
 	private static final String CLAIMED_ARTIFACTS = "claimed_artifacts";
+	private static final String CONTENT_ARTIFACT_CLAIMS = "content_artifact_claims";
+	private static final String SCROLL_DEFAULTS = "scroll_default_probs";
 
 	public static void storeInBundle(Bundle bundle) {
 		bundle.put(FIRST_DECK, usingFirstDeck);
+		bundle.put(SCROLL_DEFAULTS, Category.SCROLL.defaultProbs);
 
 		Float[] genProbs = categoryProbs.values().toArray(new Float[0]);
 		float[] storeProbs = new float[genProbs.length];
@@ -1292,10 +1679,15 @@ public class Generator {
 			claimedArtifactClasses[claimedIndex++] = artifactClass.getName();
 		}
 		bundle.put(CLAIMED_ARTIFACTS, claimedArtifactClasses);
+		if (Dungeon.generationVersion >= ContentPlan.VERSION) bundle.put(CONTENT_ARTIFACT_CLAIMS, true);
 	}
 
 	public static void restoreFromBundle(Bundle bundle) {
 		fullReset();
+		if (bundle.contains(SCROLL_DEFAULTS)) {
+			float[] defaults = bundle.getFloatArray(SCROLL_DEFAULTS);
+			if (defaults.length == Category.SCROLL.classes.length) restoreScrollDefaults(defaults);
+		}
 
 		usingFirstDeck = bundle.getBoolean(FIRST_DECK);
 
@@ -1365,6 +1757,18 @@ public class Generator {
 			}
 		}
 
+		// Older v6 saves recorded runtime draws but not the artifacts placed by floor manifests.
+		if (Dungeon.generationVersion >= ContentPlan.VERSION && Dungeon.contentProfile != null
+				&& !bundle.getBoolean(CONTENT_ARTIFACT_CLAIMS)) {
+			for (int depth = 1; depth <= 25; depth++) {
+				if (!Dungeon.levelHasBeenGenerated(depth, 0)) continue;
+				for (ContentPlan.Source source : Dungeon.contentProfile.floor(depth).sources) {
+					for (GenerationPlan.Drop drop : source.inventory) {
+						if (Artifact.class.isAssignableFrom(drop.type)) claimArtifact(drop.type.asSubclass(Artifact.class));
+					}
+				}
+			}
+		}
 	}
 
 	private static void restoreArtifactProbs(float[] probs, String[] savedClasses) {

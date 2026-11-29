@@ -3,11 +3,13 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.traps;
 /** A visible floor fixture whose entry effect is coordinated by TowerBossLevel. */
 public class PlagueBrazier extends Trap {
 
+    public static final boolean GENERATION_CAN_BE_HIDDEN = false;
+
     public PlagueBrazier() {
         color = WHITE;
         shape = LARGE_DOT;
         visible = true;
-        canBeHidden = false;
+        canBeHidden = GENERATION_CAN_BE_HIDDEN;
         canBeSearched = false;
         disarmedByActivation = false;
     }

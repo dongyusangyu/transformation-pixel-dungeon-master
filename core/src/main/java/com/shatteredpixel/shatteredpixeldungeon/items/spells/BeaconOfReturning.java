@@ -25,7 +25,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.MeditationEncounter;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Pushing;
@@ -76,6 +78,8 @@ public class BeaconOfReturning extends Spell {
 					Messages.get(BeaconOfReturning.class, "wnd_return")){
 				@Override
 				protected void onSelect(int index) {
+					// The choice may outlive the moment when the spell was cast.
+					if (WarCommander.protects(hero)) return;
 					if (index == 0){
 						setBeacon(hero);
 					} else if (index == 1){
@@ -136,7 +140,8 @@ public class BeaconOfReturning extends Spell {
 
 			Char existing = Actor.findChar(returnPos);
 			if (existing != null && existing != hero){
-				Char toPush = !Char.hasProp(existing, Char.Property.IMMOVABLE) ? hero : existing;
+				Char toPush = !Char.hasProp(existing, Char.Property.IMMOVABLE)
+						|| MeditationEncounter.preventMovement(existing) ? hero : existing;
 
 				ArrayList<Integer> candidates = new ArrayList<>();
 				for (int n : PathFinder.NEIGHBOURS8) {

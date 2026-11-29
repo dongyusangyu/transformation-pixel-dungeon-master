@@ -21,34 +21,23 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.bags;
 
-import com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
-import com.shatteredpixel.shatteredpixeldungeon.items.ScrollOfSublimation;
-import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
-import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.BeaconOfReturning;
-import com.shatteredpixel.shatteredpixeldungeon.items.spells.Spell;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
-import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 
 public class ScrollHolder extends Bag {
 
 	{
-		image = ItemSpriteSheet.HOLDER;
+		image = Bag.image(getClass());
 	}
 
 	@Override
 	public boolean canHold( Item item ) {
-		if (item instanceof Scroll || item instanceof Spell
-				|| item instanceof ArcaneResin || item instanceof Stylus || item instanceof ScrollOfSublimation){
-			return super.canHold(item);
-		} else {
-			return false;
-		}
+		return canHold(getClass(), item == null ? null : item.getClass()) && super.canHold(item);
 	}
 
 	public int capacity(){
-		return 19;
+		return Bag.capacity(getClass());
 	}
 	
 	@Override
@@ -63,7 +52,11 @@ public class ScrollHolder extends Bag {
 	}
 	
 	@Override
-	public int value() {
+    public int value() {
+        return value(quantity);
+    }
+
+    public static int value(int quantity) {
 		return 40;
 	}
 

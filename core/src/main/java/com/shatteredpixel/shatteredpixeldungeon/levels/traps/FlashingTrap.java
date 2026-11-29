@@ -34,13 +34,14 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.watabou.noosa.audio.Sample;
 
 public class FlashingTrap extends Trap {
+	public static final boolean GENERATION_AVOIDS_CLOSED_SPACES = true;
 
 	{
 		color = GREY;
 		shape = STARS;
 
 		disarmedByActivation = false;
-		avoidsClosedSpaces = true;
+		avoidsClosedSpaces = GENERATION_AVOIDS_CLOSED_SPACES;
 	}
 
 	@Override

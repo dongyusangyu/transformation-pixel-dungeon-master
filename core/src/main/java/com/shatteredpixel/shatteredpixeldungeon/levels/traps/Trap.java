@@ -41,6 +41,26 @@ import com.watabou.utils.Bundle;
 
 public abstract class Trap implements Bundlable {
 
+	public static final boolean GENERATION_CAN_BE_HIDDEN = true;
+	public static final boolean GENERATION_AVOIDS_CLOSED_SPACES = false;
+
+	public static boolean generationCanBeHidden(Class<? extends Trap> type) {
+		return generationFlag(type, "GENERATION_CAN_BE_HIDDEN");
+	}
+
+	public static boolean generationAvoidsClosedSpaces(Class<? extends Trap> type) {
+		return generationFlag(type, "GENERATION_AVOIDS_CLOSED_SPACES");
+	}
+
+	// Public static fields inherit with the trap type, including overrides such as Tengu's dart.
+	private static boolean generationFlag(Class<? extends Trap> type, String name) {
+		try {
+			return type.getField(name).getBoolean(null);
+		} catch (ReflectiveOperationException error) {
+			throw new IllegalStateException("Cannot read trap generation flag " + name, error);
+		}
+	}
+
 	//trap colors
 	public static final int RED     = 0;
 	public static final int ORANGE  = 1;
@@ -71,11 +91,11 @@ public abstract class Trap implements Bundlable {
 	public boolean active = true;
 	public boolean disarmedByActivation = true;
 	
-	public boolean canBeHidden = true;
+	public boolean canBeHidden = GENERATION_CAN_BE_HIDDEN;
 	public boolean canBeSearched = true;
 
 	//Whether this trap should avoid enclosed areas such as hallways.
-	public boolean avoidsClosedSpaces = false;
+	public boolean avoidsClosedSpaces = GENERATION_AVOIDS_CLOSED_SPACES;
 
 	public Trap set(int pos){
 		this.pos = pos;

@@ -128,7 +128,11 @@ public class Ankh extends Item {
 	}
 	
 	@Override
-	public int value() {
+    public int value() {
+        return value(quantity);
+    }
+
+    public static int value(int quantity) {
 		return 50 * quantity;
 	}
 }

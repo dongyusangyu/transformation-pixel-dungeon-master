@@ -53,6 +53,22 @@ public class Bones {
 	private static Item item;
 	private static HeroClass heroClass;
 
+	/** Suspend query-time Bones access; restore nested scopes in reverse order. */
+	public static Runnable suspend() {
+		int previousDepth = depth;
+		int previousBranch = branch;
+		Item previousItem = item;
+		HeroClass previousHeroClass = heroClass;
+		depth = 0;
+		branch = -1;
+		return () -> {
+			depth = previousDepth;
+			branch = previousBranch;
+			item = previousItem;
+			heroClass = previousHeroClass;
+		};
+	}
+
 	public static void leave() {
 
 		//remains will usually drop on the floor the hero died on

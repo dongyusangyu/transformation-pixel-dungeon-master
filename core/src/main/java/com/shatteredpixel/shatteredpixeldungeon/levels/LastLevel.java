@@ -152,7 +152,7 @@ public class LastLevel extends Level {
 	}
 	
 	@Override
-	public Mob createMob() {
+	protected Mob createMob(boolean rollForChampion) {
 		return null;
 	}
 	

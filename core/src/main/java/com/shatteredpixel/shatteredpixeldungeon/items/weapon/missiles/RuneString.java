@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndEnchantmentChoice;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.audio.Sample;
 
@@ -57,7 +58,7 @@ public class RuneString extends MissileWeapon {
 
     @Override
     public int value() {
-        return enchantmentValueBonus(Math.round(valueWithoutEnchantmentBonus()/2d)); //half normal value
+        return halfValue(valueWithoutEnchantmentBonus(), hasCrystalEnchantment() ? 9 : hasGoodEnchant() ? 3 : 2);
     }
     @Override
     public boolean isUpgradable() {
@@ -116,7 +117,7 @@ public class RuneString extends MissileWeapon {
                         enchants[1] = Weapon.Enchantment.randomCommon( existing );
                         enchants[2] = Weapon.Enchantment.randomUncommon( existing );
                         enchants[0] = Weapon.Enchantment.random( existing, enchants[1].getClass(), enchants[2].getClass());
-                        GameScene.show(new StoneOfEnchantment.WndEnchantSelect((Weapon) item, enchants[0], enchants[1], enchants[2]));
+                        GameScene.show(WndEnchantmentChoice.weapon(curUser, item, null, enchants, ((Weapon) item)::enchant));
                     } else {
                         ((Weapon)item).enchant();
                         curUser.sprite.emitter().start( Speck.factory( Speck.LIGHT ), 0.1f, 5 );
@@ -124,7 +125,7 @@ public class RuneString extends MissileWeapon {
                         Enchanting.show( curUser, item );
                     }
                 }else if(item instanceof RingOfKing){
-                    ((RingOfKing)item).enchant(curItem);
+                    ((RingOfKing) item).enchant(RuneString.this);
                 } else {
 
                     if(hero.hasTalent(Talent.STR_RUNE)){
@@ -133,7 +134,7 @@ public class RuneString extends MissileWeapon {
                         glyphs[1] = Armor.Glyph.randomCommon( existing );
                         glyphs[2] = Armor.Glyph.randomUncommon( existing );
                         glyphs[0] = Armor.Glyph.random( existing, glyphs[1].getClass(), glyphs[2].getClass());
-                        GameScene.show(new StoneOfEnchantment.WndGlyphSelect((Armor) item, glyphs[0], glyphs[1], glyphs[2]));
+                        GameScene.show(WndEnchantmentChoice.glyph(curUser, item, null, glyphs, ((Armor) item)::inscribe));
                     } else {
                         ((Armor)item).inscribe();
                         curUser.sprite.emitter().start( Speck.factory( Speck.LIGHT ), 0.1f, 5 );
@@ -163,11 +164,6 @@ public class RuneString extends MissileWeapon {
 
         }
     };
-    @Override
-    public int defaultQuantity() {
-        return 1;
-    }
-
     public static  class RuneString1 extends MissileWeapon {
         {
             image = ItemSpriteSheet.RUNESTRING1;

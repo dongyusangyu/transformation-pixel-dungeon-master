@@ -68,7 +68,11 @@ public class Pylon extends Mob {
 		alignment = Alignment.NEUTRAL;
 	}
 
-	private int targetNeighbor = Random.Int(8);
+	private int targetNeighbor = initialTargetNeighbor(null);
+
+	public static int initialTargetNeighbor(java.util.Random generator) {
+		return Random.Int(8, generator);
+	}
 
 	@Override
 	protected boolean act() {

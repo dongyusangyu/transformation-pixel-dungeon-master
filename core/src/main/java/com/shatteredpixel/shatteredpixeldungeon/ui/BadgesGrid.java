@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.ui;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BadgeBanner;
+import com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBadge;
 import com.watabou.noosa.Game;
@@ -37,12 +38,37 @@ import java.util.ArrayList;
 public class BadgesGrid extends Component {
 
 	ArrayList<BadgeButton> badgeButtons;
+	private final boolean globalView;
+	private boolean managementLayout;
+	private WndBadge openDetail;
 
 	public BadgesGrid( boolean global ){
 		super();
 		badgeButtons = new ArrayList<>();
+		globalView = global;
+		buildButtons();
+	}
 
-		for (Badges.Badge badge : Badges.filterReplacedBadges( global )) {
+	public ArrayList<BadgeButton> agentMinCliVisibleRows() {
+		ArrayList<BadgeButton> rows = new ArrayList<>();
+		for (BadgeButton button : badgeButtons) {
+			if (button.agentMinCliAvailable()) rows.add(button);
+		}
+		return rows;
+	}
+
+	public boolean agentMinCliOwns(Window window) { return window != null && window == openDetail; }
+
+	private void buildButtons() {
+		managementLayout = globalView && InternalCatalog.canManage();
+		if (managementLayout) {
+			for (Badges.Badge badge : Badges.Badge.values()) {
+				if (badge.image >= 0) addBadge(badge, Badges.isUnlocked(badge));
+			}
+			return;
+		}
+
+		for (Badges.Badge badge : Badges.filterReplacedBadges( globalView )) {
 
 			if (badge.type == Badges.BadgeType.HIDDEN) {
 				continue;
@@ -50,12 +76,10 @@ public class BadgesGrid extends Component {
 
 
 
-			BadgeButton button = new BadgeButton( badge, true );
-			add( button );
-			badgeButtons.add(button);
+			addBadge(badge, true);
 		}
 
-		if (global) {
+		if (globalView) {
 
 			ArrayList<Badges.Badge> lockedBadges = new ArrayList<>();
 			for (Badges.Badge badge : Badges.Badge.values()) {
@@ -66,22 +90,41 @@ public class BadgesGrid extends Component {
 			Badges.filterBadgesWithoutPrerequisites(lockedBadges);
 
 			for (Badges.Badge badge : lockedBadges) {
-				BadgeButton button = new BadgeButton( badge, false );
-				add(button);
-				badgeButtons.add(button);
+				addBadge(badge, false);
 			}
 
 		}
 
 	}
 
+	private void addBadge(Badges.Badge badge, boolean unlocked) {
+		BadgeButton button = new BadgeButton(badge, unlocked, globalView);
+		add(button);
+		badgeButtons.add(button);
+	}
+
+	@Override
+	public void update() {
+		if (managementLayout != (globalView && InternalCatalog.canManage())) {
+			for (BadgeButton button : badgeButtons) {
+				remove(button);
+				button.destroy();
+			}
+			badgeButtons.clear();
+			buildButtons();
+			layout();
+		}
+		super.update();
+	}
+
 	@Override
 	protected void layout() {
 		super.layout();
+		if (badgeButtons.isEmpty() || width <= 0 || height <= 0) return;
 
 		//determines roughly how much space each badge will get ideally, determines columns based on that
 		float badgeArea = (float) Math.sqrt(width * height / badgeButtons.size());
-		int nCols = Math.round(width / badgeArea);
+		int nCols = Math.max(1, Math.round(width / badgeArea));
 
 		int nRows = (int) Math.ceil(badgeButtons.size()/(float)nCols);
 
@@ -99,18 +142,20 @@ public class BadgesGrid extends Component {
 		}
 	}
 
-	private static class BadgeButton extends Button {
+	public final class BadgeButton extends Button implements AgentMinMenuRow {
 
 		private Badges.Badge badge;
 		private boolean unlocked;
+		private final boolean globalView;
 
 		private Image icon;
 
-		public BadgeButton( Badges.Badge badge, boolean unlocked ) {
+		private BadgeButton( Badges.Badge badge, boolean unlocked, boolean globalView ) {
 			super();
 
 			this.badge = badge;
 			this.unlocked = unlocked;
+			this.globalView = globalView;
 
 			icon = BadgeBanner.image(badge.image);
 			if (!unlocked) {
@@ -132,6 +177,10 @@ public class BadgesGrid extends Component {
 		@Override
 		public void update() {
 			super.update();
+			if (globalView && unlocked != Badges.isUnlocked(badge)) {
+				unlocked = Badges.isUnlocked(badge);
+				icon.brightness(unlocked ? 1f : 0.4f);
+			}
 
 			if (unlocked && Random.Float() < Game.elapsed * 0.1) {
 				BadgeBanner.highlight( icon, badge.image );
@@ -141,7 +190,42 @@ public class BadgesGrid extends Component {
 		@Override
 		protected void onClick() {
 			Sample.INSTANCE.play( Assets.Sounds.CLICK, 0.7f, 0.7f, 1.2f );
-			Game.scene().addToFront( new WndBadge( badge, unlocked ) );
+			openDetail = new WndBadge(badge, unlocked);
+			Game.scene().addToFront(openDetail);
+		}
+
+		@Override public String agentMinCliId() { return "journal.badges.entry." + badge.name(); }
+		@Override public String agentMinCliText() { return badge.title(); }
+
+		@Override
+		public boolean agentMinCliAvailable() {
+			return !managementLayout && parent == BadgesGrid.this && exists && isVisible() && isActive()
+					&& badge.type != Badges.BadgeType.HIDDEN && (badge.type != Badges.BadgeType.SECRET || unlocked);
+		}
+
+		@Override
+		public void agentMinCliOpen() {
+			if (!agentMinCliAvailable()) throw new IllegalStateException("CONTROL_UNAVAILABLE");
+			onClick();
+		}
+
+		@Override
+		protected boolean onLongClick() {
+			if (!globalView || !InternalCatalog.canManage()) return false;
+			com.watabou.noosa.Gizmo owner = this;
+			while (owner != null && !(owner instanceof Window)) owner = owner.parent;
+			for (int i = Game.scene().members.size()-1; i >= 0; i--) {
+				com.watabou.noosa.Gizmo member = Game.scene().members.get(i);
+				if (member instanceof Window && member.visible && member.active) {
+					if (member != owner) return true;
+					break;
+				}
+			}
+			if (Badges.setUnlocked(badge, !Badges.isUnlocked(badge))) {
+				unlocked = Badges.isUnlocked(badge);
+				icon.brightness(unlocked ? 1f : 0.4f);
+			}
+			return true;
 		}
 
 		@Override

@@ -22,6 +22,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.CorrosiveSwarm
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.DeathButterfly;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.DarkMechanicalFist;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.EarthlySerpent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.EvilEarthshaker;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.FrostSoulAugmenter;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeavyCrabification;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.MarshSlime;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.MechanicalFist;
@@ -48,6 +50,7 @@ public final class TowerMobRules {
 	static final float BASE_MYRIAD_BLACK_SHADOW_CHANCE = 0.025f;
 	static final float BASE_TAPIR_CROCODILE_CHANCE = 0.025f;
 	static final float BASE_SWEEPER_TYRANT_CHANCE = 0.025f;
+	static final float BASE_FROST_SOUL_AUGMENTER_CHANCE = 0.025f;
 
 	private TowerMobRules() {
 	}
@@ -148,6 +151,16 @@ public final class TowerMobRules {
 		return createSweeper(Random.Float(), RatSkull.exoticChanceMultiplier());
 	}
 
+	static float frostSoulAugmenterChance(float exoticMultiplier) {
+		return Math.min(1f, BASE_FROST_SOUL_AUGMENTER_CHANCE * exoticMultiplier);
+	}
+
+	static Mob createSoulCollector(float roll, float exoticMultiplier) {
+		return roll < frostSoulAugmenterChance(exoticMultiplier)
+				? new FrostSoulAugmenter()
+				: new SoulCollector();
+	}
+
 	/** Creates one deterministic, non-recursive one-HP tower echo for a Myriad Black Shadow. */
 	public static Mob createMyriadEcho() {
 		return createMyriadEcho(Random.Float());
@@ -209,7 +222,7 @@ public final class TowerMobRules {
 				mob = createAlienatedPrismaticGuard();
 				break;
 			case SOUL_COLLECTOR:
-				mob = new SoulCollector();
+				mob = createSoulCollector(Random.Float(), RatSkull.exoticChanceMultiplier());
 				break;
 			case HEAVY_CRABIFICATION:
 				mob = new HeavyCrabification();
@@ -228,6 +241,9 @@ public final class TowerMobRules {
 				break;
 			case SWEEPER:
 				mob = createSweeper();
+				break;
+			case EVIL_EARTHSHAKER:
+				mob = new EvilEarthshaker();
 				break;
 			default:
 				throw new IllegalStateException("Unknown tower mob selection");
@@ -304,7 +320,8 @@ public final class TowerMobRules {
 		RUNE_SPINNER,
 		CHAIN_SHADOW_THIEF,
 		DEATH_BUTTERFLY,
-		SWEEPER
+		SWEEPER,
+		EVIL_EARTHSHAKER
 	}
 
 	private enum MyriadEchoSelection {

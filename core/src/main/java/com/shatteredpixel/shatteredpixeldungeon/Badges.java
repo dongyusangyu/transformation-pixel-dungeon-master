@@ -55,6 +55,7 @@ import com.watabou.utils.FileUtils;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -281,7 +282,7 @@ public class Badges {
 		TAKING_THE_MICK             ( diamonds+7 ), //This might be the most obscure game reference I've made;
 		TOWER_FLOOR_25              ( diamonds+8 ),
 		TOWER_FLOOR_50              ( diamonds+9 ),
-		WAR_KNIGHT_SLAIN            ( diamonds+10, BadgeType.HIDDEN ),
+		WAR_KNIGHT_SLAIN            ( diamonds+10 ),
 		HUNGER_KNIGHT_SLAIN         ( diamonds+11 ),
 		PESTILENCE_KNIGHT_SLAIN     ( diamonds+12 ),
 		DEATH_KNIGHT_SLAIN          ( diamonds+13 ),
@@ -289,6 +290,7 @@ public class Badges {
 		//ALLOY
 		BACK1    					( alloys),
 		BACK2    					( alloys+1),
+		BACK3    					( alloys+2),
         RESEARCHER_6                ( alloys+15, BadgeType.SECRET ),
 
 		CHAMPION_4  				( alloys+5),
@@ -296,7 +298,7 @@ public class Badges {
         TALENT2025  				( alloys+7,BadgeType.SECRET),
         RANDOM_HERO  				( alloys+8),
 		TOWER_FLOOR_100             ( alloys+9 ),
-		WAR_KNIGHT_DUELIST          ( alloys+10, BadgeType.HIDDEN ),
+		WAR_KNIGHT_DUELIST          ( alloys+10 ),
 		HUNGER_KNIGHT_WARRIOR       ( alloys+11 ),
 		PESTILENCE_KNIGHT_CLERIC    ( alloys+12 ),
 		DEATH_KNIGHT_FRIAR          ( alloys+13 ),
@@ -408,6 +410,9 @@ public class Badges {
 		} else if (TowerBossGenerator.DEATH_KNIGHT_ID.equals(bossId)) {
 			badges.add(Badge.DEATH_KNIGHT_SLAIN);
 			if (heroClass == HeroClass.FRIAR) badges.add(Badge.DEATH_KNIGHT_FRIAR);
+		} else if (TowerBossGenerator.WAR_KNIGHT_ID.equals(bossId)) {
+			badges.add(Badge.WAR_KNIGHT_SLAIN);
+			if (heroClass == HeroClass.DUELIST) badges.add(Badge.WAR_KNIGHT_DUELIST);
 		}
 		return badges;
 	}
@@ -539,12 +544,8 @@ public class Badges {
 	}
 
 	public static void saveGlobal(){
-		if(Dungeon.isChallenged(Challenges.TEST_MODE)){
-
-		}else{
-			saveGlobal(false);
-		}
-
+		if (Dungeon.isChallenged(Challenges.TEST_MODE) && !SPDSettings.isInternalTestRun()) return;
+		saveGlobal(false);
 	}
 
 	public static void saveGlobal(boolean force) {
@@ -1511,7 +1512,7 @@ public class Badges {
 
 		if (badge == null || badge.type == BadgeType.HIDDEN
 				|| (badge.type != BadgeType.JOURNAL && !Dungeon.customSeedText.isEmpty())
-				|| Dungeon.isChallenged(Challenges.TEST_MODE)) {
+				|| Dungeon.isChallenged(Challenges.TEST_MODE) && !SPDSettings.isInternalTestRun()) {
 			return;
 		}
 
@@ -1547,9 +1548,35 @@ public class Badges {
 		global.remove( badge );
 		saveNeeded = true;
 	}
+
+	public static boolean setUnlocked(Badge badge, boolean value) {
+		if (!com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage() || badge == null) return false;
+		loadGlobal();
+		HashSet<Badge> previous = new HashSet<>(global);
+		if (value) global.add(badge); else global.remove(badge);
+		return saveManagedBadges(previous);
+	}
+
+	public static boolean setAllUnlocked(boolean value) {
+		if (!com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage()) return false;
+		loadGlobal();
+		HashSet<Badge> previous = new HashSet<>(global);
+		if (value) global.addAll(Arrays.asList(Badge.values())); else global.clear();
+		return saveManagedBadges(previous);
+	}
+
+	private static boolean saveManagedBadges(HashSet<Badge> previous) {
+		saveNeeded = true;
+		saveGlobal(true);
+		if (!saveNeeded) return true;
+		global = previous;
+		return false;
+	}
 	
 	public static void unlock( Badge badge ){
-		if (!isUnlocked(badge) && (badge.type == BadgeType.JOURNAL || Dungeon.customSeedText.isEmpty()) && !Dungeon.isChallenged(Challenges.TEST_MODE)){
+		loadGlobal();
+		if (!isUnlocked(badge) && (badge.type == BadgeType.JOURNAL || Dungeon.customSeedText.isEmpty())
+				&& (!Dungeon.isChallenged(Challenges.TEST_MODE) || SPDSettings.isInternalTestRun())){
 			global.add( badge );
 			saveNeeded = true;
 		}
@@ -1612,12 +1639,15 @@ public class Badges {
 				{Badge.VICTORY, Badge.HEROBOSS_COUNTER_5},
 				{Badge.VICTORY, Badge.BACK1},
 				{Badge.VICTORY, Badge.BACK2},
+				{Badge.VICTORY, Badge.BACK3},
 				{Badge.ENTER_TOWER, Badge.DEATH_FROM_ALIENATED_PRISMATIC_GUARD},
 				{Badge.BETTER_TALENT, Badge.TALENT2025},
 				{Badge.TOWER_FLOOR_50, Badge.TOWER_FLOOR_100},
 				{Badge.ENTER_TOWER, Badge.TOWER_FLOOR_10, Badge.TOWER_FLOOR_25, Badge.TOWER_FLOOR_50},
 				{Badge.ENTER_TOWER, Badge.CORPSES_SLAIN_ONE_FLOOR},
 				{Badge.ENTER_TOWER, Badge.DEATH_KNIGHT_BLESSED_ANKH},
+				// Check dependents before their locked prerequisites are removed from the list.
+				{Badge.WAR_KNIGHT_SLAIN, Badge.WAR_KNIGHT_DUELIST},
 				{Badge.ENTER_TOWER, Badge.WAR_KNIGHT_SLAIN},
 				{Badge.ENTER_TOWER, Badge.HUNGER_KNIGHT_SLAIN},
 				{Badge.ENTER_TOWER, Badge.PESTILENCE_KNIGHT_SLAIN},
@@ -1627,7 +1657,7 @@ public class Badges {
 				{Badge.ENTER_TOWER, Badge.PESTILENCE_KNIGHT_CLERIC},
 				{Badge.ENTER_TOWER, Badge.DEATH_KNIGHT_FRIAR},
 				{Badge.ENTER_TOWER, Badge.GENTLEMAN_ELF_FREEMAN},
-				{Badge.WAR_KNIGHT_SLAIN, Badge.WAR_KNIGHT_DUELIST},
+				{Badge.VICTORY, Badge.ENTER_TOWER},
 				{Badge.HUNGER_KNIGHT_SLAIN, Badge.HUNGER_KNIGHT_WARRIOR},
 				{Badge.PESTILENCE_KNIGHT_SLAIN, Badge.PESTILENCE_KNIGHT_CLERIC},
 				{Badge.DEATH_KNIGHT_SLAIN, Badge.DEATH_KNIGHT_FRIAR},
@@ -1770,17 +1800,14 @@ public class Badges {
 		return null;
 	}
 	public static void validateBack() {
-		Badge badge = null;
-
-		if (!local.contains( Badge.BACK1) && Statistics.bossScores[5]>0) {
-			badge = Badge.BACK1;
-			local.add( badge );
-		}else if(!local.contains( Badge.BACK2) && Statistics.bossScores[6]>0) {
-			badge = Badge.BACK2;
-			local.add( badge );
+		if (Statistics.bossScores[5] > 0 && local.add(Badge.BACK1)) {
+			displayBadge(Badge.BACK1);
 		}
-
-
-		displayBadge( badge );
+		if (Statistics.bossScores[6] > 0 && local.add(Badge.BACK2)) {
+			displayBadge(Badge.BACK2);
+		}
+		if (Statistics.bossScores[7] > 0 && local.add(Badge.BACK3)) {
+			displayBadge(Badge.BACK3);
+		}
 	}
 }

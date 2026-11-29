@@ -46,7 +46,6 @@ public class DM200 extends Mob {
 		EXP = 9;
 		maxLvl = 17;
 
-		loot = Random.oneOf(Generator.Category.WEAPON, Generator.Category.ARMOR);
 		lootChance = 0.2f; //initially, see lootChance()
 
 		properties.add(Property.INORGANIC);
@@ -55,19 +54,31 @@ public class DM200 extends Mob {
 		HUNTING = new Hunting();
 	}
 
+	public DM200() {
+		this(null);
+	}
+
+	public DM200(java.util.Random source) {
+		loot = rollLootCategory(source);
+	}
+
+	public static Generator.Category rollLootCategory(java.util.Random source) {
+		return Random.Int(2, source) == 0 ? Generator.Category.WEAPON : Generator.Category.ARMOR;
+	}
+
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 10, 25 );
+		return templateDamageRoll(10, 25);
 	}
 
 	@Override
 	public int attackSkill( Char target ) {
-		return 20;
+		return templateAccuracy(20);
 	}
 
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 8);
+		return super.drRoll() + templateArmorRoll(0, 8);
 	}
 
 	@Override

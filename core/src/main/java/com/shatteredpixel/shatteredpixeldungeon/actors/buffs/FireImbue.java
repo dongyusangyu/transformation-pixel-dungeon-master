@@ -63,6 +63,11 @@ public class FireImbue extends Buff {
 		this.left = BronzeWatch.adjustDuration(target, duration);
 	}
 
+	@Override
+	public void shortenDuration(int turns) {
+		left = shortenedDuration(left, turns);
+	}
+
 	public void extend( float duration ) {
 		left += BronzeWatch.adjustDuration(target, duration);
 	}

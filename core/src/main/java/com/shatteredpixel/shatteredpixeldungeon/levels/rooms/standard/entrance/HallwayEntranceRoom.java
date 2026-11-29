@@ -30,11 +30,20 @@ import com.shatteredpixel.shatteredpixeldungeon.tiles.EnvironmentVisualProfile;
 import com.watabou.utils.Point;
 
 public class HallwayEntranceRoom extends HallwayRoom {
-
-	@Override
-	public boolean isEntrance() {
-		return true;
+	public static void paint(com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room room,
+			int[] map, int width, java.util.Random generator,
+			java.util.function.BiConsumer<Integer, LevelTransition.Type> transition) {
+		HallwayRoom.paint(room, map, width, generator);
+		for (Point p : room.getPoints()) {
+			int cell = p.x + p.y * width;
+			if (map[cell] == Terrain.ENTRANCE_SP) {
+				transition.accept(cell, LevelTransition.Type.REGULAR_ENTRANCE);
+				return;
+			}
+		}
+		throw new IllegalStateException("Missing hallway entrance");
 	}
+
 
 	@Override
 	public void paint(Level level) {

@@ -28,48 +28,52 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.RegionDecoBridgeRoom;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Point;
+import com.watabou.utils.Rect;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.IntPredicate;
 
 public class RegionDecoBridgeExitRoom extends RegionDecoBridgeRoom {
 
-	@Override
-	public int minWidth() {
-		return Math.max(8, super.minWidth());
-	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(8, super.minHeight());
-	}
 
-	@Override
-	public boolean isExit() {
-		return true;
-	}
 
 	@Override
 	public void paint(Level level) {
 		super.paint(level);
 
-		int exit;
-		boolean valid;
-		do {
-			valid = true;
-			exit = level.pointToCell(random(2));
-
-			if (spaceRect.inside(level.cellToPoint(exit))){
-				valid = false;
-			} else {
-				for (int i : PathFinder.NEIGHBOURS8){
-					if (level.map[exit+i] == Terrain.REGION_DECO_ALT){
-						valid = false;
-					}
-				}
-			}
-
-		} while (!valid);
+		int exit = stairCell(this, () -> spaceRect, () -> level.map, level::pointToCell,
+				level::cellToPoint, () -> PathFinder.NEIGHBOURS8, ignored -> false);
 
 		Painter.set( level, exit, Terrain.EXIT );
 		level.transitions.add(new LevelTransition(level, exit, LevelTransition.Type.REGULAR_EXIT));
+	}
+
+	public static void paint(Room room, int[] map, int width, java.util.Random generator,
+			BiConsumer<Integer, LevelTransition.Type> transition) {
+		paint(room, map, width, generator, ignored -> false, transition);
+	}
+
+	public static void paint(Room room, int[] map, int width, java.util.Random generator,
+			IntPredicate occupied, BiConsumer<Integer, LevelTransition.Type> transition) {
+		paint(room, map, width, generator, occupied, transition, ignored -> {});
+	}
+
+	public static void paint(Room room, int[] map, int width, java.util.Random generator,
+			IntPredicate occupied, BiConsumer<Integer, LevelTransition.Type> transition, Consumer<Rect> cacheSpace) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			Rect[] space = new Rect[1];
+			RegionDecoBridgeRoom.paint(room, map, width, generator, value -> { space[0] = value; cacheSpace.accept(value); });
+			int exit = stairCell(room, () -> space[0], () -> map, p -> p.x+p.y*width,
+					cell -> new Point(cell%width, cell/width),
+					() -> new int[]{-width-1, -width, -width+1, -1, 1, width-1, width, width+1}, occupied);
+			map[exit] = Terrain.EXIT;
+			transition.accept(exit, LevelTransition.Type.REGULAR_EXIT);
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
+		}
 	}
 
 	@Override

@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned;
+
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
@@ -83,7 +85,7 @@ public class Swarm extends Mob {
 	
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 1, 4 );
+		return templateDamageRoll(1, 4);
 	}
 	
 	@Override
@@ -125,7 +127,7 @@ public class Swarm extends Mob {
 	
 	@Override
 	public int attackSkill( Char target ) {
-		return 10;
+		return templateAccuracy(10);
 	}
 
 	protected boolean canSplit(int damage) {
@@ -138,6 +140,7 @@ public class Swarm extends Mob {
 	
 	private Swarm split() {
 		Swarm clone = createSplit();
+		WarOwned.inherit(clone, this);
 		clone.alignment = alignment;
         clone.updateSpriteState();
 		clone.generation = generation + 1;

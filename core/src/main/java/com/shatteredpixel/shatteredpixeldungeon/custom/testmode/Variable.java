@@ -1,6 +1,9 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.testmode;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
@@ -20,22 +23,40 @@ abstract public class Variable<T> {
 
     public static final String MARKER = "@";
 
+    private static String identity;
+    private static Object hero;
+    private static int slot;
+
+    private static String context() {
+        String current = SPDSettings.cloudPlayerUUID();
+        if (!java.util.Objects.equals(identity, current) || hero != Dungeon.hero || slot != GamesInProgress.curSlot) {
+            assigned.clear();
+            identity = current;
+            hero = Dungeon.hero;
+            slot = GamesInProgress.curSlot;
+        }
+        return current + ":" + slot + ":" + System.identityHashCode(hero);
+    }
+
     static void putFromInventory(String key) {
+        final String context = context();
         GameScene.selectItem(new WndBag.ItemSelector() {
             @Override
             public String textPrompt() { return Messages.get(Variable.class, "select_item"); }
             @Override
             public boolean itemSelectable(Item item) { return !(item instanceof ScrollOfDebug); }
             @Override
-            public void onSelect(Item item) { put(key, item); }
+            public void onSelect(Item item) { if (context.equals(context())) put(key, item); }
         });
     }
 
     static void putFromCell(String key) {
+        final String context = context();
         GameScene.selectCell(new CellSelector.Listener() {
             @SuppressWarnings("unchecked")
             @Override
             public void onSelect(Integer cell) {
+                if (!context.equals(context())) return;
                 if (cell == null || cell == -1) return;
                 // determine objects of interest.
                 // find stuff of interest
@@ -65,7 +86,9 @@ abstract public class Variable<T> {
                     objectNames.add(0, Messages.get(Variable.class, "cell", cell)); // include the actual value of the cell
                     GameScene.show(new WndOptions(Messages.get(GameScene.class, "multiple"),
                             "", objectNames.toArray(new String[0])) {
-                        @Override protected void onSelect(int index) { put(key, objects.get(index)); }
+                        @Override protected void onSelect(int index) {
+                            if (context.equals(context())) put(key, objects.get(index));
+                        }
                     });
                 }
             }
@@ -75,6 +98,7 @@ abstract public class Variable<T> {
     }
 
     static <T> void put(String key, T o) {
+        context();
         if (key == null || o == null) return; // no variable to store.
         Variable<T> v = wrap(o);
         assigned.put(key, v);
@@ -82,6 +106,7 @@ abstract public class Variable<T> {
     }
 
     static Object get(String key) {
+        context();
         if(key.startsWith(MARKER)) {
             Variable<?> v = assigned.get(key);
             if(v != null) return v.getTarget();
@@ -127,6 +152,7 @@ abstract public class Variable<T> {
     }
 
     static String toString(String key) {
+        context();
         Variable<?> v = assigned.get(key);
         return v != null ? v.toString() : null;
     }

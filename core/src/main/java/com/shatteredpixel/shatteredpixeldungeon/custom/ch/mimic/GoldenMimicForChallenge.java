@@ -5,12 +5,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
-import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
-import com.shatteredpixel.shatteredpixeldungeon.items.Item;
-import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
-import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MimicSprite;
@@ -69,21 +65,6 @@ public class GoldenMimicForChallenge extends MimicForChallenge {
     @Override
     protected void generatePrize(boolean useDecks) {
         super.generatePrize(useDecks);
-        //all existing prize items are guaranteed uncursed, and +1
-        for (Item i : items){
-            if (i instanceof EquipableItem || i instanceof Wand){
-                i.cursed = false;
-                i.cursedKnown = true;
-                if (i instanceof Weapon && ((Weapon) i).hasCurseEnchant()){
-                    ((Weapon) i).enchant(null);
-                }
-                if (i instanceof Armor && ((Armor) i).hasCurseGlyph()){
-                    ((Armor) i).inscribe(null);
-                }
-                if (i.level() < 6 &&(!(i instanceof Weapon || i instanceof Wand))){
-                    i.upgrade();
-                }
-            }
-        }
+        GenerationPlan.finalizeMimicRewards(GoldenMimicForChallenge.class, items);
     }
 }

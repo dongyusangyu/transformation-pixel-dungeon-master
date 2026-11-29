@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -48,7 +49,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.ImpSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
-import com.shatteredpixel.shatteredpixeldungeon.windows.WndError;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndEscapeCrystalError;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
 import com.watabou.noosa.Game;
@@ -69,6 +70,11 @@ public class EscapeCrystal extends Item {
 	}
 
 	public static final String AC_USE = "USE";
+	private static final int MIN_EXIT_SCORE = 50;
+	private static final int CONSUMABLE_SCORE = 250;
+	private static final int EQUIPMENT_SCORE = 500;
+	private static final int PLUS_TWO_SCORE = 2000;
+	private static final int FULL_SCORE = 4000;
 
 	@Override
 	public ArrayList<String> actions(Hero hero) {
@@ -96,7 +102,7 @@ public class EscapeCrystal extends Item {
 
 				//firstly, score is always a full 4k if the hero had the statue
 				if (hero.belongings.getItem(ImpStatue.class) != null){
-					score = 4000;
+					score = FULL_SCORE;
 				} else {
 					//otherwise there is partial score, to a max of 3k:
 
@@ -143,17 +149,23 @@ public class EscapeCrystal extends Item {
 
 				}
 
-				if (score < 50){
+				if (score < MIN_EXIT_SCORE){
 					GameScene.show(new WndTitledMessage(new ImpSprite(),
 							Messages.titleCase(Messages.get(Imp.class, "name")),
 							Messages.get(EscapeCrystal.class, "leaving_start")));
 				} else {
-					String message;
-					if (score < 500)        message = Messages.get(EscapeCrystal.class, "leaving_early");
-					else if (score <= 1000) message = Messages.get(EscapeCrystal.class, "leaving_partly_explored");
-					else if (score <= 2000) message = Messages.get(EscapeCrystal.class, "leaving_fully_explored");
-					else if (score < 4000)  message = Messages.get(EscapeCrystal.class, "leaving_partial_victory");
-					else                    message = Messages.get(EscapeCrystal.class, "leaving_victory");
+					String messageKey;
+					if (score < CONSUMABLE_SCORE) messageKey = "leaving_early";
+					else if (score < EQUIPMENT_SCORE) messageKey = "leaving_partly_explored";
+					else if (score < Imp.Quest.VAULT_SHOP_SCORE) messageKey = "leaving_fully_explored";
+					else if (score < PLUS_TWO_SCORE) messageKey = "leaving_mostly_explored";
+					else if (score < FULL_SCORE) messageKey = "leaving_partial_victory";
+					else messageKey = "leaving_victory";
+					String message = Messages.get(EscapeCrystal.class, messageKey);
+					boolean canKeepItem = score >= CONSUMABLE_SCORE && hasPreservableItem(hero, score);
+					if (score >= CONSUMABLE_SCORE && !canKeepItem){
+						message += "\n\n" + Messages.get(EscapeCrystal.class, "leaving_empty");
+					}
 
 					int finalScore = score;
 					GameScene.show(new WndOptions(new ImpSprite(),
@@ -164,7 +176,7 @@ public class EscapeCrystal extends Item {
 						@Override
 						protected void onSelect(int index) {
 							if (index == 0) {
-								if (finalScore >= 500) {
+								if (canKeepItem) {
 									GameScene.selectItem(new WndBag.ItemSelector(){
 
 										@Override
@@ -221,11 +233,11 @@ public class EscapeCrystal extends Item {
 
 			} else {
 				if (storedItems == null || !storedItems.contains(BELONGINGS)){
-					GameScene.show(new WndError(Messages.get(EscapeCrystal.class, "error_start") + "\n\n" +
+					GameScene.show(new WndEscapeCrystalError(Messages.get(EscapeCrystal.class, "error_start") + "\n\n" +
 							Messages.get(EscapeCrystal.class, "error_no_items")));
 					detachAll(hero.belongings.backpack);
 				} else {
-					GameScene.show(new WndError(Messages.get(EscapeCrystal.class, "error_start") + "\n\n" +
+					GameScene.show(new WndEscapeCrystalError(Messages.get(EscapeCrystal.class, "error_start") + "\n\n" +
 							Messages.get(EscapeCrystal.class, "error_with_items")));
 				}
 
@@ -290,21 +302,32 @@ public class EscapeCrystal extends Item {
 		return (int)(750 * (1 - Math.max(0, Math.min(hp, maximumHp))/(float)maximumHp));
 	}
 
+	private static boolean hasPreservableItem(Hero hero, int score) {
+		for (Item item : hero.belongings) {
+			if (canPreserve(item, score)) return true;
+		}
+		return false;
+	}
+
 	public static boolean canPreserve(Item item, int score) {
-		if (item == null || score < 500 || item instanceof EscapeCrystal) return false;
-		if (score <= 1000) return !item.unique && !(item instanceof EquipableItem || item instanceof Wand);
-		int maxLevel = score > 2000 ? 1 : 0;
+		if (item == null || score < CONSUMABLE_SCORE || item instanceof EscapeCrystal) return false;
+		if (score < EQUIPMENT_SCORE) return !item.unique && !(item instanceof EquipableItem || item instanceof Wand);
+		int maxLevel = score >= PLUS_TWO_SCORE ? 2 : score >= Imp.Quest.VAULT_SHOP_SCORE ? 1 : 0;
 		if (item instanceof MagesStaff) return ((MagesStaff)item).wandClass() != null
-				&& (score >= 4000 || item.level() <= maxLevel + 1);
+				&& (score >= FULL_SCORE || item.level() <= maxLevel + 1);
 		//Exclude unique class equipment before checking a transferable seal.
 		if (item.unique) return false;
-		if (score >= 4000) return true;
-		if (item instanceof Armor && ((Armor)item).checkSeal() != null) return item.level() <= maxLevel + 1;
+		if (score >= FULL_SCORE) return true;
+		if (item instanceof Armor){
+			BrokenSeal seal = ((Armor)item).checkSeal();
+			if (seal != null && seal.level() > 0) maxLevel++;
+		}
 		return item.level() <= maxLevel;
 	}
 
 	public void storeHeroBelongings(Hero hero) {
 		if (storedItems != null && storedItems.contains(BELONGINGS)) return;
+		TwinDemonEyes.cancelLockForTransition(hero);
 		Bundle snapshot = new Bundle();
 		Bundle belongings = new Bundle();
 		hero.belongings.storeInBundle(belongings);
@@ -357,6 +380,7 @@ public class EscapeCrystal extends Item {
 		hero.belongings.clearForVault(false);
 		Dungeon.quickslot.reset();
 		hero.belongings.restoreFromBundle(snapshot.getBundle(BELONGINGS));
+		TwinDemonEyes.cancelLockForTransition(hero);
 		DriedRose restoredRose = hero.belongings.getItem(DriedRose.class);
 		if (restoredRose != null) restoredRose.reconnectGhostAfterVault();
 		Bundle quickslots = snapshot.getBundle(QUICKSLOTS);

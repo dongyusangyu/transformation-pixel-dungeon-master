@@ -16,6 +16,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm;
@@ -165,13 +166,22 @@ public class WildDread extends Mob implements com.shatteredpixel.shatteredpixeld
 	}
 
 	protected void removeForRevival() {
+		WarOwned ownership = buff(WarOwned.class);
 		Actor.remove(this);
+		// Char.onRemove detaches buffs; preserve this same marker on the held Dread.
+		if (ownership != null) ownership.attachTo(this);
 		if (Dungeon.level != null) {
 			Dungeon.level.mobs.remove(this);
 		}
 		if (sprite instanceof WildDreadSprite) {
 			((WildDreadSprite) sprite).down();
 		}
+	}
+
+	@Override
+	public void destroyWithoutRewards() {
+		downed = false;
+		super.destroyWithoutRewards();
 	}
 
 	void reviveAt(int cell, Alignment ownerAlignment) {

@@ -119,7 +119,10 @@ public class RotHeart extends Mob {
 	public void die(Object cause) {
 
 		super.die(cause);
-		Dungeon.level.drop( new Rotberry.Seed(), pos ).sprite.drop();
+		if (isAlive()) return;
+		if (!Dungeon.level.dropContentRewards(RotHeart.class, pos)) {
+			Dungeon.level.drop( new Rotberry.Seed(), pos ).sprite.drop();
+		}
 		Statistics.questScores[1] = 2000;
 	}
 

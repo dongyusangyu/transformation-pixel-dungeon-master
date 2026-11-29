@@ -90,7 +90,7 @@ public class Holy_Grenade extends TargetedClericSpell {
                 //bomb deals an additional 50% damage to unholy enemies
                 int damage =20 + 10*Math.min(Dungeon.hero.pointsInTalent(Talent.HOLY_GRENADE),2);
                 damage = Bomb.damageWithBombTalents(hero, damage);
-                ch.damage(damage, new HolyBomb.HolyDamage(), DamageTag.MAGICAL);
+                ch.damageFromHeroCast(hero, damage, new HolyBomb.HolyDamage(), DamageTag.MAGICAL);
                 Bomb.applyShockBomb(hero, ch);
                 if (ch.isAlive()){
                     Buff.affect(ch, GuidingLight.Illuminated.class);
@@ -100,7 +100,7 @@ public class Holy_Grenade extends TargetedClericSpell {
                 int max = 20 + 10*Math.min(Dungeon.hero.pointsInTalent(Talent.HOLY_GRENADE),2) - 1;
                 int damage = Hero.heroDamageUniformIntRange(min, max);
                 damage = Bomb.damageWithBombTalents(hero, damage);
-                ch.damage(damage, new HolyBomb.HolyDamage(), DamageTag.MAGICAL);
+                ch.damageFromHeroCast(hero, damage, new HolyBomb.HolyDamage(), DamageTag.MAGICAL);
                 Bomb.applyShockBomb(hero, ch);
                 if (ch.isAlive() && hero.subClass.is(HeroSubClass.PRIEST)){
                     Buff.affect(ch, GuidingLight.Illuminated.class);

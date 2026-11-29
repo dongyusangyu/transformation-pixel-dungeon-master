@@ -56,12 +56,10 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.BlacksmithSprite;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
-import com.watabou.noosa.Game;
 import com.watabou.noosa.Group;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.Tilemap;
 import com.watabou.noosa.audio.Music;
-import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
 
 import java.util.ArrayList;
@@ -156,7 +154,7 @@ public class MiningLevel extends CavesLevel {
 	}
 
 	@Override
-	public Mob createMob() {
+	protected Mob createMob(boolean rollForChampion) {
 		switch (Blacksmith.Quest.Type()){
 			default:
 				return new Bat();
@@ -239,65 +237,59 @@ public class MiningLevel extends CavesLevel {
 	public boolean activateTransition(Hero hero, LevelTransition transition) {
 		if (transition.type == LevelTransition.Type.BRANCH_ENTRANCE
 				&& !Blacksmith.Quest.completed()) {
+			GameScene.showOnRenderThread(() -> {
+				if (!transitionPromptCurrent(hero, transition) || Blacksmith.Quest.completed()) return null;
+				Pickaxe pick = hero.belongings.getItem(Pickaxe.class);
+				String title = Messages.titleCase(Messages.get(Blacksmith.class, "name"));
+				if (pick == null) {
+					return new WndTitledMessage(new BlacksmithSprite(), title, Messages.get(Blacksmith.class, "lost_pick"));
+				}
 
-			if (hero.belongings.getItem(Pickaxe.class) == null){
-				Game.runOnRenderThread(new Callback() {
-					@Override
-					public void call() {
-						GameScene.show(new WndTitledMessage( new BlacksmithSprite(),
-								Messages.titleCase(Messages.get(Blacksmith.class, "name")),
-								Messages.get(Blacksmith.class, "lost_pick")));
+				DarkGold gold = hero.belongings.getItem(DarkGold.class);
+				int amount = gold == null ? 0 : gold.quantity();
+				int questType = Blacksmith.Quest.Type();
+				boolean bossBeaten = Blacksmith.Quest.bossBeaten();
+				return new WndOptions(new BlacksmithSprite(), title, exitWarning(amount, questType, bossBeaten),
+						Messages.get(Blacksmith.class, "exit_yes"), Messages.get(Blacksmith.class, "exit_no")) {
+					{
+						optionControlId(0, "selection.mine.leave");
+						optionControlId(1, "selection.mine.stay_inside");
 					}
-				});
-				return false;
-			}
 
-			String warnText;
-			DarkGold gold = hero.belongings.getItem(DarkGold.class);
-			int goldAmount = gold == null ? 0 : gold.quantity();
-			if (goldAmount < 10){
-				warnText = Messages.get(Blacksmith.class, "exit_warn_none");
-			} else if (goldAmount < 20){
-				warnText = Messages.get(Blacksmith.class, "exit_warn_low");
-			} else if (goldAmount < 30){
-				warnText = Messages.get(Blacksmith.class, "exit_warn_med");
-			} else if (goldAmount < 40){
-				warnText = Messages.get(Blacksmith.class, "exit_warn_high");
-			} else {
-				warnText = Messages.get(Blacksmith.class, "exit_warn_full");
-			}
+					@Override
+					protected boolean optionCurrent(int index) {
+						return index != 0 || (transitionPromptCurrent(hero, transition) && !Blacksmith.Quest.completed()
+								&& Blacksmith.Quest.Type() == questType && Blacksmith.Quest.bossBeaten() == bossBeaten
+								&& hero.belongings.getItem(Pickaxe.class) == pick && hero.belongings.getItem(DarkGold.class) == gold
+								&& (gold == null || gold.quantity() == amount));
+					}
 
-			if (!Blacksmith.Quest.bossBeaten()){
-				switch (Blacksmith.Quest.Type()){
-					case Blacksmith.Quest.CRYSTAL: warnText += "\n\n" + Messages.get(Blacksmith.class, "exit_warn_crystal"); break;
-					case Blacksmith.Quest.GNOLL: warnText += "\n\n" + Messages.get(Blacksmith.class, "exit_warn_gnoll"); break;
-					case Blacksmith.Quest.FUNGI: warnText += "\n\n" + Messages.get(Blacksmith.class, "exit_warn_fungi"); break;
-				}
-			}
-
-			String finalWarnText = warnText;
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					GameScene.show(new WndOptions( new BlacksmithSprite(),
-							Messages.titleCase(Messages.get(Blacksmith.class, "name")),
-							finalWarnText,
-							Messages.get(Blacksmith.class, "exit_yes"),
-							Messages.get(Blacksmith.class, "exit_no")){
-						@Override
-						protected void onSelect(int index) {
-							if (index == 0){
-								Blacksmith.Quest.complete();
-								MiningLevel.super.activateTransition(hero, transition);
-							}
+					@Override
+					protected void onSelect(int index) {
+						if (index == 0) {
+							Blacksmith.Quest.complete();
+							MiningLevel.super.activateTransition(hero, transition);
 						}
-					} );
-				}
+					}
+				};
 			});
 			return false;
 
 		} else {
 			return super.activateTransition(hero, transition);
+		}
+	}
+
+	private String exitWarning(int gold, int questType, boolean bossBeaten) {
+		String key = gold < 10 ? "exit_warn_none" : gold < 20 ? "exit_warn_low" : gold < 30 ? "exit_warn_med"
+				: gold < 40 ? "exit_warn_high" : "exit_warn_full";
+		String warning = Messages.get(Blacksmith.class, key);
+		if (bossBeaten) return warning;
+		switch (questType) {
+			case Blacksmith.Quest.CRYSTAL: return warning + "\n\n" + Messages.get(Blacksmith.class, "exit_warn_crystal");
+			case Blacksmith.Quest.GNOLL: return warning + "\n\n" + Messages.get(Blacksmith.class, "exit_warn_gnoll");
+			case Blacksmith.Quest.FUNGI: return warning + "\n\n" + Messages.get(Blacksmith.class, "exit_warn_fungi");
+			default: return warning;
 		}
 	}
 

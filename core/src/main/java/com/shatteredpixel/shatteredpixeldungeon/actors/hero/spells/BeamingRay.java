@@ -80,11 +80,12 @@ public class BeamingRay extends TargetedClericSpell {
 		}
 
 		Char ally = PowerOfMany.getPoweredAlly();
-
-		if (ally == null){
-			//temporary, for distance checks
-			ally = Dungeon.hero;
+		boolean fromStasis = ally == null;
+		if (fromStasis){
+			ally = Stasis.getStasisAlly();
+			if (ally == null) return;
 		}
+		int origin = fromStasis ? hero.pos : ally.pos;
 
 		int telePos = target;
 
@@ -96,10 +97,12 @@ public class BeamingRay extends TargetedClericSpell {
 		if (Dungeon.level.solid[telePos] || !Dungeon.level.heroFOV[telePos] || Actor.findChar(telePos) != null){
 			telePos = -1;
 			for (int i : PathFinder.NEIGHBOURS8){
-				if (Actor.findChar(target+i) == null && Dungeon.level.heroFOV[target+i]
-						&& (Dungeon.level.passable[target+i] || (ally.flying && Dungeon.level.avoid[target+i])) ){
-					if (telePos == -1 || Dungeon.level.trueDistance(telePos, ally.pos) > Dungeon.level.trueDistance(target+i, ally.pos)){
-						telePos =  target+i;
+				int candidate = target + i;
+				if (Dungeon.level.insideMap(candidate) && Actor.findChar(candidate) == null
+						&& Dungeon.level.heroFOV[candidate]
+						&& (Dungeon.level.passable[candidate] || (ally.flying && Dungeon.level.avoid[candidate]))){
+					if (telePos == -1 || Dungeon.level.trueDistance(candidate, origin) < Dungeon.level.trueDistance(telePos, origin)){
+						telePos = candidate;
 					}
 				}
 			}
@@ -110,15 +113,11 @@ public class BeamingRay extends TargetedClericSpell {
 			return;
 		}
 
-		if (ally == Dungeon.hero){
-			ally = Stasis.getStasisAlly();
-		}
-
 		int range = 4*hero.pointsInTalent(Talent.BEAMING_RAY);
 		if (Char.hasProp(ally, Char.Property.IMMOVABLE)){
 			range /= 2;
 		}
-		if (Dungeon.level.distance(ally.pos, telePos) > range){
+		if (Dungeon.level.distance(origin, telePos) > range){
 			GLog.w(Messages.get(this, "out_of_range"));
 			return;
 		}
@@ -131,7 +130,7 @@ public class BeamingRay extends TargetedClericSpell {
 			}
 		}
 
-		if (ally == Stasis.getStasisAlly()){
+		if (fromStasis){
 			ally.pos = telePos;
 			Stasis.release((Mob) ally);
 			hero.buff(Stasis.StasisBuff.class).detach();

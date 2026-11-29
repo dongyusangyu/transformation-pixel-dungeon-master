@@ -200,7 +200,23 @@ public class ChaliceOfBlood extends Artifact {
 	protected ArtifactBuff passiveBuff() {
 		return new chaliceRegen();
 	}
+
+	@Override
+	public void clearBattleCharge() {
+		// The chalice heals instead of storing charge.
+	}
+
+	@Override
+	public void fillBattleCharge() {
+		// The chalice has no stored charge to fill.
+	}
 	
+	@Override
+	public void chargeOverTime(Hero target, float amount) {
+		// The chalice turns this effect into healing, not stored artifact charge.
+		charge(target, amount);
+	}
+
 	@Override
 	public void charge(Hero target, float amount) {
 		if (cursed || target.buff(MagicImmune.class) != null) return;

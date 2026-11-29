@@ -42,13 +42,14 @@ import com.watabou.utils.Random;
 import java.util.ArrayList;
 
 public class GatewayTrap extends Trap {
+	public static final boolean GENERATION_AVOIDS_CLOSED_SPACES = true;
 
 	{
 		color = TEAL;
 		shape = CROSSHAIR;
 
 		disarmedByActivation = false;
-		avoidsClosedSpaces = true;
+		avoidsClosedSpaces = GENERATION_AVOIDS_CLOSED_SPACES;
 	}
 
 	private int telePos = -1;

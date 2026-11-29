@@ -13,8 +13,10 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.levels.towers;
 
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.Key;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfExtraction;
@@ -70,6 +72,14 @@ public final class TowerGenerationRules {
 	public static int alchemyCost(int baseCost, Level.Feeling feeling) {
 		if (baseCost <= 0 || feeling != Level.Feeling.ALCHEMY) return Math.max(0, baseCost);
 		return Math.max(0, baseCost - 2);
+	}
+
+	public static Level.Feeling randomFeeling(int challenges, java.util.Random generator) {
+		int roll = generator == null ? Random.Int(FEELING_ROLLS) : generator.nextInt(FEELING_ROLLS);
+		// One NONE slot doubles DARK without replacing other special atmospheres.
+		if (roll == 18 && (challenges & Challenges.DARKNESS) != 0
+				&& (challenges & Challenges.HARSH_ENVIRONMENT) != 0) return Level.Feeling.DARK;
+		return feelingForRoll(roll);
 	}
 
 	static Level.Feeling feelingForRoll(int roll) {
@@ -171,14 +181,18 @@ public final class TowerGenerationRules {
 		ArrayList<Integer> candidates = treasureExtraMimicCells(level, rooms);
 		for (int i = 0; i < 2 && !candidates.isEmpty(); i++) {
 			int cell = candidates.remove(candidates.size() - 1);
-			level.mobs.add(Mimic.spawnAt(cell, EbonyMimic.class, false));
+			level.mobs.add(Mimic.spawnAt(cell, EbonyMimic.class, false, level));
 		}
 		if (!candidates.isEmpty()) {
-			Item wand = Generator.randomUsingDefaults(Generator.Category.WAND);
+			java.util.Random source = level.itemGenerationRandom();
+			Generator.State state = source == null ? null : Generator.snapshot();
+			Item wand = source == null ? Generator.randomUsingDefaults(Generator.Category.WAND)
+					: state.nextItem(Generator.Category.WAND, GenerationPlan.Context.capture(), true, source).create();
+			if (state != null) Generator.restore(state);
 			if (wand != null) {
 				wand.level(1);
 				int cell = candidates.remove(candidates.size() - 1);
-				level.mobs.add(Mimic.spawnAt(cell, wand));
+				level.mobs.add(Mimic.spawnAt(cell, Mimic.class, true, level, wand));
 			}
 		}
 	}
@@ -206,12 +220,22 @@ public final class TowerGenerationRules {
 		return feeling == Level.Feeling.SKY_ISLAND ? 5 + randomValue : randomValue;
 	}
 
-	static ArrayList<Integer> abyssTrapCells(Level level, int count) {
+	static ArrayList<Integer> abyssTrapCells(TowerLevel level, int count) {
+		boolean[] reserved = new boolean[level.length()];
+		for (Room room : level.rooms()) {
+			if (room instanceof TowerTrapsRoom) {
+				for (Point point : room.getPoints()) reserved[level.pointToCell(point)] = true;
+				int door = level.pointToCell(((TowerTrapsRoom) room).entrance());
+				for (int offset : PathFinder.NEIGHBOURS8) {
+					if (level.insideMap(door + offset)) reserved[door + offset] = true;
+				}
+			}
+		}
 		ArrayList<Integer> preferred = new ArrayList<>();
 		ArrayList<Integer> fallback = new ArrayList<>();
 		for (int cell = level.width() + 1; cell < level.length() - level.width() - 1; cell++) {
 			int x = cell % level.width();
-			if (x == 0 || x == level.width() - 1
+			if (x == 0 || x == level.width() - 1 || reserved[cell]
 					|| level.map[cell] != Terrain.CHASM
 					|| level.traps.get(cell) != null
 					|| level.getTransition(cell) != null) {
@@ -242,7 +266,7 @@ public final class TowerGenerationRules {
 		return result;
 	}
 
-	static void placeAbyssTraps(Level level, Level.Feeling feeling, int randomValue) {
+	static void placeAbyssTraps(TowerLevel level, Level.Feeling feeling, int randomValue) {
 		ArrayList<Integer> cells = abyssTrapCells(level, abyssTrapCount(feeling, randomValue));
 		for (int i = 0; i < cells.size(); i++) {
 			int cell = cells.get(i);
@@ -274,7 +298,8 @@ public final class TowerGenerationRules {
 						&& level.insideMap(roomSideCell)
 						&& door.type != Room.Door.Type.WALL
 						&& level.map[connectionSideCell] == Terrain.CHASM
-						&& (Terrain.flags[level.map[roomSideCell]] & Terrain.PASSABLE) != 0
+						&& (destination instanceof TowerTrapsRoom
+								|| (Terrain.flags[level.map[roomSideCell]] & Terrain.PASSABLE) != 0)
 						&& level.getTransition(doorCell) == null
 						&& level.getTransition(connectionSideCell) == null) {
 					if (level.map[doorCell] == Terrain.CHASM) {

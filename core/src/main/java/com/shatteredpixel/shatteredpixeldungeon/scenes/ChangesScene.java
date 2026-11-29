@@ -28,6 +28,8 @@ import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Archs;
+import com.shatteredpixel.shatteredpixeldungeon.ui.AgentMinMenuRow;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ExitButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
@@ -35,6 +37,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TitleBackground;
 import com.shatteredpixel.shatteredpixeldungeon.ui.changelist.ChangeInfo;
+import com.shatteredpixel.shatteredpixeldungeon.ui.changelist.ChangeButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.changelist.WndChanges;
 import com.shatteredpixel.shatteredpixeldungeon.ui.changelist.WndChangesTabbed;
 import com.shatteredpixel.shatteredpixeldungeon.ui.changelist.v0_1_X;
@@ -54,10 +57,12 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.changelist.v2_X_Changes;
 import com.shatteredpixel.shatteredpixeldungeon.windows.IconTitle;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.Image;
+import com.watabou.noosa.Gizmo;
 import com.watabou.noosa.NinePatch;
 import com.watabou.noosa.Scene;
 import com.watabou.noosa.audio.Music;
 import com.watabou.noosa.ui.Component;
+import com.watabou.utils.RectF;
 
 import java.util.ArrayList;
 
@@ -69,6 +74,55 @@ public class ChangesScene extends PixelScene {
 	private ScrollPane rightScroll;
 	private IconTitle changeTitle;
 	private RenderedTextBlock changeBody;
+	private ScrollPane list;
+	private Window openDetail;
+	private final ArrayList<ChangeEntry> cliEntries = new ArrayList<>();
+	private String detailTitle = "", detailBody = "";
+
+	public ScrollPane agentMinCliScrollPane() { return list; }
+	public ScrollPane agentMinCliDetailScrollPane() { return rightScroll; }
+	public String agentMinCliSelectedTabId() {
+		switch (changesSelected) {
+			case 1: return "changes.tab.0.2";
+			case 2: return "changes.tab.0.1";
+			default: return "changes.tab.0.3";
+		}
+	}
+	public String agentMinCliTitle() { return detailTitle; }
+	public String agentMinCliText() { return detailBody; }
+	public boolean agentMinCliOwns(Window window) { return window != null && window == openDetail; }
+	public void agentMinCliBack() { onBackPressed(); }
+
+	public ArrayList<ChangeEntry> agentMinCliVisibleEntries() {
+		ArrayList<ChangeEntry> visible = new ArrayList<>();
+		for (ChangeEntry entry : cliEntries) if (entry.agentMinCliAvailable()) visible.add(entry);
+		return visible;
+	}
+
+	/** Adapts the native coordinate-dispatched icon without adding a second pointer target. */
+	public final class ChangeEntry extends Component implements AgentMinMenuRow {
+		private final ChangeInfo info;
+		private final Component target;
+		private final String id, label;
+		private ChangeEntry(ChangeInfo info, Component target, int index, String label) {
+			this.info = info;
+			this.target = target;
+			this.id = "changes.entry." + changesSelected + "." + index;
+			this.label = label + " #" + (index + 1);
+		}
+		public String agentMinCliId() { return id; }
+		public String agentMinCliText() { return label; }
+		public boolean agentMinCliAvailable() {
+			if (list == null || !list.isActive() || !target.exists || !target.isVisible() || !target.isActive()) return false;
+			Camera view = list.content().camera;
+			return view != null && target.left() >= view.scroll.x && target.right() <= view.scroll.x + view.width
+					&& target.top() >= view.scroll.y && target.bottom() <= view.scroll.y + view.height;
+		}
+		public void agentMinCliOpen() {
+			if (!agentMinCliAvailable()) throw new IllegalStateException("CONTROL_UNAVAILABLE");
+			info.onClick(target.left() + target.width()/2f, target.top() + target.height()/2f);
+		}
+	}
 	
 	@Override
 	public void create() {
@@ -79,20 +133,22 @@ public class ChangesScene extends PixelScene {
 				new float[]{1, 1},
 				false);
 
-		int w = Camera.main.width;
-		int h = Camera.main.height;
+		RectF insets = getCommonInsets();
+		int w = Camera.main.width - (int) (insets.left + insets.right);
+		int h = Camera.main.height - (int) (insets.top + insets.bottom);
 
 		IconTitle title = new IconTitle(Icons.CHANGES.get(), Messages.get(this, "title"));
 		title.setSize(200, 0);
 		title.setPos(
-				(w - title.reqWidth()) / 2f,
-				(20 - title.height()) / 2f
+				insets.left + (w - title.reqWidth()) / 2f,
+				insets.top + (20 - title.height()) / 2f
 		);
 		align(title);
 		add(title);
 
 		ExitButton btnExit = new ExitButton();
-		btnExit.setPos( Camera.main.width - btnExit.width(), 0 );
+		btnExit.agentMinControlId("changes.exit");
+		btnExit.setPos(Camera.main.width - insets.right - btnExit.width(), insets.top);
 		add( btnExit );
 
 		NinePatch panel = Chrome.get(Chrome.Type.TOAST);
@@ -102,13 +158,13 @@ public class ChangesScene extends PixelScene {
 
 		if (h >= PixelScene.MIN_HEIGHT_FULL && w >= 300) {
 			panel.size( pw, ph );
-			panel.x = (w - pw) / 2f - pw/2 - 1;
-			panel.y = 20;
+			panel.x = insets.left + (w - pw) / 2f - pw/2 - 1;
+			panel.y = insets.top + 20;
 
 			rightPanel = Chrome.get(Chrome.Type.TOAST);
 			rightPanel.size( pw, ph );
-			rightPanel.x = (w - pw) / 2f + pw/2 + 1;
-			rightPanel.y = 20;
+			rightPanel.x = insets.left + (w - pw) / 2f + pw/2 + 1;
+			rightPanel.y = insets.top + 20;
 			add(rightPanel);
 
 			rightScroll = new ScrollPane(new Component());
@@ -131,11 +187,12 @@ public class ChangesScene extends PixelScene {
 			changeBody.maxWidth(pw - panel.marginHor());
 			changeBody.setPos(0, changeTitle.bottom()+2);
 			rightScroll.content().add(changeBody);
+			rightScroll.content().setSize(rightScroll.width(), changeBody.bottom()+2);
 
 		} else {
 			panel.size( pw, ph );
-			panel.x = (w - pw) / 2f;
-			panel.y = 20;
+			panel.x = insets.left + (w - pw) / 2f;
+			panel.y = insets.top + 20;
 		}
 		align( panel );
 		add( panel );
@@ -191,7 +248,7 @@ public class ChangesScene extends PixelScene {
 
 		 */
 
-		ScrollPane list = new ScrollPane( new Component() ){
+		list = new ScrollPane( new Component() ){
 
 			@Override
 			public void onClick(float x, float y) {
@@ -234,7 +291,15 @@ public class ChangesScene extends PixelScene {
 			}
 		}
 
-		content.setSize( panel.innerWidth(), (int)Math.ceil(posY) );
+		content.setSize( panel.innerWidth(), (int)Math.ceil(Math.max(posY, nextPosY)) );
+		cliEntries.clear();
+		for (ChangeInfo info : changeInfos) {
+			String label = "";
+			for (Gizmo child : info.members) {
+				if (child instanceof RenderedTextBlock && label.isEmpty()) label = ((RenderedTextBlock) child).text();
+				if (child instanceof ChangeButton) cliEntries.add(new ChangeEntry(info, (Component) child, cliEntries.size(), label));
+			}
+		}
 
 		list.setRect(
 				panel.x + panel.marginLeft(),
@@ -274,12 +339,15 @@ public class ChangesScene extends PixelScene {
 			}
 		};
 		if (changesSelected != 0) btn3_X.textColor( 0xBBBBBB );
+		btn3_X.agentMinControlId("changes.tab.0.3");
 		btn3_X.setRect(list.left()-4f, list.bottom(), 21, changesSelected == 0 ? 19 : 15);
 		addToBack(btn3_X);
 		if (changesSelected != 1) btn2_X.textColor( 0xBBBBBB );
+		btn2_X.agentMinControlId("changes.tab.0.2");
 		btn2_X.setRect(btn3_X.right()-2, list.bottom(), 21, changesSelected == 1 ? 19 : 15);
 		addToBack(btn2_X);
 		if (changesSelected != 2) btn1_X.textColor( 0xBBBBBB );
+		btn1_X.agentMinControlId("changes.tab.0.1");
 		btn1_X.setRect(btn2_X.right()-2, list.bottom(), 21, changesSelected == 2 ? 19 : 15);
 		addToBack(btn1_X);
 		/*
@@ -384,6 +452,8 @@ public class ChangesScene extends PixelScene {
 
 
 	private void updateChangesText(Image icon, String title, String... messages){
+		detailTitle = title;
+		detailBody = String.join("\n\n", messages);
 		if (changeTitle != null){
 			changeTitle.icon(icon);
 			changeTitle.label(title);
@@ -397,15 +467,16 @@ public class ChangesScene extends PixelScene {
 				}
 			}
 			changeBody.text(message);
+			changeBody.setPos(0, changeTitle.bottom()+2);
 			rightScroll.content().setSize(rightScroll.width(), changeBody.bottom()+2);
 			rightScroll.setSize(rightScroll.width(), rightScroll.height());
 			rightScroll.scrollTo(0, 0);
 
 		} else {
 			if (messages.length == 1) {
-				addToFront(new WndChanges(icon, title, messages[0]));
+				addToFront(openDetail = new WndChanges(icon, title, messages[0]));
 			} else {
-				addToFront(new WndChangesTabbed(icon, title, messages));
+				addToFront(openDetail = new WndChangesTabbed(icon, title, messages));
 			}
 		}
 	}

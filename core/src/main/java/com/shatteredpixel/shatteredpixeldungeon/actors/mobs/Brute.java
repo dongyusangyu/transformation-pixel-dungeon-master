@@ -58,17 +58,17 @@ public class Brute extends Mob {
 	public int damageRoll() {
 		return buff(BruteRage.class) != null ?
 				Random.NormalIntRange( 15, 40 ) :
-				Random.NormalIntRange( 5, 25 );
+				templateDamageRoll(5, 25);
 	}
 	
 	@Override
 	public int attackSkill( Char target ) {
-		return 20;
+		return templateAccuracy(20);
 	}
 	
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 8);
+		return super.drRoll() + templateArmorRoll(0, 8);
 	}
 
 	@Override

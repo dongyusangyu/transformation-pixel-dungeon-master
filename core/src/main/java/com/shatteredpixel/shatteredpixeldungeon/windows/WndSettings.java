@@ -85,6 +85,10 @@ public class WndSettings extends WndTabbed {
 	private AudioTab    audio;
 	private LangsTab    langs;
 
+	public boolean agentMinCliOwns(Window window) {
+		return window != null && (ui.openDetail == window || input.openBindings == window);
+	}
+
 	public static int last_index = 0;
 
 	public WndSettings() {
@@ -106,7 +110,9 @@ public class WndSettings extends WndTabbed {
 				display.visible = display.active = value;
 				if (value) last_index = 0;
 			}
-		});
+
+			@Override protected String hoverText() { return Messages.get(display, "title"); }
+		}).agentMinControlId("settings.tab.display");
 
 		ui = new UITab();
 		ui.setSize(width, 0);
@@ -120,7 +126,9 @@ public class WndSettings extends WndTabbed {
 				ui.visible = ui.active = value;
 				if (value) last_index = 1;
 			}
-		});
+
+			@Override protected String hoverText() { return Messages.get(ui, "title"); }
+		}).agentMinControlId("settings.tab.interface");
 
 		input = new InputTab();
 		input.setSize(width, 0);
@@ -141,7 +149,9 @@ public class WndSettings extends WndTabbed {
 					input.visible = input.active = value;
 					if (value) last_index = 2;
 				}
-			});
+
+				@Override protected String hoverText() { return Messages.get(input, "title"); }
+			}).agentMinControlId("settings.tab.input");
 		}
 
 		data = new DataTab();
@@ -156,7 +166,9 @@ public class WndSettings extends WndTabbed {
 				data.visible = data.active = value;
 				if (value) last_index = 3;
 			}
-		});
+
+			@Override protected String hoverText() { return Messages.get(data, "title"); }
+		}).agentMinControlId("settings.tab.data");
 
 		audio = new AudioTab();
 		audio.setSize(width, 0);
@@ -170,7 +182,9 @@ public class WndSettings extends WndTabbed {
 				audio.visible = audio.active = value;
 				if (value) last_index = 4;
 			}
-		});
+
+			@Override protected String hoverText() { return Messages.get(audio, "title"); }
+		}).agentMinControlId("settings.tab.audio");
 
 		langs = new LangsTab();
 		langs.setSize(width, 0);
@@ -199,7 +213,9 @@ public class WndSettings extends WndTabbed {
 				}
 			}
 
+			@Override protected String hoverText() { return Messages.get(langs, "title"); }
 		};
+		langsTab.agentMinControlId("settings.tab.language");
 		add( langsTab );
 
 		resize(width, (int)Math.ceil(height));
@@ -281,7 +297,7 @@ public class WndSettings extends WndTabbed {
 			// this is being phased out as the setting is useless on all but very old devices anyway
 			// and support is going to be dropped for 4.3- in the forseeable future
 			if (DeviceCompat.isAndroid() && PixelScene.maxScreenZoom >= 2
-				&& (SPDSettings.powerSaver() || !DeviceCompat.supportsFullScreen())) {
+				&& !DeviceCompat.supportsFullScreen()) {
 				chkSaver = new CheckBox(Messages.get(this, "saver")) {
 					@Override
 					protected void onClick() {
@@ -337,6 +353,7 @@ public class WndSettings extends WndTabbed {
 					SPDSettings.brightness(getSelectedValue());
 				}
 			};
+			optBrightness.agentMinControlId("settings.display.brightness");
 			optBrightness.setSelectedValue(SPDSettings.brightness());
 			add(optBrightness);
 
@@ -347,6 +364,7 @@ public class WndSettings extends WndTabbed {
 					SPDSettings.visualGrid(getSelectedValue());
 				}
 			};
+			optVisGrid.agentMinControlId("settings.display.visual_grid");
 			optVisGrid.setSelectedValue(SPDSettings.visualGrid());
 			add(optVisGrid);
 
@@ -357,6 +375,7 @@ public class WndSettings extends WndTabbed {
 					SPDSettings.cameraFollow(getSelectedValue());
 				}
 			};
+			optFollowIntensity.agentMinControlId("settings.display.camera_follow");
 			optFollowIntensity.setSelectedValue(SPDSettings.cameraFollow());
 			add(optFollowIntensity);
 
@@ -367,6 +386,7 @@ public class WndSettings extends WndTabbed {
 					SPDSettings.screenShake(getSelectedValue());
 				}
 			};
+			optScreenShake.agentMinControlId("settings.display.screen_shake");
 			optScreenShake.setSelectedValue(SPDSettings.screenShake());
 			add(optScreenShake);
 
@@ -377,6 +397,7 @@ public class WndSettings extends WndTabbed {
 					SPDSettings.charAnimations(checked());
 				}
 			};
+			chkCharAnimations.agentMinControlId("settings.display.char_animations");
 			chkCharAnimations.checked(SPDSettings.charAnimations());
 			add(chkCharAnimations);
 
@@ -458,6 +479,12 @@ public class WndSettings extends WndTabbed {
 		CheckBox chkFont;
 		CheckBox chkVibrate;
 		RedButton optScreenHunger;
+		private Window openDetail;
+
+		private void showDetail(Window detail) {
+			openDetail = detail;
+			ShatteredPixelDungeon.scene().addToFront(detail);
+		}
 
 		@Override
 		protected void createChildren() {
@@ -485,6 +512,7 @@ public class WndSettings extends WndTabbed {
 						seamlessResetScene();
 					}
 				};
+				optUIMode.agentMinControlId("settings.interface.size");
 				optUIMode.setSelectedValue(SPDSettings.interfaceSize());
 				add(optUIMode);
 			}
@@ -503,6 +531,7 @@ public class WndSettings extends WndTabbed {
 						}
 					}
 				};
+				optUIScale.agentMinControlId("settings.interface.scale");
 				optUIScale.setSelectedValue(PixelScene.defaultZoom);
 				add(optUIScale);
 			}
@@ -511,7 +540,7 @@ public class WndSettings extends WndTabbed {
 				btnToolbarSettings = new RedButton(Messages.get(this, "toolbar_settings"), 9){
 					@Override
 					protected void onClick() {
-						ShatteredPixelDungeon.scene().addToFront(new Window(){
+						showDetail(new Window(){
 
 							RenderedTextBlock barDesc;
 							RedButton btnSplit; RedButton btnGrouped; RedButton btnCentered;
@@ -534,6 +563,7 @@ public class WndSettings extends WndTabbed {
 										Toolbar.updateLayout();
 									}
 								};
+								btnSplit.agentMinControlId("settings.toolbar.split");
 								if (SPDSettings.toolbarMode().equals(Toolbar.Mode.SPLIT.name())) {
 									btnSplit.textColor(TITLE_COLOR);
 								}
@@ -549,6 +579,7 @@ public class WndSettings extends WndTabbed {
 										Toolbar.updateLayout();
 									}
 								};
+								btnGrouped.agentMinControlId("settings.toolbar.group");
 								if (SPDSettings.toolbarMode().equals(Toolbar.Mode.GROUP.name())) {
 									btnGrouped.textColor(TITLE_COLOR);
 								}
@@ -564,6 +595,7 @@ public class WndSettings extends WndTabbed {
 										Toolbar.updateLayout();
 									}
 								};
+								btnCentered.agentMinControlId("settings.toolbar.center");
 								if (SPDSettings.toolbarMode().equals(Toolbar.Mode.CENTER.name())) {
 									btnCentered.textColor(TITLE_COLOR);
 								}
@@ -577,6 +609,7 @@ public class WndSettings extends WndTabbed {
 										Toolbar.updateLayout();
 									}
 								};
+								chkQuickSwapper.agentMinControlId("settings.toolbar.quick_swapper");
 								chkQuickSwapper.checked(SPDSettings.quickSwapper());
 								add(chkQuickSwapper);
 
@@ -592,6 +625,7 @@ public class WndSettings extends WndTabbed {
 										Toolbar.updateLayout();
 									}
 								};
+								chkFlipToolbar.agentMinControlId("settings.toolbar.flip");
 								chkFlipToolbar.checked(SPDSettings.flipToolbar());
 								add(chkFlipToolbar);
 
@@ -603,6 +637,7 @@ public class WndSettings extends WndTabbed {
 										GameScene.layoutTags();
 									}
 								};
+								chkFlipTags.agentMinControlId("settings.interface.flip_indicators");
 								chkFlipTags.checked(SPDSettings.flipTags());
 								add(chkFlipTags);
 
@@ -636,6 +671,7 @@ public class WndSettings extends WndTabbed {
 						});
 					}
 				};
+				btnToolbarSettings.agentMinControlId("settings.interface.toolbar");
 				add(btnToolbarSettings);
 
 			} else {
@@ -648,6 +684,7 @@ public class WndSettings extends WndTabbed {
 						GameScene.layoutTags();
 					}
 				};
+				chkFlipTags.agentMinControlId("settings.interface.flip_indicators");
 				chkFlipTags.checked(SPDSettings.flipTags());
 				add(chkFlipTags);
 
@@ -659,11 +696,16 @@ public class WndSettings extends WndTabbed {
 					SPDSettings.UIStyle current = SPDSettings.uiStyle();
 					String currentName = Messages.get(WndSettings.UITab.class,
 							current == SPDSettings.UIStyle.SPD ? "spd_style" : "transformation_style");
-					ShatteredPixelDungeon.scene().addToFront(new WndOptions(
+					showDetail(new WndOptions(
 							Messages.get(WndSettings.UITab.class, "ui_style_settings"),
 							Messages.get(WndSettings.UITab.class, "ui_style_prompt", currentName),
 							Messages.get(WndSettings.UITab.class, "transformation_style"),
 							Messages.get(WndSettings.UITab.class, "spd_style")) {
+						{
+							optionControlId(0, "settings.style.transformation");
+							optionControlId(1, "settings.style.spd");
+						}
+
 						@Override
 						protected void onSelect(int index) {
 							SPDSettings.UIStyle selected = index == 1
@@ -686,6 +728,7 @@ public class WndSettings extends WndTabbed {
 					});
 				}
 			};
+			btnUIStyle.agentMinControlId("settings.interface.style");
 			add(btnUIStyle);
 
 			sep2 = new ColorBlock(1, 1, 0xFF000000);
@@ -729,7 +772,7 @@ public class WndSettings extends WndTabbed {
 			optScreenHunger = new RedButton(Messages.get(this, "hunger")) {
 				@Override
 				protected void onClick() {
-					ShatteredPixelDungeon.scene().addToFront(new WndOptions(Messages.get(WndSettings.UITab.class, "hunger_prompt"),
+					showDetail(new WndOptions(Messages.get(WndSettings.UITab.class, "hunger_prompt"),
 							Messages.get(WndSettings.UITab.class, "hunger_warning"),
 							Messages.get(WndSettings.UITab.class, "tpd"),
 							Messages.get(WndSettings.UITab.class, "tpd1"),
@@ -737,6 +780,15 @@ public class WndSettings extends WndTabbed {
 							Messages.get(WndSettings.UITab.class, "mc"),
 							Messages.get(WndSettings.UITab.class, "energy"),
                             Messages.get(WndSettings.UITab.class, "hide")){
+						{
+							optionControlId(0, "settings.hunger.tpd");
+							optionControlId(1, "settings.hunger.tpd1");
+							optionControlId(2, "settings.hunger.tpd2");
+							optionControlId(3, "settings.hunger.mc");
+							optionControlId(4, "settings.hunger.energy");
+							optionControlId(5, "settings.hunger.hide");
+						}
+
 						@Override
 						protected void onSelect(int index) {
 							SPDSettings.hunger(index);
@@ -749,6 +801,7 @@ public class WndSettings extends WndTabbed {
 					});
 				}
 			};
+			optScreenHunger.agentMinControlId("settings.interface.hunger");
 			add(optScreenHunger);
 		}
 
@@ -812,11 +865,17 @@ public class WndSettings extends WndTabbed {
 
 		RedButton btnKeyBindings;
 		RedButton btnControllerBindings;
+		private WndKeyBindings openBindings;
 
 		ColorBlock sep2;
 
 		OptionSlider optControlSens;
 		OptionSlider optHoldMoveSens;
+
+		private void showBindings(boolean controller) {
+			openBindings = new WndKeyBindings(controller);
+			ShatteredPixelDungeon.scene().addToFront(openBindings);
+		}
 
 		@Override
 		protected void createChildren() {
@@ -833,10 +892,11 @@ public class WndSettings extends WndTabbed {
 					@Override
 					protected void onClick() {
 						super.onClick();
-						ShatteredPixelDungeon.scene().addToFront(new WndKeyBindings(false));
+						showBindings(false);
 					}
 				};
 
+				btnKeyBindings.agentMinControlId("settings.input.keyboard");
 				add(btnKeyBindings);
 			}
 
@@ -845,10 +905,11 @@ public class WndSettings extends WndTabbed {
 					@Override
 					protected void onClick() {
 						super.onClick();
-						ShatteredPixelDungeon.scene().addToFront(new WndKeyBindings(true));
+						showBindings(true);
 					}
 				};
 
+				btnControllerBindings.agentMinControlId("settings.input.controller");
 				add(btnControllerBindings);
 			}
 
@@ -868,6 +929,7 @@ public class WndSettings extends WndTabbed {
 					SPDSettings.controllerPointerSensitivity(getSelectedValue());
 				}
 			};
+			optControlSens.agentMinControlId("settings.input.controller_sensitivity");
 			optControlSens.setSelectedValue(SPDSettings.controllerPointerSensitivity());
 			add(optControlSens);
 
@@ -883,6 +945,7 @@ public class WndSettings extends WndTabbed {
 					SPDSettings.movementHoldSensitivity(getSelectedValue());
 				}
 			};
+			optHoldMoveSens.agentMinControlId("settings.input.movement_sensitivity");
 			optHoldMoveSens.setSelectedValue(SPDSettings.movementHoldSensitivity());
 			add(optHoldMoveSens);
 		}
@@ -934,6 +997,8 @@ public class WndSettings extends WndTabbed {
 		RedButton btnUploadData;
 		RedButton btnSyncData;
 		RedButton btnCloudUUID;
+		RedButton btnInternal;
+		private boolean internalAllowed;
 		CheckBox chkUpdates;
 		CheckBox chkBetas;
 		RedButton btnExportData;
@@ -1004,6 +1069,12 @@ public class WndSettings extends WndTabbed {
 			btnCloudUUID.icon(Icons.get(Icons.COPY));
 			add(btnCloudUUID);
 			updateCloudUUIDText();
+			if (com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage()) {
+				btnInternal = new RedButton("内部测试") {
+					@Override protected void onClick() { showInternalCatalog(); }
+				};
+				add(btnInternal);
+			}
 
 			if (Updates.supportsUpdates() && Updates.supportsUpdatePrompts()) {
 				chkUpdates = new CheckBox(Messages.get(this, "updates")) {
@@ -1116,6 +1187,13 @@ public class WndSettings extends WndTabbed {
 			}
 			btnCloudUUID.setRect(0, pos + GAP, width, BTN_HEIGHT);
 			pos = btnCloudUUID.bottom();
+			if (btnInternal != null) {
+				btnInternal.visible = btnInternal.active = com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage();
+				if (btnInternal.visible) {
+					btnInternal.setRect(0, pos + GAP, width, BTN_HEIGHT);
+					pos = btnInternal.bottom();
+				}
+			}
 
 			if (chkBetas != null){
 				chkBetas.setRect(0, pos + GAP, width, BTN_HEIGHT);
@@ -1137,6 +1215,59 @@ public class WndSettings extends WndTabbed {
 
 			height = pos;
 
+		}
+
+		private void showInternalCatalog() {
+			if (!com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage()) return;
+			ShatteredPixelDungeon.scene().addToFront(new WndOptions("内部测试", "图鉴与徽章", "全开图鉴", "全关图鉴", "恢复图鉴", "输入指令") {
+				@Override public void update() {
+					super.update();
+					if (!com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage()) hide();
+				}
+				@Override protected void onSelect(int index) {
+					if (!com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage()) return;
+					if (index < 3) runInternalCommand(new String[]{"图鉴全开", "图鉴全关", "图鉴恢复"}[index]);
+					else ShatteredPixelDungeon.scene().addToFront(new WndTextInput("内部测试", "输入图鉴指令", "", 32, false, "确定", "取消") {
+						@Override public void update() {
+							super.update();
+							if (!com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage()) hide();
+						}
+						@Override public void onSelect(boolean positive, String text) {
+							if (positive && !text.trim().isEmpty()) runInternalCommand(text);
+						}
+					});
+				}
+			});
+		}
+
+		@Override public void update() {
+			boolean allowed = com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage();
+			if (allowed != internalAllowed) {
+				internalAllowed = allowed;
+				if (allowed && btnInternal == null) {
+					btnInternal = new RedButton("内部测试") {
+						@Override protected void onClick() { showInternalCatalog(); }
+					};
+					add(btnInternal);
+				}
+				layout();
+				if (parent instanceof WndSettings) {
+					WndSettings window = (WndSettings)parent;
+					if (height > window.height) window.resize(window.width, (int)height);
+				}
+			}
+			super.update();
+		}
+
+		private void runInternalCommand(String text) {
+			if (!com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage()) return;
+			if (!java.util.Arrays.asList("图鉴全开", "图鉴全关", "图鉴恢复").contains(text.trim())) {
+				ShatteredPixelDungeon.scene().addToFront(new WndMessage("未找到该指令"));
+				return;
+			}
+			boolean success = com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.command(text);
+			String message = success ? new String[]{"图鉴已恢复", "图鉴与徽章已全开", "图鉴与徽章已全关"}[SPDSettings.internalCatalogMode()] : "保存失败";
+			ShatteredPixelDungeon.scene().addToFront(new WndMessage(message));
 		}
 
 		private void showRestoreInput() {
@@ -1334,6 +1465,7 @@ public class WndSettings extends WndTabbed {
 					SPDSettings.musicVol(getSelectedValue());
 				}
 			};
+			optMusic.agentMinControlId("settings.audio.music_vol");
 			optMusic.setSelectedValue(SPDSettings.musicVol());
 			add(optMusic);
 
@@ -1344,6 +1476,7 @@ public class WndSettings extends WndTabbed {
 					SPDSettings.music(!checked());
 				}
 			};
+			chkMusicMute.agentMinControlId("settings.audio.music_mute");
 			chkMusicMute.checked(!SPDSettings.music());
 			add(chkMusicMute);
 
@@ -1366,6 +1499,7 @@ public class WndSettings extends WndTabbed {
 					}
 				}
 			};
+			optSFX.agentMinControlId("settings.audio.sfx_vol");
 			optSFX.setSelectedValue(SPDSettings.SFXVol());
 			add(optSFX);
 
@@ -1377,6 +1511,7 @@ public class WndSettings extends WndTabbed {
 					Sample.INSTANCE.play( Assets.Sounds.CLICK );
 				}
 			};
+			chkMuteSFX.agentMinControlId("settings.audio.sfx_mute");
 			chkMuteSFX.checked(!SPDSettings.soundFx());
 			add( chkMuteSFX );
 
@@ -1407,6 +1542,7 @@ public class WndSettings extends WndTabbed {
 						SPDSettings.playMusicInBackground(checked());
 					}
 				};
+				chkMusicBG.agentMinControlId("settings.audio.music_bg");
 				chkMusicBG.checked(SPDSettings.playMusicInBackground());
 				add(chkMusicBG);
 			}
@@ -1529,6 +1665,7 @@ public class WndSettings extends WndTabbed {
 						});
 					}
 				};
+				btn.agentMinControlId("settings.language." + langs.get(i).code());
 				if (currLang == langs.get(i)){
 					btn.textColor(TITLE_COLOR);
 				} else {

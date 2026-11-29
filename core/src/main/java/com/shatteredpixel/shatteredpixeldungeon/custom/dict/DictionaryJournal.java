@@ -89,6 +89,7 @@ public enum DictionaryJournal {
         ALCHEMY.d.put("supply_ration",       ItemSpriteSheet.SUPPLY_RATION);
         ALCHEMY.d.put("tincture",           ItemSpriteSheet.TINCTURE);
         ALCHEMY.d.put("food_greenglowfruit", EXItemSpriteSheet.GREEN_GLOW_FRUIT);
+        ALCHEMY.d.put("food_whalebubblebento", EXItemSpriteSheet.WHALE_BUBBLE_BENTO);
         ALCHEMY.d.put("sourwinearoma",       EXItemSpriteSheet.SOUR_WINE_AROMA);
 
         //potions, enhanced ones implemented
@@ -258,6 +259,9 @@ public enum DictionaryJournal {
         MOBS.d.put("tower_twisted_mirror",             DictSpriteSheet.TOWER_TWISTED_MIRROR);
         MOBS.d.put("tower_soul_collector",             DictSpriteSheet.TOWER_SOUL_COLLECTOR);
         MOBS.d.put("tower_powerful_wraith",            DictSpriteSheet.TOWER_POWERFUL_WRAITH);
+        MOBS.d.put("tower_frost_soul_augmenter",       DictSpriteSheet.TOWER_FROST_SOUL_AUGMENTER);
+        MOBS.d.put("tower_frost_soul",                 DictSpriteSheet.TOWER_FROST_SOUL);
+        MOBS.d.put("tower_evil_earthshaker",           DictSpriteSheet.TOWER_EVIL_EARTHSHAKER);
         MOBS.d.put("tower_heavy_crabification",        DictSpriteSheet.TOWER_HEAVY_CRABIFICATION);
         MOBS.d.put("tower_marsh_slime",                DictSpriteSheet.TOWER_MARSH_SLIME);
         MOBS.d.put("tower_rune_spinner",               DictSpriteSheet.TOWER_RUNE_SPINNER);
@@ -275,6 +279,12 @@ public enum DictionaryJournal {
         MOBS.d.put("tower_elf_wine_cup",               DictSpriteSheet.TOWER_ELF_WINECUP);
         MOBS.d.put("tower_gentleman_elf_illusion",      DictSpriteSheet.TOWER_GENTLEMAN_ELF);
         MOBS.d.put("tower_hunger_knight",              DictSpriteSheet.TOWER_HUNGER_KNIGHT);
+        MOBS.d.put("tower_war_knight",                 DictSpriteSheet.TOWER_WAR_KNIGHT);
+        MOBS.d.put("tower_war_eye",                    DictSpriteSheet.TOWER_WAR_EYE);
+        MOBS.d.put("tower_primordial_warrior",        DictSpriteSheet.TOWER_PRIMORDIAL_WARRIOR);
+        MOBS.d.put("tower_primordial_mage",           DictSpriteSheet.TOWER_PRIMORDIAL_MAGE);
+        MOBS.d.put("tower_primordial_rogue",          DictSpriteSheet.TOWER_PRIMORDIAL_ROGUE);
+        MOBS.d.put("tower_primordial_huntress",       DictSpriteSheet.TOWER_PRIMORDIAL_HUNTRESS);
 
 
 

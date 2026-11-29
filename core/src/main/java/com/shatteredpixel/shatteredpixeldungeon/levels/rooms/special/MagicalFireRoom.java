@@ -33,6 +33,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ElmoParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Honeypot;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost;
@@ -41,11 +42,21 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.EmptyRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
+
+import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 
 public class MagicalFireRoom extends SpecialRoom {
 
@@ -55,65 +66,97 @@ public class MagicalFireRoom extends SpecialRoom {
 
 	@Override
 	public void paint(Level level) {
+		boolean[] honeyPot = {false};
+		MagicalFireRoom.<Item>paint(this, level.map, level.width(), null,
+				cell -> Blob.seed(cell, 1, EternalFire.class, level), () -> {
+			if (level.contentBuild != null) return level.contentBuild.take(this, 0,
+					level.contentBuild.source(this).rewards.size() - 1);
+			java.util.Random source = level.itemGenerationRandom();
+			if (source == null) return null;
+			Generator.State state = Generator.snapshot();
+			List<Item> rewards = GenerationPlan.roomRewards(MagicalFireRoom.class, GenerationPlan.Context.capture(),
+					level::findPrizeItem, GenerationPlan.Drop::create, state, source);
+			Generator.restore(state);
+			return rewards;
+		}, () -> {
+			honeyPot[0] = Random.Int(2, level.itemGenerationRandom()) == 0;
+			return 3 + Random.Int(2, level.itemGenerationRandom());
+		}, i -> i == 0 && honeyPot[0] ? new Honeypot() : prize(level),
+				level::pointToCell, pos -> level.heaps.get(pos) != null,
+				(item, pos) -> level.drop(item, pos), () -> level.addItemToSpawn(level.contentBuild == null ? new PotionOfFrost()
+						: level.contentBuild.takeOne(this, level.contentBuild.source(this).rewards.size() - 1)));
+	}
 
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY );
-
-		Door door = entrance();
-		door.set( Door.Type.REGULAR );
-
-		Point firePos = center();
-		Room behindFire = new EmptyRoom();
-
-		if (door.x == left || door.x == right){
-			firePos.y = top+1;
-			while (firePos.y != bottom){
-				Blob.seed(level.pointToCell(firePos), 1, EternalFire.class, level);
-				Painter.set(level, firePos, Terrain.EMPTY_SP);
-				firePos.y++;
-			}
-			if (door.x == left){
-				behindFire.set(firePos.x+1, top+1, right-1, bottom-1);
-			} else {
-				behindFire.set(left+1, top+1, firePos.x-1, bottom-1);
-			}
-		} else {
-			firePos.x = left+1;
-			while (firePos.x != right){
-				Blob.seed(level.pointToCell(firePos), 1, EternalFire.class, level);
-				Painter.set(level, firePos, Terrain.EMPTY_SP);
-				firePos.x++;
-			}
-			if (door.y == top){
-				behindFire.set(left+1, firePos.y+1, right-1, bottom-1);
-			} else {
-				behindFire.set(left+1, top+1, right-1, firePos.y-1);
-			}
-		}
-
-		Painter.fill(level, behindFire, Terrain.EMPTY_SP);
-
-		boolean honeyPot = Random.Int( 2 ) == 0;
-
-		int n = Random.IntRange( 3, 4 );
-
-		for (int i=0; i < n; i++) {
+	/** Prepare after terrain; a null batch preserves position-interleaved legacy rewards. */
+	public static <T> void paint(Room room, int[] map, int width, java.util.Random common,
+			IntConsumer fire, Supplier<List<T>> preparedRewards, IntSupplier legacyCount,
+			IntFunction<T> legacyReward, ToIntFunction<Point> pointToCell, IntPredicate occupied,
+			BiConsumer<T, Integer> drop, Runnable supply) {
+		Room behindFire = paint(room, map, width, common, fire);
+		List<T> rewards = preparedRewards == null ? null : preparedRewards.get();
+		int n = rewards == null ? legacyCount.getAsInt() : rewards.size();
+		for (int i = 0; i < n; i++) {
 			int pos;
 			do {
-				pos = level.pointToCell(behindFire.random(0));
-			} while (level.heaps.get(pos) != null);
-			if (honeyPot){
-				level.drop( new Honeypot(), pos);
-				honeyPot = false;
-			} else
-				level.drop( prize( level ), pos );
+				pos = pointToCell.applyAsInt(behindFire.random(0));
+			} while (occupied.test(pos));
+			drop.accept(rewards == null ? legacyReward.apply(i) : rewards.get(i), pos);
 		}
+		supply.run();
+	}
 
-		level.addItemToSpawn(new PotionOfFrost());
-
+	/** Returns the reward region bound to the supplied content source, without live room construction. */
+	public static Room paint(Room room, int[] map, int width, java.util.Random generator, IntConsumer fire) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY);
+			Door door = room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next();
+			door.set(Door.Type.REGULAR);
+			Point firePos = room.center();
+			// EmptyRoom's original constructor draws a size even when only NORMAL has nonzero weight.
+			Room behindFire = StandardRoom.forLayout(EmptyRoom.class,
+					StandardRoom.selectSize(EmptyRoom.class, 0, 2, generator), false);
+			behindFire.swapLayoutRandom(generator);
+			if (door.x == room.left || door.x == room.right) {
+				firePos.y = room.top+1;
+				while (firePos.y != room.bottom) {
+					int cell = firePos.x + firePos.y*width;
+					fire.accept(cell);
+					map[cell] = Terrain.EMPTY_SP;
+					firePos.y++;
+				}
+				if (door.x == room.left) behindFire.set(firePos.x+1, room.top+1, room.right-1, room.bottom-1);
+				else behindFire.set(room.left+1, room.top+1, firePos.x-1, room.bottom-1);
+			} else {
+				firePos.x = room.left+1;
+				while (firePos.x != room.right) {
+					int cell = firePos.x + firePos.y*width;
+					fire.accept(cell);
+					map[cell] = Terrain.EMPTY_SP;
+					firePos.x++;
+				}
+				if (door.y == room.top) behindFire.set(room.left+1, firePos.y+1, room.right-1, room.bottom-1);
+				else behindFire.set(room.left+1, room.top+1, room.right-1, firePos.y-1);
+			}
+			Painter.fill(map, width, behindFire.left, behindFire.top,
+					behindFire.width(), behindFire.height(), Terrain.EMPTY_SP);
+			return behindFire;
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
+		}
 	}
 
 	private static Item prize( Level level ) {
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			java.util.Random source = level.itemGenerationRandom();
+			Generator.State state = source == null ? null : Generator.snapshot();
+			Item reward = GenerationPlan.roomPrize(MagicalFireRoom.class, GenerationPlan.Context.capture(),
+					level::findPrizeItem, GenerationPlan.Drop::create, state, source);
+			if (state != null) Generator.restore(state);
+			return reward;
+		}
 
 		if (Random.Int(3) != 0){
 			Item prize = level.findPrizeItem();
@@ -130,27 +173,26 @@ public class MagicalFireRoom extends SpecialRoom {
 	}
 
 	@Override
-	public boolean canPlaceGrass(Point p) {
-		return false;
-	}
-
-	@Override
 	public boolean canPlaceCharacter(Point p, Level l) {
 		Blob fire = l.blobs.get(EternalFire.class);
+		return canPlaceCharacter(this, p, l.map, l.width(),
+				fire == null ? null : fire.cur, fire == null ? 0 : fire.volume);
+	}
+
+	public static boolean canPlaceCharacter(Room room, Point p, int[] map, int width,
+			int[] fire, int volume) {
 
 		//disallow placing on special tiles or next to fire if fire is present.
 		//note that this is slightly brittle, assumes the fire is either all there or totally gone
-		if (fire != null && fire.volume > 0){
-			int cell = l.pointToCell(p);
-			if (l.map[cell] == Terrain.EMPTY_SP) return false;
+		if (volume > 0){
+			int cell = p.x + p.y * width;
+			if (map[cell] == Terrain.EMPTY_SP) return false;
 
-			if (fire.cur[cell] > 0)     return false;
-			for (int i : PathFinder.NEIGHBOURS4){
-				if (fire.cur[cell+i] > 0)   return false;
-			}
+			if (fire[cell] > 0 || fire[cell-width] > 0 || fire[cell-1] > 0
+					|| fire[cell+1] > 0 || fire[cell+width] > 0) return false;
 		}
 
-		return super.canPlaceCharacter(p, l);
+		return room.inside(p);
 	}
 
 	public static class EternalFire extends Blob {
@@ -272,9 +314,18 @@ public class MagicalFireRoom extends SpecialRoom {
 
 		@Override
 		public void onBuildFlagMaps( Level l ) {
+			onBuildFlagMaps(() -> l.length(), () -> cur, volume, () -> l.passable);
+		}
+
+		public static void onBuildFlagMaps(int length, int[] cur, int volume, boolean[] passable) {
+			onBuildFlagMaps(() -> length, () -> cur, volume, () -> passable);
+		}
+
+		private static void onBuildFlagMaps(IntSupplier length, Supplier<int[]> cur, int volume,
+				Supplier<boolean[]> passable) {
 			if (volume > 0){
-				for (int i=0; i < l.length(); i++) {
-					l.passable[i] = l.passable[i] && cur[i] == 0;
+				for (int i=0; i < length.getAsInt(); i++) {
+					passable.get()[i] = passable.get()[i] && cur.get()[i] == 0;
 				}
 			}
 		}

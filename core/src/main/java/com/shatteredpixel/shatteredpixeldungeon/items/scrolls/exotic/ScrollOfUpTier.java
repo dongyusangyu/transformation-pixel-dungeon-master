@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Transmuting;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
@@ -31,7 +32,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.InventoryScroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
-import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.Trinket;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
@@ -44,6 +44,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.TippedDart;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -61,18 +62,24 @@ public class ScrollOfUpTier extends ExoticScroll {
         talentFactor = 2f;
         bones = true;
     }
-    protected static boolean identifiedByUse = false;
+    private static ReadSession activeRead;
+    protected boolean identifiedByUse = false;
+    protected WndBag.ItemSelector itemSelector;
+
     @Override
     public void doRead() {
+        if (curUser == null || curUser != Dungeon.hero || !curUser.isAlive()
+                || (!anonymous && !curUser.belongings.contains(this))) return;
 
-        if (!isKnown()) {
+        identifiedByUse = !isKnown();
+        if (identifiedByUse) {
             identify();
             curItem = detach( curUser.belongings.backpack );
-            identifiedByUse = true;
-        } else {
-            identifiedByUse = false;
+            if (curItem == null) return;
         }
 
+        activeRead = new ReadSession(curUser, curItem, identifiedByUse);
+        itemSelector = activeRead;
         GameScene.selectItem( itemSelector );
     }
     private String inventoryTitle(){
@@ -82,30 +89,31 @@ public class ScrollOfUpTier extends ExoticScroll {
     protected Class<?extends Bag> preferredBag = null;
 
 
-    private void confirmCancelation() {
-        GameScene.show( new WndOptions(new ItemSprite(this),
-                Messages.titleCase(name()),
-                Messages.get(InventoryScroll.class, "warning"),
-                Messages.get(InventoryScroll.class, "yes"),
-                Messages.get(InventoryScroll.class, "no") ) {
-            @Override
-            protected void onSelect( int index ) {
-                switch (index) {
-                    case 0:
-                        curUser.spendAndNext( TIME_TO_READ );
-                        identifiedByUse = false;
-                        break;
-                    case 1:
-                        GameScene.selectItem( itemSelector );
-                        break;
-                }
-            }
-            public void onBackPressed() {}
-        } );
-    }
+    private final class ReadSession extends WndBag.ItemSelector {
+        private final Hero user;
+        private final Level level = Dungeon.level;
+        private final Item reading;
+        private final boolean prepaid;
+        private boolean resolved;
+        private boolean showingWarning;
 
+        private ReadSession(Hero user, Item reading, boolean prepaid) {
+            this.user = user;
+            this.reading = reading;
+            this.prepaid = prepaid;
+        }
 
-    protected WndBag.ItemSelector itemSelector = new WndBag.ItemSelector() {
+        private boolean current() {
+            return !resolved && activeRead == this && Dungeon.hero == user && Dungeon.level == level
+                    && user.isAlive() && curUser == user && curItem == reading
+                    && (prepaid || anonymous || user.belongings.contains(ScrollOfUpTier.this));
+        }
+
+        private void finish() {
+            resolved = true;
+            if (activeRead == this) activeRead = null;
+            identifiedByUse = false;
+        }
 
         @Override
         public String textPrompt() {
@@ -119,40 +127,68 @@ public class ScrollOfUpTier extends ExoticScroll {
 
         @Override
         public boolean itemSelectable(Item item) {
-            return usableOnItem(item);
+            return !showingWarning && current() && item != null && user.belongings.contains(item)
+                    && usableOnItem(item);
         }
 
         @Override
         public void onSelect( Item item ) {
-
-            //FIXME this safety check shouldn't be necessary
-            //it would be better to eliminate the curItem static variabl
-
+            if (resolved || showingWarning || activeRead != this) return;
             if (item != null) {
-
-                //SoU opens a separate window that can be cancelled
-                //so we don't do a lot of logic here
-                if (!identifiedByUse && !(curItem instanceof ScrollOfUpgrade)) {
-                    curItem = detach(curUser.belongings.backpack);
+                if (!itemSelectable(item)) return;
+                if (!prepaid) {
+                    curItem = detach(user.belongings.backpack);
+                    if (curItem == null) return;
                 }
+                // Claim this read before replacement/equipment callbacks can run.
+                finish();
                 onItemSelected( item );
-
-                if (!(curItem instanceof ScrollOfUpgrade)) {
-                    readAnimation();
-                    Sample.INSTANCE.play(Assets.Sounds.READ);
-                }
-
-            } else if (identifiedByUse && !anonymous) {
-
+                readAnimation(user);
+                Sample.INSTANCE.play(Assets.Sounds.READ);
+            } else if (!current()) {
+                finish();
+            } else if (prepaid && !anonymous) {
                 confirmCancelation();
-
-            } else if (anonymous) {
-
-                curUser.spendAndNext( TIME_TO_READ );
-
+            } else {
+                finish();
+                if (anonymous) user.spendAndNext(TIME_TO_READ);
             }
         }
-    };
+
+        private void confirmCancelation() {
+            showingWarning = true;
+            GameScene.show(new WndOptions(new ItemSprite(ScrollOfUpTier.this),
+                    Messages.titleCase(name()),
+                    Messages.get(InventoryScroll.class, "warning"),
+                    Messages.get(InventoryScroll.class, "yes"),
+                    Messages.get(InventoryScroll.class, "no")) {
+                {
+                    optionControlId(0, "selection.uptier.discard");
+                    optionControlId(1, "selection.uptier.resume");
+                }
+
+                @Override
+                protected boolean optionCurrent(int index) {
+                    return showingWarning && current();
+                }
+
+                @Override
+                protected void onSelect(int index) {
+                    if (!optionCurrent(index)) return;
+                    showingWarning = false;
+                    if (index == 0) {
+                        finish();
+                        user.spendAndNext(TIME_TO_READ);
+                    } else if (index == 1) {
+                        GameScene.selectItem(ReadSession.this);
+                    }
+                }
+
+                @Override
+                public void onBackPressed() {}
+            });
+        }
+    }
 
     protected boolean usableOnItem(Item item) {
         //all melee weapons, except pickaxe when in a mining level
@@ -537,7 +573,7 @@ public class ScrollOfUpTier extends ExoticScroll {
 
     @Override
     public int value() {
-        return isKnown() ? 50 * quantity : super.value();
+        return com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll.value(getClass(), quantity, isKnown());
     }
 
     @Override

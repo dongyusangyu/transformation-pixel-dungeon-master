@@ -33,26 +33,22 @@ import com.watabou.utils.Random;
 
 public abstract class GooBossRoom extends StandardRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 1, 0};
-	}
 
-	@Override
-	public boolean canMerge(Level l, Room other, Point p, int mergeTerrain) {
-		return false;
-	}
 
 	public static GooBossRoom randomGooRoom(){
-		switch (Random.Int(4)){
+		return com.watabou.utils.Reflection.newInstance(selectGooRoom(null));
+	}
+
+	public static Class<? extends GooBossRoom> selectGooRoom(java.util.Random generator) {
+		switch (Random.Int(4, generator)){
 			case 0: default:
-				return new DiamondGooRoom();
+				return DiamondGooRoom.class;
 			case 1:
-				return new WalledGooRoom();
+				return WalledGooRoom.class;
 			case 2:
-				return new ThinPillarsGooRoom();
+				return ThinPillarsGooRoom.class;
 			case 3:
-				return new ThickPillarsGooRoom();
+				return ThickPillarsGooRoom.class;
 		}
 	}
 	

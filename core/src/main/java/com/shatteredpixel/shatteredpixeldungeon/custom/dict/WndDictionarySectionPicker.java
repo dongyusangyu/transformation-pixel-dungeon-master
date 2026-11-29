@@ -25,6 +25,7 @@ public class WndDictionarySectionPicker extends Window {
                 owner.setSection(DictionaryIndex.ALL);
             }
         };
+        all.agentMinControlId("journal.dictionary.section.all");
         add(all);
         all.setRect(2, 2, width - 4, 16);
 
@@ -39,6 +40,7 @@ public class WndDictionarySectionPicker extends Window {
                     owner.setSection(section);
                 }
             };
+            button.agentMinControlId("journal.dictionary.section." + section);
             add(button);
             int index = i - 1;
             button.setRect(2 + (index % 2) * (buttonWidth + 2), top + (index / 2) * 20,

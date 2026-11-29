@@ -20,6 +20,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShadowParticle
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wayward;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -163,7 +164,7 @@ public class RitualDagger extends MeleeWeapon {
         } else if (hero.STR() > STRReq()){
             info += " " + Messages.get(Weapon.class, "excess_str", hero.STR() - STRReq());
         }
-
+        info += RingOfForce.weaponBonusInfo(this);
 
         info += "\n\n" + Messages.get(this, "fast");
 		info += Messages.get(this, "no_equip");

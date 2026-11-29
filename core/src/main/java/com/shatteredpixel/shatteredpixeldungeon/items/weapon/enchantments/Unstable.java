@@ -47,7 +47,8 @@ public class Unstable extends Weapon.Enchantment {
 			Sweeping.class,
 			Venomous.class,
 			Vorpal.class,
-			Eldritch.class
+			Eldritch.class,
+			Crystal.class
 	};
 
 	@Override
@@ -65,7 +66,11 @@ public class Unstable extends Weapon.Enchantment {
 			Weapon.Enchantment.forceProc(randomEnchantment);
 		}
 		try {
-			damage = randomEnchantment.proc(weapon, attacker, defender, damage);
+			if (randomEnchantment instanceof Crystal) {
+				((Crystal) randomEnchantment).applyMagicDamage(attacker, defender, damage);
+			} else {
+				damage = randomEnchantment.proc(weapon, attacker, defender, damage);
+			}
 		} finally {
 			if (forceRandomEnchantment) {
 				Weapon.Enchantment.clearForcedProc(randomEnchantment);

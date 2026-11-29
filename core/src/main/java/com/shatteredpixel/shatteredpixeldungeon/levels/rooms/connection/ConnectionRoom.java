@@ -22,13 +22,87 @@
 package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.connection;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 import com.watabou.utils.Reflection;
+import com.watabou.utils.Rect;
 
 import java.util.ArrayList;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 
 public abstract class ConnectionRoom extends Room {
+
+	// Ring layouts retain this across paints, including partially failed paints.
+	protected Rect connSpace;
+
+	public static ConnectionRoom forLayout(Class<?> type) {
+		if (!rooms.contains(type)) throw new IllegalArgumentException("Unsupported connection layout: " + type);
+		Class<? extends ConnectionRoom> layout = type.asSubclass(ConnectionRoom.class);
+		return new ConnectionRoom() {
+			@Override public Class<? extends Room> layoutType() { return layout; }
+			@Override public int minWidth() { return RingTunnelRoom.class.isAssignableFrom(layout) ? 5 : 3; }
+			@Override public int minHeight() { return RingTunnelRoom.class.isAssignableFrom(layout) ? 5 : 3; }
+			@Override public void paint(Level level) { paintLive(this, layout, level); }
+			@Override public boolean canMerge(int[] map, int width, int depth, Room other, Point p, int terrain) {
+				return isBridge(layout) ? terrain == Terrain.CHASM : super.canMerge(map, width, depth, other, p, terrain);
+			}
+		};
+	}
+
+	static boolean isBridge(Class<?> type) {
+		return BridgeRoom.class.isAssignableFrom(type) || RingBridgeRoom.class.isAssignableFrom(type)
+				|| WalkwayRoom.class.isAssignableFrom(type);
+	}
+
+	static void paintLive(Room room, Class<?> type, Level level) {
+		paint(room, type, () -> level.map, level::width, level::pointToCell, level::tunnelTile, null, true);
+	}
+
+	static void paintArray(Room room, Class<?> type, int[] map, int width, IntSupplier floor, java.util.Random source) {
+		paint(room, type, () -> map, () -> width, p -> p.x + p.y * width, floor, source, false);
+	}
+
+	private static void paint(Room room, Class<?> type, Supplier<int[]> map, IntSupplier width,
+			ToIntFunction<Point> cell, IntSupplier floor, java.util.Random source, boolean live) {
+		java.util.Random previous = source == null ? null : room.swapLayoutRandom(source);
+		try {
+			if (isBridge(type) && (RingBridgeRoom.class.isAssignableFrom(type) || Math.min(room.width(), room.height()) > 3))
+				fill(room, map, width, 1, Terrain.CHASM);
+			if (PerimeterRoom.class.isAssignableFrom(type)) {
+				PerimeterRoom.paintPaths(room, map, width, floor);
+			} else {
+				Rect space = TunnelRoom.paintPaths(room, map, width, cell, floor, source, live);
+				if (RingTunnelRoom.class.isAssignableFrom(type)) RingTunnelRoom.paintRing(room, map, width, floor, source, space);
+			}
+			if (isBridge(type)) fillBridgeNeighbours(room, map, width);
+		} finally {
+			if (source != null) room.swapLayoutRandom(previous);
+		}
+	}
+
+	static void fill(Room room, Supplier<int[]> map, IntSupplier width, int margin, int terrain) {
+		int x = room.left + margin, y = room.top + margin;
+		int w = room.width() - margin * 2, h = room.height() - margin * 2;
+		Painter.fill(map, width.getAsInt(), x, y, w, h, terrain);
+	}
+
+	private static void fillBridgeNeighbours(Room room, Supplier<int[]> map, IntSupplier width) {
+		for (Room r : room.neigbours) {
+			if (isBridge(r.layoutType())) {
+				Rect i = room.intersect(r);
+				if (i.width() != 0) { i.left++; i.right--; }
+				else { i.top++; i.bottom--; }
+				int x = i.left, y = i.top, w = i.width() + 1, h = i.height() + 1;
+				Painter.fill(map, width.getAsInt(), x, y, w, h, Terrain.CHASM);
+			}
+		}
+	}
 	
 	@Override
 	public int minWidth() { return 3; }
@@ -79,7 +153,11 @@ public abstract class ConnectionRoom extends Room {
 	}
 	
 	public static ConnectionRoom createRoom(){
-		int depth = Math.max(1, Math.min(Dungeon.depth, chances.length - 1));
-		return Reflection.newInstance(rooms.get(Random.chances(chances[depth])));
+		return createRoom(Dungeon.depth, null);
+	}
+
+	public static ConnectionRoom createRoom(int depth, java.util.Random generator) {
+		depth = Math.max(1, Math.min(depth, chances.length - 1));
+		return Reflection.newInstance(rooms.get(Random.chances(chances[depth], generator)));
 	}
 }

@@ -42,11 +42,14 @@ import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Golem;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Monk;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
+import com.shatteredpixel.shatteredpixeldungeon.items.ContentPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
@@ -58,10 +61,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ImpSprite;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndImp;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndQuest;
-import com.watabou.noosa.Game;
 import com.watabou.utils.Bundle;
-import com.watabou.utils.Callback;
-import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 
 public class Imp extends NPC {
@@ -147,38 +147,40 @@ public class Imp extends NPC {
 			Buff.affect(this,Talent.SuckerPunchTracker.class);
 		}
 
+		Hero visitor = Dungeon.hero;
+		Level level = Dungeon.level;
 		if (!Quest.isOld()) {
 			if (!Quest.given()) {
-				Game.runOnRenderThread(new Callback() {
-					@Override public void call() {
-						GameScene.show(new WndQuest(Imp.this, Messages.get(Imp.this, "quest_intro_1")) {
-							@Override public void hide() {
-								super.hide();
-								Quest.given = true;
-								Quest.completed = false;
-								tell(Messages.get(Imp.this, "quest_intro_2"));
-							}
-						});
-					}
+				showConversation(() -> {
+					if (Quest.isOld() || Quest.given()) return null;
+					return new WndQuest(this, Messages.get(this, "quest_intro_1")) {
+						@Override public void hide() {
+							super.hide();
+							if (!canContinueConversation(visitor, level) || Quest.isOld() || Quest.given()) return;
+							Quest.given = true;
+							Quest.completed = false;
+							tell(Messages.get(Imp.this, "quest_intro_2"));
+						}
+					};
 				});
 			} else if (!Quest.isCompleted()) {
 				tell(Messages.get(this, "quest_in_progress"));
 			} else {
-				tell(Messages.get(this, Quest.score <= 2000 ? "quest_completed_bad" : Quest.score < 4000 ? "quest_completed_good" : "quest_completed_great"));
+				tell(Messages.get(this, !Quest.earnedShop() ? "quest_completed_bad" : Quest.score < 4000 ? "quest_completed_good" : "quest_completed_great"));
 			}
 			return true;
 		}
 
 		if (Quest.given) {
 			
-			DwarfToken tokens = hero.belongings.getItem( DwarfToken.class );
-			if (tokens != null && (tokens.quantity() >= 5 || (!Quest.alternative && tokens.quantity() >= 4))) {
-				Game.runOnRenderThread(new Callback() {
-					@Override
-					public void call() {
-						GameScene.show( new WndImp( Imp.this, tokens ) );
-					}
-				});
+			DwarfToken tokens = visitor.belongings.getItem(DwarfToken.class);
+			if (Quest.hasRequiredTokens(tokens)) {
+				Ring reward = Quest.reward;
+				int tokenCount = tokens.quantity();
+				showConversation(() -> Quest.isOld() && Quest.given() && !Quest.isCompleted()
+						&& reward != null && Quest.reward == reward && visitor.belongings.contains(tokens)
+						&& tokens.quantity() == tokenCount && Quest.hasRequiredTokens(tokens)
+						? new WndImp(this, tokens) : null);
 			} else {
 				tell( Quest.alternative ?
 						Messages.get(this, "monks_2", Messages.titleCase(hero.name()))
@@ -203,12 +205,7 @@ public class Imp extends NPC {
 	}
 	
 	private void tell( String text ) {
-		Game.runOnRenderThread(new Callback() {
-			@Override
-			public void call() {
-				GameScene.show( new WndQuest( Imp.this, text ));
-			}
-		});
+		showConversation(() -> new WndQuest(this, text));
 	}
 	
 	public void flee() {
@@ -238,8 +235,33 @@ public class Imp extends NPC {
 
 		public static boolean isOld() { return oldQuest; }
 		public static boolean given() { return given; }
+		public static boolean hasRequiredTokens(DwarfToken tokens) {
+			return tokens != null && tokens.quantity() >= (alternative ? 5 : 4);
+		}
 		public static int score() { return score; }
-		public static boolean earnedShop() { return spawned && completed && (oldQuest || score > 2000); }
+
+		static Runnable preserveGenerationState() {
+			boolean oldAlternative = alternative, oldSpawned = spawned, oldGiven = given,
+					oldCompleted = completed, wasOldQuest = oldQuest, oldMirrorUsed = mirrorUsed;
+			int oldFreebies = hazardFreebies, oldScore = score, oldPackageChoice = mirrorPackageChoice;
+			Ring oldReward = reward;
+			Item oldPending = pendingReward;
+			ArrayList<Item> oldOptions = rewardOptions;
+			ArrayList<Item> options = new ArrayList<>(rewardOptions);
+			return () -> {
+				alternative = oldAlternative; spawned = oldSpawned; given = oldGiven;
+				completed = oldCompleted; oldQuest = wasOldQuest; mirrorUsed = oldMirrorUsed;
+				hazardFreebies = oldFreebies; score = oldScore; mirrorPackageChoice = oldPackageChoice;
+				reward = oldReward; pendingReward = oldPending;
+				rewardOptions = oldOptions;
+				rewardOptions.clear(); rewardOptions.addAll(options);
+			};
+		}
+		public static final int VAULT_SHOP_SCORE = 1000;
+
+		public static boolean earnedShop() { return isCompleted() && (oldQuest || score >= VAULT_SHOP_SCORE); }
+
+		public static boolean earnedCityShop() { return !oldQuest && earnedShop(); }
 
 		public static void complete(int score) {
 			if (completed || oldQuest) return;
@@ -323,9 +345,21 @@ public class Imp extends NPC {
 		}
 		
 		public static ArrayList<Room> spawnRoom( ArrayList<Room> rooms ) {
-			if (!oldQuest && !spawned && Dungeon.branch == 0 && Dungeon.depth > 16 && Dungeon.depth < 20 && Random.Int(20 - Dungeon.depth) == 0) {
+			return spawnRoom(rooms, null);
+		}
 
-				rooms.add(new AmbitiousImpRoom());
+		public static ArrayList<Room> spawnRoom(ArrayList<Room> rooms, Level level) {
+			ContentPlan.Source planned = level == null || level.contentBuild == null ? null
+					: level.contentBuild.floor.sources.stream().filter(source -> source.kind == ContentPlan.Kind.QUEST
+					&& source.carrier == AmbitiousImpRoom.class).findFirst().orElse(null);
+			if (level != null && level.contentBuild != null && planned == null) return rooms;
+			if (planned == null && oldQuest) return rooms;
+			if (planned != null && rooms.stream().noneMatch(room -> room.getClass() == AmbitiousImpRoom.class))
+				throw new IllegalStateException("Missing planned imp room");
+			QuestGenerationState activation = planned == null ? QuestGenerationState.select(AmbitiousImpRoom.class,
+					Dungeon.depth, Dungeon.branch, spawned, 0, null,
+					selected -> rooms.add(new AmbitiousImpRoom())) : null;
+			if (planned != null || activation.spawn) {
 				spawned = true;
 
 				oldQuest = false;
@@ -339,6 +373,20 @@ public class Imp extends NPC {
 				mirrorUsed = false;
 
 				rewardOptions.clear();
+				if (planned != null) {
+					rewardOptions.addAll(level.contentBuild.take(planned));
+					return rooms;
+				}
+				if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+					java.util.Random source = level == null ? null : level.itemGenerationRandom();
+					Generator.State state = source == null ? null : Generator.snapshot();
+					for (GenerationPlan.Drop drop : GenerationPlan.questRewards(
+							AmbitiousImpRoom.class, GenerationPlan.Context.capture(), state, source)) {
+						rewardOptions.add(drop.create());
+					}
+					if (state != null) Generator.restore(state);
+					return rooms;
+				}
 				Item artif = Generator.randomArtifact();
 				//generate a ring instead
 				if (artif != null){
@@ -385,24 +433,35 @@ public class Imp extends NPC {
 			return item;
 		}
 
+		public static int spawnPosition(int width, int[] map, boolean[] passable,
+				java.util.function.IntSupplier chooseCell, java.util.function.IntPredicate occupied) {
+			if (width <= 0 || map == null || passable == null || map.length == 0
+					|| map.length % width != 0 || map.length != passable.length
+					|| chooseCell == null || occupied == null) {
+				throw new IllegalArgumentException("A rectangular map, matching passability and placement callbacks are required");
+			}
+			int pos, tries = 30;
+			do {
+				pos = chooseCell.getAsInt();
+				tries--;
+			} while (pos == -1
+					// Only the visibility preference expires; invalid or occupied cells still retry.
+					|| (tries > 0 && map[pos] == Terrain.EMPTY_SP)
+					|| occupied.test(pos)
+					|| !passable[pos - width] || !passable[pos + 1]
+					|| !passable[pos + width] || !passable[pos - 1]);
+			return pos;
+		}
+
 		public static void spawn( CityLevel level ) {
-			if (oldQuest && !spawned && Dungeon.depth > 16 && Dungeon.depth < 20 && Random.Int(20 - Dungeon.depth) == 0) {
+			if (oldQuest && QuestGenerationState.select(Imp.class, Dungeon.depth,
+					Dungeon.branch, spawned, 0, null).spawn) {
 
 				Imp npc = new Imp();
-				int tries = 30;
-				do {
-					npc.pos = level.randomRespawnCell( npc );
-					tries--;
-				} while (
-						npc.pos == -1 ||
-						//visibility issues on these tiles, try to avoid them
-						(tries > 0 && level.map[ npc.pos ] == Terrain.EMPTY_SP) ||
-						level.heaps.get( npc.pos ) != null ||
-						level.traps.get( npc.pos) != null ||
-						level.findMob( npc.pos ) != null ||
-						//don't place the imp against solid terrain
-						!level.passable[npc.pos + PathFinder.CIRCLE4[0]] || !level.passable[npc.pos + PathFinder.CIRCLE4[1]] ||
-						!level.passable[npc.pos + PathFinder.CIRCLE4[2]] || !level.passable[npc.pos + PathFinder.CIRCLE4[3]]);
+				npc.pos = spawnPosition(level.width(), level.map, level.passable,
+						() -> npc.pos = level.randomRespawnCell(npc),
+						pos -> level.heaps.get(pos) != null || level.traps.get(pos) != null
+								|| level.findMob(pos) != null);
 				level.mobs.add( npc );
 				
 				spawned = true;
@@ -425,6 +484,14 @@ public class Imp extends NPC {
 				
 				given = false;
 				
+				if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+					java.util.Random source = level.itemGenerationRandom();
+					Generator.State state = source == null ? null : Generator.snapshot();
+					reward = (Ring) GenerationPlan.questRewards(Imp.class,
+							GenerationPlan.Context.capture(), state, source).get(0).create();
+					if (state != null) Generator.restore(state);
+					return;
+				}
 				do {
 					reward = (Ring)Generator.random( Generator.Category.RING );
 				} while (reward.cursed);

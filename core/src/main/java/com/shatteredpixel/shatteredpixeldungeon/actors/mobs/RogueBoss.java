@@ -528,8 +528,10 @@ public class RogueBoss extends Mob implements PhysicalRangedAttack {
             if (Statistics.qualifiedForBossChallengeBadge){
                 Badges.validateBossChallengeCompleted();
             }
-            Dungeon.level.drop( new TengusMask(), pos).sprite.drop();
-            Dungeon.level.drop( new CloakScrap(), pos).sprite.drop();
+            if (!Dungeon.level.dropContentRewards(RogueBoss.class, pos)) {
+                Dungeon.level.drop( new TengusMask(), pos).sprite.drop();
+                Dungeon.level.drop( new CloakScrap(), pos).sprite.drop();
+            }
             //Dungeon.level.drop( new IronKey(10), pos).sprite.drop();
             Dungeon.level.unseal();
 

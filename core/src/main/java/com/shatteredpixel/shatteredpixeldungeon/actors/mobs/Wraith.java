@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned;
+
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
@@ -82,12 +84,12 @@ public class Wraith extends Mob {
 	
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 1 + level/2, 2 + level );
+		return templateDamageRoll(1 + level/2, 2 + level);
 	}
 	
 	@Override
 	public int attackSkill( Char target ) {
-		return 10 + level;
+		return templateAccuracy(10 + level);
 	}
 	
 	public void adjustStats( int level ) {
@@ -141,7 +143,11 @@ public class Wraith extends Mob {
 	}
 
 	public static Wraith spawnAt( int pos, Class<? extends Wraith> wraithClass, Char.Alignment alignment ) {
-		return spawnAt( pos, wraithClass, true, alignment );
+		return spawnAt( pos, wraithClass, alignment, null );
+	}
+
+	public static Wraith spawnAt( int pos, Class<? extends Wraith> type, Char.Alignment alignment, Mob sourceParent ) {
+		return spawnAt( pos, type, true, alignment, sourceParent );
 	}
 
 	private static Wraith spawnAt( int pos, Class<? extends Wraith> wraithClass, boolean allowAdjacent ) {
@@ -149,6 +155,10 @@ public class Wraith extends Mob {
 	}
 
 	private static Wraith spawnAt( int pos, Class<? extends Wraith> wraithClass, boolean allowAdjacent, Char.Alignment alignment ) {
+		return spawnAt( pos, wraithClass, allowAdjacent, alignment, null );
+	}
+
+	private static Wraith spawnAt( int pos, Class<? extends Wraith> wraithClass, boolean allowAdjacent, Char.Alignment alignment, Mob sourceParent ) {
 
 		//if the position itself is blocked, try to place in an adjacent cell if allowed
 		if (Dungeon.level.solid[pos] || Actor.findChar( pos ) != null){
@@ -190,6 +200,7 @@ public class Wraith extends Mob {
 			}
 			w.pos = pos;
 			w.state = w.HUNTING;
+			WarOwned.inherit(w, sourceParent);
 			GameScene.add( w, SPAWN_DELAY );
 			Dungeon.level.occupyCell(w);
 

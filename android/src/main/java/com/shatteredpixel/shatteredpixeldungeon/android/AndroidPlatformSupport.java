@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.android;
 
 import android.annotation.SuppressLint;
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.graphics.Insets;
@@ -30,6 +31,7 @@ import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.opengl.GLSurfaceView;
 import android.os.Build;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.DisplayCutout;
 import android.view.View;
@@ -59,6 +61,20 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import dalvik.system.DexFile;
 
 public class AndroidPlatformSupport extends PlatformSupport {
+
+	private SecureDeviceStorage whaleCredentials;
+
+	@Override public synchronized SecureDeviceStorage whaleCredentialStorage() {
+		if (Build.VERSION.SDK_INT < 23 || AndroidLauncher.instance == null) return null;
+		if (whaleCredentials == null) {
+			try {
+				whaleCredentials = new AndroidWhaleCredentialStore(AndroidLauncher.instance);
+			} catch (RuntimeException ignored) {
+				return null;
+			}
+		}
+		return whaleCredentials;
+	}
 
 	static final int IMMERSIVE_SYSTEM_UI_FLAGS =
 			View.SYSTEM_UI_FLAG_LAYOUT_STABLE
@@ -122,7 +138,8 @@ public class AndroidPlatformSupport extends PlatformSupport {
 
 	static SafeNavigationInsets safeNavigationInsets(int left, int right, int bottom,
 			boolean fullscreen, boolean multiWindow, boolean navigationVisible) {
-		if (!navigationVisible || multiWindow) {
+		// Transient system bars overlay immersive content; they do not resize it.
+		if (fullscreen || multiWindow) {
 			return new SafeNavigationInsets(0, 0, 0);
 		}
 		return new SafeNavigationInsets(Math.max(0, left), Math.max(0, right), Math.max(0, bottom));
@@ -322,7 +339,7 @@ public class AndroidPlatformSupport extends PlatformSupport {
 				SystemInsets systemInsets = lastSystemInsets == null
 						? currentSystemInsets(rootInsets) : lastSystemInsets;
 				SafeNavigationInsets safe = safeNavigationInsets(systemInsets.left, systemInsets.right,
-						systemInsets.bottom, systemInsets.fullscreen,
+						systemInsets.bottom, SPDSettings.fullscreen(),
 						systemInsets.multiWindow, systemInsets.navigationVisible);
 				insets.left = Math.max(insets.left, safe.left);
 				insets.right = Math.max(insets.right, safe.right);
@@ -371,6 +388,11 @@ public class AndroidPlatformSupport extends PlatformSupport {
 		}
 
 		GLSurfaceView view = (GLSurfaceView) ((AndroidGraphics)Gdx.graphics).getView();
+		// Input uses View pixels. Modern Android must render in that same coordinate space.
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+			AndroidLauncher.instance.runOnUiThread(() -> view.getHolder().setSizeFromLayout());
+			return;
+		}
 		
 		if (view.getMeasuredWidth() == 0 || view.getMeasuredHeight() == 0)
 			return;
@@ -496,6 +518,44 @@ public class AndroidPlatformSupport extends PlatformSupport {
 					|| activeNetwork.getType() == ConnectivityManager.TYPE_BLUETOOTH
 					|| activeNetwork.getType() == ConnectivityManager.TYPE_ETHERNET);
 		}
+	}
+
+	@Override
+	public boolean isBackgroundWorkRestricted() {
+		Context context = AndroidLauncher.instance;
+		if (context == null) return false;
+
+		PowerManager power = null;
+		try {
+			power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+			if (power != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP
+					&& power.isPowerSaveMode()) {
+				return true;
+			}
+		} catch (RuntimeException | LinkageError ignored) {
+			// An unavailable probe must not prevent the other pressure checks.
+		}
+
+		try {
+			if (power != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+					&& power.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE) {
+				return true;
+			}
+		} catch (RuntimeException | LinkageError ignored) {
+			// Thermal reporting may be unavailable on some devices.
+		}
+
+		try {
+			ActivityManager activity = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+			if (activity != null) {
+				ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+				activity.getMemoryInfo(memory);
+				return memory.lowMemory;
+			}
+		} catch (RuntimeException | LinkageError ignored) {
+			// Missing services leave optional work unrestricted by default.
+		}
+		return false;
 	}
 
 	@Override

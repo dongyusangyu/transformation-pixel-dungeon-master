@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedBurning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedFlameDamage;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Beam;
@@ -58,7 +59,7 @@ public class TwinDemonEyes extends Trinket {
         image = EXItemSpriteSheet.TWIN_DEMON_EYES;
     }
 
-    private Mode mode = randomMode();
+    private Mode mode;
     private boolean lockActive;
     private boolean finishingLock;
     private int lockTargetId;
@@ -67,8 +68,21 @@ public class TwinDemonEyes extends Trinket {
     private int lockDepth = -1;
     private int lockBranch = -1;
 
+    public TwinDemonEyes() {
+        this(randomMode());
+    }
+
+    public TwinDemonEyes(Mode mode) {
+        this.mode = java.util.Objects.requireNonNull(mode);
+    }
+
     private static Mode randomMode() {
-        return Random.Int(2) == 0 ? Mode.FLAME_EYE : Mode.LASER_EYE;
+        return randomMode(null);
+    }
+
+    public static Mode randomMode(java.util.Random generator) {
+        int roll = generator == null ? Random.Int(2) : generator.nextInt(2);
+        return roll == 0 ? Mode.FLAME_EYE : Mode.LASER_EYE;
     }
 
     @Override
@@ -123,9 +137,16 @@ public class TwinDemonEyes extends Trinket {
         if (owner == null || owner != Dungeon.hero || owner.belongings == null
                 || owner.belongings.backpack == null
                 || !owner.belongings.backpack.contains(this)
-                || lockActive || survivor == null || survivor == owner
+                || finishingLock || survivor == null || survivor == owner
                 || survivor.alignment != Char.Alignment.ENEMY || !survivor.isAlive()) {
             return false;
+        }
+
+        if (lockActive) {
+            if (owner.buff(EyeLock.class) != null) return false;
+            // Older saves can retain the item's target after losing its turn driver.
+            clearLockState();
+            clearAwareness(owner);
         }
 
         lockActive = true;
@@ -134,7 +155,10 @@ public class TwinDemonEyes extends Trinket {
         elapsedLockTurns = 0;
         lockDepth = Dungeon.depth;
         lockBranch = Dungeon.branch;
-        Buff.affect(owner, EyeLock.class);
+        if (Buff.affect(owner, EyeLock.class).target != owner) {
+            clearLockState();
+            return false;
+        }
         refreshAwareness(owner, lockTargetId);
         applyLockBlindness(owner);
         return true;
@@ -281,6 +305,16 @@ public class TwinDemonEyes extends Trinket {
         elapsedLockTurns = 0;
         lockDepth = -1;
         lockBranch = -1;
+    }
+
+    /** Inventory transitions end the old lock without firing or changing mode. */
+    public static void cancelLockForTransition(Hero owner) {
+        // Read actual storage: LostInventory can hide the trinket from getItem().
+        for (Item item : owner.belongings.backpack) {
+            if (item instanceof TwinDemonEyes) ((TwinDemonEyes) item).clearLockState();
+        }
+        Buff.detach(owner, EyeLock.class);
+        clearAwareness(owner);
     }
 
     /** Hero-attached heartbeat keeps target awareness alive and safely closes stale locks. */

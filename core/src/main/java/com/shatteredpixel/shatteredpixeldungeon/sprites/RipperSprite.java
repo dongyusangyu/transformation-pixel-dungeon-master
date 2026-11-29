@@ -35,9 +35,11 @@ public class RipperSprite extends MobSprite {
 	private boolean alt = Random.Int(2) == 0;
 
 	public RipperSprite() {
-		super();
+		this(Assets.Sprites.RIPPER);
+	}
 
-		texture( Assets.Sprites.RIPPER );
+	protected RipperSprite(String asset) {
+		texture(asset);
 
 		TextureFilm frames = new TextureFilm( texture, 15, 14 );
 

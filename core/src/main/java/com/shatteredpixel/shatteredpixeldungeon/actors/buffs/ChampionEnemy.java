@@ -28,6 +28,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.BlacksmithOwned;
+import com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bat;
@@ -64,6 +66,11 @@ import com.watabou.utils.Bundle;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
+
 public abstract class ChampionEnemy extends Buff {
 
 	{
@@ -73,6 +80,23 @@ public abstract class ChampionEnemy extends Buff {
 
 	protected int color;
 	protected int rays;
+	private long detachedBlacksmithEncounter;
+
+	public final void rememberBlacksmithOwnership(BlacksmithOwned ownership) {
+		if (ownership.target == target) detachedBlacksmithEncounter = ownership.encounterId;
+	}
+
+	protected final long blacksmithEncounterId() {
+		long liveId = BlacksmithOwned.encounterId(target);
+		return liveId != 0 ? liveId : detachedBlacksmithEncounter;
+	}
+
+	protected final boolean suppressDeathEffects() {
+		BlacksmithEncounter encounter = BlacksmithEncounter.current();
+		return encounter != null && encounter.cleaningUp() && target instanceof Mob
+				&& (encounter.owns((Mob) target)
+				|| (encounter.id() != 0 && encounter.id() == blacksmithEncounterId()));
+	}
 
 	@Override
 	public int icon() {
@@ -182,22 +206,36 @@ public abstract class ChampionEnemy extends Buff {
 
 
 	public static void rollForChampion(Mob m){
-		if (Dungeon.mobsToChampion <= 0) Dungeon.mobsToChampion = 8;
+		boolean applied = rollForChampion(m.getClass(), () -> m.buff(RandomMiniBoss.class) != null,
+				Dungeon.mobsToChampion, Dungeon.challenges, Dungeon::scalingDepth, null,
+				count -> Dungeon.mobsToChampion = count, type -> Buff.affect(m, type));
+		if (applied && m.state != m.PASSIVE) m.state = m.WANDERING;
+	}
 
-		if (m.buff(RandomMiniBoss.class) != null) return;
+	/** Shares the exact draw and counter transition without constructing a character or buff. */
+	public static boolean rollForChampion(Class<? extends Mob> type, BooleanSupplier miniBoss,
+			int mobsToChampion, int challenges, IntSupplier scalingDepth, java.util.Random generator,
+			IntConsumer updateCounter, Consumer<Class<? extends ChampionEnemy>> apply) {
+		if (mobsToChampion <= 0) {
+			mobsToChampion = 8;
+			updateCounter.accept(mobsToChampion);
+		}
 
-		Dungeon.mobsToChampion--;
+		if (miniBoss.getAsBoolean()) return false;
+
+		mobsToChampion--;
+		updateCounter.accept(mobsToChampion);
 
 		//we roll for a champion enemy even if we aren't spawning one to ensure that
 		//mobsToChampion does not affect levelgen RNG (number of calls to Random.Int() is constant)
 		Class<?extends ChampionEnemy> buffCls;
 		int random = 6;
-		if(Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT) && Dungeon.isChallenged(Challenges.CHAMPION_ENEMIES)){
+		if((challenges & Challenges.EXTREME_ENVIRONMENT) != 0 && (challenges & Challenges.CHAMPION_ENEMIES) != 0){
 			random = 10;
-		} else if(Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT) && Dungeon.isChallenged(Challenges.CHAMPION_ENEMIES)){
+		} else if((challenges & Challenges.HARSH_ENVIRONMENT) != 0 && (challenges & Challenges.CHAMPION_ENEMIES) != 0){
 			random = 8;
 		}
-		switch (Random.Int(random)){
+		switch (Random.Int(random, generator)){
 			case 0: default:    buffCls = Blazing.class;      break;
 			case 1:             buffCls = Projecting.class;   break;
 			case 2:             buffCls = AntiMagic.class;    break;
@@ -209,8 +247,8 @@ public abstract class ChampionEnemy extends Buff {
 			case 8:				buffCls = Holy.class;      break;
 			case 9:				buffCls = Transform.class;      break;
 		}
-		if(m instanceof Ghoul && (buffCls == Holy.class || buffCls == Transform.class)){
-			switch (Random.Int(random)){
+		if(Ghoul.class.isAssignableFrom(type) && (buffCls == Holy.class || buffCls == Transform.class)){
+			switch (Random.Int(random, generator)){
 				case 0: default:    buffCls = Blazing.class;      break;
 				case 1:             buffCls = Projecting.class;   break;
 				case 2:             buffCls = AntiMagic.class;    break;
@@ -222,22 +260,21 @@ public abstract class ChampionEnemy extends Buff {
 			}
 		}
 
-		if (Dungeon.mobsToChampion <= 0 && Dungeon.isChallenged(Challenges.CHAMPION_ENEMIES)) {
-			if(m instanceof Brute && buffCls==ChampionEnemy.Transform.class){
+		if (mobsToChampion <= 0 && (challenges & Challenges.CHAMPION_ENEMIES) != 0) {
+			if(Brute.class.isAssignableFrom(type) && buffCls==ChampionEnemy.Transform.class){
 				buffCls=ChampionEnemy.Holy.class;
 			}
-			if (m instanceof Crab  && Dungeon.scalingDepth() <= 3) return;
-			if (m instanceof Thief && Dungeon.scalingDepth() <= 4) return;
-			if (m instanceof Guard && Dungeon.scalingDepth() <= 7) return;
-			if (m instanceof Bat   && Dungeon.scalingDepth() <= 9) return;
+			if (Crab.class.isAssignableFrom(type)  && scalingDepth.getAsInt() <= 3) return false;
+			if (Thief.class.isAssignableFrom(type) && scalingDepth.getAsInt() <= 4) return false;
+			if (Guard.class.isAssignableFrom(type) && scalingDepth.getAsInt() <= 7) return false;
+			if (Bat.class.isAssignableFrom(type)   && scalingDepth.getAsInt() <= 9) return false;
 
-			Buff.affect(m, buffCls);
-			Dungeon.mobsToChampion += 8 - Math.min(20, Dungeon.scalingDepth()-1)/10f;
-			if (m.state != m.PASSIVE) {
-				m.state = m.WANDERING;
-			}
-
+			apply.accept(buffCls);
+			mobsToChampion += 8 - Math.min(20, scalingDepth.getAsInt()-1)/10f;
+			updateCounter.accept(mobsToChampion);
+			return true;
 		}
+		return false;
 	}
 
 	public static class Blazing extends ChampionEnemy {
@@ -256,6 +293,10 @@ public abstract class ChampionEnemy extends Buff {
 
 		@Override
 		public void detach() {
+			if (suppressDeathEffects()) {
+				super.detach();
+				return;
+			}
 			//don't trigger when killed by being knocked into a pit
 			if (target.flying || !Dungeon.level.pit[target.pos]) {
 				for (int i : PathFinder.NEIGHBOURS9) {
@@ -440,7 +481,7 @@ public abstract class ChampionEnemy extends Buff {
 
 		@Override
 		public float damageTakenFactor() {
-			return 0.2f;
+			return 0.25f;
 		}
 
 		@Override
@@ -487,7 +528,7 @@ public abstract class ChampionEnemy extends Buff {
 		@Override
 		public boolean act() {
 			multiplier += 0.01f;
-			spend(4*TICK);
+			spend(Math.round(3f * multiplier));
 			return true;
 		}
 
@@ -540,6 +581,10 @@ public abstract class ChampionEnemy extends Buff {
 
 		@Override
 		public void detach() {
+			if (suppressDeathEffects()) {
+				super.detach();
+				return;
+			}
 			//don't trigger when killed by being knocked into a pit
 			int pos = target.pos;
 			for (int i : PathFinder.NEIGHBOURS9){
@@ -604,9 +649,12 @@ public abstract class ChampionEnemy extends Buff {
 		public void detach() {
 			if (detached || target == null) return;
 			detached = true;
+			boolean cleaningUp = suppressDeathEffects();
+			long encounterId = blacksmithEncounterId();
 			int pos = target.pos;
 			Char.Alignment alignment = target.alignment;
 			super.detach();
+			if (cleaningUp) return;
 			if (Dungeon.level == null || pos < 0 || pos >= Dungeon.level.length()) return;
 			Mob mob = Dungeon.level.createMob();
 			if (mob == null) return;
@@ -614,6 +662,7 @@ public abstract class ChampionEnemy extends Buff {
 				mob.state = mob.WANDERING;
 			}
 			mob.alignment = alignment;
+			BlacksmithOwned.inherit(mob, encounterId);
 
 			Class<?extends ChampionEnemy> buffCls;
 			int random = 6;
@@ -640,6 +689,7 @@ public abstract class ChampionEnemy extends Buff {
 			mob.pos = pos;
 			mob.HP=Math.round(mob.HT/3);
 			GameScene.add( mob );
+			if (encounterId != 0 && Actor.findById(mob.id()) == null) Actor.add(mob);
 			mob.updateSpriteState();
 			if (mob.sprite != null) ScrollOfTeleportation.appear(mob, mob.pos);
 		}

@@ -24,13 +24,11 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
-import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
-import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -42,7 +40,6 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
 import com.watabou.noosa.audio.Sample;
-import com.watabou.utils.Callback;
 
 public class VaultTokenDoor extends NPC {
 
@@ -72,58 +69,48 @@ public class VaultTokenDoor extends NPC {
 
 	@Override
 	public boolean interact(Char c) {
-		if (c instanceof Hero){
-			Hero h = (Hero) c;
+		if (!(c instanceof Hero) || c != Dungeon.hero) return false;
+		Hero hero = (Hero) c;
+		Level level = Dungeon.level;
+		int doorCell = pos;
+		showConversation(() -> {
+			if (pos != doorCell || level.map[doorCell] != Terrain.LOCKED_DOOR) return null;
+			DwarfToken tokens = hero.belongings.getItem(DwarfToken.class);
+			int amount = tokens == null ? 0 : tokens.quantity();
+			String title = Messages.titleCase(name());
+			String message = description() + "\n\n" + Messages.get(this,
+					tokens == null ? "no_tokens" : amount < 10 ? "too_few_tokens" : "enough_tokens");
+			if (amount < 10) return new WndTitledMessage(sprite(), title, message);
 
-			Item tokens = h.belongings.getItem(DwarfToken.class);
-
-			String descText = description();
-			if (tokens == null){
-				descText += "\n\n" + Messages.get(this, "no_tokens");
-			} else if (tokens.quantity() < 10){
-				descText += "\n\n" + Messages.get(this, "too_few_tokens");
-			} else {
-				descText += "\n\n" + Messages.get(this, "enough_tokens");
-			}
-
-			String finalDescText = descText;
-
-			ShatteredPixelDungeon.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					if (tokens != null && tokens.quantity() >= 10) {
-						GameScene.show(new WndOptions(sprite(),
-								Messages.titleCase(name()),
-								finalDescText,
-								Messages.get(VaultTokenDoor.class, "open"),
-								Messages.get(VaultTokenDoor.class, "not_yet")) {
-							@Override
-							protected void onSelect(int index) {
-								super.onSelect(index);
-								if (index == 0){
-									c.sprite.operate(pos);
-									Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
-									Sample.INSTANCE.playDelayed(Assets.Sounds.UNLOCK, 0.25f);
-									GLog.p(Messages.get(VaultTokenDoor.class, "unlocked"));
-									VaultTokenDoor.this.destroy();
-									Level.set(pos, Terrain.DOOR);
-									GameScene.updateMap(pos);
-									ScrollOfMagicMapping.discover(pos);
-									sprite.killAndErase();
-									tokens.detachAll(h.belongings.backpack);
-								}
-							}
-						});
-					} else {
-						GameScene.show(new WndTitledMessage(sprite(),
-								Messages.titleCase(name()),
-								finalDescText));
-					}
+			return new WndOptions(sprite(), title, message, Messages.get(this, "open"), Messages.get(this, "not_yet")) {
+				{
+					optionControlId(0, "selection.vault.tokens.open");
+					optionControlId(1, "selection.vault.tokens.later");
 				}
 
-			});
-		}
+				@Override
+				protected boolean optionCurrent(int index) {
+					return index != 0 || (canContinueConversation(hero, level) && pos == doorCell
+							&& level.map[doorCell] == Terrain.LOCKED_DOOR
+							&& hero.belongings.getItem(DwarfToken.class) == tokens && tokens.quantity() == amount);
+				}
 
+				@Override
+				protected void onSelect(int index) {
+					if (index != 0) return;
+					hero.sprite.operate(doorCell);
+					Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
+					Sample.INSTANCE.playDelayed(Assets.Sounds.UNLOCK, 0.25f);
+					GLog.p(Messages.get(VaultTokenDoor.class, "unlocked"));
+					VaultTokenDoor.this.destroy();
+					Level.set(doorCell, Terrain.DOOR);
+					GameScene.updateMap(doorCell);
+					ScrollOfMagicMapping.discover(doorCell);
+					sprite.killAndErase();
+					tokens.detachAll(hero.belongings.backpack);
+				}
+			};
+		});
 		return false;
 	}
 

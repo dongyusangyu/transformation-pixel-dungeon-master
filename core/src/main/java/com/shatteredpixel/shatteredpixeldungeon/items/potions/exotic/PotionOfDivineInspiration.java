@@ -28,7 +28,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -42,6 +44,8 @@ import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
+import java.util.concurrent.Callable;
+
 public class PotionOfDivineInspiration extends ExoticPotion {
 	
 	{
@@ -50,119 +54,123 @@ public class PotionOfDivineInspiration extends ExoticPotion {
 		talentFactor = 2f;
 	}
 
-	protected static boolean identifiedByUse = false;
-
 	@Override
-	//need to override drink so that time isn't spent right away
-	protected void drink(final Hero hero) {
+	protected void drink(Hero hero) {
+		if (Dungeon.hero != hero || !hero.isAlive() || !hero.belongings.contains(this)) return;
+		if (!hasAvailableTier(hero)) {
+			GLog.w(Messages.get(this, "no_more_points"));
+			return;
+		}
 
+		Item paid = null;
 		if (!isKnown()) {
 			identify();
-			curItem = detach( hero.belongings.backpack );
-			identifiedByUse = true;
-		} else {
-			identifiedByUse = false;
+			paid = detach(hero.belongings.backpack);
+			if (paid == null) return;
 		}
+		GameScene.show(new InspirationChoice(hero, Dungeon.level, paid).window());
+	}
 
-
-		boolean[] enabled = new boolean[5];
-		enabled[1] = enabled[2] = enabled[3] = enabled[4] = true;
-
+	private static boolean hasAvailableTier(Hero hero) {
 		DivineInspirationTracker tracker = hero.buff(DivineInspirationTracker.class);
+		if (tracker == null) return true;
+		for (int tier = 1; tier <= 4; tier++) {
+			if (!tracker.isBoosted(tier)) return true;
+		}
+		return false;
+	}
 
-		if (tracker != null){
-			boolean allBoosted = true;
-			for (int i = 1; i <= 4; i++){
-				if (tracker.isBoosted(i)){
-					enabled[i] = false;
-				} else {
-					allBoosted = false;
-				}
-			}
+	private final class InspirationChoice {
+		private final Hero hero;
+		private final Level floor;
+		private final Item paid;
+		private boolean finished;
 
-			if (allBoosted){
-				GLog.w(Messages.get(this, "no_more_points"));
-				return;
-			}
+		private InspirationChoice(Hero hero, Level floor, Item paid) {
+			this.hero = hero;
+			this.floor = floor;
+			this.paid = paid;
 		}
 
-		GameScene.show(new WndOptions(
-				new ItemSprite(this),
-				Messages.titleCase(trueName()),
-				Messages.get(PotionOfDivineInspiration.class, "select_tier"),
-				Messages.titleCase(Messages.get(TalentsPane.class, "tier", 1)),
-				Messages.titleCase(Messages.get(TalentsPane.class, "tier", 2)),
-				Messages.titleCase(Messages.get(TalentsPane.class, "tier", 3)),
-				Messages.titleCase(Messages.get(TalentsPane.class, "tier", 4))
-		){
-			@Override
-			protected boolean enabled(int index) {
-				return enabled[index+1];
+		private boolean sameFloor() {
+			return Dungeon.hero == hero && Dungeon.level == floor && hero.isAlive();
+		}
+
+		private boolean canBoost(int tier) {
+			if (finished || !sameFloor() || paid == null && !hero.belongings.contains(PotionOfDivineInspiration.this)) {
+				return false;
 			}
+			DivineInspirationTracker tracker = hero.buff(DivineInspirationTracker.class);
+			return tracker == null || !tracker.isBoosted(tier);
+		}
 
-			@Override
-			protected void onSelect(int index) {
-				super.onSelect(index);
+		private boolean canDismiss() {
+			return paid == null || !sameFloor() || !hasAvailableTier(hero);
+		}
 
-				if (index != -1){
-					Buff.affect(curUser, DivineInspirationTracker.class).setBoosted(index+1);
+		private WndOptions window() {
+			return new WndOptions(
+					new ItemSprite(PotionOfDivineInspiration.this),
+					Messages.titleCase(trueName()),
+					Messages.get(PotionOfDivineInspiration.class, "select_tier"),
+					Messages.titleCase(Messages.get(TalentsPane.class, "tier", 1)),
+					Messages.titleCase(Messages.get(TalentsPane.class, "tier", 2)),
+					Messages.titleCase(Messages.get(TalentsPane.class, "tier", 3)),
+					Messages.titleCase(Messages.get(TalentsPane.class, "tier", 4))) {
+				@Override protected boolean enabled(int index) { return canBoost(index + 1); }
+				@Override protected boolean optionCurrent(int index) { return enabled(index); }
+				@Override public boolean agentMinCliCanCancel() { return canDismiss(); }
 
-					if (!identifiedByUse) {
-						curItem.detach(curUser.belongings.backpack);
+				@Override protected void onSelect(int index) { boost(index + 1); }
+
+				@Override public void onBackPressed() {
+					if (!canDismiss()) return;
+					if (paid != null && !finished && sameFloor() && !paid.collect(hero.belongings.backpack)) {
+						floor.drop(paid, hero.pos).sprite.drop();
 					}
-					identifiedByUse = false;
-
-					curUser.busy();
-					curUser.sprite.operate(curUser.pos);
-
-					curUser.spendAndNext(1f);
-					if(hero.pointsInTalent(Talent.PRECIOUS_EXPERIENCE)==1){
-						hero.earnExp( (int)(hero.maxExp()*0.5), getClass() );
-					}else if(hero.pointsInTalent(Talent.PRECIOUS_EXPERIENCE)==2){
-						hero.earnExp( (int)(hero.maxExp()*0.5), getClass() );
-						Buff.affect(hero, Bless.class,50);
-					}
-
-					boolean unspentTalents = false;
-					for (int i = 1; i <= Dungeon.hero.talents.size(); i++){
-						if (Dungeon.hero.talentPointsAvailable(i) > 0){
-							unspentTalents = true;
-							break;
-						}
-					}
-					if (unspentTalents){
-						StatusPane.talentBlink = 10f;
-						WndHero.lastIdx = 1;
-					}
-
-					GameScene.showlevelUpStars();
-
-					Sample.INSTANCE.play( Assets.Sounds.DRINK );
-					Sample.INSTANCE.playDelayed(Assets.Sounds.LEVELUP, 0.3f, 0.7f, 1.2f);
-					Sample.INSTANCE.playDelayed(Assets.Sounds.LEVELUP, 0.6f, 0.7f, 1.2f);
-					new Flare( 6, 32 ).color(0xFFFF00, true).show( curUser.sprite, 2f );
-					GLog.p(Messages.get(PotionOfDivineInspiration.class, "bonus"));
-
-					if (!anonymous) {
-						Catalog.countUse(PotionOfDivineInspiration.class);
-						if (Random.Float() < talentChance) {
-							Talent.onPotionUsed(curUser, curUser.pos, talentFactor);
-						}
-					}
-
-				}
-			}
-
-			@Override
-			public void onBackPressed() {
-				//window can be closed if potion is already IDed
-				if (!identifiedByUse){
+					finished = true;
 					super.onBackPressed();
 				}
+
+				@Override protected Callable<? extends WndOptions> sceneRestoreFactory() {
+					return InspirationChoice.this::window;
+				}
+			};
+		}
+
+		private void boost(int tier) {
+			if (!canBoost(tier) || paid == null && detach(hero.belongings.backpack) == null) return;
+			finished = true;
+			Buff.affect(hero, DivineInspirationTracker.class).setBoosted(tier);
+
+			hero.busy();
+			hero.sprite.operate(hero.pos);
+			hero.spendAndNext(1f);
+
+			int preciousExperience = hero.pointsInTalent(Talent.PRECIOUS_EXPERIENCE);
+			if (preciousExperience > 0) hero.earnExp((int)(hero.maxExp() * 0.5), PotionOfDivineInspiration.class);
+			if (preciousExperience == 2) Buff.affect(hero, Bless.class, 50);
+
+			for (int i = 1; i <= hero.talents.size(); i++) {
+				if (hero.talentPointsAvailable(i) > 0) {
+					StatusPane.talentBlink = 10f;
+					WndHero.lastIdx = 1;
+					break;
+				}
 			}
-		});
 
+			GameScene.showlevelUpStars();
+			Sample.INSTANCE.play(Assets.Sounds.DRINK);
+			Sample.INSTANCE.playDelayed(Assets.Sounds.LEVELUP, 0.3f, 0.7f, 1.2f);
+			Sample.INSTANCE.playDelayed(Assets.Sounds.LEVELUP, 0.6f, 0.7f, 1.2f);
+			new Flare(6, 32).color(0xFFFF00, true).show(hero.sprite, 2f);
+			GLog.p(Messages.get(PotionOfDivineInspiration.class, "bonus"));
 
+			if (!anonymous) {
+				Catalog.countUse(PotionOfDivineInspiration.class);
+				if (Random.Float() < talentChance) Talent.onPotionUsed(hero, hero.pos, talentFactor);
+			}
+		}
 	}
 
 	public static class DivineInspirationTracker extends Buff {

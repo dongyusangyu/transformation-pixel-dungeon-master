@@ -317,7 +317,7 @@ public class SandalsOfNature extends Artifact {
 				Sample.INSTANCE.play( Assets.Sounds.PLANT );
 				hero.busy();
 				hero.spend( Actor.TICK );
-				if (seeds.size() >= 3+(level()*3)){
+				if (seeds.size() >= 3+(level()*2)){
 					seeds.clear();
 					upgrade();
 					Catalog.countUses(SandalsOfNature.class, level() == 3 ? 4 : 3);

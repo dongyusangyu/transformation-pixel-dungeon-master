@@ -56,6 +56,7 @@ public class Frost extends FlavourBuff {
 		if (super.attachTo( target )) {
 			
 			target.paralysed++;
+			target.onActionBlockStateChanged();
 			Buff.detach( target, Chill.class );
 
 			if (target instanceof Hero && !VaultLevel.isActive()) {
@@ -108,6 +109,7 @@ public class Frost extends FlavourBuff {
 		super.detach();
 		if (target.paralysed > 0)
 			target.paralysed--;
+		target.onActionBlockStateChanged();
 		if (Dungeon.level.water[target.pos])
 			Buff.prolong(target, Chill.class, Chill.DURATION/2f);
 	}

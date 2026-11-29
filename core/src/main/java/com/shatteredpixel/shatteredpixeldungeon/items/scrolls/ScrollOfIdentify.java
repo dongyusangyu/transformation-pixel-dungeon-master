@@ -81,7 +81,7 @@ public class ScrollOfIdentify extends InventoryScroll {
 	}
 	
 	@Override
-	public int value() {
-		return isKnown() ? 30 * quantity : super.value();
-	}
+    public int value() {
+        return Scroll.value(ScrollOfIdentify.class, quantity, isKnown());
+    }
 }

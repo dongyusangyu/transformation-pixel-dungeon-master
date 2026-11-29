@@ -150,6 +150,10 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 		super();
 		listener = this;
 	}
+
+	public int visibleHealthQuarter() {
+		return health == null ? 0 : health.visibleHealthQuarter(ch);
+	}
 	
 	@Override
 	public void play(Animation anim) {
@@ -284,9 +288,10 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 						}
 					}
 				});
-				GameScene.sortMobSprites();
 				notifyAll();
 			}
+			// The render thread takes the scene lock before accessing sprites.
+			GameScene.sortMobSprites();
 			return;
 		}
 

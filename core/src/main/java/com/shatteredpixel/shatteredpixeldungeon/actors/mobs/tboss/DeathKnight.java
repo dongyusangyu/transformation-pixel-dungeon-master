@@ -39,7 +39,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCle
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAugmentation;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator;
-import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossRewardGenerator;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.tboss.DeathKnightSprite;
@@ -549,7 +548,7 @@ public class DeathKnight extends TowerBoss {
         if (sprite instanceof DeathKnightSprite) ((DeathKnightSprite) sprite).charge();
         announceSkill(skill);
         showPendingTelegraph();
-        spend(TICK);
+        spendWarningStep(pendingTurns);
         return true;
     }
 
@@ -558,7 +557,7 @@ public class DeathKnight extends TowerBoss {
         if (pendingTurns > 1) {
             pendingTurns--;
             showPendingTelegraph();
-            spend(TICK);
+            spendWarningStep(pendingTurns);
             return true;
         }
         boolean completed = resolvePendingSkill();
@@ -891,8 +890,7 @@ public class DeathKnight extends TowerBoss {
         if (Dungeon.level == null) return;
         Dungeon.level.drop(new StoneOfEnchantment(), pos).sprite.drop(pos);
         Dungeon.level.drop(new StoneOfAugmentation(), pos).sprite.drop(pos);
-        Dungeon.level.drop(TowerBossRewardGenerator.createReward(
-                Dungeon.seed, Dungeon.depth, towerBossId()), pos).sprite.drop(pos);
+        Dungeon.level.drop(towerReward(), pos).sprite.drop(pos);
     }
 
     private void damageWithBombardment(Char target, int raw) {
@@ -931,7 +929,7 @@ public class DeathKnight extends TowerBoss {
         pendingPaused = false;
         showPendingTelegraph();
         if (sprite != null) yell(Messages.get(this, "rearm"));
-        spend(TICK);
+        spendWarningStep(pendingTurns);
         return true;
     }
 
@@ -939,7 +937,7 @@ public class DeathKnight extends TowerBoss {
         if (!restoreGrace) return false;
         restoreGrace = false;
         showPendingTelegraph();
-        spend(TICK);
+        spendWarningStep(pendingTurns + (pendingPaused ? 1 : 0));
         return true;
     }
 

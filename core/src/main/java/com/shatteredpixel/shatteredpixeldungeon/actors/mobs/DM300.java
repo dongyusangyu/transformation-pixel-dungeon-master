@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
@@ -209,6 +211,9 @@ public class DM300 extends Mob {
 			return super.act();
 		}
 
+		if (WarCommander.protects(enemy)) enemy = null;
+		boolean heroLegal = !WarCommander.protects(Dungeon.hero);
+
 		//ability logic only triggers if DM is not supercharged
 		if (!supercharged){
 			if (turnsSinceLastAbility >= 0) turnsSinceLastAbility++;
@@ -218,14 +223,16 @@ public class DM300 extends Mob {
 				fieldOfView = new boolean[Dungeon.level.length()];
 			}
 			Dungeon.level.updateFieldOfView( this, fieldOfView );
-			boolean heroVisible = Dungeon.hero.invisible <= 0
+			boolean heroVisible = heroLegal && Dungeon.hero.invisible <= 0
 					&& Dungeon.level.insideMap(Dungeon.hero.pos)
 					&& fieldOfView[Dungeon.hero.pos];
 
 			//determine if DM can reach its enemy
 			boolean canReach;
 			if (enemy == null || !enemy.isAlive()){
-				if (Dungeon.level.adjacent(pos, Dungeon.hero.pos)){
+				if (!heroLegal) {
+					canReach = false;
+				} else if (Dungeon.level.adjacent(pos, Dungeon.hero.pos)){
 					canReach = true;
 				} else {
 					canReach = (Dungeon.findStep(this, Dungeon.hero.pos, Dungeon.level.openSpace, fieldOfView, true) != -1);
@@ -339,9 +346,11 @@ public class DM300 extends Mob {
 				chargeAnnounced = true;
 			}
 
-			enemy = Dungeon.hero;
-			target = Dungeon.hero.pos;
-			state = HUNTING;
+			if (heroLegal) {
+				enemy = Dungeon.hero;
+				target = Dungeon.hero.pos;
+				state = HUNTING;
+			}
 
 			if (fieldOfView == null || fieldOfView.length != Dungeon.level.length()){
 				fieldOfView = new boolean[Dungeon.level.length()];
@@ -351,7 +360,7 @@ public class DM300 extends Mob {
 					&& Dungeon.level.insideMap(Dungeon.hero.pos)
 					&& fieldOfView[Dungeon.hero.pos];
 
-			if (heroVisible){
+			if (heroLegal && heroVisible){
 				beckon(Dungeon.hero.pos);
 			}
 
@@ -372,7 +381,7 @@ public class DM300 extends Mob {
 	@Override
 	protected Char chooseEnemy() {
 		Char enemy = super.chooseEnemy();
-		if (supercharged && enemy == null){
+		if (supercharged && enemy == null && !WarCommander.protects(Dungeon.hero)){
 			enemy = Dungeon.hero;
 		}
 		return enemy;
@@ -645,14 +654,15 @@ public class DM300 extends Mob {
 		GameScene.bossSlain();
 		Dungeon.level.unseal();
 
-		//60% chance of 2 shards, 30% chance of 3, 10% chance for 4. Average of 2.5
-		int shards = Random.chances(new float[]{0, 0, 6, 3, 1});
-		for (int i = 0; i < shards; i++){
-			int ofs;
-			do {
-				ofs = PathFinder.NEIGHBOURS8[Random.Int(8)];
-			} while (!Dungeon.level.passable[pos + ofs]);
-			Dungeon.level.drop( new MetalShard(), pos + ofs ).sprite.drop( pos );
+		if (!Dungeon.level.dropContentRewards(DM300.class, pos)) {
+			int shards = Random.chances(new float[]{0, 0, 6, 3, 1});
+			for (int i = 0; i < shards; i++){
+				int ofs;
+				do {
+					ofs = PathFinder.NEIGHBOURS8[Random.Int(8)];
+				} while (!Dungeon.level.passable[pos + ofs]);
+				Dungeon.level.drop( new MetalShard(), pos + ofs ).sprite.drop( pos );
+			}
 		}
 		if(!Statistics.subLimation[2]){
 			Dungeon.level.drop( new ScrollOfSublimation().type("DM300"), pos ).sprite.drop();

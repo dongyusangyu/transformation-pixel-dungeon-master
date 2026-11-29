@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
@@ -31,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisintegrationTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ExplosiveTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.FlashingTrap;
@@ -45,6 +47,11 @@ import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 import com.watabou.utils.Reflection;
 
+import java.util.function.IntSupplier;
+import java.util.function.ObjIntConsumer;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
+
 public class TrapsRoom extends SpecialRoom {
 
 	//size is a bit limited to prevent too many or too few traps
@@ -57,74 +64,104 @@ public class TrapsRoom extends SpecialRoom {
 	public int maxHeight() { return 8; }
 
 	public void paint( Level level ) {
-		 
-		Painter.fill( level, this, Terrain.WALL );
+		paint(level, null);
+	}
 
-		Class<? extends Trap> trapClass;
-		switch (Random.Int(4)){
-			case 0:
-				trapClass = null;
-				break;
-			default:
-				// Depth 25+ can host this room in the tower, so reuse the deepest trap pool.
-				int trapRegion = Math.min(Dungeon.depth / 5, levelTraps.length - 1);
-				trapClass = Random.oneOf(levelTraps[trapRegion]);
-				break;
-		}
+	@FunctionalInterface
+	protected interface TrapLayout {
+		void paint(boolean chasm, Door door, int prizeCell);
+	}
 
-		if (trapClass == null){
-			Painter.fill(level, this, 1, Terrain.CHASM);
-		} else {
-			Painter.fill(level, this, 1, Terrain.TRAP);
-		}
-		
-		Door door = entrance();
-		door.set( Door.Type.REGULAR );
-		
-		int lastRow = level.map[left + 1 + (top + 1) * level.width()] == Terrain.CHASM ? Terrain.CHASM : Terrain.EMPTY;
+	protected final void paint(Level level, TrapLayout layout) {
+		paint(this, () -> level.map, level::width, () -> Dungeon.depth,
+				(type, cell) -> level.setTrap(Reflection.newInstance(type).reveal(), cell),
+				() -> level.contentBuild == null ? prize(level) : level.contentBuild.takeOne(this, 0),
+				(item, cell) -> level.drop(item, cell).type = Heap.Type.CHEST,
+				() -> level.addItemToSpawn(level.contentBuild == null ? new PotionOfLevitation()
+						: level.contentBuild.takeOne(this, 1)), null, level::pointToCell, layout);
+	}
 
-		int x = -1;
-		int y = -1;
-		if (door.x == left) {
-			x = right - 1;
-			y = top + height() / 2;
-			Painter.fill( level, x, top + 1, 1, height() - 2 , lastRow );
-		} else if (door.x == right) {
-			x = left + 1;
-			y = top + height() / 2;
-			Painter.fill( level, x, top + 1, 1, height() - 2 , lastRow );
-		} else if (door.y == top) {
-			x = left + width() / 2;
-			y = bottom - 1;
-			Painter.fill( level, left + 1, y, width() - 2, 1 , lastRow );
-		} else if (door.y == bottom) {
-			x = left + width() / 2;
-			y = top + 1;
-			Painter.fill( level, left + 1, y, width() - 2, 1 , lastRow );
-		}
+	/** Array-only scheduling; null common retains the room binding and the global RNG stack. */
+	public static <T> void paint(Room room, int[] map, int width, IntSupplier depth,
+			ObjIntConsumer<Class<? extends Trap>> trap, Supplier<T> prize, ObjIntConsumer<T> chest,
+			Runnable levitation, java.util.Random common) {
+		paint(room, () -> map, () -> width, depth, trap, prize, chest, levitation, common,
+				point -> point.x + point.y * width, null);
+	}
 
-		for(Point p : getPoints()) {
-			int cell = level.pointToCell(p);
-			if (level.map[cell] == Terrain.TRAP){
-				level.setTrap(Reflection.newInstance(trapClass).reveal(), cell);
+	private static <T> void paint(Room room, Supplier<int[]> map, IntSupplier width, IntSupplier depth,
+			ObjIntConsumer<Class<? extends Trap>> trap, Supplier<T> prize, ObjIntConsumer<T> chest,
+			Runnable levitation, java.util.Random common, ToIntFunction<Point> pointToCell, TrapLayout layout) {
+		java.util.Random previous = common == null ? null : room.swapLayoutRandom(common);
+		try {
+			fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			boolean chasm = Random.Int(4, common) == 0;
+			Class<? extends Trap> trapClass = null;
+			if (!chasm && layout == null) {
+				int region = Math.min(depth.getAsInt() / 5, levelTraps.length - 1);
+				Class<? extends Trap>[] pool = levelTraps[region];
+				trapClass = pool[Random.Int(pool.length, common)];
 			}
-		}
-		
-		int pos = x + y * level.width();
-		if (Random.Int( 3 ) == 0) {
-			if (lastRow == Terrain.CHASM) {
-				Painter.set( level, pos, Terrain.EMPTY );
+			fill(map, width, room.left + 1, room.top + 1, room.width() - 2, room.height() - 2,
+					chasm ? Terrain.CHASM : Terrain.TRAP);
+			Door door = room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next();
+			door.set(Door.Type.REGULAR);
+			int lastRow = map.get()[room.left + 1 + (room.top + 1) * width.getAsInt()] == Terrain.CHASM
+					? Terrain.CHASM : Terrain.EMPTY;
+			int x = -1, y = -1;
+			if (door.x == room.left) {
+				x = room.right - 1;
+				y = room.top + room.height() / 2;
+				fill(map, width, x, room.top + 1, 1, room.height() - 2, lastRow);
+			} else if (door.x == room.right) {
+				x = room.left + 1;
+				y = room.top + room.height() / 2;
+				fill(map, width, x, room.top + 1, 1, room.height() - 2, lastRow);
+			} else if (door.y == room.top) {
+				x = room.left + room.width() / 2;
+				y = room.bottom - 1;
+				fill(map, width, room.left + 1, y, room.width() - 2, 1, lastRow);
+			} else if (door.y == room.bottom) {
+				x = room.left + room.width() / 2;
+				y = room.top + 1;
+				fill(map, width, room.left + 1, y, room.width() - 2, 1, lastRow);
 			}
-			level.drop( prize( level ), pos ).type = Heap.Type.CHEST;
-		} else {
-			Painter.set( level, pos, Terrain.PEDESTAL );
-			level.drop( prize( level ), pos ).type = Heap.Type.CHEST;
+			if (layout == null) {
+				// Preserve getPoints order and interleave conversion with each trap publication.
+				for (Point point : room.getPoints()) {
+					int cell = pointToCell.applyAsInt(point);
+					if (map.get()[cell] == Terrain.TRAP) trap.accept(trapClass, cell);
+				}
+			}
+			int pos = x + y * width.getAsInt();
+			if (Random.Int(3, common) == 0) {
+				if (lastRow == Terrain.CHASM) map.get()[pos] = Terrain.EMPTY;
+			} else {
+				map.get()[pos] = Terrain.PEDESTAL;
+			}
+			if (layout != null) layout.paint(chasm, door, pos);
+			chest.accept(prize.get(), pos);
+			levitation.run();
+		} finally {
+			if (common != null) room.swapLayoutRandom(previous);
 		}
-		
-		level.addItemToSpawn( new PotionOfLevitation() );
+	}
+
+	// Read the live array and stride after evaluating room geometry, as Painter.fill(Level, ...) does.
+	private static void fill(Supplier<int[]> map, IntSupplier width, int x, int y, int w, int h, int terrain) {
+		Painter.fill(map, width.getAsInt(), x, y, w, h, terrain);
 	}
 	
 	private static Item prize( Level level ) {
+		if (Dungeon.generationVersion >= 4) {
+			java.util.Random source = level.itemGenerationRandom();
+			Generator.State state = source == null ? null : Generator.snapshot();
+			Item reward = GenerationPlan.roomPrize(TrapsRoom.class, GenerationPlan.Context.capture(),
+					level::findPrizeItem, GenerationPlan.Drop::create, state, source);
+			if (state != null) Generator.restore(state);
+			return reward;
+		}
 
 		Item prize;
 

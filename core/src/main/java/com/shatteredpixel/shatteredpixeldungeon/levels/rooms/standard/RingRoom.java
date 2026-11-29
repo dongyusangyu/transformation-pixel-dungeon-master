@@ -24,73 +24,92 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
+
 public class RingRoom extends StandardRoom {
 	
-	@Override
-	public int minWidth() {
-		return Math.max(super.minWidth(), 7);
-	}
 	
-	@Override
-	public int minHeight() {
-		return Math.max(super.minHeight(), 7);
-	}
 	
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{9, 3, 1};
-	}
 	
 	@Override
 	public void paint(Level level) {
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1 , Terrain.EMPTY );
+		paintRing(this, () -> level.map, level::width, null,
+				pos -> placeCenterDetail(level, pos), this::centerDecoTiles, level::pointToCell);
+		// Small rings have no inner chamber; their manifest still needs a reachable landing cell.
+		if (level.contentBuild != null && getClass() == RingRoom.class && Math.min(width(), height()) < 10) {
+			placeCenterDetail(level, left + 1 + (top + 1) * level.width());
+		}
+	}
+
+	public void paint(int[] map, int width, java.util.Random source, IntConsumer centerDetail) {
+		paint(this, map, width, source, centerDetail);
+	}
+
+	public static void paint(Room room, int[] map, int width, java.util.Random source, IntConsumer centerDetail) {
+		java.util.Random previous = source == null ? null : room.swapLayoutRandom(source);
+		try {
+			paintRing(room, () -> map, () -> width, source, centerDetail,
+					room instanceof RingRoom ? ((RingRoom) room)::centerDecoTiles : () -> centerDecoTiles(room.layoutType()),
+					point -> point.x + point.y * width);
+		} finally {
+			if (source != null) room.swapLayoutRandom(previous);
+		}
+	}
+
+	private static void paintRing(Room room, Supplier<int[]> map, IntSupplier width, java.util.Random source,
+			IntConsumer centerDetail, IntSupplier centerDecoTiles, ToIntFunction<Point> pointToCell) {
+		StandardBridgeRoom.fill(map, width, room, 0, Terrain.WALL);
+		StandardBridgeRoom.fill(map, width, room, 1, Terrain.EMPTY);
 		
-		int minDim = Math.min(width(), height());
+		int minDim = Math.min(room.width(), room.height());
 		int passageWidth = (int)Math.floor(0.2f*(minDim+3));
-		Painter.fill(level, this, passageWidth+1, Terrain.WALL);
+		StandardBridgeRoom.fill(map, width, room, passageWidth+1, Terrain.WALL);
 
 		if (minDim >= 10){
-			Painter.fill(level, this, passageWidth+2, centerDecoTiles());
-			Point center = center();
+			StandardBridgeRoom.fill(map, width, room, passageWidth+2, centerDecoTiles.getAsInt());
+			Point center = room.center();
 			int xDir = 0, yDir = 0;
 
 			//prefer to make the door further away if possible
-			if (Random.Int(2) == 0) {
-				if (center.x < (left+right)/2f){
+			if (Random.Int(2, source) == 0) {
+				if (center.x < (room.left+room.right)/2f){
 					xDir = 1;
-				} else if (center.x > (left+right)/2f){
+				} else if (center.x > (room.left+room.right)/2f){
 					xDir = -1;
 				} else {
-					xDir = Random.Int(2) == 0 ? 1 : -1;
+					xDir = Random.Int(2, source) == 0 ? 1 : -1;
 				}
 			} else {
-				if (center.y < (top+bottom)/2f){
+				if (center.y < (room.top+room.bottom)/2f){
 					yDir = 1;
-				} else if (center.y > (top+bottom)/2f){
+				} else if (center.y > (room.top+room.bottom)/2f){
 					yDir = -1;
 				} else {
-					yDir = Random.Int(2) == 0 ? 1 : -1;
+					yDir = Random.Int(2, source) == 0 ? 1 : -1;
 				}
 			}
 
-			Painter.set(level, center, Terrain.EMPTY_SP);
-			placeCenterDetail(level, level.pointToCell(center));
+			StandardBridgeRoom.set(map, width, center, Terrain.EMPTY_SP);
+			centerDetail.accept(pointToCell.applyAsInt(center));
 
 			center.x += xDir;
 			center.y += yDir;
-			while (level.map[level.pointToCell(center)] != Terrain.WALL){
-				Painter.set(level, center, Terrain.EMPTY_SP);
+			while (map.get()[pointToCell.applyAsInt(center)] != Terrain.WALL){
+				StandardBridgeRoom.set(map, width, center, Terrain.EMPTY_SP);
 				center.x += xDir;
 				center.y += yDir;
 			}
-			Painter.set(level, center, Terrain.DOOR);
+			StandardBridgeRoom.set(map, width, center, Terrain.DOOR);
 		}
 		
-		for (Door door : connected.values()) {
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.REGULAR );
 		}
 	}
@@ -99,7 +118,30 @@ public class RingRoom extends StandardRoom {
 		return Terrain.REGION_DECO_ALT;
 	}
 
+	private static int centerDecoTiles(Class<?> type) {
+		for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+			if (current == com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.entrance.RingEntranceRoom.class
+					|| current == com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.exit.RingExitRoom.class) {
+				return Terrain.EMPTY_SP;
+			}
+			if (current == RingRoom.class) return Terrain.REGION_DECO_ALT;
+			try {
+				current.getDeclaredMethod("centerDecoTiles");
+				throw new IllegalArgumentException("Unsupported ring decoration hook: " + type);
+			} catch (NoSuchMethodException inherited) {
+				// Only known inherited decoration rules can be represented without an entity.
+			}
+		}
+		throw new IllegalArgumentException("Unknown ring decoration: " + type);
+	}
+
 	protected void placeCenterDetail(Level level, int pos){
+		if (level.contentBuild != null) {
+			for (com.shatteredpixel.shatteredpixeldungeon.items.Item item : level.contentBuild.take(this)) {
+				level.drop(item, pos);
+			}
+			return;
+		}
 		level.drop(level.findPrizeItem(), pos);
 	}
 }

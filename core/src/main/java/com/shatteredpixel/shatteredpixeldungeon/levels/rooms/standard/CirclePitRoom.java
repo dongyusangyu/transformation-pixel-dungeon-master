@@ -26,76 +26,71 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 public class CirclePitRoom extends StandardRoom {
 
-	@Override
-	public int minWidth() {
-		return Math.max(8, super.minWidth());
-	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(8, super.minHeight());
-	}
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{4, 2, 1};
-	}
 
 	@Override
 	public void paint(Level level) {
-		Painter.fill( level, this, Terrain.WALL );
+		paint(this, () -> level.map, level::width, null);
+	}
 
-		Painter.fillEllipse( level, this, 1 , Terrain.EMPTY );
+	public static void paint(Room room, int[] map, int width, java.util.Random generator) {
+		paint(room, () -> map, () -> width, generator);
+	}
 
-		for (Door door : connected.values()) {
-			door.set( Door.Type.REGULAR );
-			if (door.x == left || door.x == right){
-				Painter.drawInside(level, this, door, width()/2, Terrain.EMPTY);
-			} else {
-				Painter.drawInside(level, this, door, height()/2, Terrain.EMPTY);
-			}
+	private static void paint(Room room, Supplier<int[]> map, IntSupplier width, java.util.Random generator) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			paintPit(room, map, width, generator);
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
 		}
+	}
 
-		Painter.fillEllipse( level, this, 3 , Terrain.CHASM );
+	private static void paintPit(Room room, Supplier<int[]> map, IntSupplier width, java.util.Random generator) {
+		CircleWallRoom.paintCircle(room, map, width, Terrain.CHASM);
 
 		//50/100% chance based on size
-		if (sizeCat != SizeCategory.NORMAL && Random.Int(4-sizeFactor()) == 0) {
+		if (((StandardRoom)room).sizeCat != SizeCategory.NORMAL && Random.Int(4-((StandardRoom)room).sizeFactor(), generator) == 0) {
 			while (true){
 				//draw line from center (plus or minus one in each DIR) to side
-				Point center = center();
-				center.x += Random.IntRange(-1, 1);
-				center.y += Random.IntRange(-1, 1);
+				Point center = room.center();
+				center.x += Random.Int(-1, 2, generator);
+				center.y += Random.Int(-1, 2, generator);
 
 				Point edge = new Point(center);
-				switch (Random.Int(4)){
+				switch (Random.Int(4, generator)){
 					case 0:
-						edge.x = left;
+						edge.x = room.left;
 						break;
 					case 1:
-						edge.y = top;
+						edge.y = room.top;
 						break;
 					case 2:
-						edge.x  = right;
+						edge.x  = room.right;
 						break;
 					case 3:
-						edge.y = bottom;
+						edge.y = room.bottom;
 						break;
 				}
 
 				boolean valid = true;
-				for (Point door : connected.values()){
+				for (Point door : room.connected.values()){
 					if (door.equals(edge)){
 						valid = false;
 					}
 				}
 
 				if (valid) {
-					Painter.drawLine(level, edge, center, Terrain.REGION_DECO_ALT);
-					Painter.drawInside(level, this, edge, 1, Terrain.EMPTY_SP);
-					Painter.set(level, edge, Terrain.WALL);
+					Painter.drawLine(map, width, edge, center, Terrain.REGION_DECO_ALT);
+					Painter.drawInside(map, width, room, edge, 1, Terrain.EMPTY_SP);
+					StandardBridgeRoom.set(map, width, edge, Terrain.WALL);
 
 					//TODO pick a random cell to make empty_sp?
 				}

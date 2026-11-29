@@ -26,24 +26,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Piranha;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.Point;
 
 public class AquariumRoom extends StandardRoom {
 	
-	@Override
-	public int minWidth() {
-		return Math.max(super.minWidth(), 7);
-	}
 	
-	@Override
-	public int minHeight() {
-		return Math.max(super.minHeight(), 7);
-	}
 	
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{3, 1, 0};
-	}
 
 	@Override
 	public boolean canPlaceItem(Point p, Level l) {
@@ -55,26 +44,60 @@ public class AquariumRoom extends StandardRoom {
 		return super.canPlaceCharacter(p, l) && l.map[l.pointToCell(p)] != Terrain.WATER;
 	}
 
+	public static boolean canPlaceItem(Room room, Point p, int[] map, int width) {
+		return room.inside(p) && map[p.x + p.y * width] != Terrain.WATER;
+	}
+
+	public static boolean canPlaceCharacter(Room room, Point p, int[] map, int width) {
+		return canPlaceItem(room, p, map, width);
+	}
+
 	@Override
 	public void paint(Level level) {
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY );
-		Painter.fill( level, this, 2, Terrain.EMPTY_SP );
-		Painter.fill( level, this, 3, Terrain.WATER );
+		paint(this, () -> level.map, level::width, level::pointToCell, null, Piranha::random,
+				pos -> level.findMob(pos) != null, (fish, pos) -> {
+			fish.pos = pos;
+			level.mobs.add(fish);
+		});
+	}
+
+	public static <T> void paint(Room room, java.util.function.Supplier<int[]> map,
+			java.util.function.IntSupplier width, java.util.Random source,
+			java.util.function.Supplier<T> fishFactory, java.util.function.IntPredicate occupied,
+			java.util.function.ObjIntConsumer<T> addFish) {
+		paint(room, map, width, point -> point.x + point.y * width.getAsInt(), source,
+				fishFactory, occupied, addFish);
+	}
+
+	private static <T> void paint(Room room, java.util.function.Supplier<int[]> map,
+			java.util.function.IntSupplier width, java.util.function.ToIntFunction<Point> cell,
+			java.util.Random source, java.util.function.Supplier<T> fishFactory,
+			java.util.function.IntPredicate occupied, java.util.function.ObjIntConsumer<T> addFish) {
+		java.util.Random previous = source == null ? null : room.swapLayoutRandom(source);
+		try {
+		StandardBridgeRoom.fill(map, width, room, 0, Terrain.WALL);
+		StandardBridgeRoom.fill(map, width, room, 1, Terrain.EMPTY);
+		StandardBridgeRoom.fill(map, width, room, 2, Terrain.EMPTY_SP);
+		StandardBridgeRoom.fill(map, width, room, 3, Terrain.WATER);
 		
-		int minDim = Math.min(width(), height());
+		int minDim = Math.min(room.width(), room.height());
 		int numFish = (minDim - 4)/3; //1-3 fish, depending on room size
 		
 		for (int i=0; i < numFish; i++) {
-			Mob piranha = Piranha.random();
+			T piranha = fishFactory.get();
+			int pos;
 			do {
-				piranha.pos = level.pointToCell(random(3));
-			} while (level.map[piranha.pos] != Terrain.WATER|| level.findMob( piranha.pos ) != null);
-			level.mobs.add( piranha );
+				Point point = room.random(3);
+				pos = cell.applyAsInt(point);
+			} while (map.get()[pos] != Terrain.WATER || occupied.test(pos));
+			addFish.accept(piranha, pos);
 		}
 		
-		for (Door door : connected.values()) {
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.REGULAR );
+		}
+		} finally {
+			if (source != null) room.swapLayoutRandom(previous);
 		}
 	}
 	

@@ -124,6 +124,43 @@ public class HallsBossLevel extends Level {
 	protected boolean build() {
 
 		setSize(WIDTH, HEIGHT);
+		return build(map, width, height, null, (cell, type) -> {
+			LevelTransition transition = new LevelTransition(this, cell, type);
+			if (type == LevelTransition.Type.REGULAR_EXIT) {
+				transition.top--;
+				transition.left--;
+				transition.right++;
+			}
+			transitions.add(transition);
+		}, () -> {
+			CustomTilemap vis = new CenterPieceVisuals();
+			vis.pos(ROOM_LEFT, ROOM_TOP+1);
+			customTiles.add(vis);
+			vis = new CenterPieceWalls();
+			vis.pos(ROOM_LEFT, ROOM_TOP);
+			customWalls.add(vis);
+		}, this);
+	}
+
+	/**
+	 * Builds one fixed 32x32 attempt with caller-owned RNG and pathfinding state.
+	 * Callbacks also run on failed attempts; discard their results before retrying.
+	 * Visuals run after the exit transition, before the final decoration draws.
+	 */
+	public static boolean build(int[] map, int width, int height, java.util.Random random,
+			java.util.function.BiConsumer<Integer, LevelTransition.Type> transition, Runnable visuals) {
+		if (map == null || width != WIDTH || height != HEIGHT || map.length != width * height
+				|| random == null || transition == null || visuals == null) {
+			throw new IllegalArgumentException("Expected a 32x32 map, explicit RNG and callbacks");
+		}
+		java.util.Arrays.fill(map, Terrain.WALL);
+		return build(map, width, height, random, transition, visuals, null);
+	}
+
+	private static boolean build(int[] map, int width, int height, java.util.Random random,
+			java.util.function.BiConsumer<Integer, LevelTransition.Type> transition, Runnable visuals,
+			HallsBossLevel live) {
+		int entranceCell = 0;
 
 		for (int i = 0; i < 5; i++) {
 
@@ -131,86 +168,81 @@ public class HallsBossLevel extends Level {
 			int bottom;
 
 			if (i == 0 || i == 4){
-				top = Random.IntRange(ROOM_TOP-1, ROOM_TOP+3);
-				bottom = Random.IntRange(ROOM_BOTTOM+2, ROOM_BOTTOM+6);
+				top = ROOM_TOP-1 + Random.Int(5, random);
+				bottom = ROOM_BOTTOM+2 + Random.Int(5, random);
 			} else if (i == 1 || i == 3){
-				top = Random.IntRange(ROOM_TOP-5, ROOM_TOP-1);
-				bottom = Random.IntRange(ROOM_BOTTOM+6, ROOM_BOTTOM+10);
+				top = ROOM_TOP-5 + Random.Int(5, random);
+				bottom = ROOM_BOTTOM+6 + Random.Int(5, random);
 			} else {
-				top = Random.IntRange(ROOM_TOP-6, ROOM_TOP-3);
-				bottom = Random.IntRange(ROOM_BOTTOM+8, ROOM_BOTTOM+12);
+				top = ROOM_TOP-6 + Random.Int(4, random);
+				bottom = ROOM_BOTTOM+8 + Random.Int(5, random);
 			}
 
-			Painter.fill(this, 4 + i * 5, top, 5, bottom - top + 1, Terrain.EMPTY);
+			Painter.fill(map, width, 4 + i * 5, top, 5, bottom - top + 1, Terrain.EMPTY);
 
 			if (i == 2) {
-				int entrance = (6 + i * 5) + (bottom - 1) * width();
-				transitions.add(new LevelTransition(this, entrance, LevelTransition.Type.REGULAR_ENTRANCE));
+				entranceCell = (6 + i * 5) + (bottom - 1) * width;
+				transition.accept(entranceCell, LevelTransition.Type.REGULAR_ENTRANCE);
 			}
 
 		}
 		int exitCell = width/2 + ((ROOM_TOP+1) * width);
 		int bossPos = exitCell + width*3;
-		boolean[] patch = Patch.generate(width, height, 0.20f, 0, true);
-		for (int i = 0; i < length(); i++) {
+		boolean[] patch = Patch.generate(width, height, 0.20f, 0, true, random);
+		for (int i = 0; i < map.length; i++) {
 			if (map[i] == Terrain.EMPTY && patch[i]) {
-				map[i] = distance(i, bossPos)+Random.Int(5) >= 10 ? Terrain.REGION_DECO : Terrain.STATUE;
+				int distance = live == null
+						? Math.max(Math.abs(i % width - bossPos % width), Math.abs(i / width - bossPos / width))
+						: live.distance(i, bossPos);
+				map[i] = distance+Random.Int(5, random) >= 10 ? Terrain.REGION_DECO : Terrain.STATUE;
 			}
 		}
 
-		map[entrance()] = Terrain.ENTRANCE;
+		map[live == null ? entranceCell : live.entrance()] = Terrain.ENTRANCE;
 
-		Painter.fill(this, ROOM_LEFT-1, ROOM_TOP-1, 11, 11, Terrain.EMPTY );
+		Painter.fill(map, width, ROOM_LEFT-1, ROOM_TOP-1, 11, 11, Terrain.EMPTY );
 
-		patch = Patch.generate(width, height, 0.30f, 3, true);
-		for (int i = 0; i < length(); i++) {
+		patch = Patch.generate(width, height, 0.30f, 3, true, random);
+		for (int i = 0; i < map.length; i++) {
 			if ((map[i] == Terrain.EMPTY || map[i] == Terrain.STATUE || map[i] == Terrain.REGION_DECO) && patch[i]) {
 				map[i] = Terrain.WATER;
 			}
 		}
 
-		for (int i = 0; i < length(); i++) {
-			if (map[i] == Terrain.EMPTY && Random.Int(4) == 0) {
+		for (int i = 0; i < map.length; i++) {
+			if (map[i] == Terrain.EMPTY && Random.Int(4, random) == 0) {
 				map[i] = Terrain.EMPTY_DECO;
 			}
 		}
 
-		Painter.fill(this, ROOM_LEFT, ROOM_TOP, 9, 9, Terrain.EMPTY_SP );
+		Painter.fill(map, width, ROOM_LEFT, ROOM_TOP, 9, 9, Terrain.EMPTY_SP );
 
-		Painter.fill(this, ROOM_LEFT, ROOM_TOP, 9, 2, Terrain.WALL_DECO );
-		Painter.fill(this, ROOM_LEFT, ROOM_BOTTOM-1, 2, 2, Terrain.WALL_DECO );
-		Painter.fill(this, ROOM_RIGHT-1, ROOM_BOTTOM-1, 2, 2, Terrain.WALL_DECO );
+		Painter.fill(map, width, ROOM_LEFT, ROOM_TOP, 9, 2, Terrain.WALL_DECO );
+		Painter.fill(map, width, ROOM_LEFT, ROOM_BOTTOM-1, 2, 2, Terrain.WALL_DECO );
+		Painter.fill(map, width, ROOM_RIGHT-1, ROOM_BOTTOM-1, 2, 2, Terrain.WALL_DECO );
 
-		Painter.fill(this, ROOM_LEFT+3, ROOM_TOP+2, 3, 4, Terrain.EMPTY );
+		Painter.fill(map, width, ROOM_LEFT+3, ROOM_TOP+2, 3, 4, Terrain.EMPTY );
 
-		//int exitCell = width/2 + ((ROOM_TOP+1) * width);
-		LevelTransition exit = new LevelTransition(this, exitCell, LevelTransition.Type.REGULAR_EXIT);
-		exit.top--;
-		exit.left--;
-		exit.right++;
-		transitions.add(exit);
+		transition.accept(exitCell, LevelTransition.Type.REGULAR_EXIT);
+		visuals.run();
 
-		CustomTilemap vis = new CenterPieceVisuals();
-		vis.pos(ROOM_LEFT, ROOM_TOP+1);
-		customTiles.add(vis);
-
-		vis = new CenterPieceWalls();
-		vis.pos(ROOM_LEFT, ROOM_TOP);
-		customWalls.add(vis);
-
-		for (int i = 0; i < length(); i++) {
-			if (map[i] == Terrain.REGION_DECO && Random.Int(2) == 0) {
+		for (int i = 0; i < map.length; i++) {
+			if (map[i] == Terrain.REGION_DECO && Random.Int(2, random) == 0) {
 				map[i] = Terrain.REGION_DECO_ALT;
 			}
 		}
 
 		//basic version of building flag maps for the pathfinder test
-		for (int i = 0; i < length; i++){
+		boolean[] passable = live == null ? new boolean[map.length] : live.passable;
+		for (int i = 0; i < map.length; i++){
 			passable[i]	= ( Terrain.flags[map[i]] & Terrain.PASSABLE) != 0;
 		}
 
 		//ensures a path to the exit exists
-		return (PathFinder.getStep(entrance(), exit(), passable) != -1);
+		if (live != null) return PathFinder.getStep(live.entrance(), live.exit(), passable) != -1;
+		int[] distance = new int[map.length];
+		PathFinder.buildDistanceMap(exitCell, passable, width, distance, new int[map.length]);
+		return distance[entranceCell] != Integer.MAX_VALUE;
 	}
 
 	@Override
@@ -328,7 +360,8 @@ public class HallsBossLevel extends Level {
 			} else {
 				ch.pos = boss1.pos+2*width;
 			}
-			Actor.add(new Pushing(ch, boss1.pos, ch.pos));
+			// This window callback does not advance a turn to start the push.
+			new Pushing(ch, boss1.pos, ch.pos).startImmediately();
 		}
 
 		GameScene.add( boss1 );
@@ -349,7 +382,7 @@ public class HallsBossLevel extends Level {
 			} else {
 				ch.pos = boss2.pos+2*width;
 			}
-			Actor.add(new Pushing(ch, boss2.pos, ch.pos));
+			new Pushing(ch, boss2.pos, ch.pos).startImmediately();
 		}
 
 		GameScene.add( boss2 );
@@ -371,7 +404,7 @@ public class HallsBossLevel extends Level {
 			} else {
 				ch.pos = boss3.pos+2*width;
 			}
-			Actor.add(new Pushing(ch, boss3.pos, ch.pos));
+			new Pushing(ch, boss3.pos, ch.pos).startImmediately();
 		}
 
 		GameScene.add( boss3 );
@@ -393,7 +426,7 @@ public class HallsBossLevel extends Level {
 			} else {
 				ch.pos = boss4.pos+2*width;
 			}
-			Actor.add(new Pushing(ch, boss4.pos, ch.pos));
+			new Pushing(ch, boss4.pos, ch.pos).startImmediately();
 		}
 
 		GameScene.add( boss4 );
@@ -509,34 +542,43 @@ public class HallsBossLevel extends Level {
 
 	@Override
 	public boolean activateTransition(Hero hero, LevelTransition transition) {
-		if (transition.type == LevelTransition.Type.REGULAR_ENTRANCE
-				&& hero.belongings.getItem(Amulet.class) != null
-				&& hero.buff(AscensionChallenge.class) == null) {
+		Amulet amulet = transition.type == LevelTransition.Type.REGULAR_ENTRANCE
+				? hero.belongings.getItem(Amulet.class) : null;
+		if (amulet != null && hero.buff(AscensionChallenge.class) == null) {
+			GameScene.showOnRenderThread(() -> {
+				if (!ascentPromptCurrent(hero, transition, amulet)) return null;
+				return new WndOptions(new ItemSprite(ItemSpriteSheet.AMULET),
+						Messages.get(Amulet.class, "ascent_title"),
+						Messages.get(Amulet.class, "ascent_desc"),
+						Messages.get(Amulet.class, "ascent_yes"),
+						Messages.get(Amulet.class, "ascent_no")) {
+					{
+						optionControlId(0, "selection.ascent.begin");
+						optionControlId(1, "selection.ascent.stay");
+					}
 
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					GameScene.show( new WndOptions( new ItemSprite(ItemSpriteSheet.AMULET),
-							Messages.get(Amulet.class, "ascent_title"),
-							Messages.get(Amulet.class, "ascent_desc"),
-							Messages.get(Amulet.class, "ascent_yes"),
-							Messages.get(Amulet.class, "ascent_no")){
-						@Override
-						protected void onSelect(int index) {
-							if (index == 0){
-								Buff.affect(hero, AscensionChallenge.class);
-								Statistics.highestAscent = 25;
-								HallsBossLevel.super.activateTransition(hero, transition);
-							}
-						}
-					} );
-				}
+					@Override
+					protected boolean optionCurrent(int index) {
+						return index != 0 || ascentPromptCurrent(hero, transition, amulet);
+					}
+
+					@Override
+					protected void onSelect(int index) {
+						if (index != 0) return;
+						Buff.affect(hero, AscensionChallenge.class);
+						Statistics.highestAscent = 25;
+						HallsBossLevel.super.activateTransition(hero, transition);
+					}
+				};
 			});
 			return false;
-
-		} else {
-			return super.activateTransition(hero, transition);
 		}
+		return super.activateTransition(hero, transition);
+	}
+
+	private boolean ascentPromptCurrent(Hero hero, LevelTransition transition, Amulet amulet) {
+		return transitionPromptCurrent(hero, transition) && transition.type == LevelTransition.Type.REGULAR_ENTRANCE
+				&& hero.belongings.getItem(Amulet.class) == amulet && hero.buff(AscensionChallenge.class) == null;
 	}
 
 	@Override

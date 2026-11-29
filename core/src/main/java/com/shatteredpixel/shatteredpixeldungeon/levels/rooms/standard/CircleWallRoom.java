@@ -24,29 +24,66 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
+import java.util.function.Consumer;
+import java.util.function.ObjIntConsumer;
+import java.util.function.ToIntFunction;
+import com.watabou.utils.Point;
+import com.watabou.utils.Random;
 
 public class CircleWallRoom extends StandardRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 3, 1};
-	}
 
 	@Override
 	public void paint(Level level) {
-		Painter.fill( level, this, Terrain.WALL );
+		paintCircle(this, () -> level.map, level::width, Terrain.WALL);
+	}
 
-		Painter.fillEllipse( level, this, 1 , Terrain.EMPTY );
+	public static void paint(Room room, int[] map, int width, java.util.Random generator) {
+		paintCircle(room, () -> map, () -> width, Terrain.WALL);
+	}
 
-		for (Door door : connected.values()) {
+	static void paintCircle(Room room, Supplier<int[]> map, IntSupplier width, int innerTile) {
+		StandardBridgeRoom.fill(map, width, room, 0, Terrain.WALL);
+
+		Painter.fillEllipse(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY);
+
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.REGULAR );
-			if (door.x == left || door.x == right){
-				Painter.drawInside(level, this, door, width()/2, Terrain.EMPTY);
+			if (door.x == room.left || door.x == room.right){
+				Painter.drawInside(map, width, room, door, room.width()/2, Terrain.EMPTY);
 			} else {
-				Painter.drawInside(level, this, door, height()/2, Terrain.EMPTY);
+				Painter.drawInside(map, width, room, door, room.height()/2, Terrain.EMPTY);
 			}
 		}
 
-		Painter.fillEllipse( level, this, 3 , Terrain.WALL );
+		Painter.fillEllipse(map, width, room.left+3, room.top+3, room.width()-6, room.height()-6, innerTile);
+	}
+
+	protected static void paintStair(Room room, Supplier<int[]> map, ToIntFunction<Point> cell,
+			Supplier<int[]> neighbours, ObjIntConsumer<Point> set, Consumer<Point> transition,
+			int tile, java.util.Random generator) {
+		Point p = room.center();
+		int center = cell.applyAsInt(p);
+		for (int offset : neighbours.get()) {
+			if (map.get()[center+2*offset] == Terrain.WALL) {
+				// This write uses the precomputed cell, not another point-to-cell callback.
+				map.get()[center+offset] = Terrain.EMPTY;
+			}
+		}
+		set.accept(p, tile);
+		transition.accept(p);
+		int xDir = 0, yDir = 0;
+		if (Random.Int(2, generator) == 0) xDir = Random.Int(2, generator) == 0 ? 1 : -1;
+		else yDir = Random.Int(2, generator) == 0 ? 1 : -1;
+		p.x += 2*xDir;
+		p.y += 2*yDir;
+		while (map.get()[cell.applyAsInt(p)] == Terrain.WALL) {
+			set.accept(p, Terrain.EMPTY);
+			p.x += xDir;
+			p.y += yDir;
+		}
 	}
 }

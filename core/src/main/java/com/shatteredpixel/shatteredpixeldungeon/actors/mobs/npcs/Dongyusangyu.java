@@ -26,11 +26,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
-import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.DongyusangyuSprite;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTreasureHuntMenu;
-import com.watabou.noosa.Game;
-import com.watabou.utils.Callback;
 
 public class Dongyusangyu extends NPC {
 
@@ -60,12 +57,7 @@ public class Dongyusangyu extends NPC {
 			sprite.turnTo(pos, c.pos);
 		}
 		if (c == Dungeon.hero) {
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					GameScene.show(new WndTreasureHuntMenu());
-				}
-			});
+			showConversation(() -> new WndTreasureHuntMenu(this));
 		}
 		return true;
 	}

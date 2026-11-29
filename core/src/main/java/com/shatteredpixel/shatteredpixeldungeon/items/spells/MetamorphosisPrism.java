@@ -19,8 +19,10 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.TalentChoiceWindow;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentsPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
@@ -338,17 +340,30 @@ public class MetamorphosisPrism extends Spell {
 		}
 	}
 
-	public static class WndBossTalentChoose extends Window {
+	public abstract static class PrismWindow extends TalentChoiceWindow {
+		public final MetamorphosisPrism prism;
+
+		PrismWindow(MetamorphosisPrism prism) {
+			this.prism = prism;
+		}
+
+		@Override
+		public boolean agentMinCliCurrent() {
+			return super.agentMinCliCurrent() && curUser == talentOwner && curItem == prism
+					&& prism.quantity() > 0 && talentOwner.belongings.backpack.contains(prism);
+		}
+	}
+
+	public static class WndBossTalentChoose extends PrismWindow {
 
 		public static WndBossTalentChoose INSTANCE;
-		public final MetamorphosisPrism prism;
 		private final TalentsPane pane;
 
 		public WndBossTalentChoose(
 				MetamorphosisPrism prism,
 				ArrayList<LinkedHashMap<Talent, Integer>> talents) {
+			super(prism);
 			INSTANCE = this;
-			this.prism = prism;
 
 			IconTitle title = new IconTitle(prism);
 			title.color(TITLE_COLOR);
@@ -362,11 +377,18 @@ public class MetamorphosisPrism extends Spell {
 			add(text);
 
 			pane = new TalentsPane(TalentButton.Mode.BOSS_METAMORPH_CHOOSE, talents);
+			pane.agentMinCliTalentOptions("selection.prism.source", cliOptions);
 			add(pane);
 			pane.setPos(0, text.bottom() + 2);
 			pane.setSize(WINDOW_WIDTH, pane.content().height());
 			resize(WINDOW_WIDTH, (int) pane.bottom());
 			pane.setPos(0, text.bottom() + 2);
+		}
+
+		@Override
+		public boolean agentMinCliOptionEnabled(Button button) {
+			return INSTANCE == this && super.agentMinCliOptionEnabled(button)
+					&& ((TalentButton) button).agentMinCliMetamorphTalentOwned();
 		}
 
 		@Override
@@ -384,20 +406,21 @@ public class MetamorphosisPrism extends Spell {
 		}
 	}
 
-	public static class WndBossTalentReplace extends Window {
+	public static class WndBossTalentReplace extends PrismWindow {
 
 		public static WndBossTalentReplace INSTANCE;
-		public final MetamorphosisPrism prism;
 		public final Talent replacing;
+		private final int tier;
 
 		public WndBossTalentReplace(
 				MetamorphosisPrism prism,
 				Talent replacing,
 				int tier,
 				List<Talent> candidates) {
+			super(prism);
 			INSTANCE = this;
-			this.prism = prism;
 			this.replacing = replacing;
+			this.tier = tier;
 
 			IconTitle title = new IconTitle(prism);
 			title.color(TITLE_COLOR);
@@ -422,11 +445,19 @@ public class MetamorphosisPrism extends Spell {
 
 			TalentsPane.TalentTierPane optionsPane = new TalentsPane.TalentTierPane(
 					options, tier, TalentButton.Mode.BOSS_METAMORPH_REPLACE);
+			optionsPane.agentMinCliTalentOptions("selection.prism.candidate", cliOptions);
 			add(optionsPane);
 			optionsPane.title.text(" ");
 			optionsPane.setPos(0, text.bottom() + 2);
 			optionsPane.setSize(WINDOW_WIDTH, optionsPane.height());
 			resize(WINDOW_WIDTH, (int) optionsPane.bottom());
+		}
+
+		@Override
+		public boolean agentMinCliOptionEnabled(Button button) {
+			return INSTANCE == this && super.agentMinCliOptionEnabled(button)
+					&& talentTier(talentOwner, replacing) == tier
+					&& !((TalentButton) button).agentMinCliMetamorphTalentOwned();
 		}
 
 		@Override

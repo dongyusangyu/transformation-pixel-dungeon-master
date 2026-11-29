@@ -48,12 +48,12 @@ public class Slime extends Mob {
 	
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 2, 5 );
+		return templateDamageRoll(2, 5);
 	}
 	
 	@Override
 	public int attackSkill( Char target ) {
-		return 12;
+		return templateAccuracy(12);
 	}
 	
 	@Override

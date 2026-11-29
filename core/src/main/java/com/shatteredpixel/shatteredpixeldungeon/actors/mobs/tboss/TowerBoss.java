@@ -21,11 +21,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossRewardGenerator;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.GameMath;
 
 import java.util.Set;
 
@@ -36,15 +39,29 @@ public abstract class TowerBoss extends Mob implements Char.DamagePreviewModifie
     static final Class<ScrollOfMetamorphosis> GUARANTEED_TOWER_REWARD = ScrollOfMetamorphosis.class;
     private boolean towerDeathNotified;
     private boolean standaloneEncounter;
+    private Item plannedTowerReward;
     private final TowerBossHitLimit hitLimit = new TowerBossHitLimit();
     private transient boolean resolvingMechanismDamage;
     private transient boolean resolvingMarkedAttackSequence;
+    private transient boolean acceptedConvertedHit;
 
     /** Marker for private boss state buffs which must not be treated as external debuffs. */
     public interface InternalState {
     }
 
     public abstract String towerBossId();
+
+    /** Like Goo, let the hero finish a committed action, up to triple the base warning. */
+    public static float protectedWarningDelay(float baseDelay) {
+        return Dungeon.hero == null ? baseDelay
+                : GameMath.gate(baseDelay, (float) Math.ceil(Dungeon.hero.cooldown()), 3f * baseDelay);
+    }
+
+    protected final void spendWarningStep(int intervalsUntilImpact) {
+        spend(TICK);
+        // Only extend the interval that could resolve the hit; do not stretch each countdown step.
+        if (intervalsUntilImpact <= 1) postpone(protectedWarningDelay(TICK));
+    }
 
     @Override
     public int attackSkill(Char target) {
@@ -82,12 +99,35 @@ public abstract class TowerBoss extends Mob implements Char.DamagePreviewModifie
         state = HUNTING;
     }
 
-    protected final boolean standaloneEncounter() {
+    public final boolean standaloneEncounter() {
         return standaloneEncounter;
     }
 
     public boolean prepareArena(TowerBossLevel level, int spawnCell) {
         return true;
+    }
+
+    /** Reserve a reward only after the encounter's arena has been accepted. */
+    public final Item prepareReward() {
+        if (Dungeon.generationVersion >= 2 && plannedTowerReward == null
+                && (this instanceof DeathKnight || this instanceof PestilenceKnight
+                || this instanceof HungerKnight || this instanceof WarKnight || this instanceof MeditationBoss)) {
+            plannedTowerReward = TowerBossRewardGenerator.createReward(
+                    Dungeon.seed, Dungeon.depth, towerBossId(), false);
+            return plannedTowerReward;
+        }
+        return null;
+    }
+
+    /** Roll back only the reservation made by the failed launch attempt. */
+    public final void cancelPreparedReward(Item reservation) {
+        if (reservation != null && plannedTowerReward == reservation) plannedTowerReward = null;
+    }
+
+    protected final Item towerReward() {
+        // Old encounters and standalone test bosses retain death-time generation.
+        return plannedTowerReward != null ? plannedTowerReward.identify(false)
+                : TowerBossRewardGenerator.createReward(Dungeon.seed, Dungeon.depth, towerBossId());
     }
 
     public void cleanupArena(TowerBossLevel level) {
@@ -215,6 +255,11 @@ public abstract class TowerBoss extends Mob implements Char.DamagePreviewModifie
         return sourceType.isInstance(source);
     }
 
+    /** Counts a converted hit even if it leaves both HP and shield unchanged. */
+    protected final void recordAcceptedConvertedHit() {
+        acceptedConvertedHit = true;
+    }
+
     @Override
     public void damage(int damage, Object source, DamageTag... damageTags) {
         boolean periodic = isPeriodicDamageSource(source);
@@ -223,11 +268,19 @@ public abstract class TowerBoss extends Mob implements Char.DamagePreviewModifie
                 && !hitLimit.allows(time, periodic)) return;
         int hpBefore = HP;
         int shieldingBefore = shielding();
-        super.damage(damage, source, damageTags);
+        boolean previousAccepted = acceptedConvertedHit;
+        boolean converted;
+        acceptedConvertedHit = false;
+        try {
+            super.damage(damage, source, damageTags);
+            converted = acceptedConvertedHit;
+        } finally {
+            acceptedConvertedHit = previousAccepted;
+        }
 
         int damageTaken = Math.max(0, hpBefore - HP);
         if (towerRulesActive() && !periodic && !resolvingMechanismDamage
-                && (damageTaken > 0 || shielding() < shieldingBefore)) {
+                && (converted || damageTaken > 0 || shielding() < shieldingBefore)) {
             hitLimit.record(time);
         }
         LockedFloor lock = Dungeon.hero == null ? null : Dungeon.hero.buff(LockedFloor.class);
@@ -241,6 +294,7 @@ public abstract class TowerBoss extends Mob implements Char.DamagePreviewModifie
     public void storeInBundle(Bundle bundle) {
         super.storeInBundle(bundle);
         bundle.put("standalone_encounter", standaloneEncounter);
+        bundle.put("planned_tower_reward", plannedTowerReward);
         hitLimit.store(bundle, Statistics.duration + Actor.now());
     }
 
@@ -248,6 +302,7 @@ public abstract class TowerBoss extends Mob implements Char.DamagePreviewModifie
     public void restoreFromBundle(Bundle bundle) {
         super.restoreFromBundle(bundle);
         standaloneEncounter = bundle.getBoolean("standalone_encounter");
+        plannedTowerReward = (Item) bundle.get("planned_tower_reward");
         hitLimit.restore(bundle);
     }
 
@@ -260,16 +315,24 @@ public abstract class TowerBoss extends Mob implements Char.DamagePreviewModifie
         return new ScrollOfMetamorphosis();
     }
 
+    protected boolean earnsTowerVictory() {
+        return !standaloneEncounter && Dungeon.level instanceof TowerBossLevel;
+    }
+
+    protected boolean dropsSharedVictoryReward() { return false; }
+
     @Override
     public void die(Object cause) {
+        TowerBossLevel victoryLevel = earnsTowerVictory() ? (TowerBossLevel) Dungeon.level : null;
         TowerBossSlashMarks.clearOwnerFromAll(id());
         super.die(cause);
-        if (!towerDeathNotified && Dungeon.level instanceof TowerBossLevel) {
+        if (!towerDeathNotified && victoryLevel != null && Dungeon.level == victoryLevel) {
             towerDeathNotified = true;
             Badges.validateTowerBossSlain(towerBossId(),
                     Dungeon.hero == null ? null : Dungeon.hero.heroClass);
-            Dungeon.level.drop(guaranteedTowerReward(), pos).sprite.drop(pos);
-            ((TowerBossLevel) Dungeon.level).onTowerBossDefeated(this);
+            if (dropsSharedVictoryReward()) victoryLevel.drop(towerReward(), pos).sprite.drop(pos);
+            victoryLevel.drop(guaranteedTowerReward(), pos).sprite.drop(pos);
+            victoryLevel.onTowerBossDefeated(this);
         }
     }
 }

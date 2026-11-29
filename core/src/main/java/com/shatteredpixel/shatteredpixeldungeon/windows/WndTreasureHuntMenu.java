@@ -18,6 +18,7 @@ import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.custom.treasurehunt.TreasureHuntGame;
 import com.shatteredpixel.shatteredpixeldungeon.custom.treasurehunt.TreasureHuntRecords;
 import com.shatteredpixel.shatteredpixeldungeon.custom.treasurehunt.TreasureHuntRewards;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Dongyusangyu;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -29,17 +30,47 @@ public class WndTreasureHuntMenu extends WndOptions {
 	private static final int ENDLESS = 1;
 	private static final int SCORES = 2;
 	private static final int RULES = 3;
+	private static final int LEAVE = 4;
+	private static final int WHALE = 5;
+	static final String RESULT_CLOSE = "treasure.hunt.result.close";
+
+	private final boolean tenStepStarted;
+	private final boolean tenStepPending;
+	private final Dongyusangyu sourceNpc;
 
 	public WndTreasureHuntMenu() {
+		this(null);
+	}
+
+	public WndTreasureHuntMenu(Dongyusangyu sourceNpc) {
 		super(
 				Messages.get(WndTreasureHuntMenu.class, "title"),
 				Messages.get(WndTreasureHuntMenu.class, "prompt"),
+				treasureOptions(sourceNpc != null)
+		);
+		this.sourceNpc = sourceNpc;
+		tenStepStarted = TreasureHuntRecords.tenStepStarted();
+		tenStepPending = TreasureHuntRecords.canClaimTenStepReward();
+		optionControlId(TEN_STEP, tenStepPending ? "treasure.hunt.menu.claim" : "treasure.hunt.menu.ten_step");
+		optionControlId(ENDLESS, "treasure.hunt.menu.endless");
+		optionControlId(SCORES, "treasure.hunt.menu.scores");
+		optionControlId(RULES, "treasure.hunt.menu.rules");
+		optionControlId(LEAVE, "treasure.hunt.menu.leave");
+		if (sourceNpc != null) optionControlId(WHALE, "whale.challenge");
+	}
+
+	private static String[] treasureOptions(boolean withWhaleChallenge) {
+		String[] normal = {
 				tenStepOption(),
 				Messages.get(WndTreasureHuntMenu.class, "endless"),
 				Messages.get(WndTreasureHuntMenu.class, "scores"),
 				Messages.get(WndTreasureHuntMenu.class, "rules"),
 				Messages.get(WndTreasureHuntMenu.class, "leave")
-		);
+		};
+		if (!withWhaleChallenge) return normal;
+		String[] withChallenge = java.util.Arrays.copyOf(normal, normal.length + 1);
+		withChallenge[WHALE] = Messages.get(WndTreasureHuntMenu.class, "whale");
+		return withChallenge;
 	}
 
 	@Override
@@ -47,6 +78,12 @@ public class WndTreasureHuntMenu extends WndOptions {
 		return index != TEN_STEP
 				|| !TreasureHuntRecords.tenStepStarted()
 				|| TreasureHuntRecords.canClaimTenStepReward();
+	}
+
+	@Override
+	protected boolean optionCurrent(int index) {
+		return index != TEN_STEP || (tenStepStarted == TreasureHuntRecords.tenStepStarted()
+				&& tenStepPending == TreasureHuntRecords.canClaimTenStepReward());
 	}
 
 	@Override
@@ -68,6 +105,9 @@ public class WndTreasureHuntMenu extends WndOptions {
 				break;
 			case RULES:
 				showRules();
+				break;
+			case WHALE:
+				if (sourceNpc != null) GameScene.show(new WndWhaleChallenge(sourceNpc));
 				break;
 			default:
 				break;
@@ -104,11 +144,11 @@ public class WndTreasureHuntMenu extends WndOptions {
 				TreasureHuntRecords.tenStepCompleted());
 		saveRecords();
 		GLog.p(Messages.get(WndTreasureHuntMenu.class, "reward_received", reward.name()));
-		GameScene.show(new WndOptions(
+		GameScene.show(closeOnly(
 				Messages.get(WndTreasureHuntMenu.class, "pending_title"),
 				Messages.get(WndTreasureHuntMenu.class, "pending_result",
 						TreasureHuntRecords.tenStepScore(), reward.name()),
-				Messages.get(WndTreasureHuntMenu.class, "close")
+				Messages.get(WndTreasureHuntMenu.class, "close"), RESULT_CLOSE
 		));
 	}
 
@@ -127,7 +167,7 @@ public class WndTreasureHuntMenu extends WndOptions {
 			}
 		}
 
-		GameScene.show(new WndOptions(
+		GameScene.show(closeOnly(
 				Messages.get(WndTreasureHuntMenu.class, "scores_title"),
 				Messages.get(WndTreasureHuntMenu.class, "scores_info",
 						TreasureHuntRecords.lastEndlessScore(),
@@ -135,16 +175,24 @@ public class WndTreasureHuntMenu extends WndOptions {
 						TreasureHuntRecords.endlessGamesPlayed(),
 						TreasureHuntRecords.totalEndlessScore(),
 						ranking.toString()),
-				Messages.get(WndTreasureHuntMenu.class, "close")
+				Messages.get(WndTreasureHuntMenu.class, "close"), "treasure.hunt.scores.close"
 		));
 	}
 
 	private static void showRules() {
-		GameScene.show(new WndOptions(
+		GameScene.show(closeOnly(
 				Messages.get(WndTreasureHuntMenu.class, "rules_title"),
 				Messages.get(WndTreasureHuntMenu.class, "rules_info"),
-				Messages.get(WndTreasureHuntMenu.class, "close")
+				Messages.get(WndTreasureHuntMenu.class, "close"), "treasure.hunt.rules.close"
 		));
+	}
+
+	static WndOptions closeOnly(String title, String message, String close, String controlId) {
+		return new WndOptions(title, message, close) {
+			{
+				optionControlId(0, controlId);
+			}
+		};
 	}
 
 	static void saveRecords() {

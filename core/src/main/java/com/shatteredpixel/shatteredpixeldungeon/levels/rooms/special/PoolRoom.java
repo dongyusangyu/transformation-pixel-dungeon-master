@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Piranha;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
@@ -36,7 +37,16 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.watabou.utils.Point;
 import com.watabou.utils.Random;
+
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
+import java.util.function.ObjIntConsumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 public class PoolRoom extends SpecialRoom {
 
@@ -53,64 +63,83 @@ public class PoolRoom extends SpecialRoom {
 	}
 	
 	public void paint(Level level ) {
-		
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.WATER );
-		
-		Door door = entrance();
-		door.set( Door.Type.REGULAR );
+		PoolRoom.<Mob>paint(this, level.map, level.width(),
+				() -> hero.pointsInTalent(Talent.FISHING_TIME),
+				pos -> level.drop(level.contentBuild == null ? prize(level)
+						: level.contentBuild.takeOne(this, 0), pos).type = Heap.Type.CHEST,
+				() -> level.addItemToSpawn(level.contentBuild == null ? new PotionOfInvisibility()
+						: level.contentBuild.takeOne(this, 1)), Piranha::random,
+				(fish, cell) -> fish.pos = cell, fish -> level.findMob(fish.pos) != null,
+				level.mobs::add, null);
+	}
 
-		int x = -1;
-		int y = -1;
-		if (door.x == left) {
-			
-			x = right - 1;
-			y = top + height() / 2;
-			Painter.fill(level, left+1, top+1, 1, height()-2, Terrain.EMPTY_SP);
-			
-		} else if (door.x == right) {
-			
-			x = left + 1;
-			y = top + height() / 2;
-			Painter.fill(level, right-1, top+1, 1, height()-2, Terrain.EMPTY_SP);
-			
-		} else if (door.y == top) {
-			
-			x = left + width() / 2;
-			y = bottom - 1;
-			Painter.fill(level, left+1, top+1, width()-2, 1, Terrain.EMPTY_SP);
-			
-		} else if (door.y == bottom) {
-			
-			x = left + width() / 2;
-			y = top + 1;
-			Painter.fill(level, left+1, bottom-1, width()-2, 1, Terrain.EMPTY_SP);
-			
+	/** Array-only content scheduling; null common retains the room binding and caller RNG stack. */
+	public static <T> void paint(Room room, int[] map, int width, int fishingTime,
+			IntConsumer reward, Runnable invisibility, Supplier<T> create, ObjIntConsumer<T> position,
+			Predicate<T> occupied, Consumer<T> accept, java.util.Random common) {
+		paint(room, map, width, () -> fishingTime, reward, invisibility, create, position, occupied, accept, common);
+	}
+
+	private static <T> void paint(Room room, int[] map, int width, IntSupplier fishingTime,
+			IntConsumer reward, Runnable invisibility, Supplier<T> create, ObjIntConsumer<T> position,
+			Predicate<T> occupied, Consumer<T> accept, java.util.Random common) {
+		java.util.Random previous = common == null ? null : room.swapLayoutRandom(common);
+		try {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left + 1, room.top + 1, room.width() - 2, room.height() - 2, Terrain.WATER);
+			Door door = room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next();
+			door.set(Door.Type.REGULAR);
+			int x = -1, y = -1;
+			if (door.x == room.left) {
+				x = room.right - 1; y = room.top + room.height() / 2;
+				Painter.fill(map, width, room.left + 1, room.top + 1, 1, room.height() - 2, Terrain.EMPTY_SP);
+			} else if (door.x == room.right) {
+				x = room.left + 1; y = room.top + room.height() / 2;
+				Painter.fill(map, width, room.right - 1, room.top + 1, 1, room.height() - 2, Terrain.EMPTY_SP);
+			} else if (door.y == room.top) {
+				x = room.left + room.width() / 2; y = room.bottom - 1;
+				Painter.fill(map, width, room.left + 1, room.top + 1, room.width() - 2, 1, Terrain.EMPTY_SP);
+			} else if (door.y == room.bottom) {
+				x = room.left + room.width() / 2; y = room.top + 1;
+				Painter.fill(map, width, room.left + 1, room.bottom - 1, room.width() - 2, 1, Terrain.EMPTY_SP);
+			}
+			int pos = x + y * width;
+			reward.accept(pos);
+			map[pos] = Terrain.PEDESTAL;
+			invisibility.run();
+			for (int i = 0; i < NPIRANHAS; i++) {
+				placeFish(room, map, width, create, position, occupied, accept);
+			}
+			if (fishingTime.getAsInt() == 2) {
+				placeFish(room, map, width, create, position, occupied, accept);
+			}
+		} finally {
+			if (common != null) room.swapLayoutRandom(previous);
 		}
-		
-		int pos = x + y * level.width();
-		level.drop( prize( level ), pos ).type = Heap.Type.CHEST;
-		Painter.set( level, pos, Terrain.PEDESTAL );
-		
-		level.addItemToSpawn( new PotionOfInvisibility() );
-		
-		for (int i=0; i < NPIRANHAS; i++) {
-			Mob piranha = Piranha.random();
-			do {
-				piranha.pos = level.pointToCell(random());
-			} while (level.map[piranha.pos] != Terrain.WATER|| level.findMob( piranha.pos ) != null);
-			level.mobs.add( piranha );
-		}
-		if(hero.pointsInTalent(Talent.FISHING_TIME)==2){
-			Mob piranha = Piranha.random();
-			do {
-				piranha.pos = level.pointToCell(random());
-			} while (level.map[piranha.pos] != Terrain.WATER|| level.findMob( piranha.pos ) != null);
-			level.mobs.add( piranha );
-		}
+	}
+
+	private static <T> void placeFish(Room room, int[] map, int width, Supplier<T> create,
+			ObjIntConsumer<T> position, Predicate<T> occupied, Consumer<T> accept) {
+		T fish = create.get();
+		int cell;
+		do {
+			Point point = room.random();
+			cell = point.x + point.y * width;
+			position.accept(fish, cell);
+		} while (map[cell] != Terrain.WATER || occupied.test(fish));
+		accept.accept(fish);
 	}
 	
 	private static Item prize( Level level ) {
+		if (Dungeon.generationVersion >= 4) {
+			java.util.Random source = level.itemGenerationRandom();
+			Generator.State state = source == null ? null : Generator.snapshot();
+			Item reward = GenerationPlan.roomPrize(PoolRoom.class, GenerationPlan.Context.capture(),
+					level::findPrizeItem, GenerationPlan.Drop::create, state, source);
+			if (state != null) Generator.restore(state);
+			return reward;
+		}
 
 		Item prize;
 

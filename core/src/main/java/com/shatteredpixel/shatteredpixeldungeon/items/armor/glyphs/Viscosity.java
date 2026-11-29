@@ -74,7 +74,7 @@ public class Viscosity extends Glyph {
 
 			int level = Math.max( 0, this.level );
 
-			float percent = (level+1)/(float)(level+6);
+			float percent = (level+1)/(float)(level+4);
 			percent *= genericProcChanceMultiplier(target);
 
 			int amount;

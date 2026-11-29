@@ -348,8 +348,8 @@ public abstract class YogRealFist extends Mob {
             GameScene.add(Blob.seed(pos, 0, ToxicGas.class));
 
             if (Dungeon.level.water[pos] && HP < HT) {
-                sprite.emitter().burst( Speck.factory(Speck.HEALING), 3 );
-                HP += HT/25;
+                int healed = heal(HT/25, false);
+                if (healed > 0 && sprite != null) sprite.emitter().burst(Speck.factory(Speck.HEALING), 3);
             }
 
             return super.act();

@@ -25,37 +25,52 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.Maze;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 
 public class MazeConnectionRoom extends ConnectionRoom {
 	
 	@Override
 	public void paint(Level level) {
-		Painter.fill(level, this, 1, Terrain.EMPTY);
+		paint(this, () -> level.map, level::width, () -> Maze.allowDiagonals = false,
+				() -> Maze.generate(this));
+	}
 
-		//true = space, false = wall
-		Maze.allowDiagonals = false;
-		boolean[][] maze = Maze.generate(this);
+	public static void paint(Room room, int[] map, int width, java.util.Random source) {
+		paint(room, () -> map, () -> width, () -> { }, () -> Maze.generate(room, source, false));
+	}
+
+	private static void paint(Room room, java.util.function.Supplier<int[]> map,
+			java.util.function.IntSupplier width, Runnable beforeGenerate,
+			java.util.function.Supplier<boolean[][]> generate) {
+		fill(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY);
+		beforeGenerate.run();
+		boolean[][] maze = generate.get();
 
 		//if we're a small maze, ensure we generated a pattern with a filled center
 		// this increases the likelihood of things looking mazey
-		while (width() >= 5 && height() >= 5
-				&& (width() <= 7 || height() <= 7)
-				&& maze[width() / 2][height() / 2] == Maze.EMPTY) {
-			maze = Maze.generate(this);
+		while (room.width() >= 5 && room.height() >= 5
+				&& (room.width() <= 7 || room.height() <= 7)
+				&& maze[room.width() / 2][room.height() / 2] == Maze.EMPTY) {
+			maze = generate.get();
 		}
 
-		Painter.fill(level, this, 1, Terrain.EMPTY);
+		fill(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY);
 		for (int x = 0; x < maze.length; x++){
 			for (int y = 0; y < maze[0].length; y++) {
 				if (maze[x][y] == Maze.FILLED) {
-					Painter.fill(level, x + left, y + top, 1, 1, Terrain.WALL);
+					fill(map, width, x + room.left, y + room.top, 1, 1, Terrain.WALL);
 				}
 			}
 		}
 
-		for (Door door : connected.values()) {
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.HIDDEN );
 		}
+	}
+
+	private static void fill(java.util.function.Supplier<int[]> map, java.util.function.IntSupplier width,
+			int x, int y, int w, int h, int terrain) {
+		Painter.fill(map, width.getAsInt(), x, y, w, h, terrain);
 	}
 	
 	@Override

@@ -30,6 +30,7 @@ import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
 import com.watabou.input.ControllerHandler;
 import com.watabou.noosa.Game;
 
+import java.io.IOException;
 import java.util.HashMap;
 
 public abstract class PlatformSupport {
@@ -61,6 +62,20 @@ public abstract class PlatformSupport {
 	public abstract void updateSystemUI();
 
 	public abstract boolean connectedToUnmeteredNetwork();
+
+	public interface SecureDeviceStorage {
+		byte[] load() throws IOException;
+		void save(byte[] value) throws IOException;
+		void clear() throws IOException;
+	}
+
+	/** An OS-protected credential slot, or null when only in-memory storage is available. */
+	public SecureDeviceStorage whaleCredentialStorage() { return null; }
+
+	/** Advisory signal to reduce optional background CPU work under device pressure. */
+	public boolean isBackgroundWorkRestricted() {
+		return false;
+	}
 
 	public abstract boolean supportsVibration();
 

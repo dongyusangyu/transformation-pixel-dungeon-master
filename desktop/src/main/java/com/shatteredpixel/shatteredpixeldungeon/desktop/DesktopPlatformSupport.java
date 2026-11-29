@@ -39,6 +39,16 @@ import java.util.regex.Pattern;
 
 public class DesktopPlatformSupport extends PlatformSupport {
 
+	private final SecureDeviceStorage whaleCredentials;
+
+	public DesktopPlatformSupport() { this(null); }
+
+	DesktopPlatformSupport(SecureDeviceStorage whaleCredentials) {
+		this.whaleCredentials = whaleCredentials;
+	}
+
+	@Override public SecureDeviceStorage whaleCredentialStorage() { return whaleCredentials; }
+
 	//we recall previous window sizes as a workaround to not save maximized size to settings
 	//have to do this as updateDisplaySize is called before maximized is set =S
 	protected static Point[] previousSizes = null;

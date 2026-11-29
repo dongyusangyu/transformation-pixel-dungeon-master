@@ -27,6 +27,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.HallsPainter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.DemonSpawnerRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BlazingTrap;
@@ -89,23 +91,19 @@ public class HallsLevel extends RegularLevel {
 	protected ArrayList<Room> initRooms() {
 		ArrayList<Room> rooms = super.initRooms();
 
-		rooms.add(new DemonSpawnerRoom());
+		if (contentBuild == null) rooms.add(new DemonSpawnerRoom());
 
 		return rooms;
 	}
 
 	@Override
 	protected int standardRooms(boolean forceMax) {
-		if (forceMax) return 9;
-		//8 to 9, average 8.33
-		return 8+Random.chances(new float[]{2, 1});
+		return StandardRoom.roomCount(4, forceMax, null);
 	}
 	
 	@Override
 	protected int specialRooms(boolean forceMax) {
-		if (forceMax) return 3;
-		//2 to 3, average 2.5
-		return 2 + Random.chances(new float[]{1, 1});
+		return SpecialRoom.roomCount(4, forceMax, null);
 	}
 	
 	@Override
@@ -118,8 +116,11 @@ public class HallsLevel extends RegularLevel {
 	
 	@Override
 	public void create() {
-		addItemToSpawn( new Torch() );
-		addItemToSpawn( new Torch() );
+		if (Dungeon.generationVersion < com.shatteredpixel.shatteredpixeldungeon.items.ContentPlan.VERSION
+				|| Dungeon.branch != 0 || Dungeon.depth < 1 || Dungeon.depth > 25) {
+			addItemToSpawn( new Torch() );
+			addItemToSpawn( new Torch() );
+		}
 		super.create();
 	}
 	
@@ -135,6 +136,10 @@ public class HallsLevel extends RegularLevel {
 	
 	@Override
 	protected Class<?>[] trapClasses() {
+		return trapClasses(Dungeon.depth);
+	}
+
+	public static Class<?>[] trapClasses(int depth) {
 		return new Class[]{
 				FrostTrap.class, StormTrap.class, CorrosionTrap.class, BlazingTrap.class, SoulScorchTrap.class, DisintegrationTrap.class,
 				RockfallTrap.class, FlashingTrap.class, GuardianTrap.class, WeakeningTrap.class,
@@ -143,6 +148,10 @@ public class HallsLevel extends RegularLevel {
 
 	@Override
 	protected float[] trapChances() {
+		return trapChances(Dungeon.depth);
+	}
+
+	public static float[] trapChances(int depth) {
 		return new float[]{
 				4, 4, 4, 4, 1, 4,
 				2, 2, 2, 2,

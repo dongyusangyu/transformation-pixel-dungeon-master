@@ -26,20 +26,15 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
-import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
+import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
-import com.shatteredpixel.shatteredpixeldungeon.items.Item;
-import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.MimicTooth;
-import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MimicSprite;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Sample;
-import com.watabou.utils.Random;
 
 public class GoldenMimic extends Mimic {
 
@@ -89,21 +84,13 @@ public class GoldenMimic extends Mimic {
 	@Override
 	protected void generatePrize( boolean useDecks ) {
 		super.generatePrize( useDecks );
-		//all existing prize items are guaranteed uncursed, and have a 50% chance to be +1 if they were +0
-		for (Item i : items){
-			if (i instanceof EquipableItem || i instanceof Wand){
-				i.cursed = false;
-				i.cursedKnown = true;
-				if (i instanceof Weapon && ((Weapon) i).hasCurseEnchant()){
-					((Weapon) i).enchant(null);
-				}
-				if (i instanceof Armor && ((Armor) i).hasCurseGlyph()){
-					((Armor) i).inscribe(null);
-				}
-				if (!(i instanceof Artifact) && i.level() == 0 && Random.Int(2) == 0){
-					i.upgrade();
-				}
-			}
-		}
+		GenerationPlan.finalizeMimicRewards(GoldenMimic.class, items);
+	}
+
+	@Override
+	protected void generatePrize(boolean useDecks, GenerationPlan.Context context, boolean stealthy,
+			int challenges, Generator.State itemState, java.util.Random itemSource) {
+		super.generatePrize(useDecks, context, stealthy, challenges, itemState, itemSource);
+		GenerationPlan.finalizeMimicRewards(GoldenMimic.class, itemSource, items);
 	}
 }

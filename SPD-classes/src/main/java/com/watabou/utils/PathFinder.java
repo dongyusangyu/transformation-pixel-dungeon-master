@@ -246,39 +246,8 @@ public class PathFinder {
 	}
 	
 	public static void buildDistanceMap( int to, boolean[] passable, int limit ) {
-		
 		System.arraycopy(maxVal, 0, distance, 0, maxVal.length);
-		
-		int head = 0;
-		int tail = 0;
-		
-		// Add to queue
-		queue[tail++] = to;
-		distance[to] = 0;
-		
-		while (head < tail) {
-			
-			// Remove from queue
-			int step = queue[head++];
-			
-			int nextDistance = distance[step] + 1;
-			if (nextDistance > limit) {
-				return;
-			}
-			
-			int start = (step % width == 0 ? 3 : 0);
-			int end   = ((step+1) % width == 0 ? 3 : 0);
-			for (int i = start; i < dirLR.length - end; i++) {
-
-				int n = step + dirLR[i];
-				if (n >= 0 && n < size && passable[n] && (distance[n] > nextDistance)) {
-					// Add to queue
-					queue[tail++] = n;
-					distance[n] = nextDistance;
-				}
-					
-			}
-		}
+		buildDistanceMap(to, passable, width, distance, queue, limit, size, dirLR);
 	}
 	
 	private static boolean buildDistanceMap( int from, boolean[] to, boolean[] passable ) {
@@ -407,6 +376,45 @@ public class PathFinder {
 					distance[n] = nextDistance;
 				}
 					
+			}
+		}
+	}
+
+	/** Builds a four/eight-neighbour distance map using caller-owned scratch arrays. */
+	public static void buildDistanceMap(int to, boolean[] passable, int mapWidth,
+			int[] localDistance, int[] localQueue) {
+		buildDistanceMap(to, passable, mapWidth, localDistance, localQueue, Integer.MAX_VALUE);
+	}
+
+	/** Leaves unvisited distances at MAX_VALUE and the unused queue suffix untouched. */
+	public static void buildDistanceMap(int to, boolean[] passable, int mapWidth,
+			int[] localDistance, int[] localQueue, int limit) {
+		Arrays.fill(localDistance, Integer.MAX_VALUE);
+		int[] directions = {-1 - mapWidth, -1, -1 + mapWidth, -mapWidth,
+				mapWidth, 1 - mapWidth, 1, 1 + mapWidth};
+		buildDistanceMap(to, passable, mapWidth, localDistance, localQueue, limit, passable.length, directions);
+	}
+
+	// Live maps retain their configured size and cached direction order.
+	private static void buildDistanceMap(int to, boolean[] passable, int mapWidth,
+			int[] localDistance, int[] localQueue, int limit, int mapSize, int[] directions) {
+		int head = 0;
+		int tail = 0;
+		localQueue[tail++] = to;
+		localDistance[to] = 0;
+		while (head < tail) {
+			int step = localQueue[head++];
+			int nextDistance = localDistance[step] + 1;
+			if (nextDistance > limit) return;
+			int start = step % mapWidth == 0 ? 3 : 0;
+			int end = (step + 1) % mapWidth == 0 ? 3 : 0;
+			for (int i = start; i < directions.length - end; i++) {
+				int next = step + directions[i];
+				if (next >= 0 && next < mapSize && passable[next]
+						&& localDistance[next] > nextDistance) {
+					localQueue[tail++] = next;
+					localDistance[next] = nextDistance;
+				}
 			}
 		}
 	}

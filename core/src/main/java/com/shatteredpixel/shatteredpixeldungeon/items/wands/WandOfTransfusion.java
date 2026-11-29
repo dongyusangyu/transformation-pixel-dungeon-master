@@ -72,11 +72,13 @@ public class WandOfTransfusion extends DamageWand {
 	}
 
 	private boolean freeCharge = false;
+	@Override protected void importEffectState(EffectState state) { freeCharge = state.transfusionFree; }
+	@Override protected void exportEffectState(EffectState state) { state.transfusionFree = freeCharge; }
 
 	@Override
 	public void onZap(Ballistica beam) {
 
-		for (int c : beam.subPath(0, beam.dist))
+		if (hasCastVisuals()) for (int c : beam.subPath(0, beam.dist))
 			CellEmitter.center(c).burst( BloodParticle.BURST, 1 );
 
 		int cell = beam.collisionPos;
@@ -84,16 +86,19 @@ public class WandOfTransfusion extends DamageWand {
 		Char ch = Actor.findChar(cell);
 
 		if (ch instanceof Mob){
+			boolean beneficial = ch.alignment == (nonHeroCast() ? caster().alignment : Char.Alignment.ALLY)
+					|| ch.buff(Charm.class) != null;
+			if (!beneficial && ch.rejectsAttackDelivery(caster())) return;
 			
 			wandProc(ch, chargesPerCast());
 			
 			//this wand does different things depending on the target.
 			
 			//heals/shields an ally or a charmed enemy while damaging self
-			if (ch.alignment == Char.Alignment.ALLY || ch.buff(Charm.class) != null){
+			if (ch.alignment == (nonHeroCast() ? caster().alignment : Char.Alignment.ALLY) || ch.buff(Charm.class) != null){
 				
 				// 5% of max hp
-				int selfDmg = Math.round(curUser.HT*0.05f);
+				int selfDmg = Math.round(caster().HT*0.05f);
 				
 				int healing = selfDmg + 3*buffedLvl();
 				int shielding = (ch.HP + healing) - ch.HT;
@@ -106,9 +111,9 @@ public class WandOfTransfusion extends DamageWand {
 
                 ch.heal(healing);
 				
-				ch.sprite.emitter().burst(Speck.factory(Speck.HEALING), 2 + buffedLvl() / 2);
+				if (hasCastVisuals() && ch.sprite != null) ch.sprite.emitter().burst(Speck.factory(Speck.HEALING), 2 + buffedLvl() / 2);
 
-				if (shielding > 0){
+				if (shielding > 0 && hasCastVisuals() && ch.sprite != null){
 					ch.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shielding), FloatingText.SHIELDING);
 				}
 				
@@ -120,28 +125,32 @@ public class WandOfTransfusion extends DamageWand {
 
 			//for enemies...
 			//(or for mimics which are hiding, special case)
-			} else if (ch.alignment == Char.Alignment.ENEMY || ch instanceof Mimic) {
+			} else if ((nonHeroCast() ? ch.alignment != Char.Alignment.NEUTRAL && ch.alignment != caster().alignment : ch.alignment == Char.Alignment.ENEMY) || ch instanceof Mimic) {
+				if (ch.rejectsAttackDelivery(caster())) return;
 
 				//grant a self-shield, and...
-				Buff.affect(curUser, Barrier.class).setShield((5 + buffedLvl()));
-				curUser.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(5+buffedLvl()), FloatingText.SHIELDING);
+				Buff.affect(caster(), Barrier.class).setShield((5 + buffedLvl()));
+				if (hasCastVisuals()) caster().sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(5+buffedLvl()), FloatingText.SHIELDING);
 				
 				//charms living enemies, and undead enemies with Love Backstab rank 3
-				boolean extendedCharm = curUser != null
-						&& curUser.pointsInTalent(Talent.LOVE_BACKSTAB) >= 2;
-				boolean charmsUndead = curUser != null
-						&& curUser.pointsInTalent(Talent.LOVE_BACKSTAB) >= 3;
+				boolean extendedCharm = heroCaster() != null
+						&& heroCaster().pointsInTalent(Talent.LOVE_BACKSTAB) >= 2;
+				boolean charmsUndead = heroCaster() != null
+						&& heroCaster().pointsInTalent(Talent.LOVE_BACKSTAB) >= 3;
 				if (!ch.properties().contains(Char.Property.UNDEAD) || charmsUndead) {
 					Charm charm = Buff.affect(ch, Charm.class,
 							extendedCharm ? Charm.DURATION : Charm.DURATION/2f);
-					charm.object = curUser.id();
-					charm.ignoreHeroAllies = true;
-					ch.sprite.centerEmitter().start( Speck.factory( Speck.HEART ), 0.2f, 3 );
+					if (nonHeroCast()) charm.ignoreAlliesOf(caster());
+					else {
+						charm.object = caster().id();
+						charm.ignoreHeroAllies = true;
+					}
+					if (hasCastVisuals() && ch.sprite != null) ch.sprite.centerEmitter().start( Speck.factory( Speck.HEART ), 0.2f, 3 );
 				
 				//harms the undead
 				} else {
 					ch.damage(damageRoll(ch), this, DamageTag.MAGICAL);
-					ch.sprite.emitter().start(ShadowParticle.UP, 0.05f, 10 + buffedLvl());
+					if (hasCastVisuals() && ch.sprite != null) ch.sprite.emitter().start(ShadowParticle.UP, 0.05f, 10 + buffedLvl());
 					Sample.INSTANCE.play(Assets.Sounds.BURNING);
 				}
 
@@ -154,9 +163,9 @@ public class WandOfTransfusion extends DamageWand {
 	//this wand costs health too
 	private void damageHero(int damage){
 		
-		curUser.damage(damage, this, DamageTag.MAGICAL);
+		caster().damage(damage, this, DamageTag.MAGICAL);
 
-		if (!curUser.isAlive()){
+		if (caster() == Dungeon.hero && !caster().isAlive()){
 			Badges.validateDeathFromFriendlyMagic();
 			Dungeon.fail( this );
 			GLog.n( Messages.get(this, "ondeath") );
@@ -178,8 +187,8 @@ public class WandOfTransfusion extends DamageWand {
 
 	@Override
 	public void fx(Ballistica beam, Callback callback) {
-		curUser.sprite.parent.add(
-				new Beam.HealthRay(curUser.sprite.center(), DungeonTilemap.raisedTileCenterToWorld(beam.collisionPos)));
+		if (hasCastVisuals()) caster().sprite.parent.add(
+				new Beam.HealthRay(caster().sprite.center(), DungeonTilemap.raisedTileCenterToWorld(beam.collisionPos)));
 		callback.call();
 	}
 

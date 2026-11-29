@@ -359,7 +359,7 @@ public class ExtractionRaidLevel extends Level {
 	}
 
 	@Override
-	public Mob createMob() {
+	protected Mob createMob(boolean rollForChampion) {
 		switch (Random.chances(new float[]{4, 3, 3})) {
 			case 0:
 			default:

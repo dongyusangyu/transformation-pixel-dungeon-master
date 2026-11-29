@@ -128,16 +128,21 @@ public class Invisibility extends FlavourBuff {
 	}
 
 	public static void dispel(Char ch){
-		dispel(ch, false);
+		dispel(ch, false, false);
+	}
+
+	/** Dispel the actual executor's effects without consuming another character's talent marker. */
+	public static void dispelForActor(Char ch) {
+		dispel(ch, false, true);
 	}
 
 	public static void dispelForTargeting() {
 		if (Dungeon.hero == null) return;
 
-		dispel(Dungeon.hero, true);
+		dispel(Dungeon.hero, true, false);
 	}
 
-	private static void dispel(Char ch, boolean preserveTargetingTurn){
+	private static void dispel(Char ch, boolean preserveTargetingTurn, boolean actorOnly){
 		boolean hasinvis = false;
 		for ( Buff invis : ch.buffs( Invisibility.class )){
 			if(hero != null && ch==hero && hero.hasTalent(Talent.CICADA_DANCE) && hero.buff(Talent.EnemyDies.class)!=null){
@@ -159,7 +164,7 @@ public class Invisibility extends FlavourBuff {
 		if(hero != null && ch==hero && hero.hasTalent(Talent.CICADA_DANCE) && hero.buff(Talent.EnemyDies.class)!= null && hero.subClass.is(HeroSubClass.ASSASSIN)){
 			Buff.affect(ch, Preparation.class);
 		}
-		if(hero != null && hero.buff(Talent.EnemyDies.class)!=null){
+		if(hero != null && (!actorOnly || ch == hero) && hero.buff(Talent.EnemyDies.class)!=null){
 			hero.buff(Talent.EnemyDies.class).detach();
 		}
 

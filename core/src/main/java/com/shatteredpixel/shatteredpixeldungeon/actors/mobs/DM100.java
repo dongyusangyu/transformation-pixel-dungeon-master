@@ -66,20 +66,20 @@ public class DM100 extends Mob implements Callback, MagicalRangedAttack {
 	
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 2, 8 );
+		return templateDamageRoll(2, 8);
 	}
 	
 	@Override
 	public int attackSkill( Char target ) {
 		if(target instanceof Mob){
-			return 40;
+			return templateAccuracy(40);
 		}
-		return 11;
+		return templateAccuracy(11);
 	}
 	
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 4);
+		return super.drRoll() + templateArmorRoll(0, 4);
 	}
 
 	//used so resistances can differentiate between melee and magical attacks
@@ -91,7 +91,7 @@ public class DM100 extends Mob implements Callback, MagicalRangedAttack {
 
 		Invisibility.dispel(this);
 		if (rangedHit(enemy)) {
-			int dmg = Random.NormalIntRange(3, 10);
+			int dmg = templateDamageRoll(3, 10);
 			dmg = Math.round(dmg * AscensionChallenge.statModifier(this));
 			enemy.damage( dmg, new LightningBolt() , DamageTag.MAGICAL);
 

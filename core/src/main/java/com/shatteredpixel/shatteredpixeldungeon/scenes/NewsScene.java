@@ -44,6 +44,7 @@ import com.watabou.noosa.Camera;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.NinePatch;
 import com.watabou.noosa.ui.Component;
+import com.watabou.utils.RectF;
 
 import java.util.ArrayList;
 
@@ -60,38 +61,39 @@ public class NewsScene extends PixelScene {
 
 		uiCamera.visible = false;
 
-		int w = Camera.main.width;
-		int h = Camera.main.height;
+		RectF insets = getCommonInsets();
+		int w = Camera.main.width - (int) (insets.left + insets.right);
+		int h = Camera.main.height - (int) (insets.top + insets.bottom);
 
 		int fullWidth = PixelScene.landscape() ? 202 : 100;
-		int left = (w - fullWidth)/2;
+		float left = insets.left + (w - fullWidth)/2f;
 
 		//Archs archs = new Archs();
 		//archs.setSize(w, h);
 		//add(archs);
-        TitleBackground BG = new TitleBackground(w, h);
+        TitleBackground BG = new TitleBackground(Camera.main.width, Camera.main.height);
         add( BG );
 
 		ExitButton btnExit = new ExitButton();
-		btnExit.setPos(w - btnExit.width(), 0);
+		btnExit.setPos(Camera.main.width - insets.right - btnExit.width(), insets.top);
 		add(btnExit);
 
 		IconTitle title = new IconTitle( Icons.NEWS.get(), Messages.get(this, "title"));
 		title.setSize(200, 0);
 		title.setPos(
-				(w - title.reqWidth()) / 2f,
-				(20 - title.height()) / 2f
+				insets.left + (w - title.reqWidth()) / 2f,
+				insets.top + (20 - title.height()) / 2f
 		);
 		align(title);
 		add(title);
 
-		float top = 18;
+		float top = insets.top + 18;
 
 		displayingNoArticles = !News.articlesAvailable();
 		if (displayingNoArticles || Messages.lang() != Languages.ENGLISH) {
 
 			Component newsInfo = new NewsInfo();
-			newsInfo.setRect(left, 20, fullWidth, 0);
+			newsInfo.setRect(left, insets.top + 20, fullWidth, 0);
 			add(newsInfo);
 
 			top = newsInfo.bottom();
@@ -101,7 +103,7 @@ public class NewsScene extends PixelScene {
 		if (!displayingNoArticles) {
 			ArrayList<NewsArticle> articles = News.articles();
 
-			float articleSpace = h - top - 2;
+			float articleSpace = insets.top + h - top - 2;
 			int rows = articles.size();
 			if (PixelScene.landscape()){
 				rows /= 2;

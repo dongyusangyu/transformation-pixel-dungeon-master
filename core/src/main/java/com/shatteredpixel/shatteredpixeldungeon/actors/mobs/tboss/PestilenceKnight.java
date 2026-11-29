@@ -14,8 +14,10 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.PlagueFrailty
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.tboss.PurifyingIncense;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Dread;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
@@ -36,7 +38,6 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.PestilenceArenaController;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
-import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossRewardGenerator;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
@@ -411,7 +412,7 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
     private boolean actPhaseAI() {
         if (!pendingSkill.isEmpty() && advancePendingCountdown()) {
             showTelegraph(pendingCells, telegraphColor(pendingSkill));
-            spend(TICK);
+            spendWarningStep(pendingTurns);
             finishBossAction();
             return true;
         }
@@ -458,19 +459,20 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
             }
             Dungeon.level.updateFieldOfView(this, fieldOfView);
             enemy = chooseEnemy();
-            if (enemy != null && enemy.isAlive()) {
-                int distance = Dungeon.level.distance(pos, enemy.pos);
-                int oldPos = pos;
-                boolean moved = distance < min ? getFurther(enemy.pos)
-                        : distance > max && getCloser(enemy.pos);
-                if (moved) {
-                    spend(1f / speed());
-                    moveSprite(oldPos, pos);
-                    finishBossAction();
-                    return true;
-                }
+            if (enemy == null || !enemy.isAlive() || !canSeeTarget(enemy)) {
+                return retreatWithoutSight();
             }
-            spend(TICK);
+            enemySeen = true;
+            target = enemy.pos;
+            int distance = Dungeon.level.distance(pos, target);
+            int oldPos = pos;
+            boolean moved = distance < min ? getFurther(target) : distance > max && getCloser(target);
+            if (moved) {
+                spend(1f / speed());
+                moveSprite(oldPos, pos);
+            } else {
+                spend(TICK);
+            }
             finishBossAction();
             return true;
         }
@@ -492,6 +494,22 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
             return true;
         }
         return completeBaseAction();
+    }
+
+    private boolean retreatWithoutSight() {
+        if (enemy != null && enemy.isAlive()) target = enemy.pos;
+        AiState previousState = state;
+        state = FLEEING;
+        try {
+            // Use the Soul Collector's retreat, but allow phase AI to resume when sight returns.
+            boolean completed = FLEEING.act(false, false);
+            finishBossAction();
+            return completed;
+        } finally {
+            if (state == FLEEING && buff(Terror.class) == null && buff(Dread.class) == null) {
+                state = previousState;
+            }
+        }
     }
 
     private int selectPlagueFlaskTarget() {
@@ -600,7 +618,7 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
         if (sprite instanceof PestilenceKnightSprite) {
             ((PestilenceKnightSprite) sprite).beginTelegraph();
         }
-        spend(TICK);
+        spendWarningStep(pendingTurns);
         finishBossAction();
         return true;
     }
@@ -723,7 +741,8 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
                 cooldowns[QUARANTINE_CD] = 8;
             }
         }
-        spend(TICK);
+        if (pendingTurns > 0 && pendingCells.length > 0) spendWarningStep(pendingTurns);
+        else spend(TICK);
         finishBossAction();
         return true;
     }
@@ -1157,8 +1176,7 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
         PotionOfCleansing cleansing = new PotionOfCleansing();
         cleansing.identify(false);
         Dungeon.level.drop(cleansing, pos).sprite.drop(pos);
-        Dungeon.level.drop(TowerBossRewardGenerator.createReward(
-                Dungeon.seed, Dungeon.depth, towerBossId()), pos).sprite.drop(pos);
+        Dungeon.level.drop(towerReward(), pos).sprite.drop(pos);
     }
 
     private void cleanupPestilenceEncounter(boolean defeated) {

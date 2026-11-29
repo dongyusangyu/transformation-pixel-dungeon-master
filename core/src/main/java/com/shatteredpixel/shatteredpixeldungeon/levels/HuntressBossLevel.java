@@ -11,6 +11,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.levels;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Bones;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
@@ -48,8 +49,37 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.IntPredicate;
+import java.util.function.Predicate;
 
-public class HuntressBossLevel extends Level {
+public class HuntressBossLevel extends Level implements com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithArena {
+
+    private com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter returnEncounter =
+            new com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter(this);
+
+    @Override public Level level() { return this; }
+    @Override public com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter blacksmithEncounter() { return returnEncounter; }
+    @Override public boolean ordinaryBossDefeated() { return state == State.WON; }
+    @Override public boolean containsCombatCell(int cell) { return isArenaCell(cell); }
+    @Override public int safeArrivalCell() { return arenaCell(BOSS_X, BOSS_Y + 5); }
+    @Override public void lockReturnArena() {
+        super.reseal();
+        refreshReturnGateVisuals();
+    }
+    @Override public void unlockReturnArena() {
+        super.reunseal();
+        refreshReturnGateVisuals();
+    }
+    private void refreshReturnGateVisuals() {
+        for (CustomTilemap tile : customTiles)
+            if (tile instanceof CityFence) ((CityFence) tile).updateState(this);
+    }
+    @Override public int[] returnGateCells() {
+        int lowerGate = arenaCell(GATE_X, GATE_Y);
+        if (arenaOffset() == 0) return new int[]{lowerGate};
+        return new int[]{lowerGate, 13 + 12 * width(), 14 + 12 * width(),
+                15 + 12 * width(), 16 + 12 * width(), 17 + 12 * width()};
+    }
 	private boolean bossPlantClaimInProgress;
 
 	private static final int WIDTH = 31;
@@ -339,6 +369,12 @@ public class HuntressBossLevel extends Level {
 	}
 
 	private boolean validCoverLayout(List<Set<Integer>> clusters) {
+		return validCoverLayout(clusters, cell -> isArenaCell(cell) && !isReservedEncounterCell(cell)
+				&& (Terrain.flags[map[cell]] & Terrain.PASSABLE) != 0, this::hasCriticalArenaPaths);
+	}
+
+	private static boolean validCoverLayout(List<Set<Integer>> clusters, IntPredicate legal,
+			Predicate<Set<Integer>> paths) {
 		if (clusters.size() != COVER_CLUSTER_COUNT) {
 			return false;
 		}
@@ -349,23 +385,25 @@ public class HuntressBossLevel extends Level {
 				return false;
 			}
 			for (int cell : cluster) {
-				if (!isArenaCell(cell) || isReservedEncounterCell(cell)
-						|| (Terrain.flags[map[cell]] & Terrain.PASSABLE) == 0
-						|| !all.add(cell)) {
+				if (!legal.test(cell) || !all.add(cell)) {
 					return false;
 				}
 			}
 		}
 		return all.size() == COVER_CLUSTER_COUNT * COVER_CELLS_PER_CLUSTER
-				&& hasCriticalArenaPaths(all);
+				&& paths.test(all);
 	}
 
 	private List<Set<Integer>> clustersUsingShape(int shapeIndex) {
+		return clustersUsingShape(shapeIndex, width(), arenaOffset());
+	}
+
+	private static List<Set<Integer>> clustersUsingShape(int shapeIndex, int width, int offsetY) {
 		ArrayList<Set<Integer>> result = new ArrayList<>();
 		for (int[] anchor : COVER_ANCHORS) {
 			LinkedHashSet<Integer> cluster = new LinkedHashSet<>();
 			for (int[] offset : COVER_SHAPES[shapeIndex]) {
-				cluster.add(arenaCell(anchor[0] + offset[0], anchor[1] + offset[1]));
+				cluster.add(anchor[0] + offset[0] + (anchor[1] + offset[1] + offsetY) * width);
 			}
 			result.add(cluster);
 		}
@@ -373,24 +411,29 @@ public class HuntressBossLevel extends Level {
 	}
 
 	private List<Set<Integer>> validatedCoverClusters(long dungeonSeed) {
+		return validatedCoverClusters(dungeonSeed, width(), arenaOffset(), this::validCoverLayout);
+	}
+
+	private static List<Set<Integer>> validatedCoverClusters(long dungeonSeed, int width, int offsetY,
+			Predicate<List<Set<Integer>>> valid) {
 		for (int attempt = 0; attempt < COVER_LAYOUT_ATTEMPTS; attempt++) {
 			List<Set<Integer>> candidate = coverClustersForSeed(
 					dungeonSeed + attempt * 0x9E3779B9L);
-			if (arenaOffset() > 0) {
+			if (offsetY > 0) {
 				List<Set<Integer>> shifted = new ArrayList<>();
 				for (Set<Integer> cluster : candidate) {
 					Set<Integer> cells = new LinkedHashSet<>();
-					for (int cell : cluster) cells.add(cell + arenaOffset() * width());
+					for (int cell : cluster) cells.add(cell + offsetY * width);
 					shifted.add(cells);
 				}
 				candidate = shifted;
 			}
-			if (validCoverLayout(candidate)) {
+			if (valid.test(candidate)) {
 				return candidate;
 			}
 		}
-		List<Set<Integer>> fallback = clustersUsingShape(0);
-		if (!validCoverLayout(fallback)) {
+		List<Set<Integer>> fallback = clustersUsingShape(0, width, offsetY);
+		if (!valid.test(fallback)) {
 			throw new IllegalStateException("Huntress arena fallback cover layout is invalid");
 		}
 		return fallback;
@@ -435,17 +478,7 @@ public class HuntressBossLevel extends Level {
 	@Override
 	protected boolean build() {
 		setSize(WIDTH, HEIGHT + CITY_HEIGHT);
-		Painter.fill(this, 0, 0, WIDTH, height(), Terrain.WALL);
-
-		// Main arena and its solid outer rim.
-		Painter.fill(this, 2, 1 + arenaOffset(), 27, 24, Terrain.WALL);
-		Painter.fill(this, ARENA.left, ARENA.top + arenaOffset(),
-				ARENA.width(), ARENA.height(), Terrain.EMPTY);
-
-		// A compact entrance buffer which remains vegetation-free.
-		Painter.fill(this, 12, 23 + arenaOffset(), 7, 8, Terrain.WALL);
-		Painter.fill(this, 13, 24 + arenaOffset(), 5, 6, Terrain.EMPTY);
-		Painter.set(this, arenaCell(15, 23), Terrain.EMPTY);
+		paintShell(map, width(), height(), arenaOffset());
 		buildCityApproach();
 
 		int entrance = arenaCell(ENTRANCE_X, ENTRANCE_Y);
@@ -465,7 +498,24 @@ public class HuntressBossLevel extends Level {
 		}
 
 		ArrayList<Integer> vegetation = vegetationCells();
-		Random.pushGenerator(Dungeon.seedForDepth(15, 0) + 150015L);
+		paintFurrows(map, vegetation, Dungeon.seedForDepth(15, 0));
+
+		decorateArena();
+		state = State.START;
+		return true;
+	}
+
+	private static void paintShell(int[] map, int width, int height, int offset) {
+		Painter.fill(map, width, 0, 0, WIDTH, height, Terrain.WALL);
+		Painter.fill(map, width, 2, 1 + offset, 27, 24, Terrain.WALL);
+		Painter.fill(map, width, ARENA.left, ARENA.top + offset, ARENA.width(), ARENA.height(), Terrain.EMPTY);
+		Painter.fill(map, width, 12, 23 + offset, 7, 8, Terrain.WALL);
+		Painter.fill(map, width, 13, 24 + offset, 5, 6, Terrain.EMPTY);
+		map[15 + (23 + offset) * width] = Terrain.EMPTY;
+	}
+
+	private static void paintFurrows(int[] map, ArrayList<Integer> vegetation, long depthSeed) {
+		Random.pushGenerator(depthSeed + 150015L);
 		try {
 			Random.shuffle(vegetation);
 			int initialFurrows = Math.round(vegetation.size() * 0.10f);
@@ -475,10 +525,56 @@ public class HuntressBossLevel extends Level {
 		} finally {
 			Random.popGenerator();
 		}
+	}
 
-		decorateArena();
-		state = State.START;
-		return true;
+	/** Expanded arena geometry, without creating a level or touching the caller's pathfinder. */
+	public static void planGeometry(int[] map, int width, int height, long depthSeed) {
+		if (width != WIDTH || height != HEIGHT + CITY_HEIGHT || map.length != width * height)
+			throw new IllegalArgumentException("Expected the expanded Huntress arena");
+		int offset = CITY_HEIGHT;
+		int entrance = ENTRANCE_X + (ENTRANCE_Y + offset) * width;
+		int exit = EXIT_X + EXIT_Y * width;
+		int trigger = TRIGGER_X + (TRIGGER_Y + offset) * width;
+		int gate = GATE_X + (GATE_Y + offset) * width;
+		int boss = BOSS_X + (BOSS_Y + offset) * width;
+		IntPredicate arena = cell -> isArenaCell(cell, width, map.length, offset);
+		IntPredicate reserved = cell -> cell == entrance || cell == exit || cell == gate || cell == boss
+				|| distance(cell, trigger, width) <= 2;
+		paintShell(map, width, height, offset);
+		paintCityApproach(map, width, false);
+		map[entrance] = Terrain.ENTRANCE;
+		map[exit] = Terrain.EXIT;
+		List<Set<Integer>> clusters = validatedCoverClusters(depthSeed, width, offset,
+				candidate -> validCoverLayout(candidate, cell -> arena.test(cell) && !reserved.test(cell)
+						&& (Terrain.flags[map[cell]] & Terrain.PASSABLE) != 0,
+						blocked -> hasCriticalArenaPaths(map, width, entrance,
+								EXIT_X + (EXIT_Y + offset) * width, trigger, boss, blocked)));
+		for (Set<Integer> cluster : clusters) for (int cell : cluster) map[cell] = Terrain.WALL;
+		paintFurrows(map, vegetationCells(map, arena, reserved,
+				cell -> distance(cell, trigger, width) > 2 && distance(cell, exit, width) > 2), depthSeed);
+		decorateArena(map, width, offset, depthSeed, reserved, arena);
+	}
+
+	private static int distance(int a, int b, int width) {
+		return Math.max(Math.abs(a % width - b % width), Math.abs(a / width - b / width));
+	}
+
+	private static boolean hasCriticalArenaPaths(int[] map, int width, int entrance, int exit,
+			int trigger, int boss, Set<Integer> blocked) {
+		boolean[] traversable = new boolean[map.length];
+		for (int cell = 0; cell < map.length; cell++)
+			traversable[cell] = (Terrain.flags[map[cell]] & Terrain.PASSABLE) != 0 && !blocked.contains(cell);
+		int[] distance = new int[map.length], queue = new int[map.length];
+		PathFinder.buildDistanceMap(entrance, traversable, width, distance, queue);
+		boolean entrancePaths = distance[trigger] < Integer.MAX_VALUE && distance[exit] < Integer.MAX_VALUE;
+		PathFinder.buildDistanceMap(trigger, traversable, width, distance, queue);
+		return entrancePaths && distance[boss] < Integer.MAX_VALUE;
+	}
+
+	public static int[] entranceSupplyCells(int width, int height) {
+		int offset = height == HEIGHT + CITY_HEIGHT ? CITY_HEIGHT : 0;
+		return new int[]{ENTRANCE_X - 2 + (ENTRANCE_Y - 2 + offset) * width,
+				ENTRANCE_X + 2 + (ENTRANCE_Y - 2 + offset) * width};
 	}
 
 	@Override
@@ -491,24 +587,28 @@ public class HuntressBossLevel extends Level {
 	}
 
 	private void paintCityApproach(boolean gateOpen) {
+		paintCityApproach(map, width(), gateOpen);
+	}
+
+	private static void paintCityApproach(int[] map, int width, boolean gateOpen) {
 		// DM-300's city frontage, centered on this narrower map; the arena starts below row 12.
-		Painter.fill(this, 0, 0, width(), 13, Terrain.WALL);
-		Painter.fill(this, 0, 3, width(), 4, Terrain.CHASM);
-		Painter.fill(this, 5, 7, 21, 1, Terrain.CHASM);
-		Painter.fill(this, 8, 3, 1, 6, Terrain.REGION_DECO_ALT);
-		Painter.fill(this, 22, 3, 1, 6, Terrain.REGION_DECO_ALT);
-		Painter.fill(this, 9, 8, 13, 1, Terrain.CHASM);
-		Painter.fill(this, 11, 9, 9, 1, Terrain.CHASM);
-		Painter.fill(this, 12, 10, 7, 1, Terrain.CHASM);
-		Painter.fill(this, 13, 3, 5, 10, Terrain.EMPTY);
-		Painter.fill(this, 14, 2, 3, 3, Terrain.EMPTY_SP);
+		Painter.fill(map, width, 0, 0, width, 13, Terrain.WALL);
+		Painter.fill(map, width, 0, 3, width, 4, Terrain.CHASM);
+		Painter.fill(map, width, 5, 7, 21, 1, Terrain.CHASM);
+		Painter.fill(map, width, 8, 3, 1, 6, Terrain.REGION_DECO_ALT);
+		Painter.fill(map, width, 22, 3, 1, 6, Terrain.REGION_DECO_ALT);
+		Painter.fill(map, width, 9, 8, 13, 1, Terrain.CHASM);
+		Painter.fill(map, width, 11, 9, 9, 1, Terrain.CHASM);
+		Painter.fill(map, width, 12, 10, 7, 1, Terrain.CHASM);
+		Painter.fill(map, width, 13, 3, 5, 10, Terrain.EMPTY);
+		Painter.fill(map, width, 14, 2, 3, 3, Terrain.EMPTY_SP);
 		for (int y : new int[]{5, 7, 9}) {
-			Painter.set(this, 14, y, Terrain.CUSTOM_DECO);
-			Painter.set(this, 16, y, Terrain.CUSTOM_DECO);
+			map[14 + y * width] = Terrain.CUSTOM_DECO;
+			map[16 + y * width] = Terrain.CUSTOM_DECO;
 		}
-		Painter.fill(this, 15, 5, 1, 6, Terrain.EMPTY_SP);
-		Painter.fill(this, 14, 0, 3, 3, Terrain.EXIT);
-		Painter.fill(this, 13, 12, 5, 1, gateOpen ? Terrain.EMPTY : Terrain.CUSTOM_DECO);
+		Painter.fill(map, width, 15, 5, 1, 6, Terrain.EMPTY_SP);
+		Painter.fill(map, width, 14, 0, 3, 3, Terrain.EXIT);
+		Painter.fill(map, width, 13, 12, 5, 1, gateOpen ? Terrain.EMPTY : Terrain.CUSTOM_DECO);
 	}
 
 	private void addCityApproachTiles() {
@@ -530,15 +630,21 @@ public class HuntressBossLevel extends Level {
 	}
 
 	private void decorateArena() {
-		Random.pushGenerator(Dungeon.seedForDepth(15, 0) + 150016L);
+		decorateArena(map, width(), arenaOffset(), Dungeon.seedForDepth(15, 0),
+				this::isReservedEncounterCell, this::isArenaCell);
+	}
+
+	private static void decorateArena(int[] map, int width, int offset, long depthSeed,
+			IntPredicate reserved, IntPredicate arena) {
+		Random.pushGenerator(depthSeed + 150016L);
 		try {
-			for (int cell = 0; cell < length() - width(); cell++) {
-				int y = cell / width() - arenaOffset();
-				if (y < 1 || y >= ARENA.bottom || isReservedEncounterCell(cell)) continue;
-				if (isArenaCell(cell) && map[cell] == Terrain.EMPTY && Random.Float() < 0.20f) {
+			for (int cell = 0; cell < map.length - width; cell++) {
+				int y = cell / width - offset;
+				if (y < 1 || y >= ARENA.bottom || reserved.test(cell)) continue;
+				if (arena.test(cell) && map[cell] == Terrain.EMPTY && Random.Float() < 0.20f) {
 					map[cell] = Terrain.EMPTY_DECO;
-				} else if (map[cell] == Terrain.WALL && isArenaCell(cell + width())
-						&& (Terrain.flags[map[cell + width()]] & Terrain.PASSABLE) != 0
+				} else if (map[cell] == Terrain.WALL && arena.test(cell + width)
+						&& (Terrain.flags[map[cell + width]] & Terrain.PASSABLE) != 0
 						&& Random.Float() < 0.25f) {
 					map[cell] = Terrain.WALL_DECO;
 				}
@@ -769,10 +875,26 @@ public class HuntressBossLevel extends Level {
 
 	@Override
 	protected void createItems() {
-		int leftSupply = arenaCell(ENTRANCE_X - 2, ENTRANCE_Y - 2);
-		int rightSupply = arenaCell(ENTRANCE_X + 2, ENTRANCE_Y - 2);
-		drop(createEntranceDart().quantity(1), leftSupply);
-		drop(createEntranceDart().quantity(1), rightSupply);
+		Item darts = contentBuild == null ? null
+				: contentBuild.takeLevelObjective(HuntressBossLevel.class, entranceSupplyItemClass());
+		int[] cells = entranceSupplyCells(width(), height());
+		if (darts != null && darts.quantity() != cells.length) {
+			throw new IllegalStateException("Entrance supply count does not match the planned budget");
+		}
+		for (int cell : cells) {
+			drop(darts == null ? createEntranceDart().quantity(1) : darts.quantity() == 1 ? darts : darts.split(1), cell);
+		}
+		Random.pushGenerator(Random.Long());
+		try {
+			ArrayList<Item> bonesItems = Bones.get();
+			if (bonesItems != null) {
+				int cell = safeArrivalCell(null);
+				if (cell == -1) cell = entrance();
+				for (Item item : bonesItems) drop(item, cell).setHauntedIfCursed().type = Heap.Type.REMAINS;
+			}
+		} finally {
+			Random.popGenerator();
+		}
 	}
 
 	Item createEntranceDart() {
@@ -785,11 +907,13 @@ public class HuntressBossLevel extends Level {
 
 	@Override
 	public Actor addRespawner() {
+        returnEncounter.ensureNpc();
 		return null;
 	}
 
 	@Override
 	public void playLevelMusic() {
+		if (returnEncounter.playMusicIfActive()) return;
 		if (state == State.FIGHT) {
 			Music.INSTANCE.play(BossHealthBar.isBleeding()
 					? Assets.Music.CAVES_BOSS_FINALE : Assets.Music.CAVES_BOSS, true);
@@ -837,6 +961,7 @@ public class HuntressBossLevel extends Level {
 	@Override
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
+        bundle.put("return_blacksmith", returnEncounter);
 		bundle.put(STATE, state);
 		if (arenaOffset() > 0) bundle.put(CITY_APPROACH_VERSION, CURRENT_CITY_APPROACH_VERSION);
 		int total = 0;
@@ -856,6 +981,11 @@ public class HuntressBossLevel extends Level {
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
+        if (bundle.contains("return_blacksmith")) {
+            returnEncounter = (com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter) bundle.get("return_blacksmith");
+            returnEncounter.bind(this);
+            returnEncounter.restoreRuntimeLinks();
+        }
 		state = bundle.contains(STATE) ? bundle.getEnum(STATE, State.class) : State.START;
 		if (arenaOffset() > 0 && bundle.getInt(CITY_APPROACH_VERSION) < CURRENT_CITY_APPROACH_VERSION) {
 			restoreCityApproach();
@@ -1120,6 +1250,10 @@ public class HuntressBossLevel extends Level {
 		boss.pos = selectBossSpawnCell(Dungeon.hero.pos);
 		boss.startEncounter();
 		scheduleEncounterMob(boss, 1f);
+		for (Mob mob : mobs.toArray(new Mob[0])) {
+			if (mob instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose.GhostHero)
+				((com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose.GhostHero) mob).sayBoss();
+		}
 
 		for (int i = 0; i < HuntressBoss.hawksSpawnedAtFightStart(); i++) {
 			spawnHawk(boss);
@@ -1641,6 +1775,7 @@ public class HuntressBossLevel extends Level {
 
 	@Override
 	public int unblessedAnkhSafeRespawnCell(Char ch) {
+        if (returnEncounter.active()) return resurrectionCell(ch);
 		return state == State.START ? safeArrivalCell(ch) : -1;
 	}
 
@@ -1695,6 +1830,8 @@ public class HuntressBossLevel extends Level {
 		}
 		Dungeon.observe();
 
+        returnEncounter.ensureNpc();
+
 		Game.runOnRenderThread(new Callback() {
 			@Override
 			public void call() {
@@ -1732,25 +1869,35 @@ public class HuntressBossLevel extends Level {
 	}
 
 	boolean isArenaCell(int cell) {
-		if (cell < 0 || cell >= length()) {
+		return isArenaCell(cell, width(), length(), arenaOffset());
+	}
+
+	private static boolean isArenaCell(int cell, int width, int length, int offset) {
+		if (cell < 0 || cell >= length) {
 			return false;
 		}
-		int x = cell % width();
-		int y = cell / width() - arenaOffset();
+		int x = cell % width;
+		int y = cell / width - offset;
 		return x >= ARENA.left && x < ARENA.right
 				&& y >= ARENA.top && y < ARENA.bottom;
 	}
 
 	ArrayList<Integer> vegetationCells() {
+		return vegetationCells(map, this::isArenaCell, this::isReservedEncounterCell,
+				cell -> distance(cell, triggerCell()) > 2 && distance(cell, exit()) > 2);
+	}
+
+	private static ArrayList<Integer> vegetationCells(int[] map, IntPredicate arena,
+			IntPredicate reserved, IntPredicate distant) {
 		ArrayList<Integer> cells = new ArrayList<>();
-		for (int i = 0; i < length(); i++) {
-			if (!isArenaCell(i)
+		for (int i = 0; i < map.length; i++) {
+			if (!arena.test(i)
 					|| (Terrain.flags[map[i]] & Terrain.PASSABLE) == 0
 					|| !isLegalVegetationTerrain(map[i])
-					|| isReservedEncounterCell(i)) {
+					|| reserved.test(i)) {
 				continue;
 			}
-			if (distance(i, triggerCell()) <= 2 || distance(i, exit()) <= 2) {
+			if (!distant.test(i)) {
 				continue;
 			}
 			cells.add(i);

@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.Key;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.RaidAccessCard;
+import com.shatteredpixel.shatteredpixeldungeon.items.keys.SkeletonKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.WornKey;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.watabou.gltextures.SmartTexture;
@@ -59,6 +60,7 @@ public class KeyDisplay extends Visual {
 	private static final LinkedHashMap<Class<? extends Key>, Integer> keyMap = new LinkedHashMap<>();
 	static {
 		keyMap.put(WornKey.class, 1);
+		keyMap.put(SkeletonKey.class, 1);
 		keyMap.put(CrystalKey.class, 2);
 		keyMap.put(RaidAccessCard.class, 2);
 		keyMap.put(GoldenKey.class, 3);
@@ -71,7 +73,7 @@ public class KeyDisplay extends Visual {
 		super(0, 0, 0, 0);
 	}
 	
-	public void updateKeys(){
+	public synchronized void updateKeys(){
 		keys = new int[5];
 		
 		for (Notes.KeyRecord rec : Notes.getRecords(Notes.KeyRecord.class)){
@@ -92,12 +94,12 @@ public class KeyDisplay extends Visual {
 		dirty = true;
 	}
 	
-	public int keyCount(){
+	public synchronized int keyCount(){
 		return totalKeys;
 	}
 	
 	@Override
-	public void draw() {
+	public synchronized void draw() {
 		super.draw();
 		if (dirty){
 			

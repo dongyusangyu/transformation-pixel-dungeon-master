@@ -291,9 +291,24 @@ public class Ratmogrify extends ArmorAbility {
 		}
 
 		@Override
+		public boolean isWarBattleMinion() {
+			return super.isWarBattleMinion() || (original != null && original.isWarBattleMinion());
+		}
+
+		@Override
 		public void rollToDropLoot() {
+			resolveOriginalLoot();
+		}
+
+		@Override
+		protected void dropCarriedItem() {
+			resolveOriginalLoot();
+		}
+
+		private void resolveOriginalLoot() {
+			if (original == null) return;
 			original.pos = pos;
-			original.rollToDropLoot();
+			original.resolveLootDrops();
 		}
 
 		@Override

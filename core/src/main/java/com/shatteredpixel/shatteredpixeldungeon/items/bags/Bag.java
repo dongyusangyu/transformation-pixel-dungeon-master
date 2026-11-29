@@ -22,12 +22,34 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.bags;
 
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
+import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.TestBag;
+import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.TestBag1;
+import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.TestItem;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin;
+import com.shatteredpixel.shatteredpixeldungeon.items.LiquidMetal;
+import com.shatteredpixel.shatteredpixeldungeon.items.ScrollOfSublimation;
+import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
+import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.TowerPotionRules;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.MetalShard;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
+import com.shatteredpixel.shatteredpixeldungeon.items.spells.RubbingsTome;
+import com.shatteredpixel.shatteredpixeldungeon.items.spells.Spell;
+import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndQuickBag;
 import com.watabou.utils.Bundlable;
@@ -39,9 +61,10 @@ import java.util.Iterator;
 public class Bag extends Item implements Iterable<Item> {
 
 	public static final String AC_OPEN	= "OPEN";
+	private static final ThreadLocal<Bag> confirmedHealingPickup = new ThreadLocal<>();
 	
 	{
-		image = 11;
+		image = image(getClass());
 		
 		defaultAction = AC_OPEN;
 
@@ -53,7 +76,29 @@ public class Bag extends Item implements Iterable<Item> {
 	public ArrayList<Item> items = new ArrayList<>();
 
 	public int capacity(){
-		return 20; // default container size
+		return capacity(getClass());
+	}
+
+	/** Base metadata only; instance initializers and dynamic capacity adjustments remain separate. */
+	public static int image(Class<? extends Bag> bag) {
+		if (bag == null || !Bag.class.isAssignableFrom(bag)) throw new IllegalArgumentException("A bag type is required");
+		if (VelvetPouch.class.isAssignableFrom(bag)) return ItemSpriteSheet.POUCH;
+		if (ScrollHolder.class.isAssignableFrom(bag)) return ItemSpriteSheet.HOLDER;
+		if (PotionBandolier.class.isAssignableFrom(bag)) return ItemSpriteSheet.BANDOLIER;
+		if (MagicalHolster.class.isAssignableFrom(bag)) return ItemSpriteSheet.HOLSTER;
+		if (HikingBackpack.class.isAssignableFrom(bag)) return EXItemSpriteSheet.HIKING_BACKPACK;
+		if (TestBag.class.isAssignableFrom(bag)) return ItemSpriteSheet.LOCKED_CHEST;
+		if (TestBag1.class.isAssignableFrom(bag)) return ItemSpriteSheet.CRYSTAL_CHEST;
+		return 11;
+	}
+
+	public static int capacity(Class<? extends Bag> bag) {
+		if (bag == null || !Bag.class.isAssignableFrom(bag)) throw new IllegalArgumentException("A bag type is required");
+		if (TestBag1.class.isAssignableFrom(bag)) return 24;
+		if (VelvetPouch.class.isAssignableFrom(bag) || ScrollHolder.class.isAssignableFrom(bag)
+				|| PotionBandolier.class.isAssignableFrom(bag) || MagicalHolster.class.isAssignableFrom(bag)
+				|| HikingBackpack.class.isAssignableFrom(bag) || TestBag.class.isAssignableFrom(bag)) return 19;
+		return 20;
 	}
 
 	//if an item is being quick-used from the bag, the bag should take on its targeting properties
@@ -83,6 +128,10 @@ public class Bag extends Item implements Iterable<Item> {
 	
 	@Override
 	public boolean collect( Bag container ) {
+		if (!TowerPotionRules.canCollectBag(this, container) && confirmedHealingPickup.get() != this) {
+			return false;
+		}
+
 		if (container != null && container.owner instanceof Hero) {
 			MissileWeapon.prepareIncomingBag((Hero) container.owner, this);
 		}
@@ -111,6 +160,27 @@ public class Bag extends Item implements Iterable<Item> {
 		} else {
 			return false;
 		}
+	}
+
+	public boolean pickUpWithHealingLimit(Hero hero, Heap heap) {
+		if (hero == null || Dungeon.hero != hero || Dungeon.level == null || !hero.isAlive()
+				|| heap == null || Dungeon.level.heaps.get(hero.pos) != heap || heap.peek() != this
+				|| !hero.belongings.backpack.canHold(this)) {
+			return false;
+		}
+
+		confirmedHealingPickup.set(this);
+		try {
+			if (!collect(hero.belongings.backpack)) return false;
+		} finally {
+			confirmedHealingPickup.remove();
+		}
+
+		// Dropping the excess first would put it on top of the bag in this heap.
+		heap.pickUp();
+		TowerPotionRules.moveExcessToGround(hero, this);
+		finishPickup(hero, heap.pos);
+		return true;
 	}
 
 	@Override
@@ -216,6 +286,37 @@ public class Bag extends Item implements Iterable<Item> {
 			}
 		}
 		return false;
+	}
+
+	/** Type compatibility only; live capacity, stacking and lost-inventory checks remain separate. */
+	public static boolean canHold(Class<? extends Bag> bag, Class<?> item) {
+		if (bag == null || !Bag.class.isAssignableFrom(bag)) throw new IllegalArgumentException("A bag type is required");
+		if (item == null) return false;
+		if (!Item.class.isAssignableFrom(item)) throw new IllegalArgumentException("An item type is required");
+		if (TestBag.class.isAssignableFrom(bag)) return TestItem.class.isAssignableFrom(item);
+		if (TestBag1.class.isAssignableFrom(bag)) {
+			Package itemPackage = item.getPackage();
+			return !Bag.class.isAssignableFrom(item) && itemPackage != null
+					&& itemPackage.getName().startsWith("com.shatteredpixel.shatteredpixeldungeon.custom.testmode");
+		}
+		if (VelvetPouch.class.isAssignableFrom(bag)) {
+			return Plant.Seed.class.isAssignableFrom(item) || Runestone.class.isAssignableFrom(item)
+					|| GooBlob.class.isAssignableFrom(item) || MetalShard.class.isAssignableFrom(item);
+		}
+		if (ScrollHolder.class.isAssignableFrom(bag)) {
+			return Scroll.class.isAssignableFrom(item) || Spell.class.isAssignableFrom(item)
+					|| ArcaneResin.class.isAssignableFrom(item) || Stylus.class.isAssignableFrom(item)
+					|| ScrollOfSublimation.class.isAssignableFrom(item);
+		}
+		if (PotionBandolier.class.isAssignableFrom(bag)) {
+			return Potion.class.isAssignableFrom(item) || LiquidMetal.class.isAssignableFrom(item)
+					|| Waterskin.class.isAssignableFrom(item);
+		}
+		if (MagicalHolster.class.isAssignableFrom(bag)) {
+			return Wand.class.isAssignableFrom(item) || MissileWeapon.class.isAssignableFrom(item)
+					|| Bomb.class.isAssignableFrom(item) || RubbingsTome.class.isAssignableFrom(item);
+		}
+		return !HikingBackpack.class.isAssignableFrom(bag) || !Bag.class.isAssignableFrom(item);
 	}
 
 	public boolean canHold( Item item ){

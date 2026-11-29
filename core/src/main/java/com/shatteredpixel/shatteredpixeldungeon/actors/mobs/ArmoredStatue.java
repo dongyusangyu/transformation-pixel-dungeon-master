@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Resurrection;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.AntiMagic;
@@ -62,6 +63,11 @@ public class ArmoredStatue extends Statue {
 	@Override
 	public void createWeapon(boolean useDecks) {
 		super.createWeapon(useDecks);
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			armor = (Armor) GenerationPlan.roomEquipment(ArmoredStatue.class,
+					GenerationPlan.Context.capture(), useDecks, null, null).create();
+			return;
+		}
 
 		armor = Generator.randomArmor();
 		armor.cursed = false;
@@ -72,6 +78,19 @@ public class ArmoredStatue extends Statue {
 	}
 
 	private static final String ARMOR	= "armor";
+
+	@Override
+	public void createWeapon(boolean useDecks, GenerationPlan.Context context,
+			Generator.State state, java.util.Random source) {
+		if (context == null) throw new IllegalArgumentException("Missing statue generation context");
+		if (context.generationVersion < GenerationPlan.SEPARATE_ITEM_RANDOM_VERSION) {
+			createWeapon(useDecks);
+			return;
+		}
+		super.createWeapon(useDecks, context, state, source);
+		armor = (Armor) GenerationPlan.roomEquipment(ArmoredStatue.class,
+				context, useDecks, state, source).create();
+	}
 
 	@Override
 	public void storeInBundle( Bundle bundle ) {

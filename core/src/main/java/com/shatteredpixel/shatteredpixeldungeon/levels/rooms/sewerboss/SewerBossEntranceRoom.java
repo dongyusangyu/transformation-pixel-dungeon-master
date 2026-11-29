@@ -30,39 +30,42 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.entrance.E
 
 public class SewerBossEntranceRoom extends EntranceRoom {
 
-	@Override
-	public int minWidth() {
-		return Math.max(super.minWidth(), 7);
-	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(super.minHeight(), 7);
-	}
 
-	public void paint(Level level ) {
-		
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY );
-		
-		Painter.fill( level, left+1, top+1, width()-2, 1, Terrain.WALL_DECO);
-		Painter.fill( level, left+1, top+2, width()-2, 1, Terrain.WATER);
+	public void paint(Level level) {
+        paintCore(this, () -> level.map, level::width, null, level::pointToCell, cell -> level.findMob(cell) != null, cell -> level.transitions.add(new LevelTransition(level, cell, LevelTransition.Type.REGULAR_ENTRANCE)));
+    }
 
-		int entrance;
-		do {
-			entrance = level.pointToCell(random(3));
-		} while (level.findMob(entrance) != null);
-		Painter.set( level, entrance, Terrain.ENTRANCE );
-		level.transitions.add(new LevelTransition(level, entrance, LevelTransition.Type.REGULAR_ENTRANCE));
+    public static void paint(Room room, int[] map, int width, java.util.Random generator,
+            java.util.function.IntPredicate occupied, java.util.function.IntConsumer publish) {
+        paintCore(room, () -> map, () -> width, generator, p -> p.x + p.y * width, occupied, publish);
+    }
 
-		for (Room.Door door : connected.values()) {
-			door.set( Room.Door.Type.REGULAR );
-			
-			if (door.y == top || door.y == top+1){
-				Painter.drawInside( level, this, door, 1, Terrain.WATER);
-			}
-		}
-		
-	}
+    private static void paintCore(Room room, java.util.function.Supplier<int[]> map,
+            java.util.function.IntSupplier width, java.util.Random generator,
+            java.util.function.ToIntFunction<com.watabou.utils.Point> pointToCell,
+            java.util.function.IntPredicate occupied, java.util.function.IntConsumer publish) {
+        java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+        try {
+            Painter.fill(map, width.getAsInt(), room.left, room.top, room.width(), room.height(), Terrain.WALL);
+            Painter.fill(map, width.getAsInt(), room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY);
+            Painter.fill(map, width.getAsInt(), room.left+1, room.top+1, room.width()-2, 1, Terrain.WALL_DECO);
+            Painter.fill(map, width.getAsInt(), room.left+1, room.top+2, room.width()-2, 1, Terrain.WATER);
+            int cell;
+            do {
+                com.watabou.utils.Point p = room.random(3);
+                cell = pointToCell.applyAsInt(p);
+            } while (occupied.test(cell));
+            map.get()[cell] = Terrain.ENTRANCE;
+            publish.accept(cell);
+            for (Room.Door door : room.connected.values()) {
+                door.set(Room.Door.Type.REGULAR);
+                if (door.y == room.top || door.y == room.top+1)
+                    Painter.drawInside(map, width, room, door, 1, Terrain.WATER);
+            }
+        } finally {
+            if (generator != null) room.swapLayoutRandom(previous);
+        }
+    }
 	
 }

@@ -35,6 +35,19 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 
 public abstract class Room extends Rect implements Graph.Node, Bundlable {
+
+	private java.util.Random layoutRandom;
+
+	public Class<? extends Room> layoutType() {
+		return getClass();
+	}
+
+	/** Scoped by Builder so connection constraints use the same stream as placement. */
+	public final java.util.Random swapLayoutRandom(java.util.Random generator) {
+		java.util.Random previous = layoutRandom;
+		layoutRandom = generator;
+		return previous;
+	}
 	
 	public ArrayList<Room> neigbours = new ArrayList<>();
 	public LinkedHashMap<Room, Door> connected = new LinkedHashMap<>();
@@ -82,16 +95,29 @@ public abstract class Room extends Rect implements Graph.Node, Bundlable {
 	public boolean setSize(){
 		return setSize(minWidth(), maxWidth(), minHeight(), maxHeight());
 	}
+
+	public boolean setSize(java.util.Random generator) {
+		return generator == null ? setSize()
+				: setSize(minWidth(), maxWidth(), minHeight(), maxHeight(), generator);
+	}
 	
 	public boolean forceSize( int w, int h ){
 		return setSize( w, w, h, h );
 	}
+
+	public boolean forceSize(int w, int h, java.util.Random generator) {
+		return generator == null ? forceSize(w, h) : setSize(w, w, h, h, generator);
+	}
 	
 	public boolean setSizeWithLimit( int w, int h ){
+		return setSizeWithLimit(w, h, null);
+	}
+
+	public boolean setSizeWithLimit(int w, int h, java.util.Random generator) {
 		if ( w < minWidth() || h < minHeight()) {
 			return false;
 		} else {
-			setSize();
+			setSize(generator);
 			
 			if (width() > w || height() > h){
 				resize(Math.min(width(), w)-1, Math.min(height(), h)-1);
@@ -102,6 +128,10 @@ public abstract class Room extends Rect implements Graph.Node, Bundlable {
 	}
 	
 	protected boolean setSize(int minW, int maxW, int minH, int maxH) {
+		return setSize(minW, maxW, minH, maxH, null);
+	}
+
+	protected boolean setSize(int minW, int maxW, int minH, int maxH, java.util.Random generator) {
 		if (minW < minWidth()
 				|| maxW > maxWidth()
 				|| minH < minHeight()
@@ -111,8 +141,8 @@ public abstract class Room extends Rect implements Graph.Node, Bundlable {
 			return false;
 		} else {
 			//subtract one because rooms are inclusive to their right and bottom sides
-			resize(Random.NormalIntRange(minW, maxW) - 1,
-					Random.NormalIntRange(minH, maxH) - 1);
+			resize(Random.NormalIntRange(minW, maxW, generator) - 1,
+					Random.NormalIntRange(minH, maxH, generator) - 1);
 			return true;
 		}
 	}
@@ -147,8 +177,8 @@ public abstract class Room extends Rect implements Graph.Node, Bundlable {
 	}
 	
 	public Point random( int m ) {
-		return new Point( Random.IntRange( left + m, right - m ),
-				Random.IntRange( top + m, bottom - m ));
+		return new Point( Random.Int(left + m, right - m + 1, layoutRandom ),
+				Random.Int(top + m, bottom - m + 1, layoutRandom));
 	}
 	
 	//a point is only considered to be inside if it is within the 1 tile perimeter
@@ -157,9 +187,13 @@ public abstract class Room extends Rect implements Graph.Node, Bundlable {
 	}
 	
 	public Point center() {
+		return center(layoutRandom);
+	}
+
+	public Point center(java.util.Random generator) {
 		return new Point(
-				(left + right) / 2 + (((right - left) % 2) == 1 ? Random.Int( 2 ) : 0),
-				(top + bottom) / 2 + (((bottom - top) % 2) == 1 ? Random.Int( 2 ) : 0) );
+				(left + right) / 2 + (((right - left) % 2) == 1 ? Random.Int(2, generator) : 0),
+				(top + bottom) / 2 + (((bottom - top) % 2) == 1 ? Random.Int(2, generator) : 0) );
 	}
 	
 	
@@ -245,12 +279,21 @@ public abstract class Room extends Rect implements Graph.Node, Bundlable {
 	}
 
 	public boolean canMerge(Level l, Room other, Point p, int mergeTerrain){
+		return canMerge(l.map, l.width(), com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth,
+				other, p, mergeTerrain);
+	}
+
+	public boolean canMerge(int[] map, int width, int depth, Room other, Point p, int mergeTerrain){
 		return false;
 	}
 
 	//can be overriden for special merge logic between rooms
 	public void merge(Level l, Room other, Rect merge, int mergeTerrain){
-		Painter.fill(l, merge, mergeTerrain);
+		merge(l.map, l.width(), other, merge, mergeTerrain);
+	}
+
+	public void merge(int[] map, int width, Room other, Rect merge, int mergeTerrain){
+		Painter.fill(map, width, merge.left, merge.top, merge.width(), merge.height(), mergeTerrain);
 	}
 	
 	public boolean addNeigbour( Room other ) {
@@ -335,15 +378,23 @@ public abstract class Room extends Rect implements Graph.Node, Bundlable {
 	
 	//whether or not a painter can place a trap at a specific point
 	public boolean canPlaceTrap(Point p){
+		return canPlaceTrap(p, com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth);
+	}
+
+	public boolean canPlaceTrap(Point p, int depth){
 		return true;
 	}
 	
 	public final ArrayList<Point> trapPlaceablePoints(){
+		return trapPlaceablePoints(com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth);
+	}
+
+	public final ArrayList<Point> trapPlaceablePoints(int depth){
 		ArrayList<Point> points = new ArrayList<>();
 		for (int i = left; i <= right; i++) {
 			for (int j = top; j <= bottom; j++) {
 				Point p = new Point(i, j);
-				if (canPlaceTrap(p)) points.add(p);
+				if (canPlaceTrap(p, depth)) points.add(p);
 			}
 		}
 		return points;

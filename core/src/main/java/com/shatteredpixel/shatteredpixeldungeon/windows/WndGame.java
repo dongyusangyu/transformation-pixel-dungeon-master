@@ -38,6 +38,8 @@ import com.watabou.noosa.Game;
 
 public class WndGame extends Window {
 
+	public static final String CLI_RETURN_TITLE = "game.menu.return_title";
+
 	private static final int WIDTH		= 120;
 	private static final int BTN_HEIGHT	= 20;
 	private static final int GAP		= 2;
@@ -57,6 +59,7 @@ public class WndGame extends Window {
 				GameScene.show(new WndSettings());
 			}
 		});
+		curBtn.agentMinControlId("game.menu.settings");
 		curBtn.icon(Icons.get(Icons.PREFS));
 
         addButton( curBtn = new RedButton( Messages.get(this, "data") ) {
@@ -66,6 +69,7 @@ public class WndGame extends Window {
                 GameScene.show(WndJournal.dictionaryPage());
             }
         } );
+        curBtn.agentMinControlId("game.menu.data");
         curBtn.icon(Icons.get(Icons.CATALOG));
         //curBtn.textColor(Window.TITLE_COLOR);
 		// Challenges window
@@ -77,6 +81,7 @@ public class WndGame extends Window {
 					GameScene.show( new WndChallenges( Dungeon.challenges, false ) );
 				}
 			} );
+			curBtn.agentMinControlId("game.menu.challenges");
 			curBtn.icon(Icons.get(Icons.CHALLENGE_COLOR));
 		}
 
@@ -91,6 +96,7 @@ public class WndGame extends Window {
 					ShatteredPixelDungeon.switchScene(HeroSelectScene.class);
 				}
 			} );
+			curBtn.agentMinControlId("death.restart");
 			curBtn.icon(Icons.get(Icons.ENTER));
 			curBtn.textColor(Window.TITLE_COLOR);
 
@@ -102,6 +108,7 @@ public class WndGame extends Window {
 					Game.switchScene( RankingsScene.class );
 				}
 			} );
+			curBtn.agentMinControlId("death.rankings");
 			curBtn.icon(Icons.get(Icons.RANKINGS));
 		}
 
@@ -112,6 +119,7 @@ public class WndGame extends Window {
 				GameScene.requestSaveAndReturnToTitle();
 			}
 		});
+		curBtn.agentMinControlId(CLI_RETURN_TITLE);
 		curBtn.icon(Icons.get(Icons.DISPLAY));
 		if (SPDSettings.intro()) curBtn.enable(false);
 

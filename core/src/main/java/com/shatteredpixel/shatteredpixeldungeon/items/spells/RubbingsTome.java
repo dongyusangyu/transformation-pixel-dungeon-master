@@ -48,6 +48,12 @@ public class RubbingsTome extends Item {
         if (castingTome == null){
             castingTome = new HolyTome(){
                 @Override
+                public boolean canCast(Hero hero, ClericSpell spell) {
+                    return !RubbingsTome.this.cursed && hero.belongings.contains(RubbingsTome.this)
+                            && RubbingsTome.this.canCast(hero, spell);
+                }
+
+                @Override
                 public void spendCharge(float chargesSpent) {
                     RubbingsTome.this.spendCharge(chargesSpent);
                 }

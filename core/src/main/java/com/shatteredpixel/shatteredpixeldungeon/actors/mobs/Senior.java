@@ -44,7 +44,7 @@ public class Senior extends Monk {
 	
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 16, 25 );
+		return templateDamageRoll(16, 25);
 	}
 	
 }

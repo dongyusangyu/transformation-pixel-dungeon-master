@@ -25,7 +25,6 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TitleBackground;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.windows.IconTitle;
-import com.shatteredpixel.shatteredpixeldungeon.windows.WndRanking;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.audio.Music;
 import com.watabou.noosa.ui.Component;
@@ -77,6 +76,7 @@ public class HeroHallScene extends PixelScene {
 			}
 		};
 		normalRankings.icon(Icons.get(Icons.RANKINGS));
+		normalRankings.agentMinControlId("ranking.normal");
 		float buttonHeight = NAV_BUTTON_HEIGHT;
 		float buttonWidth = normalRankings.reqWidth() + 6;
 		normalRankings.setRect(
@@ -109,10 +109,9 @@ public class HeroHallScene extends PixelScene {
 			ScrollPane pane = new ScrollPane(content) {
 				@Override
 				public void onClick(float x, float y) {
-					for (int i = 0; i < rows.size(); i++) {
-						RankingsScene.Record row = rows.get(i);
+					for (RankingsScene.Record row : rows) {
 						if (row.inside(x, y)) {
-							HeroHallScene.this.addToFront(new WndRanking(records.get(i), true));
+							row.openDetails();
 							return;
 						}
 					}
@@ -159,4 +158,6 @@ public class HeroHallScene extends PixelScene {
 	protected void onBackPressed() {
 		ShatteredPixelDungeon.switchNoFade(RankingsScene.class);
 	}
+
+	public void agentMinCliBack() { onBackPressed(); }
 }

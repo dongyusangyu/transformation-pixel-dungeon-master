@@ -98,6 +98,15 @@ public class Buff extends Actor {
 		diactivate();
 		return true;
 	}
+
+	/** Shortens a finite turn duration without running the effect or expiring it early. */
+	public void shortenDuration(int turns) {
+		// Permanent effects, charges and periodic timers have no duration to shorten.
+	}
+
+	protected static float shortenedDuration(float remaining, int turns) {
+		return remaining > 0f ? Math.max(TICK, remaining - turns) : remaining;
+	}
 	
 	public int icon() {
 		return BuffIndicator.NONE;

@@ -20,8 +20,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.WandmakerSprite;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndDungeonDoctor;
-import com.watabou.noosa.Game;
-import com.watabou.utils.Callback;
 import com.watabou.utils.Bundle;
 
 import java.util.LinkedHashMap;
@@ -119,12 +117,7 @@ public class DungeonDoctor extends NPC {
 			sprite.turnTo(pos, c.pos);
 		}
 		if (c == Dungeon.hero) {
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					GameScene.show(new WndDungeonDoctor(DungeonDoctor.this));
-				}
-			});
+			GameScene.showOnRenderThread(() -> Dungeon.hero == c && c.isAlive() ? new WndDungeonDoctor(this) : null);
 		}
 		return true;
 	}

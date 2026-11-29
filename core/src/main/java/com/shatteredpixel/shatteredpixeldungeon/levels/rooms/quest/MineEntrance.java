@@ -44,25 +44,9 @@ import java.util.ArrayList;
 
 public class MineEntrance extends CaveRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{1, 0, 0};
-	}
 
-	@Override
-	public int minWidth() {
-		return Math.max(super.minWidth(), 7);
-	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(super.minHeight(), 7);
-	}
 
-	@Override
-	public boolean isEntrance() {
-		return true;
-	}
 
 	@Override
 	public void paint(Level level) {

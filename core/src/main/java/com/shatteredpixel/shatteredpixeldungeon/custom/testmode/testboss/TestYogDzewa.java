@@ -187,7 +187,7 @@ public class TestYogDzewa extends Mob {
 		if (hit(this, ch, DamageTag.MAGICAL)) {
                 ch.damage(Dungeon.isChallenged(Challenges.STRONGER_BOSSES)
                         ? Random.NormalIntRange(30, 50)
-                        : Random.NormalIntRange(20, 30), new Eye.DeathGaze(), DamageTag.MAGICAL);
+                        : Random.NormalIntRange(20, 30), new Eye.DeathGaze(this), DamageTag.MAGICAL);
                 if (sprite != null && ch.sprite != null && Dungeon.level.heroFOV[pos]) {
                     ch.sprite.flash();
                 }

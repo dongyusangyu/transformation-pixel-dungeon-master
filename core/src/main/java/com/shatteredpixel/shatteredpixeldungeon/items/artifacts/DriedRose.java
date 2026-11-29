@@ -28,6 +28,12 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.ExtractionRaidLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatDemon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.TowerBoss;
 
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
@@ -55,10 +61,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.WarriorBoss;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.DirectableAlly;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinQuestOptions;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShaftParticle;
+import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.SlimeArmor;
@@ -71,6 +79,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfPsi
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.AlchemyScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
@@ -81,6 +90,9 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.GhostSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BossHealthBar;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
+import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ItemButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
@@ -90,10 +102,8 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndInfoItem;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndQuest;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndUseItem;
-import com.watabou.noosa.Game;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
-import com.watabou.utils.Callback;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 
@@ -143,11 +153,15 @@ public class DriedRose extends Artifact {
 		if (ghostID != 0){
 			actions.add(AC_DIRECT);
 		}
-		if (isIdentified() && !cursed && !VaultLevel.isActive()){
+		if (canOutfit()){
 			actions.add(AC_OUTFIT);
 		}
 		
 		return actions;
+	}
+
+	private boolean canOutfit() {
+		return Ghost.Quest.completed() && isIdentified() && !cursed && !VaultLevel.isActive();
 	}
 
 	@Override
@@ -201,13 +215,6 @@ public class DriedRose extends Artifact {
 						ghost.yell( Messages.get(GhostHero.class, "hello", Messages.titleCase(Dungeon.hero.name())) );
 						Sample.INSTANCE.play( Assets.Sounds.GHOST );
 						firstSummon = true;
-						
-					} else {
-						if (BossHealthBar.isAssigned()) {
-							ghost.sayBoss();
-						} else {
-							ghost.sayAppeared();
-						}
 					}
 
 					Invisibility.dispel(hero);
@@ -228,8 +235,8 @@ public class DriedRose extends Artifact {
 				GameScene.selectCell(ghostDirector);
 			}
 
-		} else if (action.equals(AC_OUTFIT)){
-			GameScene.show( new WndGhostHero(this) );
+		} else if (action.equals(AC_OUTFIT) && canOutfit() && hero.belongings.contains(this)) {
+			GameScene.show(new WndGhostHero(this, hero));
 		}
 	}
 
@@ -320,12 +327,31 @@ public class DriedRose extends Artifact {
 			return ((ghost.HP*100) / ghost.HT) + "%";
 		}
 	}
+
+	@Override
+	public String statusForObservation() {
+		GhostHero observed = ghost;
+		if (observed == null && ghostID != 0) {
+			Actor actor = Actor.findById(ghostID);
+			if (actor instanceof GhostHero) observed = (GhostHero) actor;
+			else if (actor == null && Stasis.getStasisAlly() instanceof GhostHero) {
+				observed = (GhostHero) Stasis.getStasisAlly();
+			}
+		}
+		return observed == null || observed.HT <= 0 ? super.status() : ((observed.HP * 100) / observed.HT) + "%";
+	}
 	
 	@Override
 	protected ArtifactBuff passiveBuff() {
 		return new roseRecharge();
 	}
 	
+	@Override
+	public void chargeOverTime(Hero target, float amount) {
+		if (ghost == null) super.chargeOverTime(target, amount);
+		else charge(target, amount);
+	}
+
 	@Override
 	public void charge(Hero target, float amount) {
 		if (cursed || target.buff(MagicImmune.class) != null) return;
@@ -505,7 +531,7 @@ public class DriedRose extends Artifact {
 					&& Regeneration.regenOn()) {
 				int cnt=hero.pointsInTalent(Talent.ENERGY_CONVERSION);
 				//500 turns to a full charge
-				partialCharge += (float)(1/5f * RingOfEnergy.artifactChargeMultiplier(target));
+				partialCharge += (float)(1/5f * RingOfEnergy.continuousArtifactChargeMultiplier(target));
 				while (partialCharge > 1){
 					charge++;
 					partialCharge--;
@@ -714,7 +740,7 @@ public class DriedRose extends Artifact {
 			return super.act();
 		}
 
-		public static class NoRoseDamage{}
+		public static class NoRoseDamage implements Char.NonCombatDamageSource {}
 
 		@Override
 		public int attackSkill(Char target) {
@@ -842,12 +868,13 @@ public class DriedRose extends Artifact {
 		public boolean interact(Char c) {
 			updateRose();
 			if (c == Dungeon.hero && rose != null && !rose.talkedTo){
-				rose.talkedTo = true;
-				Game.runOnRenderThread(new Callback() {
-					@Override
-					public void call() {
-						GameScene.show(new WndQuest(GhostHero.this, Messages.get(GhostHero.this, "introduce") ));
-					}
+				DriedRose sourceRose = rose;
+				showConversation(() -> {
+					if (rose != sourceRose || sourceRose.talkedTo || !heroShouldInteract()
+							|| Actor.findChar(pos) != this) return null;
+					WndQuest introduction = new WndQuest(this, Messages.get(this, "introduce"));
+					sourceRose.talkedTo = true;
+					return introduction;
 				});
 				return true;
 			} else {
@@ -888,7 +915,11 @@ public class DriedRose extends Artifact {
 		}
 		
 		public void sayAppeared(){
-			if (Dungeon.hero.buff(AscensionChallenge.class) != null){
+			if (Dungeon.branch == TowerLevel.BRANCH) {
+				yell(Messages.get(this, "dialogue_tower_" + Random.IntRange(1, 12)));
+			} else if (ExtractionRaidLevel.isRaidLocation(Dungeon.depth, Dungeon.branch)) {
+				yell(Messages.get(this, "dialogue_ruins_" + Random.IntRange(1, 6)));
+			} else if (Dungeon.hero.buff(AscensionChallenge.class) != null){
 				yell( Messages.get( this, "dialogue_ascension_" + Random.IntRange(1, 6) ));
 
 			} else {
@@ -936,6 +967,19 @@ public class DriedRose extends Artifact {
 		}
 		
 		public void sayBoss(){
+			for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
+				if (!mob.isAlive() || mob.alignment != Alignment.ENEMY) continue;
+				String key = null;
+				if (mob instanceof HuntressBoss) key = "seen_huntress_" + Random.IntRange(1, 3);
+				else if (mob instanceof GreatDemon) key = "seen_greatdemon";
+				else if (mob instanceof GreatShoper) key = "seen_greatshoper";
+				else if (mob instanceof TowerBoss) key = "seen_" + ((TowerBoss) mob).towerBossId();
+				if (key != null && Messages.canget(GhostHero.class, key)) {
+					yell(Messages.get(this, key));
+					Sample.INSTANCE.play(Assets.Sounds.GHOST);
+					return;
+				}
+			}
 			int depth = (Dungeon.depth - 1) / 5;
 			
 			switch(depth){
@@ -1006,182 +1050,172 @@ public class DriedRose extends Artifact {
 
 	}
 	
-	private static class WndGhostHero extends Window{
-		
-		private static final int BTN_SIZE	= 32;
-		private static final float GAP		= 2;
-		private static final float BTN_GAP	= 12;
-		private static final int WIDTH		= 116;
-		
-		private ItemButton btnWeapon;
-		private ItemButton btnArmor;
-		
-		WndGhostHero(final DriedRose rose){
-			
+	private static class WndGhostHero extends Window implements AgentMinQuestOptions {
+
+		private static final int SLOT_SIZE = 32;
+		private static final int INFO_SIZE = 16;
+		private static final int GAP = 2;
+		private static final int SLOT_GAP = 12;
+		private static final int WIDTH = 116;
+
+		private final DriedRose rose;
+		private final Hero owner;
+		private final Level level;
+		private final OutfitSlot weaponSlot;
+		private final OutfitSlot armorSlot;
+
+		WndGhostHero(DriedRose rose, Hero owner) {
+			this.rose = rose;
+			this.owner = owner;
+			level = Dungeon.level;
+
 			IconTitle titlebar = new IconTitle();
-			titlebar.icon( new ItemSprite(rose) );
-			titlebar.label( Messages.get(this, "title") );
-			titlebar.setRect( 0, 0, WIDTH, 0 );
-			add( titlebar );
-			
+			titlebar.icon(new ItemSprite(rose));
+			titlebar.label(Messages.get(this, "title"));
+			titlebar.setRect(0, 0, WIDTH, 0);
+			add(titlebar);
+
 			RenderedTextBlock message =
 					PixelScene.renderTextBlock(Messages.get(this, "desc", rose.ghostStrength()), 6);
-			message.maxWidth( WIDTH );
+			message.maxWidth(WIDTH);
 			message.setPos(0, titlebar.bottom() + GAP);
-			add( message );
-			
-			btnWeapon = new ItemButton(){
-				@Override
-				protected void onClick() {
-					if (rose.weapon != null){
-						item(new WndBag.Placeholder(ItemSpriteSheet.WEAPON_HOLDER));
-						if (!rose.weapon.doPickUp(Dungeon.hero)){
-							Dungeon.level.drop( rose.weapon, Dungeon.hero.pos);
-						}
-						rose.weapon = null;
-					} else {
-						GameScene.selectItem(new WndBag.ItemSelector() {
+			add(message);
 
-							@Override
-							public String textPrompt() {
-								return Messages.get(WndGhostHero.class, "weapon_prompt");
-							}
-
-							@Override
-							public Class<?extends Bag> preferredBag(){
-								return Belongings.Backpack.class;
-							}
-
-							@Override
-							public boolean itemSelectable(Item item) {
-								return item instanceof MeleeWeapon;
-							}
-
-							@Override
-							public void onSelect(Item item) {
-								if (!(item instanceof MeleeWeapon)) {
-									//do nothing, should only happen when window is cancelled
-								} else if (item.unique) {
-									GLog.w( Messages.get(WndGhostHero.class, "cant_unique"));
-									hide();
-								} else if (item.cursed || !item.cursedKnown) {
-									GLog.w(Messages.get(WndGhostHero.class, "cant_cursed"));
-									hide();
-								}  else if (!item.levelKnown && ((MeleeWeapon)item).STRReq(0) > rose.ghostStrength()){
-									GLog.w( Messages.get(WndGhostHero.class, "cant_strength_unknown"));
-									hide();
-								} else if (((MeleeWeapon)item).STRReq() > rose.ghostStrength()) {
-									GLog.w( Messages.get(WndGhostHero.class, "cant_strength"));
-									hide();
-								} else {
-									if (item.isEquipped(Dungeon.hero)){
-										((MeleeWeapon) item).doUnequip(Dungeon.hero, false, false);
-									} else {
-										item.detach(Dungeon.hero.belongings.backpack);
-									}
-									rose.weapon = (MeleeWeapon) item;
-									item(rose.weapon);
-								}
-								
-							}
-						});
-					}
-				}
-
-				@Override
-				protected boolean onLongClick() {
-					if (item() != null && item().name() != null){
-						GameScene.show(new WndInfoItem(item()));
-						return true;
-					}
-					return false;
-				}
-			};
-			btnWeapon.setRect( (WIDTH - BTN_GAP) / 2 - BTN_SIZE, message.top() + message.height() + GAP, BTN_SIZE, BTN_SIZE );
-			if (rose.weapon != null) {
-				btnWeapon.item(rose.weapon);
-			} else {
-				btnWeapon.item(new WndBag.Placeholder(ItemSpriteSheet.WEAPON_HOLDER));
-			}
-			add( btnWeapon );
-			
-			btnArmor = new ItemButton(){
-				@Override
-				protected void onClick() {
-					if (rose.armor != null){
-						item(new WndBag.Placeholder(ItemSpriteSheet.ARMOR_HOLDER));
-						if (!rose.armor.doPickUp(Dungeon.hero)){
-							Dungeon.level.drop( rose.armor, Dungeon.hero.pos);
-						}
-						rose.armor = null;
-					} else {
-						GameScene.selectItem(new WndBag.ItemSelector() {
-
-							@Override
-							public String textPrompt() {
-								return Messages.get(WndGhostHero.class, "armor_prompt");
-							}
-
-							@Override
-							public Class<?extends Bag> preferredBag(){
-								return Belongings.Backpack.class;
-							}
-
-							@Override
-							public boolean itemSelectable(Item item) {
-								return item instanceof Armor;
-							}
-
-							@Override
-							public void onSelect(Item item) {
-								if (!(item instanceof Armor)) {
-									//do nothing, should only happen when window is cancelled
-								} else if (item.unique || ((Armor) item).checkSeal() != null) {
-									GLog.w( Messages.get(WndGhostHero.class, "cant_unique"));
-									hide();
-								} else if (item.cursed || !item.cursedKnown) {
-									GLog.w(Messages.get(WndGhostHero.class, "cant_cursed"));
-									hide();
-								}  else if (!item.levelKnown && ((Armor)item).STRReq(0) > rose.ghostStrength()){
-									GLog.w( Messages.get(WndGhostHero.class, "cant_strength_unknown"));
-									hide();
-								} else if (((Armor)item).STRReq() > rose.ghostStrength()) {
-									GLog.w( Messages.get(WndGhostHero.class, "cant_strength"));
-									hide();
-								} else {
-									if (item.isEquipped(Dungeon.hero)){
-										((Armor) item).doUnequip(Dungeon.hero, false, false);
-									} else {
-										item.detach(Dungeon.hero.belongings.backpack);
-									}
-									rose.armor = (Armor) item;
-									item(rose.armor);
-								}
-								
-							}
-						});
-					}
-				}
-
-				@Override
-				protected boolean onLongClick() {
-					if (item() != null && item().name() != null){
-						GameScene.show(new WndInfoItem(item()));
-						return true;
-					}
-					return false;
-				}
-			};
-			btnArmor.setRect( btnWeapon.right() + BTN_GAP, btnWeapon.top(), BTN_SIZE, BTN_SIZE );
-			if (rose.armor != null) {
-				btnArmor.item(rose.armor);
-			} else {
-				btnArmor.item(new WndBag.Placeholder(ItemSpriteSheet.ARMOR_HOLDER));
-			}
-			add( btnArmor );
-			
-			resize(WIDTH, (int)(btnArmor.bottom() + GAP));
+			float y = message.bottom() + GAP;
+			weaponSlot = new OutfitSlot(true, (WIDTH - SLOT_GAP) / 2f - SLOT_SIZE, y);
+			armorSlot = new OutfitSlot(false, weaponSlot.right() + SLOT_GAP, y);
+			resize(WIDTH, (int) Math.ceil(armorSlot.bottom() + GAP));
 		}
-	
+
+		@Override
+		public Button[] agentMinCliOptionButtons() {
+			return new Button[] {weaponSlot.slot(), armorSlot.slot(), weaponSlot.info, armorSlot.info};
+		}
+
+		@Override
+		public boolean agentMinCliQuestOptionCurrent(Button button) {
+			return weaponSlot.accepts(button) || armorSlot.accepts(button);
+		}
+
+		private boolean current() {
+			return parent != null && Dungeon.hero == owner && Dungeon.level == level
+					&& owner.isAlive() && owner.belongings.contains(rose) && rose.canOutfit();
+		}
+
+		private class OutfitSlot extends ItemButton {
+			private final boolean weapon;
+			private final IconButton info;
+			private Item shown;
+
+			OutfitSlot(boolean weapon, float x, float y) {
+				this.weapon = weapon;
+				String key = weapon ? "weapon" : "armor";
+				slot().agentMinControlId("selection.ghost.slot." + key);
+				setRect(x, y, SLOT_SIZE, SLOT_SIZE);
+				WndGhostHero.this.add(this);
+
+				info = new IconButton(Icons.get(Icons.INFO)) {
+					@Override protected void onClick() { showInfo(); }
+					@Override protected String hoverText() { return shown == null ? null : shown.name(); }
+				};
+				info.agentMinControlId("selection.ghost.info." + key);
+				float infoX = weapon ? x - GAP - INFO_SIZE : right() + GAP;
+				info.setRect(infoX, y + (SLOT_SIZE - INFO_SIZE) / 2f, INFO_SIZE, INFO_SIZE);
+				WndGhostHero.this.add(info);
+				refresh();
+			}
+
+			private Item equipped() {
+				return weapon ? rose.weapon : rose.armor;
+			}
+
+			private void equip(Item item) {
+				if (weapon) rose.weapon = (MeleeWeapon) item;
+				else rose.armor = (Armor) item;
+				refresh();
+			}
+
+			private void refresh() {
+				shown = equipped();
+				item(shown != null ? shown : new WndBag.Placeholder(
+						weapon ? ItemSpriteSheet.WEAPON_HOLDER : ItemSpriteSheet.ARMOR_HOLDER));
+				info.visible = shown != null;
+				info.enable(info.visible);
+			}
+
+			private boolean currentSlot() {
+				return current() && shown == equipped();
+			}
+
+			private boolean accepts(Button button) {
+				return (button == slot() || (button == info && shown != null)) && currentSlot();
+			}
+
+			@Override protected void onClick() {
+				if (!currentSlot()) return;
+				if (shown != null) {
+					if (!shown.doPickUp(owner)) level.drop(shown, owner.pos);
+					equip(null);
+					return;
+				}
+
+				GameScene.selectItem(new WndBag.ItemSelector() {
+					@Override public String textPrompt() {
+						return Messages.get(WndGhostHero.class, weapon ? "weapon_prompt" : "armor_prompt");
+					}
+
+					@Override public Class<? extends Bag> preferredBag() {
+						return Belongings.Backpack.class;
+					}
+
+					@Override public boolean itemSelectable(Item item) {
+						return currentSlot() && shown == null
+								&& (weapon ? item instanceof MeleeWeapon : item instanceof Armor);
+					}
+
+					@Override public void onSelect(Item item) {
+						if (!itemSelectable(item) || !owner.belongings.contains(item)) return;
+						String rejection = equipmentRejection(item);
+						if (rejection != null) {
+							GLog.w(Messages.get(WndGhostHero.class, rejection));
+							hide();
+						} else if (item.isEquipped(owner)) {
+							if (((EquipableItem) item).doUnequip(owner, false, false)) equip(item);
+						} else {
+							Item detached = item.detach(owner.belongings.backpack);
+							if (detached != null) equip(detached);
+						}
+					}
+				});
+			}
+
+			private String equipmentRejection(Item item) {
+				if (item.unique || (!weapon && ((Armor) item).checkSeal() != null)) return "cant_unique";
+				if (item.cursed || !item.cursedKnown) return "cant_cursed";
+				int strength = rose.ghostStrength();
+				if (!item.levelKnown && (weapon ? ((MeleeWeapon) item).STRReq(0) : ((Armor) item).STRReq(0)) > strength) {
+					return "cant_strength_unknown";
+				}
+				return (weapon ? ((MeleeWeapon) item).STRReq() : ((Armor) item).STRReq()) > strength
+						? "cant_strength" : null;
+			}
+
+			@Override protected boolean onLongClick() {
+				return showInfo();
+			}
+
+			private boolean showInfo() {
+				if (!currentSlot() || shown == null) return false;
+				GameScene.show(new OutfitInfo(shown));
+				return true;
+			}
+		}
+
+		private static class OutfitInfo extends WndInfoItem implements AgentMinQuestOptions {
+			OutfitInfo(Item item) { super(item); }
+
+			@Override public Button[] agentMinCliOptionButtons() { return new Button[0]; }
+			@Override public boolean agentMinCliQuestOptionCurrent(Button button) { return false; }
+		}
 	}
 }

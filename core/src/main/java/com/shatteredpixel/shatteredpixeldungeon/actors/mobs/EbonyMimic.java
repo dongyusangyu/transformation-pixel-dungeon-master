@@ -26,13 +26,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
-import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
-import com.shatteredpixel.shatteredpixeldungeon.items.Item;
-import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
-import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.Door;
@@ -98,24 +93,16 @@ public class EbonyMimic extends Mimic {
 	protected void generatePrize( boolean useDecks ) {
 		super.generatePrize( useDecks );
 		//add one extra random loot item, on top of the one granted by mimic tooth
-		items.add(Generator.randomUsingDefaults());
+		if (Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION) items.add(Generator.randomUsingDefaults());
 
-		//all existing prize items are guaranteed uncursed, and are always at least +1
-		for (Item i : items){
-			if (i instanceof EquipableItem || i instanceof Wand){
-				i.cursed = false;
-				i.cursedKnown = true;
-				if (i instanceof Weapon && ((Weapon) i).hasCurseEnchant()){
-					((Weapon) i).enchant(null);
-				}
-				if (i instanceof Armor && ((Armor) i).hasCurseGlyph()){
-					((Armor) i).inscribe(null);
-				}
-				if (!(i instanceof Artifact) && i.level() == 0){
-					i.upgrade();
-				}
-			}
-		}
+		GenerationPlan.finalizeMimicRewards(EbonyMimic.class, items);
+	}
+
+	@Override
+	protected void generatePrize(boolean useDecks, GenerationPlan.Context context, boolean stealthy,
+			int challenges, Generator.State itemState, java.util.Random itemSource) {
+		super.generatePrize(useDecks, context, stealthy, challenges, itemState, itemSource);
+		GenerationPlan.finalizeMimicRewards(EbonyMimic.class, itemSource, items);
 	}
 
 }

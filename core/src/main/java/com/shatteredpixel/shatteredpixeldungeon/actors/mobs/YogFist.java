@@ -541,7 +541,10 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 		}
 
 		//used so resistances can differentiate between melee and magical attacks
-		public static class LightBeam{}
+		public static class LightBeam extends MagicalRangedAttack.SpellDamage {
+			public LightBeam() { this(null); }
+			public LightBeam(Char caster) { super(caster); }
+		}
 
 		@Override
 		protected void zap() {
@@ -551,7 +554,7 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 			Char enemy = this.enemy;
 			if (rangedHit(enemy)) {
 
-				enemy.damage( Random.NormalIntRange(10, 20), new LightBeam() , DamageTag.MAGICAL);
+				enemy.damage( Random.NormalIntRange(10, 20), new LightBeam(this) , DamageTag.MAGICAL);
 				Buff.prolong( enemy, Blindness.class, Blindness.DURATION/2f );
 
 				if (!enemy.isAlive() && enemy == Dungeon.hero) {
@@ -599,7 +602,10 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 		}
 
 		//used so resistances can differentiate between melee and magical attacks
-		public static class DarkBolt{}
+		public static class DarkBolt extends MagicalRangedAttack.SpellDamage {
+			public DarkBolt() { this(null); }
+			public DarkBolt(Char caster) { super(caster); }
+		}
 
 		@Override
 		protected void zap() {
@@ -609,7 +615,7 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 			Char enemy = this.enemy;
 			if (rangedHit(enemy)) {
 
-				enemy.damage( Random.NormalIntRange(10, 20), new DarkBolt() , DamageTag.MAGICAL);
+				enemy.damage( Random.NormalIntRange(10, 20), new DarkBolt(this) , DamageTag.MAGICAL);
 
 				Light l = enemy.buff(Light.class);
 				if (l != null){

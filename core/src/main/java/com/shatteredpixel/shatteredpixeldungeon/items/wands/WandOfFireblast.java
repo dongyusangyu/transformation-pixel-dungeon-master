@@ -96,7 +96,7 @@ public class WandOfFireblast extends DamageWand {
 		ArrayList<Integer> adjacentCells = new ArrayList<>();
 		int charge= (int) GameMath.gate(1, (int)Math.ceil(curCharges*0.3f), 3);
 		int vol =1+charge;
-		if(hero!=null && hero.pointsInTalent(Talent.DEVIL_FLAME)>2){
+		if(heroCaster()!=null && heroCaster().pointsInTalent(Talent.DEVIL_FLAME)>2){
 			vol++;
 		}
 		for( int cell : cone.cells ){
@@ -149,10 +149,11 @@ public class WandOfFireblast extends DamageWand {
 		}
 
 		for ( Char ch : affectedChars ){
+			if (ch.rejectsAttackDelivery(caster())) continue;
 			//wandProc(ch, charge,chargesPerCast());
 			wandProc(ch, chargesPerCast());
 			int dmg=damageRoll(ch);
-			if(hero!=null && hero.pointsInTalent(Talent.DEVIL_FLAME)>2){
+			if(heroCaster()!=null && heroCaster().pointsInTalent(Talent.DEVIL_FLAME)>2){
 				dmg=(int)(dmg*1.2f);
 			}
 			ch.damage(dmg, this, DamageTag.MAGICAL);
@@ -248,6 +249,7 @@ public class WandOfFireblast extends DamageWand {
 				maxDist,
 				30 + 20*chargesPerCast(),
 				Ballistica.STOP_TARGET | Ballistica.STOP_SOLID | Ballistica.IGNORE_SOFT_SOLID);
+		if (!hasCastVisuals()) { callback.call(); return; }
 
 		//cast to cells at the tip, rather than all cells, better performance.
 		Ballistica longestRay = null;
@@ -255,18 +257,18 @@ public class WandOfFireblast extends DamageWand {
 			if (longestRay == null || ray.dist > longestRay.dist){
 				longestRay = ray;
 			}
-			((MagicMissile)curUser.sprite.parent.recycle( MagicMissile.class )).reset(
+			((MagicMissile)caster().sprite.parent.recycle( MagicMissile.class )).reset(
 					MagicMissile.FIRE_CONE,
-					curUser.sprite,
+					caster().sprite,
 					ray.path.get(ray.dist),
 					null
 			);
 		}
 
 		//final zap at half distance of the longest ray, for timing of the actual wand effect
-		MagicMissile.boltFromChar( curUser.sprite.parent,
+		MagicMissile.boltFromChar( caster().sprite.parent,
 				MagicMissile.FIRE_CONE,
-				curUser.sprite,
+				caster().sprite,
 				longestRay.path.get(longestRay.dist/2),
 				callback );
 		Sample.INSTANCE.play( Assets.Sounds.ZAP );
@@ -275,8 +277,8 @@ public class WandOfFireblast extends DamageWand {
 
 	@Override
 	protected int chargesPerCast() {
-		if (cursed ||
-				(charger != null && charger.target != null && charger.target.buff(WildMagic.WildMagicTracker.class) != null)){
+		if (castInputs() == null && (cursed ||
+				(charger != null && charger.target != null && charger.target.buff(WildMagic.WildMagicTracker.class) != null))){
 			return 1;
 		}
 		//consumes 30% of current charges, rounded up, with a min of 1 and a max of 3.

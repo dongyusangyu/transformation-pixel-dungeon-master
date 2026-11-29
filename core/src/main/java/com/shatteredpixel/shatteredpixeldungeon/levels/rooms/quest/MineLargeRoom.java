@@ -42,32 +42,14 @@ import java.util.ArrayList;
 
 public class MineLargeRoom extends CaveRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 1, 0};
-	}
 
-	@Override
-	public int minHeight() {
-		return 11;
-	}
 
-	@Override
-	public int minWidth() {
-		return 11;
-	}
 
 	@Override
 	protected float fill() {
 		return 0.55f;
 	}
 
-	@Override
-	public int mobSpawnWeight() {
-		//These rooms always spawn their own enemies
-		// so don't amp up regular enemy spawns too
-		return 1;
-	}
 
 	@Override
 	public void paint(Level level) {

@@ -64,11 +64,16 @@ public class ActionIndicator extends Tag {
 
 	public static Action action;
 	public static ActionIndicator instance;
+	private static volatile long agentMinBindingRevision;
+
+	/** Changes even when an owner rebinds the same Action to a different semantic command. */
+	public static long agentMinBindingRevision() { return agentMinBindingRevision; }
 
 	public ActionIndicator() {
 		super( 0 );
 
 		instance = this;
+		agentMinControlId("ability.primary");
 
 		setSize( SIZE, SIZE );
 		visible = false;
@@ -247,6 +252,9 @@ public class ActionIndicator extends Tag {
 		return true;
 	}
 
+	/** Semantic equivalent of the player's long press; never binds or executes an action itself. */
+	public final void agentMinCliChooseActions() { onLongClick(); }
+
 	private final Button longClickListener = new Button() {
 		@Override public GameAction keyAction() { return SPDAction.TAG_CYCLE; }
 		@Override protected void onClick()      {
@@ -260,6 +268,7 @@ public class ActionIndicator extends Tag {
 		if(!canShowAction(action)) return false;
 		synchronized (ActionIndicator.class) {
 			ActionIndicator.action = action;
+			agentMinBindingRevision++;
 			refresh();
 		}
 		return true;
@@ -274,6 +283,7 @@ public class ActionIndicator extends Tag {
 		synchronized (ActionIndicator.class) {
 			if (ActionIndicator.action == null || !canShowAction(ActionIndicator.action)) {
 				ActionIndicator.action = action;
+				agentMinBindingRevision++;
 				refresh();
 				return true;
 			}
@@ -297,6 +307,7 @@ public class ActionIndicator extends Tag {
 		synchronized (ActionIndicator.class) {
 			if (action != null && !canShowAction(action)) {
 				action = null;
+				agentMinBindingRevision++;
 			}
 			if (action == null) {
 				findAction(false, null);
@@ -364,6 +375,7 @@ public class ActionIndicator extends Tag {
 		synchronized (ActionIndicator.class) {
 			if (action == null || ActionIndicator.action == action) {
 				ActionIndicator.action = null;
+				agentMinBindingRevision++;
 				findAction(false,action);
 			}
 		}

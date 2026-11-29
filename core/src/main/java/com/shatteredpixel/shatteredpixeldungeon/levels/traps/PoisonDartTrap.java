@@ -44,13 +44,14 @@ import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
 
 public class PoisonDartTrap extends Trap {
+	public static final boolean GENERATION_CAN_BE_HIDDEN = false;
+	public static final boolean GENERATION_AVOIDS_CLOSED_SPACES = true;
 
 	{
 		color = GREEN;
 		shape = CROSSHAIR;
-		
-		canBeHidden = false;
-		avoidsClosedSpaces = true;
+		canBeHidden = GENERATION_CAN_BE_HIDDEN;
+		avoidsClosedSpaces = GENERATION_AVOIDS_CLOSED_SPACES;
 	}
 	
 	protected int poisonAmount(){

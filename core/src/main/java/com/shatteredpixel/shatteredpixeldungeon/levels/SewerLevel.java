@@ -32,9 +32,10 @@ import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.AgentMinBridgeCo
 import com.shatteredpixel.shatteredpixeldungeon.effects.Ripple;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
-import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.SewerPainter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.AlarmTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ChillingTrap;
@@ -57,7 +58,6 @@ import com.watabou.noosa.Group;
 import com.watabou.noosa.audio.Music;
 import com.watabou.noosa.particles.Emitter;
 import com.watabou.noosa.particles.PixelParticle;
-import com.watabou.utils.Callback;
 import com.watabou.utils.ColorMath;
 import com.watabou.utils.PointF;
 import com.watabou.utils.Random;
@@ -88,16 +88,12 @@ public class SewerLevel extends RegularLevel {
 	
 	@Override
 	protected int standardRooms(boolean forceMax) {
-		if (forceMax) return 6;
-		//4 to 6, average 5
-		return 4+Random.chances(new float[]{1, 3, 1});
+		return StandardRoom.roomCount(0, forceMax, null);
 	}
 	
 	@Override
 	protected int specialRooms(boolean forceMax) {
-		if (forceMax) return 2;
-		//1 to 2, average 1.8
-		return 1+Random.chances(new float[]{1, 4});
+		return SpecialRoom.roomCount(0, forceMax, null);
 	}
 	
 	@Override
@@ -120,17 +116,25 @@ public class SewerLevel extends RegularLevel {
 	
 	@Override
 	protected Class<?>[] trapClasses() {
-		return Dungeon.depth == 1 ?
+		return trapClasses(Dungeon.depth);
+	}
+
+	public static Class<?>[] trapClasses(int depth) {
+		return depth == 1 ?
 				new Class<?>[]{ WornDartTrap.class } :
 				new Class<?>[]{
 						ChillingTrap.class, ShockingTrap.class, ToxicTrap.class, WornDartTrap.class,
 						AlarmTrap.class, OozeTrap.class,
 						ConfusionTrap.class, FlockTrap.class, SummoningTrap.class, TeleportationTrap.class, GatewayTrap.class };
-}
+	}
 
 	@Override
 	protected float[] trapChances() {
-		return Dungeon.depth == 1 ?
+		return trapChances(Dungeon.depth);
+	}
+
+	public static float[] trapChances(int depth) {
+		return depth == 1 ?
 				new float[]{1} :
 				new float[]{
 						4, 4, 4, 4,
@@ -149,15 +153,11 @@ public class SewerLevel extends RegularLevel {
 		if (transition.type == LevelTransition.Type.SURFACE){
 			if (hero.belongings.getItem( Amulet.class ) == null) {
 				if (AgentMinBridgeConfig.ENABLED) {
-                    //ScrollOfTeleportation.teleportChar(Dungeon.hero);
 					return false;
 				}
-				Game.runOnRenderThread(new Callback() {
-					@Override
-					public void call() {
-						GameScene.show( new WndMessage( Messages.get(hero, "leave") ) );
-					}
-				});
+				GameScene.showOnRenderThread(() -> transitionPromptCurrent(hero, transition)
+						&& hero.belongings.getItem(Amulet.class) == null
+						? new WndMessage(Messages.get(hero, "leave")) : null);
 				return false;
 			} else {
 				Statistics.ascended = true;
@@ -192,7 +192,11 @@ public class SewerLevel extends RegularLevel {
 	@Override
 	public void buildFlagMaps() {
 		super.buildFlagMaps();
-		for (int i=0; i < length(); i++) {
+		buildFlagMaps(map, length(), flamable);
+	}
+
+	public static void buildFlagMaps(int[] map, int length, boolean[] flamable) {
+		for (int i=0; i < length; i++) {
 			if (map[i] == Terrain.REGION_DECO || map[i] == Terrain.REGION_DECO_ALT){
 				flamable[i] = true;
 			}

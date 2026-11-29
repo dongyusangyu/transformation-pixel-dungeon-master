@@ -38,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ItemButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
@@ -58,6 +59,7 @@ public class WndResurrect extends Window {
 	private ItemButton btnItem1;
 	private ItemButton btnItem2;
 	private ItemButton btnPressed;
+	private WndOptions warning;
 
 	RedButton btnContinue;
 	
@@ -86,6 +88,7 @@ public class WndResurrect extends Window {
 			}
 		};
 		btnItem1.item(Dungeon.hero.belongings.weapon());
+		btnItem1.slot().agentMinControlId("selection.resurrect.keep.0");
 		btnItem1.setRect( (WIDTH - BTN_GAP) / 2 - BTN_SIZE, message.bottom() + BTN_GAP, BTN_SIZE, BTN_SIZE );
 		add( btnItem1 );
 
@@ -97,6 +100,7 @@ public class WndResurrect extends Window {
 			}
 		};
 		btnItem2.item(Dungeon.hero.belongings.armor());
+		btnItem2.slot().agentMinControlId("selection.resurrect.keep.1");
 		btnItem2.setRect( btnItem1.right() + BTN_GAP, btnItem1.top(), BTN_SIZE, BTN_SIZE );
 		add( btnItem2 );
 		
@@ -104,7 +108,7 @@ public class WndResurrect extends Window {
 			@Override
 			protected void onClick() {
 				if (btnItem1.item() == null || btnItem2.item() == null){
-					GameScene.show(new WndOptions(Icons.WARNING.get(),
+					warning = new WndOptions(Icons.WARNING.get(),
 							Messages.get(WndResurrect.class, "warn_title"),
 							Messages.get(WndResurrect.class, "warn_body"),
 							Messages.get(WndResurrect.class, "warn_yes"),
@@ -115,16 +119,33 @@ public class WndResurrect extends Window {
 								resurrect(ankh);
 							}
 						}
-					});
+					};
+					GameScene.show(warning);
 				} else {
 					resurrect( ankh );
 				}
 			}
 		};
+		btnContinue.agentMinControlId("selection.resurrect.confirm");
 		btnContinue.setRect( 0, btnItem1.bottom() + BTN_GAP, WIDTH, BTN_HEIGHT );
 		add( btnContinue );
 
 		resize( WIDTH, (int)btnContinue.bottom() );
+	}
+
+	public Button[] agentMinCliOptionButtons() {
+		return new Button[]{btnItem1.slot(), btnItem2.slot(), btnContinue};
+	}
+
+	public Item[] agentMinCliRetainedItems() {
+		return new Item[]{btnItem1.item(), btnItem2.item()};
+	}
+
+	public static boolean agentMinCliOwns(Window window) {
+		if (window == null || !(instance instanceof WndResurrect)) return false;
+		WndResurrect resurrection = (WndResurrect) instance;
+		return window == resurrection || window == resurrection.warning
+				|| window instanceof WndBag && ((WndBag) window).getSelector() == resurrection.itemSelector;
 	}
 
 	private void resurrect( final Ankh ankh ){

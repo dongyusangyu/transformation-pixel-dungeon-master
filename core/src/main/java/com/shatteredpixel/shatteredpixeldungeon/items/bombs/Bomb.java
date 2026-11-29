@@ -292,12 +292,12 @@ public class Bomb extends Item {
 	
 	@Override
 	public Item random() {
-		switch(Random.Int( 4 )){
-			case 0:
-				return new DoubleBomb();
-			default:
-				return this;
-		}
+		return randomType(null) == DoubleBomb.class ? new DoubleBomb() : this;
+	}
+
+	public static Class<? extends Bomb> randomType(java.util.Random generator) {
+		int roll = generator == null ? Random.Int(4) : generator.nextInt(4);
+		return roll == 0 ? DoubleBomb.class : Bomb.class;
 	}
 
 	@Override
@@ -306,7 +306,11 @@ public class Bomb extends Item {
 	}
 
 	@Override
-	public int value() {
+    public int value() {
+        return value(quantity);
+    }
+
+    public static int value(int quantity) {
 		return 15 * quantity;
 	}
 	

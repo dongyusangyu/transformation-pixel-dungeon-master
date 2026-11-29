@@ -62,11 +62,6 @@ public class WandOfCursedFlame extends DamageWand {
         return sprite;
     }
 
-    @Override public String desc() {
-        // Do not substitute the unidentified random-wand description.
-        return Messages.get(this, "desc");
-    }
-
     @Override public int min(int lvl) { return 2 + lvl; }
     @Override public int max(int lvl) { return 8 + 5 * lvl; }
 
@@ -88,13 +83,16 @@ public class WandOfCursedFlame extends DamageWand {
                     CursedFlame.ignitionDuration(Dungeon.level, cell, duration),
                     CursedFlame.class);
             Char target = Actor.findChar(cell);
-            if (target != null && processed.add(target)) wandProc(target, chargesPerCast());
+            if (target != null && processed.add(target) && !target.rejectsAttackDelivery(caster()))
+                wandProc(target, chargesPerCast());
         }
         if (flame != null) GameScene.add(flame);
 
         if (direct != null) {
-            applyDirectHit(direct, damageRoll(direct));
-            Sample.INSTANCE.play(Assets.Sounds.HIT_MAGIC);
+            if (!direct.rejectsAttackDelivery(caster())) {
+                applyDirectHit(direct, damageRoll(direct));
+                Sample.INSTANCE.play(Assets.Sounds.HIT_MAGIC);
+            }
         } else {
             Dungeon.level.pressCell(center);
         }
@@ -106,8 +104,9 @@ public class WandOfCursedFlame extends DamageWand {
     }
 
     @Override public void fx(Ballistica bolt, Callback callback) {
-        MagicMissile.boltFromChar(curUser.sprite.parent, MagicMissile.CURSED_FLAME,
-                curUser.sprite, bolt.collisionPos, callback);
+        if (!hasCastVisuals()) { callback.call(); return; }
+        MagicMissile.boltFromChar(caster().sprite.parent, MagicMissile.CURSED_FLAME,
+                caster().sprite, bolt.collisionPos, callback);
         Sample.INSTANCE.play(Assets.Sounds.ZAP);
     }
 

@@ -113,9 +113,10 @@ public abstract class ExoticScroll extends Scroll {
 	
 	@Override
 	//20 gold more than its none-exotic equivalent
-	public int value() {
-		return (Reflection.newInstance(exoToReg.get(getClass())).value() + 30) * quantity;
-	}
+    public int value() {
+        Class<? extends Scroll> regular = exoToReg.get(getClass());
+        return Scroll.value(getClass(), quantity, handler != null && handler.isKnown(regular));
+    }
 
 	@Override
 	//6 more energy than its none-exotic equivalent

@@ -61,7 +61,7 @@ public class LostBackpack extends Item {
 					((EquipableItem) i).activate(hero);
 				} else if ( i instanceof CloakOfShadows && hero.hasTalent(Talent.LIGHT_CLOAK)){
 					((CloakOfShadows) i).activate(hero);
-				}else if (i instanceof Shuriken_Box && i.keptThroughLostInventory() && hero.hasTalent(Talent.LIGHT_BOX)) {
+				}else if (i instanceof Shuriken_Box && hero.hasTalent(Talent.LIGHT_BOX)) {
 					((Shuriken_Box) i).activate(hero);
 				}  else if ( i instanceof HolyTome && hero.hasTalent(Talent.LIGHT_READING)){
 					((HolyTome) i).activate(hero);

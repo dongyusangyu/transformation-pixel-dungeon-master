@@ -71,6 +71,8 @@ import com.watabou.utils.Random;
 import com.watabou.utils.Rect;
 
 import java.util.ArrayList;
+import java.util.function.BiConsumer;
+import java.util.function.IntConsumer;
 
 public class PrisonBossLevel extends Level {
 	
@@ -181,46 +183,43 @@ public class PrisonBossLevel extends Level {
 	                                       new Point(8, 23), new Point(12, 23)};
 	
 	private void setMapStart(){
-		transitions.add(new LevelTransition(this, ENTRANCE_POS, LevelTransition.Type.REGULAR_ENTRANCE));
-		
-		Painter.fill(this, 0, 0, 32, 32, Terrain.WALL);
-		
-		//Start
-		Painter.fill(this, entranceRoom, Terrain.WALL);
-		Painter.fill(this, entranceRoom, 1, Terrain.EMPTY);
-		Painter.set(this, ENTRANCE_POS, Terrain.ENTRANCE);
-		
-		Painter.fill(this, startHallway, Terrain.WALL);
-		Painter.fill(this, startHallway, 1, Terrain.EMPTY);
-		
-		Painter.set(this, startHallway.left+1, startHallway.top, Terrain.DOOR);
-		
-		for (Rect r : startCells){
-			Painter.fill(this, r, Terrain.WALL);
-			Painter.fill(this, r, 1, Terrain.EMPTY);
-		}
-		
-		Painter.set(this, startHallway.left, startHallway.top+5, Terrain.DOOR);
-		Painter.set(this, startHallway.right-1, startHallway.top+5, Terrain.DOOR);
-		Painter.set(this, startHallway.left, startHallway.top+11, Terrain.DOOR);
-		Painter.set(this, startHallway.right-1, startHallway.top+11, Terrain.DOOR);
-		
-		Painter.fill(this, tenguCell, Terrain.WALL);
-		Painter.fill(this, tenguCell, 1, Terrain.EMPTY);
-		
-		Painter.set(this, tenguCell.left+4, tenguCell.top, Terrain.LOCKED_DOOR);
-		
-		for (Point p : startTorches){
-			Painter.set(this, p, Terrain.WALL_DECO);
-		}
+		paintStart(map, width(), Dungeon.seedCurDepth(), false, (cell, type) -> {
+			LevelTransition transition = new LevelTransition(this, cell, type);
+			if (type == LevelTransition.Type.REGULAR_EXIT) {
+				transition.right += 2;
+				transition.bottom += 3;
+			}
+			transitions.add(transition);
+		});
+	}
 
-		addCagesToCells();
-
-		//we set up the exit for consistently with other levels, even though it's in the walls
-		LevelTransition exit = new LevelTransition(this, pointToCell(levelExit), LevelTransition.Type.REGULAR_EXIT);
-		exit.right+=2;
-		exit.bottom+=3;
-		transitions.add(exit);
+	/** Both initial prison arenas share their geometry; cages use a separate floor-seeded stream. */
+	public static void paintStart(int[] map, int width, long floorSeed, boolean rogue,
+			BiConsumer<Integer, LevelTransition.Type> transition) {
+		transition.accept(10 + (rogue ? 27 : 4) * width, LevelTransition.Type.REGULAR_ENTRANCE);
+		Painter.fill(map, width, 0, 0, 32, 32, Terrain.WALL);
+		for (Rect room : new Rect[]{entranceRoom, startHallway}) {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left + 1, room.top + 1, room.width() - 2, room.height() - 2, Terrain.EMPTY);
+		}
+		map[10 + 4 * width] = rogue ? Terrain.EMPTY : Terrain.ENTRANCE;
+		map[startHallway.left + 1 + startHallway.top * width] = rogue ? Terrain.LOCKED_DOOR : Terrain.DOOR;
+		for (Rect room : startCells) {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left + 1, room.top + 1, room.width() - 2, room.height() - 2, Terrain.EMPTY);
+		}
+		for (int y : new int[]{startHallway.top + 5, startHallway.top + 11}) {
+			map[startHallway.left + y * width] = Terrain.DOOR;
+			map[startHallway.right - 1 + y * width] = Terrain.DOOR;
+		}
+		Painter.fill(map, width, tenguCell.left, tenguCell.top, tenguCell.width(), tenguCell.height(), Terrain.WALL);
+		Painter.fill(map, width, tenguCell.left + 1, tenguCell.top + 1,
+				tenguCell.width() - 2, tenguCell.height() - 2, Terrain.EMPTY);
+		if (rogue) map[10 + 27 * width] = Terrain.ENTRANCE;
+		map[tenguCell.left + 4 + tenguCell.top * width] = rogue ? Terrain.DOOR : Terrain.LOCKED_DOOR;
+		for (Point point : startTorches) map[point.x + point.y * width] = Terrain.WALL_DECO;
+		addCagesToCells(map, width, Random.seeded(floorSeed));
+		transition.accept(levelExit.x + levelExit.y * width, LevelTransition.Type.REGULAR_EXIT);
 	}
 
 	//area where items/chars are preserved when moving to the arena
@@ -391,21 +390,23 @@ public class PrisonBossLevel extends Level {
 
 	//randomly places up to 5 cages on tiles that are aside walls (but not torches or doors!)
 	public void addCagesToCells(){
-		Random.pushGenerator(Dungeon.seedCurDepth());
+		addCagesToCells(map, width(), Random.seeded(Dungeon.seedCurDepth()));
+	}
+
+	public static void addCagesToCells(int[] map, int width, java.util.Random generator) {
 			for (int i = 0; i < 5; i++){
-				int cell = randomPrisonCellPos();
+				int cell = randomPrisonCellPos(width, generator);
 				boolean valid = false;
-				for (int j : PathFinder.NEIGHBOURS4){
+				for (int j : new int[]{-width, -1, 1, width}){
 					if (map[cell+j] == Terrain.WALL){
 						valid = true;
 					}
 				}
 				if (valid){
-					Painter.set(this, cell, Terrain.REGION_DECO);
+					map[cell] = Terrain.REGION_DECO;
 				}
 			}
 
-		Random.popGenerator();
 	}
 	
 	@Override
@@ -644,11 +645,20 @@ public class PrisonBossLevel extends Level {
 			}
 		Random.popGenerator();
 
+		createItems(false, solid, width(), generationRandom,
+				cell -> drop(contentBuild == null ? new IronKey(Dungeon.depth)
+						: contentBuild.takeLevelObjective(PrisonBossLevel.class, IronKey.class), cell), cell -> { });
+	}
+
+	public static void createItems(boolean rogue, boolean[] solid, int width, java.util.Random generator,
+			IntConsumer dropKey, IntConsumer dropShuriken) {
 		int pos;
-		do {
-			pos = randomPrisonCellPos();
-		} while (solid[pos]);
-		drop(new IronKey(Dungeon.depth), pos);
+		do { pos = randomPrisonCellPos(width, generator); } while (solid[pos]);
+		dropKey.accept(pos);
+		if (rogue) {
+			do { pos = randomPrisonCellPos(width, generator); } while (solid[pos]);
+			dropShuriken.accept(pos);
+		}
 	}
 
 	@Override
@@ -667,10 +677,13 @@ public class PrisonBossLevel extends Level {
 	}
 
 	private int randomPrisonCellPos(){
-		Rect room = startCells[Random.Int(startCells.length)];
-		
-		return Random.IntRange(room.left+1, room.right-2)
-				+ width()*Random.IntRange(room.top+1, room.bottom-2);
+		return randomPrisonCellPos(width(), null);
+	}
+
+	private static int randomPrisonCellPos(int width, java.util.Random generator) {
+		Rect room = startCells[Random.Int(startCells.length, generator)];
+		return Random.Int(room.left + 1, room.right - 1, generator)
+				+ width * Random.Int(room.top + 1, room.bottom - 1, generator);
 	}
 	
 	public int randomTenguCellPos(){

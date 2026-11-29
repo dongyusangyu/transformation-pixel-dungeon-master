@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.watabou.noosa.ColorBlock;
 import com.watabou.noosa.ui.Component;
+import com.watabou.utils.Bundle;
 
 import java.text.DateFormat;
 import java.text.NumberFormat;
@@ -46,12 +47,19 @@ public class WndDailies extends Window {
 
 	private static final int WIDTH			= 115;
 	private static final int HEIGHT			= 144;
+	private static final String LATEST = "ranking.daily.latest";
+	private static final String REPLAY = "ranking.daily.replay";
+
+	private final ScrollPane pane;
+	private final Rankings.Record latest = Rankings.INSTANCE.latestDaily;
+	private final Rankings.Record replay = Rankings.INSTANCE.latestDailyReplay;
+	private final Bundle latestData = latest == null ? null : latest.gameData;
+	private final Bundle replayData = replay == null ? null : replay.gameData;
 
 	public WndDailies(){
-
 		resize(WIDTH, HEIGHT);
 
-		ScrollPane pane = new ScrollPane(new Component());
+		pane = new ScrollPane(new Component());
 		add(pane);
 		pane.setRect(0, 0, WIDTH, HEIGHT);
 
@@ -63,11 +71,13 @@ public class WndDailies extends Window {
 		title.setPos(0, 0);
 		content.add(title);
 
-		if (Rankings.INSTANCE.latestDailyReplay != null){
+		if (replay != null){
 			IconButton replayInfo = new IconButton(Icons.get(Icons.CALENDAR)){
 				@Override
 				protected void onClick() {
-					ShatteredPixelDungeon.scene().addToFront(new WndRanking(Rankings.INSTANCE.latestDailyReplay));
+					if (agentMinCliDetailCurrent(REPLAY)) {
+						ShatteredPixelDungeon.scene().addToFront(new WndRanking(replay));
+					}
 				}
 
 				@Override
@@ -76,6 +86,7 @@ public class WndDailies extends Window {
 					icon.hardlight(1f, 0.5f, 2f);
 				}
 			};
+			replayInfo.agentMinControlId(REPLAY);
 			replayInfo.icon().hardlight(1f, 0.5f, 2f);
 			replayInfo.setRect(WIDTH-16, 0, 16, 16);
 			add(replayInfo);
@@ -104,7 +115,7 @@ public class WndDailies extends Window {
 		ArrayList<Long> dates = new ArrayList<>(Rankings.INSTANCE.dailyScoreHistory.keySet());
 		Collections.reverse(dates);
 
-		boolean first = Rankings.INSTANCE.latestDaily != null;
+		boolean first = latest != null;
 		for (long l : dates) {
 			if (first) top += 2;
 
@@ -121,9 +132,12 @@ public class WndDailies extends Window {
 				IconButton latestInfo = new IconButton(Icons.INFO.get()){
 					@Override
 					protected void onClick() {
-						ShatteredPixelDungeon.scene().addToFront(new WndRanking(Rankings.INSTANCE.latestDaily));
+						if (agentMinCliDetailCurrent(LATEST)) {
+							ShatteredPixelDungeon.scene().addToFront(new WndRanking(latest));
+						}
 					}
 				};
+				latestInfo.agentMinControlId(LATEST);
 				latestInfo.setRect(day.right()+2, top - 5, 16, 16);
 				content.add(latestInfo);
 			}
@@ -142,6 +156,16 @@ public class WndDailies extends Window {
 		content.setRect(0, 0, WIDTH, top);
 		pane.setRect(0, 0, WIDTH, HEIGHT);
 
+	}
+
+	public ScrollPane agentMinCliScrollPane() { return pane; }
+
+	public boolean agentMinCliDetailCurrent(String controlId) {
+		if (LATEST.equals(controlId)) return latest != null && latest == Rankings.INSTANCE.latestDaily
+				&& latestData == latest.gameData;
+		if (REPLAY.equals(controlId)) return replay != null && replay == Rankings.INSTANCE.latestDailyReplay
+				&& replayData == replay.gameData;
+		return true;
 	}
 
 }

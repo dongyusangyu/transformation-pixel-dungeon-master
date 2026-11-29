@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
 import java.util.List;
+import java.util.Locale;
 
 public class WndTreasureHunt extends WndOptions {
 
@@ -40,6 +41,11 @@ public class WndTreasureHunt extends WndOptions {
 	private WndTreasureHunt(TreasureHuntGame game, String lastResult) {
 		super(title(game), status(game, lastResult), options(game));
 		this.game = game;
+		List<Choice> choices = game.choices();
+		for (int index = 0; index < choices.size(); index++) {
+			optionControlId(index, "treasure.hunt.choice." + choices.get(index).encounter().name().toLowerCase(Locale.ROOT));
+		}
+		optionControlId(choices.size(), "treasure.hunt.cash_out");
 	}
 
 	@Override
@@ -103,23 +109,23 @@ public class WndTreasureHunt extends WndOptions {
 		GLog.p(Messages.get(WndTreasureHunt.class, "reward_received", reward.name()));
 
 		String resultKey = game.completedTenSteps() ? "ten_complete" : "ten_ended";
-		GameScene.show(new WndOptions(
+		GameScene.show(WndTreasureHuntMenu.closeOnly(
 				Messages.get(WndTreasureHunt.class, "result_title"),
 				settlementMessage(lastResult, Messages.get(
 						WndTreasureHunt.class, resultKey, game.score(), reward.name())),
-				Messages.get(WndTreasureHunt.class, "close")
+				Messages.get(WndTreasureHunt.class, "close"), WndTreasureHuntMenu.RESULT_CLOSE
 		));
 	}
 
 	private void settleEndless(String lastResult) {
 		TreasureHuntRecords.recordEndlessScore(game.score());
 		WndTreasureHuntMenu.saveRecords();
-		GameScene.show(new WndOptions(
+		GameScene.show(WndTreasureHuntMenu.closeOnly(
 				Messages.get(WndTreasureHunt.class, "result_title"),
 				settlementMessage(lastResult, Messages.get(
 						WndTreasureHunt.class, "endless_ended",
 						game.score(), TreasureHuntRecords.bestEndlessScore())),
-				Messages.get(WndTreasureHunt.class, "close")
+				Messages.get(WndTreasureHunt.class, "close"), WndTreasureHuntMenu.RESULT_CLOSE
 		));
 	}
 

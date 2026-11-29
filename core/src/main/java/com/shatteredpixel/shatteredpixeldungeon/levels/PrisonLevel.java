@@ -29,6 +29,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.FlameParticle;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.WindParticle;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.PrisonPainter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.AlarmTrap;
@@ -82,7 +84,8 @@ public class PrisonLevel extends RegularLevel {
 
 	@Override
 	protected ArrayList<Room> initRooms() {
-		return Wandmaker.Quest.spawnRoom(super.initRooms());
+		ArrayList<Room> rooms = super.initRooms();
+		return contentBuild == null ? Wandmaker.Quest.spawnRoom(rooms) : rooms;
 	}
 
 	@Override
@@ -93,16 +96,12 @@ public class PrisonLevel extends RegularLevel {
 
 	@Override
 	protected int standardRooms(boolean forceMax) {
-		if (forceMax) return 6;
-		//5 to 6, average 5.5
-		return 5+Random.chances(new float[]{1, 1});
+		return StandardRoom.roomCount(1, forceMax, null);
 	}
 	
 	@Override
 	protected int specialRooms(boolean forceMax) {
-		if (forceMax) return 3;
-		//1 to 3, average 2.0
-		return 1+Random.chances(new float[]{1, 3, 1});
+		return SpecialRoom.roomCount(1, forceMax, null);
 	}
 	
 	@Override
@@ -125,6 +124,10 @@ public class PrisonLevel extends RegularLevel {
 	
 	@Override
 	protected Class<?>[] trapClasses() {
+		return trapClasses(Dungeon.depth);
+	}
+
+	public static Class<?>[] trapClasses(int depth) {
 		return new Class[]{
 				ChillingTrap.class, ShockingTrap.class, ToxicTrap.class, BurningTrap.class, PoisonDartTrap.class,
 				AlarmTrap.class, OozeTrap.class, GrippingTrap.class,
@@ -133,6 +136,10 @@ public class PrisonLevel extends RegularLevel {
 
 	@Override
 	protected float[] trapChances() {
+		return trapChances(Dungeon.depth);
+	}
+
+	public static float[] trapChances(int depth) {
 		return new float[]{
 				4, 4, 4, 4, 4,
 				2, 2, 2,

@@ -28,15 +28,20 @@ import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WeaponSpecialAction;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.watabou.input.GameAction;
 import com.watabou.noosa.BitmapText;
+import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.Visual;
+import com.watabou.noosa.Scene;
 
 public class ActionIndicator1 extends Tag {
 
@@ -49,11 +54,23 @@ public class ActionIndicator1 extends Tag {
     public static Action action;
     private static Action registeredAction;
     public static ActionIndicator1 instance;
+    private static volatile long agentMinBindingRevision;
+
+    public static long agentMinBindingRevision() { return agentMinBindingRevision; }
+
+    private Action agentMinUsableAction;
+    private Hero agentMinHero;
+    private Level agentMinLevel;
+    private Scene agentMinScene;
+    private long agentMinInputGeneration;
+    private float agentMinActorTime;
+    private int agentMinPosition;
 
     public ActionIndicator1() {
         super( 0 );
 
         instance = this;
+        agentMinControlId("ability.secondary");
 
         setSize( SIZE, SIZE );
         visible = false;
@@ -157,8 +174,34 @@ public class ActionIndicator1 extends Tag {
             }
 
             updateTargetingVisuals();
+            cacheAgentMinUsability();
         }
 
+    }
+
+    // Only normal update may populate this: reconcile above has already checked usable().
+    // Some implementations refresh UI from usable(), so CLI queries must not call it again.
+    private void cacheAgentMinUsability() {
+        agentMinUsableAction = null;
+        if (action != null && Game.instance != null && GameScene.agentMinPlayerReady()) {
+            agentMinHero = Dungeon.hero;
+            agentMinLevel = Dungeon.level;
+            agentMinScene = Game.scene();
+            agentMinInputGeneration = agentMinHero.inputGeneration();
+            agentMinActorTime = Actor.absoluteTime();
+            agentMinPosition = agentMinHero.pos;
+            agentMinUsableAction = action;
+        }
+    }
+
+    /** Pure read of the last normal UI usability check, never a request to reconcile or refresh. */
+    public boolean agentMinCachedUsable(Action expected) {
+        return expected != null && expected == action && expected == agentMinUsableAction
+                && Game.instance != null && Game.scene() == agentMinScene
+                && Dungeon.hero == agentMinHero && Dungeon.level == agentMinLevel
+                && agentMinHero.pos == agentMinPosition
+                && agentMinHero.inputGeneration() == agentMinInputGeneration
+                && Float.compare(Actor.absoluteTime(), agentMinActorTime) == 0;
     }
 
     @Override
@@ -227,6 +270,7 @@ public class ActionIndicator1 extends Tag {
             }
             Action weaponAction = mainHandWeaponAction();
             ActionIndicator1.action = weaponAction != null ? weaponAction : action;
+            agentMinBindingRevision++;
             refresh();
         }
         return true;
@@ -261,6 +305,7 @@ public class ActionIndicator1 extends Tag {
                     ActionTargeting.clear((WeaponSpecialAction) action);
                 }
                 action = next;
+                agentMinBindingRevision++;
                 refresh();
             }
         }
@@ -282,10 +327,14 @@ public class ActionIndicator1 extends Tag {
         synchronized (ActionIndicator1.class) {
             if (action == null) {
                 ActionIndicator1.action = null;
+                agentMinBindingRevision++;
                 registeredAction = null;
                 ActionTargeting.clearAll();
             } else {
-                if (ActionIndicator1.action == action) ActionIndicator1.action = null;
+                if (ActionIndicator1.action == action) {
+                    ActionIndicator1.action = null;
+                    agentMinBindingRevision++;
+                }
                 if (registeredAction == action) registeredAction = null;
             }
             if (action instanceof WeaponSpecialAction) {
@@ -298,6 +347,7 @@ public class ActionIndicator1 extends Tag {
     public static void refresh(){
         synchronized (ActionIndicator1.class) {
             if (instance != null) {
+                instance.agentMinUsableAction = null;
                 instance.needsRefresh = true;
             }
         }

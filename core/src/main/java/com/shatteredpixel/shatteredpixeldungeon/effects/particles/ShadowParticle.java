@@ -43,6 +43,13 @@ public class ShadowParticle extends PixelParticle.Shrinking {
 			((ShadowParticle)emitter.recycle( ShadowParticle.class )).resetCurse( x, y );
 		}
 	};
+
+	public static final Emitter.Factory RED_CURSE = new Factory() {
+		@Override
+		public void emit( Emitter emitter, int index, float x, float y ) {
+			((RedCurse) emitter.recycle(RedCurse.class)).resetCurse(x, y);
+		}
+	};
 	
 	public static final Emitter.Factory UP = new Factory() {
 		@Override
@@ -91,7 +98,18 @@ public class ShadowParticle extends PixelParticle.Shrinking {
 		
 		float p = left / lifespan;
 		// alpha: 0 -> 1 -> 0; size: 6 -> 0; color: 0x660044 -> 0x000000
-		color( ColorMath.interpolate( 0x000000, 0x440044, p ) );
+		color( shadowColor(p) );
 		am = p < 0.5f ? p * p * 4 : (1 - p) * 2;
+	}
+
+	protected int shadowColor(float fraction) {
+		return ColorMath.interpolate(0x000000, 0x440044, fraction);
+	}
+
+	public static final class RedCurse extends ShadowParticle {
+		@Override
+		protected int shadowColor(float fraction) {
+			return ColorMath.interpolate(0x8A0A19, 0xFF354B, fraction);
+		}
 	}
 }

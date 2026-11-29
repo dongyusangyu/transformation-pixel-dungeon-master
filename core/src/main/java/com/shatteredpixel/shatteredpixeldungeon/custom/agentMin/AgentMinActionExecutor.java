@@ -18,6 +18,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.spells.TransformSpell;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.TalentCatalog;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
@@ -27,7 +28,6 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.ActionTargeting;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndHero;
 import com.watabou.noosa.Game;
-import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
 
 import java.lang.reflect.Field;
@@ -37,6 +37,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 
 public class AgentMinActionExecutor {
+
+	interface DeferredActionGuard {
+		void runIfCurrent(Runnable effect);
+	}
 
 	private static boolean lastFailureConsumesTime = true;
 
@@ -56,16 +60,20 @@ public class AgentMinActionExecutor {
 	}
 
 	public static boolean execute(AgentMinAction action, AgentMinState state) {
+		return execute(action, state, Runnable::run);
+	}
+
+	static boolean execute(AgentMinAction action, AgentMinState state, DeferredActionGuard guard) {
 		lastFailureConsumesTime = true;
 		if (action == null || !action.valid) {
 			AgentMinRuntimeLog.log("invalid action");
 			return false;
 		}
 		AgentMinHistoryTracker.recordChosenAction(action, state);
-		return executeAction(action);
+		return executeAction(action, guard);
 	}
 
-	private static boolean executeAction(AgentMinAction action) {
+	private static boolean executeAction(AgentMinAction action, DeferredActionGuard guard) {
 		Hero hero = Dungeon.hero;
 		switch (action.kind) {
 			case ZERO_RANDOM_MOVE:
@@ -90,7 +98,7 @@ public class AgentMinActionExecutor {
 			case THROW_WEAPON:
 				return executeItemAction(action, "THROW", true);
 			case ZAP_WAND:
-				return executeWandAction(action);
+				return executeWandAction(action, guard);
 			case ITEM_ACTION:
 				return executeIndexedItemAction(action);
 			case ALCHEMY:
@@ -397,7 +405,7 @@ public class AgentMinActionExecutor {
 		return true;
 	}
 
-	private static boolean executeWandAction(AgentMinAction action) {
+	private static boolean executeWandAction(AgentMinAction action, DeferredActionGuard guard) {
 		if (action == null || action.targetCell < 0) {
 			return false;
 		}
@@ -421,37 +429,36 @@ public class AgentMinActionExecutor {
 			return false;
 		}
 		final Hero hero = Dungeon.hero;
+		final Level level = Dungeon.level;
 		final Item wand = item;
 		final int selectedTarget = targetCell;
 		try {
-			if (Dungeon.level != null && Dungeon.level.distance(hero.pos, selectedTarget) <= 1) {
-				AgentMinRewardTracker.onAdjacentRangedResourceUse(targetCell);
-			}
 			// Wand.execute opens a CellSelector and measures its prompt text. That is
 			// UI work, so it must execute on the render thread just like a player's
 			// click. The actual target is still the head-selected map position.
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					if (Dungeon.hero != hero || !hero.isAlive() || Dungeon.level == null) {
-						return;
+			Game.runOnRenderThread(() -> guard.runIfCurrent(() -> {
+				if (Dungeon.hero != hero || !hero.isAlive() || Dungeon.level != level
+						|| !hero.belongings.contains(wand)) {
+					return;
+				}
+				try {
+					if (level.distance(hero.pos, selectedTarget) <= 1) {
+						AgentMinRewardTracker.onAdjacentRangedResourceUse(selectedTarget);
 					}
-					try {
-						wand.execute(hero, "ZAP");
-						if (!GameScene.agentMinSelectCell(selectedTarget)) {
-							GameScene.agentMinAbortMonitors();
-							AgentMinRewardTracker.onActionFailed();
-							AgentMinRuntimeLog.log("wand action did not open a target selector target=" + selectedTarget);
-							hero.rest(false);
-						}
-					} catch (Throwable t) {
+					wand.execute(hero, "ZAP");
+					if (!GameScene.agentMinSelectCell(selectedTarget)) {
 						GameScene.agentMinAbortMonitors();
 						AgentMinRewardTracker.onActionFailed();
-						AgentMinRuntimeLog.log("wand render action failed: " + t.getMessage());
+						AgentMinRuntimeLog.log("wand action did not open a target selector target=" + selectedTarget);
 						hero.rest(false);
 					}
+				} catch (Throwable t) {
+					GameScene.agentMinAbortMonitors();
+					AgentMinRewardTracker.onActionFailed();
+					AgentMinRuntimeLog.log("wand render action failed: " + t.getMessage());
+					hero.rest(false);
 				}
-			});
+			}));
 			return true;
 		} catch (Exception e) {
 			GameScene.agentMinAbortMonitors();

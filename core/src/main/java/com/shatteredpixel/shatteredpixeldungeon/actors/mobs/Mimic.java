@@ -36,11 +36,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.MimicTooth;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
@@ -53,6 +55,7 @@ import com.watabou.utils.Random;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 
 public class Mimic extends Mob {
 	
@@ -134,7 +137,7 @@ public class Mimic extends Mob {
 	@Override
 	public String description() {
 		if (alignment == Alignment.NEUTRAL){
-			if (MimicTooth.stealthyMimics()){
+			if (stealthy()){
 				return Messages.get(Heap.class, "chest_desc");
 			} else {
 				return Messages.get(Heap.class, "chest_desc") + "\n\n" + Messages.get(this, "hidden_hint");
@@ -313,6 +316,25 @@ public class Mimic extends Mob {
 		return spawnAt(pos, Mimic.class, items);
 	}
 
+	/** Installs a finalized content inventory without drawing bonus loot or changing its attributes. */
+	public static Mimic fromContent(int pos, Class<? extends Mimic> type, int scalingDepth, List<Item> inventory) {
+		if (inventory == null || inventory.isEmpty() || inventory.contains(null)) {
+			throw new IllegalArgumentException("Missing planned mimic inventory");
+		}
+		Mimic mimic;
+		if (type == Mimic.class) mimic = new Mimic();
+		else if (type == GoldenMimic.class) mimic = new GoldenMimic();
+		else if (type == CrystalMimic.class) mimic = new CrystalMimic();
+		else if (type == EbonyMimic.class) mimic = new EbonyMimic();
+		else if (type == TransformMimic.class) mimic = new TransformMimic();
+		else throw new IllegalArgumentException("Unsupported planned mimic type");
+		mimic.items = new ArrayList<>(inventory);
+		mimic.setLevel(scalingDepth);
+		mimic.pos = pos;
+		mimic.stealthy = MimicTooth.stealthyMimics();
+		return mimic;
+	}
+
 	public static Mimic spawnAt( int pos, Class mimicType, Item... items){
 		return spawnAt(pos, mimicType, true, items);
 	}
@@ -350,7 +372,66 @@ public class Mimic extends Mob {
 		return m;
 	}
 
+	public static Mimic spawnAt(int pos, Class<? extends Mimic> mimicType, boolean useDecks,
+			Level generatingLevel, Item... items) {
+		java.util.Random source = generatingLevel.itemGenerationRandom();
+		if (source == null) return spawnAt(pos, mimicType, useDecks, items);
+		Generator.State itemState = Generator.snapshot();
+		Mimic mimic = spawnAt(pos, mimicType, useDecks, GenerationPlan.Context.capture(),
+				MimicTooth.stealthyMimics(), Dungeon.challenges, itemState, source, items);
+		Generator.restore(itemState);
+		return mimic;
+	}
+
+	/** Generation-only boundary: callers own the deck and the generating floor's item source. */
+	public static Mimic spawnAt(int pos, Class<? extends Mimic> mimicType, boolean useDecks,
+			GenerationPlan.Context context, boolean stealthy, int challenges,
+			Generator.State itemState, java.util.Random itemSource, Item... items) {
+		if (context == null || (itemState == null) != (itemSource == null)) {
+			throw new IllegalArgumentException("Supply a context and paired item state/source");
+		}
+		if (mimicType != Mimic.class && mimicType != CrystalMimic.class
+				&& mimicType != EbonyMimic.class && mimicType != GoldenMimic.class) {
+			throw new IllegalArgumentException("Unsupported explicit mimic type");
+		}
+		if (items == null || Arrays.asList(items).contains(null)) {
+			throw new IllegalArgumentException("Missing mimic carrier item");
+		}
+		if (context.generationVersion < GenerationPlan.SEPARATE_ITEM_RANDOM_VERSION) {
+			return spawnAt(pos, mimicType, useDecks, items);
+		}
+		if (itemState == null) {
+			throw new IllegalArgumentException("Separate item generation requires an owned state/source");
+		}
+		Mimic mimic = mimicType == CrystalMimic.class ? new CrystalMimic()
+				: mimicType == EbonyMimic.class ? new EbonyMimic()
+				: mimicType == GoldenMimic.class ? new GoldenMimic() : new Mimic();
+		mimic.items = new ArrayList<>(Arrays.asList(items));
+		mimic.setLevel(context.scalingDepth);
+		mimic.pos = pos;
+		java.util.Random rewardSource = mimicType == CrystalMimic.class
+				? itemSource : Random.seeded(itemSource.nextLong());
+		mimic.generatePrize(useDecks, context, stealthy, challenges, itemState, rewardSource);
+		mimic.stealthy = stealthy;
+		return mimic;
+	}
+
+	protected void generatePrize(boolean useDecks, GenerationPlan.Context context, boolean stealthy,
+			int challenges, Generator.State itemState, java.util.Random itemSource) {
+		for (GenerationPlan.Drop drop : GenerationPlan.mimicRewards(getClass(), context,
+				useDecks, stealthy, challenges, itemState, itemSource)) {
+			items.add(drop.create());
+		}
+	}
+
 	protected void generatePrize( boolean useDecks ){
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			for (GenerationPlan.Drop drop : GenerationPlan.mimicRewards(getClass(), GenerationPlan.Context.capture(),
+					useDecks, MimicTooth.stealthyMimics(), Dungeon.challenges, null, null)) {
+				items.add(drop.create());
+			}
+			return;
+		}
 		Item reward = null;
 		do {
 			switch (Random.Int(5)) {

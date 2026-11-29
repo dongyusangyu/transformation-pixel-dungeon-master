@@ -23,49 +23,55 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.entrance;
 
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.BiConsumer;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
-import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.CellBlockRoom;
-import com.watabou.utils.PathFinder;
 import com.watabou.utils.Point;
 
 public class CellBlockEntranceRoom extends CellBlockRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 1, 0};
-	}
 
-	@Override
-	public boolean isEntrance() {
-		return true;
-	}
 
-	@Override
-	public void paint(Level level) {
-		super.paint(level);
+    @Override public void paint(Level level) {
+        paint(this, level.map, level.width(), null,
+                (cell, type) -> level.transitions.add(new LevelTransition(level, cell, type)));
+    }
+
+    public static void paint(Room room, int[] map, int width, java.util.Random generator,
+            BiConsumer<Integer, LevelTransition.Type> transition) {
+        java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+        try {
+            CellBlockRoom.paint(room, map, width, generator);
 
 		while (true){
-			Point p = random(3);
+			Point p = room.random(3);
 
-			if (level.map[level.pointToCell(p)] == Terrain.EMPTY_SP){
+			if (map[cell(p, width)] == Terrain.EMPTY_SP){
 				boolean valid = true;
-				for (int i : PathFinder.NEIGHBOURS8){
-					if (level.map[level.pointToCell(p)+i] == Terrain.DOOR){
+				for (int i : new int[]{-width-1, -width, -width+1, -1, 1, width-1, width, width+1}){
+					if (map[cell(p, width)+i] == Terrain.DOOR){
 						valid = false;
 					}
 				}
 
 				if (valid){
-					int entrance = level.pointToCell(p);
-					Painter.set( level, entrance, Terrain.ENTRANCE_SP );
+					int entrance = cell(p, width);
+					map[entrance] = Terrain.ENTRANCE_SP ;
 
-					level.transitions.add(new LevelTransition(level, entrance, LevelTransition.Type.REGULAR_ENTRANCE));
+					transition.accept(entrance, LevelTransition.Type.REGULAR_ENTRANCE);
 					return;
 				}
 			}
 		}
+        } finally {
+            if (generator != null) room.swapLayoutRandom(previous);
+        }
+    }
 
-	}
+    private static int cell(Point point, int width) {
+        return point.x + point.y * width;
+    }
+
 
 }

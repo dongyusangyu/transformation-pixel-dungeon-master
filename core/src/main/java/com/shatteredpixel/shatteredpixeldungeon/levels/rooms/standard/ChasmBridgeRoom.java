@@ -22,15 +22,38 @@
 package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard;
 
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.watabou.utils.Rect;
+import java.util.function.Consumer;
 
 public class ChasmBridgeRoom extends StandardBridgeRoom {
+
+    @Override public void paint(Level level) {
+        paint(this, level.map, level.width(), null);
+    }
+
+    public static void paint(Room room, int[] map, int width, java.util.Random generator) {
+        paint(room, map, width, generator, ignored -> {});
+    }
+
+    public static void paint(Room room, int[] map, int width, java.util.Random generator, Consumer<Rect> cacheSpace) {
+        if (room instanceof ChasmBridgeRoom) {
+            ChasmBridgeRoom live = (ChasmBridgeRoom) room;
+            StandardBridgeRoom.paint(room, map, width, generator, live::maxBridgeWidth, live::spaceTile, live::bridgeTile,
+                    value -> { live.spaceRect = value; cacheSpace.accept(value); }, value -> live.bridgeRect = value);
+        } else {
+            StandardBridgeRoom.paint(room, map, width, generator, dimension -> dimension >= 7 ? 2 : 1,
+                    () -> Terrain.CHASM, () -> Terrain.EMPTY_SP, cacheSpace, ignored -> {});
+        }
+    }
 
 	protected int maxBridgeWidth( int roomDimension ) {
 		return roomDimension >= 7 ? 2 : 1;
 	}
 
 	protected int spaceTile(){
-		return Terrain.CHASM;
+		return spaceTile(ChasmBridgeRoom.class);
 	}
 
 }

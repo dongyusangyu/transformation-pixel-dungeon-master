@@ -32,10 +32,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.KnightsLance;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.MagicFeather;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -55,8 +57,10 @@ abstract public class KindOfWeapon extends EquipableItem {
 	public void execute(Hero hero, String action) {
 		if (hero.subClass.is(HeroSubClass.CHAMPION) && action.equals(AC_EQUIP)){
 			usesTargeting = false;
-			String primaryName = Messages.titleCase(hero.belongings.weapon != null ? hero.belongings.weapon.trueName() : Messages.get(KindOfWeapon.class, "empty"));
-			String secondaryName = Messages.titleCase(hero.belongings.secondWep != null ? hero.belongings.secondWep.trueName() : Messages.get(KindOfWeapon.class, "empty"));
+			KindOfWeapon primary = hero.belongings.weapon;
+			KindOfWeapon secondary = hero.belongings.secondWep;
+			String primaryName = Messages.titleCase(primary != null ? primary.name() : Messages.get(KindOfWeapon.class, "empty"));
+			String secondaryName = Messages.titleCase(secondary != null ? secondary.name() : Messages.get(KindOfWeapon.class, "empty"));
 			if (primaryName.length() > 18) primaryName = primaryName.substring(0, 15) + "...";
 			if (secondaryName.length() > 18) secondaryName = secondaryName.substring(0, 15) + "...";
 			GameScene.show(new WndOptions(
@@ -66,6 +70,20 @@ abstract public class KindOfWeapon extends EquipableItem {
 					Messages.get(KindOfWeapon.class, "which_equip_primary", primaryName),
 					Messages.get(KindOfWeapon.class, "which_equip_secondary", secondaryName)
 			){
+				{
+					optionControlId(0, "selection.weapon.equip.primary");
+					optionControlId(1, "selection.weapon.equip.secondary");
+				}
+
+				@Override
+				protected boolean optionCurrent(int index) {
+					return Dungeon.hero == hero && hero.subClass.is(HeroSubClass.CHAMPION)
+							&& hero.belongings.weapon == primary && hero.belongings.secondWep == secondary
+							&& primary != KindOfWeapon.this && secondary != KindOfWeapon.this
+							&& hero.belongings.backpack.contains(KindOfWeapon.this)
+							&& (!hero.belongings.lostInventory() || keptThroughLostInventory());
+				}
+
 				@Override
 				protected void onSelect(int index) {
 					super.onSelect(index);
@@ -287,6 +305,7 @@ abstract public class KindOfWeapon extends EquipableItem {
 
 	public boolean canReach( Char owner, int target, int extraReach ){
 		int reach = reachFactor(owner) + extraReach;
+		if (!(this instanceof MissileWeapon)) reach += KnightsLance.reachBonus(owner);
 		if (Dungeon.level.distance( owner.pos, target ) > reach){
 			return false;
 		} else {

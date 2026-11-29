@@ -26,22 +26,26 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.watabou.utils.Random;
 import com.watabou.utils.Rect;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 
 public class CellBlockRoom extends StandardRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 3, 1};
-	}
 
 	@Override
-	public void paint(Level level) {
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY );
-		Painter.fill( level, this, 3, Terrain.WALL );
+    public void paint(Level level) {
+        paint(this, level.map, level.width(), null);
+    }
 
-		Rect internal = new EmptyRoom();
-		internal.set(left+3, top+3, right-3, bottom-3);
+    public static void paint(Room room, int[] map, int width, java.util.Random generator) {
+        java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+        try {
+		Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+		Painter.fill(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY);
+		Painter.fill(map, width, room.left+3, room.top+3, room.width()-6, room.height()-6, Terrain.WALL);
+
+		Rect internal = StandardRoom.forLayout(EmptyRoom.class,
+                StandardRoom.selectSize(EmptyRoom.class, 0, SizeCategory.values().length - 1, generator), false);
+		internal.set(room.left+3, room.top+3, room.right-3, room.bottom-3);
 
 		int rows = (internal.width() - 1)/3;
 		int cols = (internal.height() - 1)/3;
@@ -55,7 +59,7 @@ public class CellBlockRoom extends StandardRoom {
 		int Wspacing = (rows * w + (rows+1)) == internal.width() ? 1 : 2;
 		int Hspacing = (cols * h + (cols+1)) == internal.height() ? 1 : 2;
 
-		Boolean topBottomDoors = rows > cols || (rows == cols && Random.Int(2) == 0);
+		Boolean topBottomDoors = rows > cols || (rows == cols && Random.Int(2, generator) == 0);
 
 		if (rows == 1 || cols == 1){
 			topBottomDoors = !topBottomDoors;
@@ -68,7 +72,7 @@ public class CellBlockRoom extends StandardRoom {
 		int openRooms = rows*cols;
 		if (openRooms == 9) openRooms--;
 		//if we're an entrance or exit, one room must be open
-		boolean guaranteeOpenRoom = isEntrance() || isExit();
+		boolean guaranteeOpenRoom = room.isEntrance() || room.isExit();
 
 		for (int x = 0; x < rows; x++){
 			for (int y = 0; y < cols; y++){
@@ -78,46 +82,50 @@ public class CellBlockRoom extends StandardRoom {
 				int left = internal.left + 1 + (x * (w + Wspacing));
 				int top = internal.top + 1 + (y * (h + Hspacing));
 
-				if (Random.Int(w*h) == 0 && (!guaranteeOpenRoom || openRooms > 1)){
-					Painter.fill(level, left, top, w, h, Terrain.REGION_DECO);
+				if (Random.Int(w*h, generator) == 0 && (!guaranteeOpenRoom || openRooms > 1)){
+					Painter.fill(map, width, left, top, w, h, Terrain.REGION_DECO);
 					openRooms--;
 				} else {
-					Painter.fill(level, left, top, w, h, Terrain.EMPTY_SP);
+					Painter.fill(map, width, left, top, w, h, Terrain.EMPTY_SP);
 				}
 
 				if (topBottomDoors == null) {
-					switch (Random.Int(4)){
-						case 0: Painter.set(level, internal.left, internal.top + internal.height()/2, Terrain.DOOR); break;
-						case 1: Painter.set(level, internal.left + internal.width()/2, internal.top, Terrain.DOOR); break;
-						case 2: Painter.set(level, internal.right, internal.top + internal.height()/2, Terrain.DOOR);break;
-						case 3: Painter.set(level, internal.left + internal.width()/2, internal.bottom, Terrain.DOOR); break;
+					switch (Random.Int(4, generator)){
+						case 0: Painter.fill(map, width, internal.left, internal.top + internal.height()/2, 1, 1, Terrain.DOOR); break;
+						case 1: Painter.fill(map, width, internal.left + internal.width()/2, internal.top, 1, 1, Terrain.DOOR); break;
+						case 2: Painter.fill(map, width, internal.right, internal.top + internal.height()/2, 1, 1, Terrain.DOOR);break;
+						case 3: Painter.fill(map, width, internal.left + internal.width()/2, internal.bottom, 1, 1, Terrain.DOOR); break;
 					}
 				} else if (topBottomDoors){
 					if (y == 0){
-						Painter.set(level, left + w/2, top-1, Terrain.DOOR);
+						Painter.fill(map, width, left + w/2, top-1, 1, 1, Terrain.DOOR);
 					} else if (y == cols-1){
-						Painter.set(level, left + w/2-1, top+h, Terrain.DOOR);
+						Painter.fill(map, width, left + w/2-1, top+h, 1, 1, Terrain.DOOR);
 					} else if (x == 0) {
-						Painter.set(level, left-1, top+h/2-1, Terrain.DOOR);
+						Painter.fill(map, width, left-1, top+h/2-1, 1, 1, Terrain.DOOR);
 					} else if (x == rows-1){
-						Painter.set(level, left+w, top+h/2, Terrain.DOOR);
+						Painter.fill(map, width, left+w, top+h/2, 1, 1, Terrain.DOOR);
 					}
 				} else if (!topBottomDoors) {
 					if (x == 0){
-						Painter.set(level, left-1, top+h/2-1, Terrain.DOOR);
+						Painter.fill(map, width, left-1, top+h/2-1, 1, 1, Terrain.DOOR);
 					} else if (x == rows-1){
-						Painter.set(level, left+w, top+h/2, Terrain.DOOR);
+						Painter.fill(map, width, left+w, top+h/2, 1, 1, Terrain.DOOR);
 					} else if (y == 0) {
-						Painter.set(level, left + w/2, top-1, Terrain.DOOR);
+						Painter.fill(map, width, left + w/2, top-1, 1, 1, Terrain.DOOR);
 					} else if (y == cols-1){
-						Painter.set(level, left + w/2-1, top+h, Terrain.DOOR);
+						Painter.fill(map, width, left + w/2-1, top+h, 1, 1, Terrain.DOOR);
 					}
 				}
 			}
 		}
 
-		for (Door door : connected.values()) {
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.REGULAR );
 		}
-	}
+        } finally {
+            if (generator != null) room.swapLayoutRandom(previous);
+        }
+    }
+
 }

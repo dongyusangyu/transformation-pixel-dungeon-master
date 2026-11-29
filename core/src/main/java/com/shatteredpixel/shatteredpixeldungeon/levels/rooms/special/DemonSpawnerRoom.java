@@ -33,39 +33,51 @@ import com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap;
 import com.watabou.noosa.Tilemap;
 import com.watabou.utils.Point;
 
+import java.util.function.BiConsumer;
+import java.util.function.IntConsumer;
+
 public class DemonSpawnerRoom extends SpecialRoom {
 	@Override
 	public void paint(Level level) {
+		paint(this, level.map, level.width(), null, (cx, cy) -> {
+			DemonSpawner spawner = new DemonSpawner();
+			spawner.pos = cx + cy * level.width();
+			level.mobs.add(spawner);
+		}, () -> {
+			CustomFloor vis = new CustomFloor();
+			vis.setRect(left+1, top+1, width()-2, height()-2);
+			level.customTiles.add(vis);
+		});
+	}
 
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY );
+	/** Mob publication precedes floor creation; null common preserves the room binding. */
+	public static void paint(Room room, int[] map, int width, java.util.Random common,
+			IntConsumer spawn, Runnable floor) {
+		paint(room, map, width, common, (cx, cy) -> spawn.accept(cx + cy * width), floor);
+	}
 
-		Point c = center();
-		int cx = c.x;
-		int cy = c.y;
-
-		Door door = entrance();
-		door.set(Door.Type.UNLOCKED);
-
-		DemonSpawner spawner = new DemonSpawner();
-		spawner.pos = cx + cy * level.width();
-		level.mobs.add( spawner );
-
-		CustomFloor vis = new CustomFloor();
-		vis.setRect(left+1, top+1, width()-2, height()-2);
-		level.customTiles.add(vis);
-
+	// The live callback constructs the mob before reading the current level width.
+	private static void paint(Room room, int[] map, int width, java.util.Random common,
+			BiConsumer<Integer, Integer> spawn, Runnable floor) {
+		java.util.Random previous = common == null ? null : room.swapLayoutRandom(common);
+		try {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left + 1, room.top + 1, room.width() - 2, room.height() - 2, Terrain.EMPTY);
+			Point c = room.center();
+			int cx = c.x;
+			int cy = c.y;
+			Door door = room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next();
+			door.set(Door.Type.UNLOCKED);
+			spawn.accept(cx, cy);
+			floor.run();
+		} finally {
+			if (common != null) room.swapLayoutRandom(previous);
+		}
 	}
 
 	@Override
-	public boolean connect(Room room) {
-		//cannot connect to entrance, otherwise works normally
-		if (room.isExit())  return false;
-		else                return super.connect(room);
-	}
-
-	@Override
-	public boolean canPlaceTrap(Point p) {
+	public boolean canPlaceTrap(Point p, int depth) {
 		return false;
 	}
 

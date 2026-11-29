@@ -64,10 +64,10 @@ public class Guard extends Mob {
 
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange(4, 12);
+		return templateDamageRoll(4, 12);
 	}
 
-	private boolean chain(int target){
+	private boolean chain(int target, boolean animate){
 		if (chainsUsed || enemy.properties().contains(Property.IMMOVABLE))
 			return false;
 
@@ -94,7 +94,7 @@ public class Guard extends Mob {
 				final int newPosFinal = newPos;
 				this.target = newPos;
 
-				if (sprite.visible || enemy.sprite.visible) {
+				if (animate) {
 					yell(Messages.get(this, "scorpion"));
 					new Item().throwSound();
 					Sample.INSTANCE.play(Assets.Sounds.CHAINS);
@@ -134,12 +134,12 @@ public class Guard extends Mob {
 
 	@Override
 	public int attackSkill( Char target ) {
-		return 12;
+		return templateAccuracy(12);
 	}
 
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 7);
+		return super.drRoll() + templateArmorRoll(0, 7);
 	}
 
 	@Override
@@ -178,15 +178,12 @@ public class Guard extends Mob {
 					&& enemyInFOV
 					&& !isCharmedBy( enemy )
 					&& !canAttack( enemy )
-					&& Dungeon.level.distance( pos, enemy.pos ) < 5
-
-					
-					&& chain(enemy.pos)){
-				return !(sprite.visible || enemy.sprite.visible);
-			} else {
-				return super.act( enemyInFOV, justAlerted );
+					&& Dungeon.level.distance( pos, enemy.pos ) < 5){
+				// A synchronous pull can change visibility when the target lands.
+				boolean animate = sprite.visible || enemy.sprite.visible;
+				if (chain(enemy.pos, animate)) return !animate;
 			}
-			
+			return super.act( enemyInFOV, justAlerted );
 		}
 	}
 

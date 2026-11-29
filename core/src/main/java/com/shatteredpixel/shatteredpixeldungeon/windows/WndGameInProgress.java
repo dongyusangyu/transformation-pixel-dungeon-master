@@ -128,14 +128,7 @@ public class WndGameInProgress extends Window {
 			protected void onClick() {
 				super.onClick();
 				
-				GamesInProgress.curSlot = slot;
-				
-				Dungeon.hero = null;
-				Dungeon.daily = Dungeon.dailyReplay = false;
-				ActionIndicator.clearAction();
-				ActionIndicator1.clearAction();
-				InterlevelScene.mode = InterlevelScene.Mode.CONTINUE;
-				ShatteredPixelDungeon.switchScene(InterlevelScene.class);
+				continueGame(slot);
 			}
 		};
 		
@@ -219,6 +212,16 @@ public class WndGameInProgress extends Window {
 		resize(WIDTH, (int)erase.bottom()+1);
 	}
 	
+	public static void continueGame(int slot) {
+		GamesInProgress.curSlot = slot;
+		Dungeon.hero = null;
+		Dungeon.daily = Dungeon.dailyReplay = false;
+		ActionIndicator.clearAction();
+		ActionIndicator1.clearAction();
+		InterlevelScene.mode = InterlevelScene.Mode.CONTINUE;
+		ShatteredPixelDungeon.switchScene(InterlevelScene.class);
+	}
+
 	private void statSlot( String label, String value ) {
 		
 		RenderedTextBlock txt = PixelScene.renderTextBlock( label, 8 );

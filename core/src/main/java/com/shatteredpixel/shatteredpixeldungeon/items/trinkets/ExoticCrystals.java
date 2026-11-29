@@ -38,11 +38,10 @@ public class ExoticCrystals extends Trinket {
 
 	@Override
 	public String statsDesc() {
-		if (isIdentified()){
-			return Messages.get(this, "stats_desc", Messages.decimalFormat("#.##", 100*consumableExoticChance(buffedLvl())));
-		} else {
-			return Messages.get(this, "typical_stats_desc", Messages.decimalFormat("#.##", 100*consumableExoticChance(0)));
-		}
+		int level = isIdentified() ? buffedLvl() : 0;
+		return Messages.get(this, isIdentified() ? "stats_desc" : "typical_stats_desc",
+				Messages.decimalFormat("#.##", 100 * consumableExoticChance(level)),
+				Messages.decimalFormat("#.##", 100 * extraConsumableChance(level)));
 	}
 
 	public static float consumableExoticChance(){
@@ -56,6 +55,14 @@ public class ExoticCrystals extends Trinket {
 
 			return 0.2f + 0.2f*level;
 		}
+	}
+
+	public static float extraConsumableChance() {
+		return extraConsumableChance(trinketLevel(ExoticCrystals.class));
+	}
+
+	private static float extraConsumableChance(int level) {
+		return Math.max(0f, Math.min(1f, level / 3f));
 	}
 
 }

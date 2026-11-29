@@ -39,17 +39,17 @@ public class LineBuilder extends RegularBuilder {
 			return null;
 		}
 
-		float direction = Random.Float(0, 360);
+		float direction = Random.Float(0, 360, generator);
 		ArrayList<Room> branchable = new ArrayList<>();
 		
-		entrance.setSize();
+		entrance.setSize(generator);
 		entrance.setPos(0, 0);
 
 		mainPathRooms.add(0, entrance);
 		if (exit != null) mainPathRooms.add(exit);
 
 		if (shop != null){
-			placeRoom(rooms, entrance, shop, direction + 180f);
+			placeRoom(rooms, entrance, shop, direction + 180f, generator);
 		}
 		
 		Room prev = entrance;
@@ -58,22 +58,22 @@ public class LineBuilder extends RegularBuilder {
 		for (int i = 1; i < mainPathRooms.size(); i++){
 			Room r = mainPathRooms.get(i);
 
-			int tunnels = Random.chances(pathTunnels);
+			int tunnels = Random.chances(pathTunnels, generator);
 			if (tunnels == -1){
 				pathTunnels = pathTunnelChances.clone();
-				tunnels = Random.chances(pathTunnels);
+				tunnels = Random.chances(pathTunnels, generator);
 			}
 			pathTunnels[tunnels]--;
 
 			for (int j = 0; j < tunnels; j++){
-				ConnectionRoom t = ConnectionRoom.createRoom();
-				placeRoom(rooms, prev, t, direction + Random.Float(-pathVariance, pathVariance));
+				ConnectionRoom t = createConnectionRoom();
+				placeRoom(rooms, prev, t, direction + Random.Float(-pathVariance, pathVariance, generator), generator);
 				branchable.add(t);
 				rooms.add(t);
 				prev = t;
 			}
 
-			placeRoom(rooms, prev, r, direction + Random.Float(-pathVariance, pathVariance));
+			placeRoom(rooms, prev, r, direction + Random.Float(-pathVariance, pathVariance, generator), generator);
 			branchable.add(r);
 			prev = r;
 		}
@@ -91,7 +91,7 @@ public class LineBuilder extends RegularBuilder {
 		for (Room r : rooms){
 			for (Room n : r.neigbours){
 				if (!n.connected.containsKey(r)
-						&& Random.Float() < extraConnectionChance){
+						&& Random.Float(generator) < extraConnectionChance){
 					r.connect(n);
 				}
 			}

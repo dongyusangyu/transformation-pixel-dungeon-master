@@ -31,58 +31,69 @@ import com.shatteredpixel.shatteredpixeldungeon.tiles.custom.Carpet;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.*;
+
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardBridgeRoom;
+
 public class LibraryRingEntranceRoom extends LibraryRingRoom {
 
-	@Override
-	public int minWidth() {
-		return Math.max(super.minWidth(), 13);
-	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(super.minHeight(), 13);
-	}
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 1, 0};
-	}
 
-	@Override
-	public boolean isEntrance() {
-		return true;
-	}
 
-	@Override
-	public void paint(Level level) {
-		super.paint(level);
 
-		Painter.fill(level, this, 5, Terrain.EMPTY_SP);
+    @Override
+    public void paint(Level level) {
+        super.paint(level);
+        paintStair(this, () -> level.map, level::width, level::pointToCell,
+                (p, tile) -> Painter.set(level, p, tile),
+                p -> level.transitions.add(new LevelTransition(level, level.pointToCell(p), LevelTransition.Type.REGULAR_ENTRANCE)),
+                p -> {
+                    if (EnvironmentVisualProfile.usesSpdCityCarpet(level.tilesTex())) {
+                        Carpet carpet = new Carpet();
+                        carpet.setRect(left+5, top+5, width()-10, height()-10);
+                        carpet.overrideTile(level, p.x, p.y, Carpet.CITY_ENTRANCE);
+                        level.customTiles.add(carpet);
+                    }
+                }, null);
+    }
 
-		Point p = center();
-		Painter.set(level, p, Terrain.ENTRANCE_SP);
-		level.transitions.add(new LevelTransition(level, level.pointToCell(p), LevelTransition.Type.REGULAR_ENTRANCE));
+    public static void paint(Room room, int[] map, int width, java.util.Random generator,
+            BiConsumer<Integer, LevelTransition.Type> transition) {
+        java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+        try {
+            LibraryRingRoom.paint(room, map, width, generator);
+            paintStair(room, () -> map, () -> width, p -> p.x+p.y*width,
+                    (p, tile) -> map[p.x+p.y*width] = tile,
+                    p -> transition.accept(p.x+p.y*width, LevelTransition.Type.REGULAR_ENTRANCE),
+                    p -> {}, generator);
+        } finally {
+            if (generator != null) room.swapLayoutRandom(previous);
+        }
+    }
 
-		if (EnvironmentVisualProfile.usesSpdCityCarpet(level.tilesTex())) {
-			Carpet carpet = new Carpet();
-			carpet.setRect(left+5, top+5, width()-10, height()-10);
-			carpet.overrideTile(level, p.x, p.y, Carpet.CITY_ENTRANCE);
-			level.customTiles.add(carpet);
-		}
+    private static void paintStair(Room room, Supplier<int[]> map, IntSupplier width,
+            ToIntFunction<Point> cell, ObjIntConsumer<Point> set, Consumer<Point> transition,
+            Consumer<Point> carpet, java.util.Random generator) {
+        Painter.fill(map, width.getAsInt(), room.left+5, room.top+5, room.width()-10, room.height()-10, Terrain.EMPTY_SP);
+        Point p = room.center();
+        set.accept(p, Terrain.ENTRANCE_SP);
+        transition.accept(p);
+        carpet.accept(p);
+        int dirX = 0, dirY = 0;
+        if (Random.Int(2, generator) == 0) {
+            dirX = Random.Int(2, generator) == 0 ? +1 : -1;
+        } else {
+            dirY = Random.Int(2, generator) == 0 ? +1 : -1;
+        }
+        p.x += dirX;
+        p.y += dirY;
+        while (map.get()[cell.applyAsInt(p)] != Terrain.EMPTY) {
+            set.accept(p, Terrain.EMPTY_SP);
+            p.x += dirX;
+            p.y += dirY;
+        }
+    }
 
-		int dirX = 0, dirY = 0;
-		if (Random.Int(2) == 0){
-			dirX = Random.Int(2) == 0 ? +1 : -1;
-		} else {
-			dirY = Random.Int(2) == 0 ? +1 : -1;
-		}
-
-		p.x += dirX;
-		p.y += dirY;
-		while (level.map[level.pointToCell(p)] != Terrain.EMPTY){
-			Painter.set(level, p, Terrain.EMPTY_SP);
-			p.x += dirX;
-			p.y += dirY;
-		}
-	}
 }

@@ -74,11 +74,12 @@ public class SummoningTrap extends Trap {
 		ArrayList<Mob> mobs = new ArrayList<>();
 
 		for (Integer point : respawnPoints) {
-			Mob mob = Dungeon.level.createMob();
-			while (Char.hasProp(mob, Char.Property.LARGE) && !Dungeon.level.openSpace[point]){
-				mob = Dungeon.level.createMob();
+			Mob mob = Dungeon.level.createSummonedMob();
+			int retries = 12;
+			while (Char.hasProp(mob, Char.Property.LARGE) && !Dungeon.level.openSpace[point] && retries-- > 0){
+				mob = Dungeon.level.createSummonedMob();
 			}
-			if (mob != null) {
+			if (mob != null && (!Char.hasProp(mob, Char.Property.LARGE) || Dungeon.level.openSpace[point])) {
 				if (mob.state != mob.PASSIVE) {
 					mob.state = mob.WANDERING;
 				}

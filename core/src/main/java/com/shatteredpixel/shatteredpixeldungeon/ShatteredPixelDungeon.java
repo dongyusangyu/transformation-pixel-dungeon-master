@@ -50,6 +50,13 @@ public class ShatteredPixelDungeon extends Game {
 	public ShatteredPixelDungeon( PlatformSupport platform ) {
 		super( sceneClass == null ? WelcomeScene.class : sceneClass, platform );
 
+		com.watabou.utils.Bundle.addAlias(
+				com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.MadeInHeaven.class,
+				"com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.PendingClericSpell$MadeInHeaven");
+		com.watabou.utils.Bundle.addAlias(
+				com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.SacredRunes.class,
+				"com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.PendingClericSpell$SacredRunes");
+
 		//pre-v2.5.2
 		com.watabou.utils.Bundle.addAlias(
 				com.shatteredpixel.shatteredpixeldungeon.items.bombs.FlashBangBomb.class,

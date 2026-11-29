@@ -105,6 +105,11 @@ public class Swiftthistle extends Plant {
 		public void reset(){
 			left = BronzeWatch.adjustDuration(target, 7f);
 		}
+		@Override
+		public void shortenDuration(int turns) {
+			left = shortenedDuration(left, turns);
+		}
+
 		public void reset1(float cnt){left=BronzeWatch.adjustDuration(target, cnt);}
 		public void reset(int turns){
 			left = BronzeWatch.adjustDuration(target, turns + 1); //add 1 as we're spending it on our action

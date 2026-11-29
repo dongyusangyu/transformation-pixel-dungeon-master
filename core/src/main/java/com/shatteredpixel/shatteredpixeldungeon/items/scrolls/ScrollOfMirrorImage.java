@@ -93,7 +93,7 @@ public class ScrollOfMirrorImage extends Scroll {
 	}
 
 	@Override
-	public int value() {
-		return isKnown() ? 30 * quantity : super.value();
-	}
+    public int value() {
+        return Scroll.value(ScrollOfMirrorImage.class, quantity, isKnown());
+    }
 }

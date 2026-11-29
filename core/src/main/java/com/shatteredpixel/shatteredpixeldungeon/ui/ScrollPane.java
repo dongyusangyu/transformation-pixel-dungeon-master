@@ -40,6 +40,14 @@ import com.watabou.utils.Signal;
 
 public class ScrollPane extends Component {
 
+	public final boolean agentMinCliFullyShows(Component row) {
+		if (row == null || row.parent != content || !row.exists || !row.isVisible()
+				|| content.camera == null || !isActive()) return false;
+		Camera view = content.camera;
+		return row.left() >= view.scroll.x && row.right() <= view.scroll.x + view.width
+				&& row.top() >= view.scroll.y && row.bottom() <= view.scroll.y + view.height;
+	}
+
 	protected static final int THUMB_COLOR		= 0xFF7b8073;
 	protected static final float THUMB_ALPHA	= 0.5f;
 
@@ -161,9 +169,42 @@ public class ScrollPane extends Component {
 	public void onClick( float x, float y ) {
 	}
 
+	protected boolean onLongClick(float x, float y) { return false; }
+
 	public class PointerController extends ScrollArea {
 
 		private float dragThreshold;
+		private float pressTime;
+		private boolean longClickChecked;
+
+		@Override
+		protected void onPointerDown(PointerEvent event) {
+			pressTime = 0;
+			longClickChecked = false;
+			dragging = false;
+		}
+
+		@Override public void reset() {
+			super.reset();
+			pressTime = 0;
+			longClickChecked = false;
+			dragging = false;
+		}
+
+		@Override
+		public void update() {
+			super.update();
+			if (curEvent == null || dragging || longClickChecked || !isActive()) return;
+			if (PointF.distance(curEvent.current, curEvent.start) > dragThreshold) {
+				longClickChecked = true;
+				return;
+			}
+			if ((pressTime += Game.elapsed) >= Button.longClick) {
+				longClickChecked = true;
+				PointF p = content.camera.screenToCamera((int) curEvent.current.x, (int) curEvent.current.y);
+				if (ScrollPane.this.onLongClick(p.x, p.y)) curEvent = null;
+			}
+		}
 
 		public PointerController() {
 			super( 0, 0, 0, 0 );

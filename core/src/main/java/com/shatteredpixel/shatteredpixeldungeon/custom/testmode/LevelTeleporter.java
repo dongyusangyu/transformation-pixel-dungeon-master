@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourg
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
+import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChallengeRun;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
@@ -74,11 +75,14 @@ public class LevelTeleporter extends TestItem {
     @Override
     public ArrayList<String> actions(Hero hero ) {
         ArrayList<String> actions = super.actions( hero );
-        actions.add( AC_ASCEND );
-        actions.add(AC_DESCEND);
+        boolean whaleFight = WhaleChallengeRun.protectsHero(hero);
+        if (!whaleFight) {
+            actions.add(AC_ASCEND);
+            actions.add(AC_DESCEND);
+        }
         actions.add(AC_VIEW);
         actions.add(AC_TP);
-        actions.add(AC_INTER_TP);
+        if (!whaleFight) actions.add(AC_INTER_TP);
         actions.add(AC_CLEAR);
         actions.add(AC_COLLECT_ITEMS);
         return actions;
@@ -91,11 +95,10 @@ public class LevelTeleporter extends TestItem {
 
     @Override
     public void execute( Hero hero, String action ) {
+        boolean floorTravel = AC_ASCEND.equals(action) || AC_DESCEND.equals(action) || AC_INTER_TP.equals(action);
+        if (floorTravel && WhaleChallengeRun.protectsHero(hero)) return;
         super.execute( hero, action );
-        if (TestArenaLevel.isCurrentLevel()
-                && (action.equals(AC_ASCEND)
-                || action.equals(AC_DESCEND)
-                || action.equals(AC_INTER_TP))) {
+        if (TestArenaLevel.isCurrentLevel() && floorTravel) {
             GLog.w(Messages.get(TestAlignment.class, "arena_only"));
             return;
         }

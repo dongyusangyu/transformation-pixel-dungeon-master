@@ -443,7 +443,7 @@ public class Necronomicon extends Artifact {
 			if (target instanceof Hero && canCharge((Hero) target)
 					&& Regeneration.regenOn()) {
 				partialCharge += naturalChargePerTurn(level(), charge,
-						RingOfEnergy.artifactChargeMultiplier(target));
+						RingOfEnergy.continuousArtifactChargeMultiplier(target));
 				convertPartialCharge();
 			}
 			updateQuickslot();

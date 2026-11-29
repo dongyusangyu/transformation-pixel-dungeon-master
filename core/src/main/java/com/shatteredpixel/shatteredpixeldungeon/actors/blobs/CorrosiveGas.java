@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.watabou.utils.Bundle;
 
@@ -45,6 +46,27 @@ public class CorrosiveGas extends Blob {
 
 	//used in specific cases where the source of the corrosion is important for death logic
 	private Class source;
+	private int casterId;
+	private boolean nonHeroSource;
+	// Strength and talent rules predate provenance; gas can have multiple seeders.
+	private int provenCasterId;
+
+	/** Keep attribution only while all current gas is from the same proven caster. */
+	public static CorrosiveGas seedFromCast(int cell, int amount, Char caster) {
+		Level level = Dungeon.level;
+		CorrosiveGas previous = (CorrosiveGas) level.blobs.get(CorrosiveGas.class);
+		int casterId = caster == null ? 0 : caster.id();
+		boolean unmixed = previous == null || previous.volume == 0 || previous.provenCasterId == casterId;
+		CorrosiveGas gas = Blob.seed(cell, amount, CorrosiveGas.class, level);
+		if (amount > 0 && unmixed) gas.provenCasterId = casterId;
+		return gas;
+	}
+
+	@Override
+	public void seed(Level level, int cell, int amount) {
+		super.seed(level, cell, amount);
+		if (amount > 0) provenCasterId = 0; // An ordinary seed supplies no caster.
+	}
 
 	@Override
 	protected void evolve() {
@@ -53,6 +75,8 @@ public class CorrosiveGas extends Blob {
 		if (volume == 0){
 			strength = 0;
 			source = null;
+			casterId = 0; nonHeroSource = false;
+			provenCasterId = 0;
 		} else {
 			Char ch;
 			int cell;
@@ -62,8 +86,9 @@ public class CorrosiveGas extends Blob {
 					cell = i + j*Dungeon.level.width();
 					if (cur[cell] > 0 && (ch = Actor.findChar( cell )) != null) {
 						if (!ch.isImmune(this.getClass())){
-							Buff.affect(ch, Corrosion.class).set(2f, strength, source);
-							if(!(ch instanceof Hero) && hero.pointsInTalent(Talent.DISABLIITY_POSION)>1){
+							Buff.affect(ch, Corrosion.class).set(2f, strength, source,
+									casterId, nonHeroSource, provenCasterId);
+							if(!nonHeroSource && !(ch instanceof Hero) && hero != null && hero.pointsInTalent(Talent.DISABLIITY_POSION)>1){
 								Buff.affect(ch, Cripple.class,1);
 								if(hero.pointsInTalent(Talent.DISABLIITY_POSION)>2){
 									Buff.affect(ch, Weakness.class,1);
@@ -84,9 +109,15 @@ public class CorrosiveGas extends Blob {
 	}
 
 	public CorrosiveGas setStrength(int str, Class source){
+		return setStrength(str, source, null);
+	}
+
+	public CorrosiveGas setStrength(int str, Class source, Char caster){
 		if (str > strength) {
 			strength = str;
 			this.source = source;
+			casterId = caster == null ? 0 : caster.id();
+			nonHeroSource = caster != null && !(caster instanceof Hero);
 		}
 		return this;
 	}
@@ -99,6 +130,8 @@ public class CorrosiveGas extends Blob {
 		super.restoreFromBundle(bundle);
 		strength = bundle.getInt( STRENGTH );
 		source = bundle.getClass( SOURCE );
+		casterId = bundle.getInt("caster_id"); nonHeroSource = bundle.getBoolean("non_hero_source");
+		provenCasterId = bundle.getInt("proven_caster_id");
 	}
 
 	@Override
@@ -106,6 +139,8 @@ public class CorrosiveGas extends Blob {
 		super.storeInBundle(bundle);
 		bundle.put( STRENGTH, strength );
 		bundle.put( SOURCE, source );
+		bundle.put("caster_id", casterId); bundle.put("non_hero_source", nonHeroSource);
+		bundle.put("proven_caster_id", provenCasterId);
 	}
 
 	@Override

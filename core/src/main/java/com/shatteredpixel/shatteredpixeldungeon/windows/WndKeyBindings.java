@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
+import com.shatteredpixel.shatteredpixeldungeon.ui.AgentMinMenuRow;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
@@ -36,6 +37,7 @@ import com.watabou.input.KeyBindings;
 import com.watabou.input.KeyEvent;
 import com.watabou.input.PointerEvent;
 import com.watabou.noosa.ColorBlock;
+import com.watabou.noosa.Gizmo;
 import com.watabou.noosa.ui.Component;
 import com.watabou.utils.PointF;
 
@@ -53,12 +55,14 @@ public class WndKeyBindings extends Window {
 	private static final int COL3_CENTER = 7*WIDTH/10;
 	private static final int COL4_CENTER = 9*WIDTH/10;
 
-	private Component bindingsList;
-	private ArrayList<BindingItem> listItems = new ArrayList<>();
+	private final Component bindingsList;
+	private final ScrollPane scrollingList;
+	private final ArrayList<BindingItem> listItems = new ArrayList<>();
+	private WndChangeBinding openEditor;
 
 	private LinkedHashMap<Integer, GameAction> changedBindings;
 
-	private static boolean controller = false;
+	private final boolean controller;
 
 	public WndKeyBindings(Boolean controller) {
 
@@ -106,7 +110,7 @@ public class WndKeyBindings extends Window {
 
 		bindingsList = new Component();
 
-		ScrollPane scrollingList = new ScrollPane(bindingsList){
+		scrollingList = new ScrollPane(bindingsList){
 			@Override
 			public void onClick(float x, float y) {
 				for (BindingItem i : listItems) {
@@ -185,6 +189,7 @@ public class WndKeyBindings extends Window {
 				}
 			}
 		};
+		btnDefaults.agentMinControlId("settings.bindings.defaults");
 		btnDefaults.setRect(0, height - BTN_HEIGHT *2 -1, WIDTH, BTN_HEIGHT);
 		add(btnDefaults);
 
@@ -197,6 +202,7 @@ public class WndKeyBindings extends Window {
 				hide();
 			}
 		};
+		btnConfirm.agentMinControlId("settings.bindings.save");
 		btnConfirm.setRect(0, height - BTN_HEIGHT, WIDTH/2, BTN_HEIGHT);
 		add(btnConfirm);
 
@@ -206,6 +212,7 @@ public class WndKeyBindings extends Window {
 				hide(); //close and don't save
 			}
 		};
+		btnCancel.agentMinControlId("settings.bindings.cancel");
 		btnCancel.setRect(WIDTH/2 + 1, height - BTN_HEIGHT, WIDTH/2 - 1, BTN_HEIGHT);
 		add(btnCancel);
 
@@ -224,6 +231,43 @@ public class WndKeyBindings extends Window {
 		//do nothing, avoids accidental back presses which would lose progress.
 	}
 
+	public ScrollPane agentMinCliScrollPane() { return scrollingList; }
+
+	public String agentMinCliDevice() { return controller ? "controller" : "keyboard"; }
+
+	public boolean agentMinCliOwns(Window window) { return window != null && window == openEditor; }
+
+	public ArrayList<BindingSlot> agentMinCliVisibleSlots() {
+		ArrayList<BindingSlot> slots = new ArrayList<>();
+		float top = bindingsList.camera.scroll.y;
+		for (BindingItem item : listItems) {
+			if (item.top() >= top && item.bottom() <= top + scrollingList.height()) {
+				for (BindingSlot slot : item.slots) slots.add(slot);
+			}
+		}
+		return slots;
+	}
+
+	public final class BindingSlot extends Gizmo implements AgentMinMenuRow {
+		private final BindingItem item;
+		private final int column;
+
+		private BindingSlot(BindingItem item, int column) {
+			this.item = item;
+			this.column = column;
+		}
+
+		public int keyCode() { return column == 1 ? item.key1 : column == 2 ? item.key2 : item.key3; }
+
+		@Override public String agentMinCliId() { return "settings.bindings." + item.gameAction.name() + "." + column; }
+
+		@Override public String agentMinCliText() { return item.actionName.text() + ": " + KeyBindings.getKeyName(keyCode()); }
+
+		@Override public boolean agentMinCliAvailable() { return item.canEdit(column); }
+
+		@Override public void agentMinCliOpen() { item.edit(column); }
+	}
+
 	private class BindingItem extends Component {
 
 		private static final int HEIGHT = 13;
@@ -234,6 +278,7 @@ public class WndKeyBindings extends Window {
 		private static final int UNBOUND_CHANGED = 0x888822;
 
 		private GameAction gameAction;
+		private final BindingSlot[] slots = {new BindingSlot(this, 1), new BindingSlot(this, 2), new BindingSlot(this, 3)};
 		private int key1;
 		private int key2;
 		private int key3;
@@ -354,31 +399,32 @@ public class WndKeyBindings extends Window {
 			sep4.y = y;
 		}
 
-		private boolean onClick( float x, float y ){
-			if (inside(x, y)){
-				//assigning third key
-				if (x >= this.x + 4*width()/5 - 1 && key2 != 0) {
-					ShatteredPixelDungeon.scene().addToFront( new WndChangeBinding(gameAction, this, 3, key3, key1, key2));
+		private boolean canEdit(int column) {
+			return column == 1 || (column == 2 ? key1 != 0 : key2 != 0);
+		}
 
-				//assigning second key
-				} else if (x >= this.x + 3*width()/5 - 1 && key1 != 0) {
-					ShatteredPixelDungeon.scene().addToFront( new WndChangeBinding(gameAction, this, 2, key2, key1, key3));
+		private void edit(int column) {
+			if (!canEdit(column)) return;
+			openEditor = new WndChangeBinding(gameAction, this, column,
+					column == 1 ? key1 : column == 2 ? key2 : key3,
+					column == 1 ? key2 : key1, column == 3 ? key2 : key3);
+			ShatteredPixelDungeon.scene().addToFront(openEditor);
+		}
 
-				//assigning first key
-				} else if (x >= this.x + 2*width()/5){
-					ShatteredPixelDungeon.scene().addToFront( new WndChangeBinding(gameAction, this, 1, key1, key2, key3));
-
-				}
-				return true;
-
-			} else {
-				return false;
-			}
+		private boolean onClick(float x, float y) {
+			if (!inside(x, y)) return false;
+			if (x >= this.x + 4*width()/5 - 1 && canEdit(3)) edit(3);
+			else if (x >= this.x + 3*width()/5 - 1 && canEdit(2)) edit(2);
+			else if (x >= this.x + 2*width()/5) edit(1);
+			return true;
 		}
 
 	}
 
-	private class WndChangeBinding extends Window {
+	public final class WndChangeBinding extends Window {
+
+		public static final String CLI_KEY_CONTROL = "settings.binding.key";
+		private WndMessage unbindNotice;
 
 		private int curKeyCode;
 		private int otherBoundKey1;
@@ -393,7 +439,7 @@ public class WndKeyBindings extends Window {
 		private RedButton btnConfirm;
 		private RedButton btnCancel;
 
-		public WndChangeBinding(GameAction action, BindingItem listItem, int keyAssigning, int curKeyCode, int otherBoundKey1, int otherBoundKey2 ){
+		private WndChangeBinding(GameAction action, BindingItem listItem, int keyAssigning, int curKeyCode, int otherBoundKey1, int otherBoundKey2 ){
 
 			this.curKeyCode = curKeyCode;
 			this.otherBoundKey1 = otherBoundKey1;
@@ -430,12 +476,14 @@ public class WndKeyBindings extends Window {
 				@Override
 				protected void onClick() {
 					if (action == GameAction.LEFT_CLICK && listItem.key2 == 0 && listItem.key3 == 0){
-						ShatteredPixelDungeon.scene().addToFront(new WndMessage(Messages.get(WndChangeBinding.class, "cant_unbind")));
+						unbindNotice = new WndMessage(Messages.get(WndChangeBinding.class, "cant_unbind"));
+						ShatteredPixelDungeon.scene().addToFront(unbindNotice);
 					} else {
-						onSignal(new KeyEvent(0, true));
+						previewKey(0);
 					}
 				}
 			};
+			btnUnbind.agentMinControlId("settings.binding.unbind");
 			btnUnbind.setRect(0, warnErr.bottom() + 6, WIDTH, BTN_HEIGHT);
 			add(btnUnbind);
 
@@ -480,6 +528,7 @@ public class WndKeyBindings extends Window {
 					hide();
 				}
 			};
+			btnConfirm.agentMinControlId("settings.binding.confirm");
 			btnConfirm.setRect(0, btnUnbind.bottom()+1, WIDTH/2, BTN_HEIGHT);
 			btnConfirm.enable(false);
 			add(btnConfirm);
@@ -490,6 +539,7 @@ public class WndKeyBindings extends Window {
 					hide();
 				}
 			};
+			btnCancel.agentMinControlId("settings.binding.cancel");
 			btnCancel.setRect(btnConfirm.right()+1, btnUnbind.bottom()+1, WIDTH/2-1, BTN_HEIGHT);
 			add(btnCancel);
 
@@ -497,6 +547,19 @@ public class WndKeyBindings extends Window {
 			KeyBindings.bindingKey = true;
 
 		}
+
+		public boolean agentMinCliOwns(Window window) { return window != null && window == unbindNotice; }
+		public String agentMinCliDevice() { return WndKeyBindings.this.agentMinCliDevice(); }
+		public int agentMinCliCurrentKey() { return curKeyCode; }
+		public int agentMinCliPreviewKey() { return changedKeyCode; }
+
+		public boolean agentMinCliAcceptsKey(int keyCode) {
+			if (keyCode <= 0 || controller != ControllerHandler.icControllerKey(keyCode)) return false;
+			if (keyCode > 255 && keyCode != 1003 && keyCode != 1004 && !controller) return false;
+			return KeyBindings.getKeyName(keyCode) != null;
+		}
+
+		public void agentMinCliSetKey(int keyCode) { previewKey(keyCode); }
 
 		@Override
 		public boolean onSignal(KeyEvent event) {
@@ -515,36 +578,35 @@ public class WndKeyBindings extends Window {
 				return true;
 			}
 
-			if (event.pressed){
-				changedKey.text(Messages.get(this, "changed_bind", KeyBindings.getKeyName(event.code)));
-				changedKey.setPos((WIDTH - changedKey.width())/2, changedKey.top());
-
-				changedKeyCode = event.code;
-				changedAction = null;
-
-				if (event.code != 0 && (event.code == curKeyCode || event.code == otherBoundKey1 || event.code == otherBoundKey2)){
-					warnErr.text(Messages.get(this, "error"));
-					warnErr.hardlight(CharSprite.NEGATIVE);
-					btnConfirm.enable(false);
-
-				} else if (event.code != 0 && changedBindings.get(changedKeyCode) != null){
-					for (BindingItem i : listItems) {
-						if (i.gameAction == changedBindings.get(changedKeyCode)) {
-							changedAction = i;
-							break;
-						}
-					}
-					warnErr.text(Messages.get(this, "warning", Messages.get(WndKeyBindings.class, changedBindings.get(changedKeyCode).name() )));
-					warnErr.hardlight(CharSprite.WARNING);
-					btnConfirm.enable(true);
-
-				} else {
-					warnErr.text(" ");
-					btnConfirm.enable(true);
-				}
-			}
-
+			if (event.pressed) previewKey(event.code);
 			return true;
+		}
+
+		private void previewKey(int keyCode) {
+			changedKey.text(Messages.get(this, "changed_bind", KeyBindings.getKeyName(keyCode)));
+			changedKey.setPos((WIDTH - changedKey.width())/2, changedKey.top());
+			changedKeyCode = keyCode;
+			changedAction = null;
+
+			GameAction otherAction = changedBindings.get(keyCode);
+			if (keyCode != 0 && (keyCode == curKeyCode || keyCode == otherBoundKey1 || keyCode == otherBoundKey2)) {
+				warnErr.text(Messages.get(this, "error"));
+				warnErr.hardlight(CharSprite.NEGATIVE);
+				btnConfirm.enable(false);
+			} else if (keyCode != 0 && otherAction != null) {
+				for (BindingItem i : listItems) {
+					if (i.gameAction == otherAction) {
+						changedAction = i;
+						break;
+					}
+				}
+				warnErr.text(Messages.get(this, "warning", Messages.get(WndKeyBindings.class, otherAction.name())));
+				warnErr.hardlight(CharSprite.WARNING);
+				btnConfirm.enable(true);
+			} else {
+				warnErr.text(" ");
+				btnConfirm.enable(true);
+			}
 		}
 
 		@Override

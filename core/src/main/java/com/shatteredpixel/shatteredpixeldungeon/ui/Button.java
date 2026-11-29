@@ -36,6 +36,27 @@ import com.watabou.utils.Signal;
 
 public class Button extends Component {
 
+	private String agentMinControlId;
+
+	/** Only explicitly named controls are exposed by the semantic menu adapter. */
+	public final void agentMinControlId(String id) {
+		if (id == null || !id.matches("[A-Za-z0-9_.:-]{1,128}")) throw new IllegalArgumentException("INVALID_CONTROL_ID");
+		agentMinControlId = id;
+	}
+
+	public final String agentMinControlId() { return agentMinControlId; }
+
+	public String agentMinControlText() { return hoverText(); }
+
+	/** The caller also checks the scene revision and modal window ownership. */
+	public final void agentMinActivate() {
+		if (agentMinControlId == null || parent == null || !exists || !isActive() || !isVisible()) {
+			throw new IllegalStateException("CONTROL_UNAVAILABLE");
+		}
+		killTooltip();
+		onClick();
+	}
+
 	public static float longClick = 0.5f;
 	
 	protected PointerArea hotArea;

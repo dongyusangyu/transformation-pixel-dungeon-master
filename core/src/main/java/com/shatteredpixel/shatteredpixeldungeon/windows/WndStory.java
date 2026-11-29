@@ -92,6 +92,10 @@ public class WndStory extends Window {
 		return this;
 	}
 
+	public IconTitle agentMinCliTitlebar() {
+		return ttl;
+	}
+
 	@Override
 	public void onBackPressed() {
 		if (appearDelay <= 0 && disappearDelay <= 0) {

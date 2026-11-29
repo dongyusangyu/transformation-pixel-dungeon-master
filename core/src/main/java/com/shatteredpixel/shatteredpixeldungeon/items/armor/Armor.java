@@ -50,6 +50,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.AntiEntropy;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Bulk;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Corrosion;
@@ -85,7 +86,6 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
-import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.particles.Emitter;
 import com.watabou.utils.Bundlable;
 import com.watabou.utils.Bundle;
@@ -124,6 +124,25 @@ public class Armor extends EquipableItem {
 	}
 	
 	public Augment augment = Augment.NONE;
+
+	// Bound only on fresh native execution copies; not stored or collectible.
+	private transient NativeExecution nativeExecution;
+
+	private static final class NativeExecution {
+		final int level;
+
+		NativeExecution(int level) {
+			this.level = level;
+		}
+	}
+
+	public final Armor nativeExecutionView(Char owner) {
+		if (owner == null) throw new IllegalArgumentException("Missing equipment owner");
+		Armor view = (Armor) duplicate();
+		if (view == null) throw new IllegalStateException("Cannot create armor execution view");
+		view.nativeExecution = new NativeExecution(level());
+		return view;
+	}
 	
 	public Glyph glyph;
 	public boolean glyphHardened = false;
@@ -235,6 +254,7 @@ public class Armor extends EquipableItem {
 
 	@Override
 	public boolean collect(Bag container) {
+		if (nativeExecution != null) return false;
 		if(super.collect(container)){
 			if (Dungeon.hero != null && Dungeon.hero.isAlive() && isIdentified() && glyph != null){
 				Catalog.setSeen(glyph.getClass());
@@ -282,38 +302,13 @@ public class Armor extends EquipableItem {
 			((HeroSprite)hero.sprite).updateArmor();
 			activate(hero);
 			Talent.onItemEquipped(hero, this);
-			hero.spend( timeToEquip( hero ) );
 
-			//if (Dungeon.hero.heroClass == HeroClass.WARRIOR && checkSeal() == null){
-			if (checkSeal() == null){
-				BrokenSeal seal = oldArmor != null ? oldArmor.checkSeal() : null;
-				if (seal != null && (!cursed || (seal.getGlyph() != null && seal.getGlyph().curse()))){
-
-					GameScene.show(new WndOptions(new ItemSprite(ItemSpriteSheet.SEAL),
-							Messages.titleCase(seal.title()),
-							Messages.get(Armor.class, "seal_transfer"),
-							Messages.get(Armor.class, "seal_transfer_yes"),
-							Messages.get(Armor.class, "seal_transfer_no")){
-						@Override
-						protected void onSelect(int index) {
-							super.onSelect(index);
-							if (index == 0){
-								seal.affixToArmor(Armor.this, oldArmor);
-								updateQuickslot();
-							}
-							super.hide();
-						}
-
-						@Override
-						public void hide() {
-							//do nothing, must press button
-						}
-					});
-				} else {
-					hero.next();
-				}
+			BrokenSeal seal = oldArmor != null ? oldArmor.checkSeal() : null;
+			if (checkSeal() == null && seal != null && (!cursed || (seal.getGlyph() != null && seal.getGlyph().curse()))) {
+				hero.spend(timeToEquip(hero));
+				seal.offerTransfer(hero, oldArmor, this);
 			} else {
-				hero.next();
+				hero.spendAndNext(timeToEquip(hero));
 			}
 			return true;
 			
@@ -552,9 +547,7 @@ public class Armor extends EquipableItem {
 			if (aEnc > 0) speed /= Math.pow(1.2, aEnc);
 		}
 
-        if(currentHero != null
-				&& currentHero.buff(HolyWard.HolyArmBuff.class) != null
-                && (!currentHero.subClass.is(HeroSubClass.PALADIN) && (glyph == null || !hasCurseGlyph()))){
+        if (!appliesMovementGlyphs()) {
             return speed;
         }
         speed *= Bulk.speedBoost(owner, owner.glyphLevel(Bulk.class));
@@ -565,6 +558,11 @@ public class Armor extends EquipableItem {
 		
 		return speed;
 		
+	}
+
+	public boolean appliesMovementGlyphs() {
+		return hero == null || hero.buff(HolyWard.HolyArmBuff.class) == null
+				|| hero.subClass.is(HeroSubClass.PALADIN) || hasCurseGlyph();
 	}
 
 	public float replicaSpeedFactor(Char owner, float speed) {
@@ -612,6 +610,7 @@ public class Armor extends EquipableItem {
 
 	@Override
 	public int buffedLvl() {
+		if (nativeExecution != null) return nativeExecution.level;
 		int level = 0;
 		if (hero!=null && hero.buff(Equipment_Bless.Blessbuff.class)!=null){
 			level += hero.pointsInTalent(Talent.EQUIPMENT_BLESS);
@@ -854,38 +853,32 @@ public class Armor extends EquipableItem {
 
 	@Override
 	public Item random() {
-		//+0: 75% (3/4)
-		//+1: 20% (4/20)
-		//+2: 5%  (1/20)
-		int n = 0;
-		if (Random.Int(4) == 0) {
-			n++;
-			if (Random.Int(5) == 0) {
+		if (Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION) {
+			int n = 0;
+			if (Random.Int(4) == 0) {
 				n++;
+				if (Random.Int(5) == 0) n++;
 			}
-		}
-		level(n);
-		if (Dungeon.hero != null && Dungeon.hero.randomMode) {
-			randomModeSTRReqOffset = Random.IntRange(-2, 1);
-		}
-
-		//we use a separate RNG here so that variance due to things like parchment scrap
-		//does not affect levelgen
-		Random.pushGenerator(Random.Long());
-
-			//30% chance to be cursed
-			//15% chance to be inscribed
+			level(n);
+			if (Dungeon.hero != null && Dungeon.hero.randomMode) randomModeSTRReqOffset = Random.IntRange(-2, 1);
+			Random.pushGenerator(Random.Long());
 			float effectRoll = Random.Float();
 			if (effectRoll < 0.3f * ParchmentScrap.curseChanceMultiplier()) {
 				inscribe(Glyph.randomCurse());
 				cursed = true;
-			} else if (effectRoll >= 1f - (0.15f * ParchmentScrap.enchantChanceMultiplier())){
-				inscribe();
-			}
-
-		Random.popGenerator();
-
-		return this;
+			} else if (effectRoll >= 1f - (0.15f * ParchmentScrap.enchantChanceMultiplier())) inscribe();
+			Random.popGenerator();
+			return this;
+		}
+		boolean randomMode = Dungeon.hero != null && Dungeon.hero.randomMode;
+		GenerationPlan.Equipment result = GenerationPlan.equipment(
+				com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.ARMOR,
+				randomMode, Dungeon.seed, null,
+				ParchmentScrap.curseChanceMultiplier(),
+				ParchmentScrap.enchantChanceMultiplier(),
+				hero != null && hero.pointsInTalent(Talent.KEBI) > 1,
+				glyph == null ? null : glyph.getClass());
+		return result.applyTo(this);
 	}
 
 	public int STRReq(){
@@ -916,18 +909,22 @@ public class Armor extends EquipableItem {
 	}
 	
 	@Override
-	public int value() {
-		if (seal != null) return 0;
+    public int value() {
+        return value(tier, level(), levelKnown, cursed, cursedKnown, hasGoodGlyph(), hasCurseGlyph(), seal != null);
+    }
+
+    public static int value(int tier, int level, boolean levelKnown, boolean cursed, boolean cursedKnown, boolean goodGlyph, boolean curseGlyph, boolean sealed) {
+		if (sealed) return 0;
 
 		int price = 20 * tier;
-		if (hasGoodGlyph()) {
+		if (goodGlyph) {
 			price *= 1.5;
 		}
-		if (cursedKnown && (cursed || hasCurseGlyph())) {
+		if (cursedKnown && (cursed || curseGlyph)) {
 			price /= 2;
 		}
-		if (levelKnown && level() > 0) {
-			price *= (level() + 1);
+		if (levelKnown && level > 0) {
+			price *= (level + 1);
 		}
 		if (price < 1) {
 			price = 1;
@@ -1045,6 +1042,41 @@ public class Armor extends EquipableItem {
 		};
 
 		private static final long RANDOM_MODE_POOL_SEED = 0x5EED5A11A7102L;
+
+		/** Selects a glyph type without constructing an item or changing game state. */
+		@SuppressWarnings("unchecked")
+		public static Class<? extends Glyph> randomClass(boolean randomMode, long seed,
+				java.util.Random generator, Class<? extends Glyph>... toIgnore) {
+			return randomClass(randomMode, seed, generator, -1, toIgnore);
+		}
+
+		@SuppressWarnings("unchecked")
+		public static Class<? extends Glyph> randomClass(boolean randomMode, long seed,
+				java.util.Random generator, int quality, Class<? extends Glyph>... toIgnore) {
+			ArrayList<Class<?>> glyphs = new ArrayList<>();
+			if (quality >= 0 && quality <= 3) {
+				Class<?>[] source;
+				if (quality == 0) source = randomMode ? poolForSeed(common, 0, seed) : common;
+				else if (quality == 1) source = randomMode ? poolForSeed(uncommon, 1, seed) : uncommon;
+				else if (quality == 2) source = randomMode ? poolForSeed(rare, 2, seed) : rare;
+				else source = randomMode ? poolForSeed(curses, 3, seed) : curses;
+				glyphs.addAll(Arrays.asList(source));
+			} else if (randomMode) {
+				glyphs.addAll(Arrays.asList(poolForSeed(common, 0, seed)));
+				glyphs.addAll(Arrays.asList(poolForSeed(uncommon, 1, seed)));
+				glyphs.addAll(Arrays.asList(poolForSeed(rare, 2, seed)));
+			} else {
+				int tier = Random.chances(typeChances, generator);
+				Class<?>[] source = tier == 1 ? uncommon : tier == 2 ? rare : common;
+				glyphs.addAll(Arrays.asList(source));
+			}
+			glyphs.removeAll(Arrays.asList(toIgnore));
+			if (glyphs.isEmpty()) {
+				return randomClass(randomMode, seed, generator);
+			}
+			int index = generator == null ? Random.Int(glyphs.size()) : generator.nextInt(glyphs.size());
+			return (Class<? extends Glyph>) glyphs.get(index);
+		}
 		
 		public abstract int proc( Armor armor, Char attacker, Char defender, int damage );
 
@@ -1150,12 +1182,16 @@ public class Armor extends EquipableItem {
 			if (Dungeon.hero == null || !Dungeon.hero.randomMode) {
 				return original;
 			}
+			return poolForSeed(original, poolIndex, Dungeon.seed);
+		}
+
+		private static Class<?>[] poolForSeed(Class<?>[] original, int poolIndex, long seed) {
 			ArrayList<Class<?>> glyphs = new ArrayList<>();
 			glyphs.addAll(Arrays.asList(common));
 			glyphs.addAll(Arrays.asList(uncommon));
 			glyphs.addAll(Arrays.asList(rare));
 			glyphs.addAll(Arrays.asList(curses));
-			Collections.shuffle(glyphs, new java.util.Random(Dungeon.seed ^ RANDOM_MODE_POOL_SEED));
+			Collections.shuffle(glyphs, new java.util.Random(seed ^ RANDOM_MODE_POOL_SEED));
 
 			int start = 0;
 			if (poolIndex > 0) start += common.length;
@@ -1171,26 +1207,24 @@ public class Armor extends EquipableItem {
 
 		@SuppressWarnings("unchecked")
 		public static Glyph random( Class<? extends Glyph> ... toIgnore ) {
-			if (Dungeon.hero != null && Dungeon.hero.randomMode) {
-				ArrayList<Class<?>> glyphs = new ArrayList<>();
-				glyphs.addAll(Arrays.asList(pool(common, 0)));
-				glyphs.addAll(Arrays.asList(pool(uncommon, 1)));
-				glyphs.addAll(Arrays.asList(pool(rare, 2)));
-				glyphs.removeAll(Arrays.asList(toIgnore));
-				if (glyphs.isEmpty()) {
-					return random();
-				} else {
+			if (Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION) {
+				if (Dungeon.hero != null && Dungeon.hero.randomMode) {
+					ArrayList<Class<?>> glyphs = new ArrayList<>();
+					glyphs.addAll(Arrays.asList(pool(common, 0)));
+					glyphs.addAll(Arrays.asList(pool(uncommon, 1)));
+					glyphs.addAll(Arrays.asList(pool(rare, 2)));
+					glyphs.removeAll(Arrays.asList(toIgnore));
+					if (glyphs.isEmpty()) return random();
 					return (Glyph) Reflection.newInstance(Random.element(glyphs));
 				}
+				switch (Random.chances(typeChances)) {
+					case 0: default: return randomCommon(toIgnore);
+					case 1: return randomUncommon(toIgnore);
+					case 2: return randomRare(toIgnore);
+				}
 			}
-			switch(Random.chances(typeChances)){
-				case 0: default:
-					return randomCommon( toIgnore );
-				case 1:
-					return randomUncommon( toIgnore );
-				case 2:
-					return randomRare( toIgnore );
-			}
+			return (Glyph) Reflection.newInstance(randomClass(
+					Dungeon.hero != null && Dungeon.hero.randomMode, Dungeon.seed, null, toIgnore));
 		}
 		
 		@SuppressWarnings("unchecked")

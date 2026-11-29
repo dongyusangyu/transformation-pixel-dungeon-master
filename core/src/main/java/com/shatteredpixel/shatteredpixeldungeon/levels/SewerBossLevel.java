@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.levels;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Bones;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
@@ -31,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.WarriorBoss;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.levels.builders.Builder;
 import com.shatteredpixel.shatteredpixeldungeon.levels.builders.FigureEightBuilder;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
@@ -49,8 +51,11 @@ import com.watabou.utils.Bundle;
 import com.watabou.utils.Callback;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
+import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
+import java.util.function.Function;
+import java.util.function.IntSupplier;
 
 public class SewerBossLevel extends SewerLevel {
 
@@ -85,6 +90,30 @@ public class SewerBossLevel extends SewerLevel {
 
 	@Override
 	protected ArrayList<Room> initRooms() {
+		if (contentBuild != null) {
+			java.util.Objects.requireNonNull(generationRandom, "Content geometry source");
+			Random.pushGenerator(generationRandom);
+			try {
+				ArrayList<Room> rooms = new ArrayList<>();
+				rooms.add(roomEntrance = new SewerBossEntranceRoom());
+				rooms.add(roomExit = new SewerBossExitRoom());
+				for (Room room : contentBuild.createRooms(generationRandom)) {
+					if (room instanceof StandardRoom) ((StandardRoom) room).sizeCat = StandardRoom.SizeCategory.NORMAL;
+					rooms.add(room);
+				}
+				GooBossRoom gooRoom = Reflection.newInstance(GooBossRoom.selectGooRoom(generationRandom));
+				rooms.add(gooRoom);
+				((FigureEightBuilder) builder).setLandmarkRoom(gooRoom);
+				return rooms;
+			} finally { Random.popGenerator(); }
+		}
+		if (Dungeon.generationVersion >= GenerationPlan.SEPARATE_ITEM_RANDOM_VERSION) {
+			ArrayList<Room> rooms = selectRooms((FigureEightBuilder) builder, null,
+					Reflection::newInstance, () -> standardRooms(true));
+			roomEntrance = rooms.get(0);
+			roomExit = rooms.get(1);
+			return rooms;
+		}
 		ArrayList<Room> initRooms = new ArrayList<>();
 		
 		initRooms.add( roomEntrance = new SewerBossEntranceRoom() );
@@ -104,6 +133,35 @@ public class SewerBossLevel extends SewerLevel {
 		initRooms.add(new RatKingRoom());
 		return initRooms;
 	}
+
+	public static ArrayList<Room> planRooms(FigureEightBuilder builder, java.util.Random generator) {
+		return selectRooms(builder, generator, type -> {
+			if (StandardRoom.class.isAssignableFrom(type)) {
+				Class<? extends StandardRoom> standard = type.asSubclass(StandardRoom.class);
+				return StandardRoom.forLayout(standard, StandardRoom.selectSize(standard, 0, 2, generator), false);
+			}
+			return com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom.forLayout(type, null);
+		}, () -> 3);
+	}
+
+	private static ArrayList<Room> selectRooms(FigureEightBuilder builder, java.util.Random generator,
+			Function<Class<? extends Room>, Room> construct, IntSupplier standardCount) {
+		ArrayList<Room> rooms = new ArrayList<>();
+		rooms.add(construct.apply(SewerBossEntranceRoom.class));
+		rooms.add(construct.apply(SewerBossExitRoom.class));
+		int standards = standardCount.getAsInt();
+		for (int i = 0; i < standards; i++) {
+			StandardRoom room = (StandardRoom) construct.apply(StandardRoom.selectRoom(5, generator));
+			StandardRoom.SizeCategory size = StandardRoom.selectSize(room.layoutType(), 0, 0, generator);
+			if (size != null) room.sizeCat = size;
+			rooms.add(room);
+		}
+		Room goo = construct.apply(GooBossRoom.selectGooRoom(generator));
+		rooms.add(goo);
+		builder.setLandmarkRoom(goo);
+		rooms.add(construct.apply(RatKingRoom.class));
+		return rooms;
+	}
 	
 	@Override
 	protected int standardRooms(boolean forceMax) {
@@ -113,10 +171,16 @@ public class SewerBossLevel extends SewerLevel {
 	}
 	
 	protected Builder builder(){
-		return new FigureEightBuilder()
-				.setLoopShape( 2 , Random.Float(0.3f, 0.8f), 0f)
+		return builder(null);
+	}
+
+	public static FigureEightBuilder builder(java.util.Random generator) {
+		FigureEightBuilder result = new FigureEightBuilder();
+		result
+				.setLoopShape( 2 , Random.Float(0.3f, 0.8f, generator), 0f)
 				.setPathLength(1f, new float[]{1})
 				.setTunnelLength(new float[]{1, 2}, new float[]{1});
+		return result;
 	}
 	
 	@Override

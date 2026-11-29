@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.ui;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.QuickSlot;
@@ -108,6 +110,7 @@ public class Toolbar extends Component {
 			@Override
 			protected void onClick() {
 				if (QuickSlotButton.targetingSlot != -1){
+					if (WarCommander.protects(Dungeon.hero)) return;
 					int cell = QuickSlotButton.autoAim(QuickSlotButton.lastTarget, Dungeon.quickslot.getItem(QuickSlotButton.targetingSlot));
 
 					if (cell != -1){
@@ -175,7 +178,7 @@ public class Toolbar extends Component {
 										}
 									}
 								});
-							} else {
+							} else if (!WarCommander.protects(Dungeon.hero)) {
 
 								item.execute(Dungeon.hero);
 								if (item.usesTargeting) {
@@ -200,7 +203,7 @@ public class Toolbar extends Component {
 			protected void onClick() {
 				if (Dungeon.hero != null &&  Dungeon.hero.ready && !GameScene.cancel()) {
 					examining = false;
-					Dungeon.hero.rest(false);
+					Dungeon.hero.waitTurn();
 				}
 			}
 			
@@ -264,7 +267,7 @@ public class Toolbar extends Component {
 						Dungeon.hero.next();
 					} else {
 						examining = false;
-						Dungeon.hero.rest(false);
+						Dungeon.hero.waitTurn();
 					}
 				}
 			}
@@ -315,6 +318,7 @@ public class Toolbar extends Component {
 			}
 		});
 		btnSearch.icon( 192, 0, 16, 16 );
+		btnSearch.agentMinControlId("game.examine");
 		
 		add(btnInventory = new Tool(0, 0, 24, 26) {
 			private CurrencyIndicator ind;
@@ -388,6 +392,7 @@ public class Toolbar extends Component {
 			}
 		});
 		btnInventory.icon( 160, 0, 16, 16 );
+		btnInventory.agentMinControlId("game.inventory");
 
 		//hidden button for inventory selector keybind
 		add(new Button(){
@@ -460,6 +465,7 @@ public class Toolbar extends Component {
 									super.onSelect(idx, alt);
 									Item item = items.get(idx);
 									if (alt && item.defaultAction() != null) {
+										if (WarCommander.protects(Dungeon.hero)) return;
 										item.execute(Dungeon.hero);
 									} else {
 										InventoryPane.clearTargetingSlot();
@@ -479,7 +485,71 @@ public class Toolbar extends Component {
 			}
 		});
 
+		if (SPDSettings.interfaceSize() != 2) {
+			for (int index = 1; index <= 5; index++) {
+				final int bagIndex = index - 1;
+				final GameAction action = WndBag.bagKeyAction(index);
+				add(new Button() {
+					@Override
+					protected void onClick() {
+						if (Dungeon.hero != null && Dungeon.hero.ready && !GameScene.cancel()) {
+							Belongings belongings = Dungeon.hero.belongings;
+							ArrayList<Bag> bags = belongings.getBags();
+							Bag bag = bagIndex < bags.size() ? bags.get(bagIndex) : belongings.backpack;
+							GameScene.show(new WndBag(bag));
+						}
+					}
+
+					@Override
+					public GameAction keyAction() {
+						return action;
+					}
+				});
+			}
+		}
+
 		add(pickedUp = new PickedUpItem());
+	}
+
+	public void agentMinCliExamine() {
+		if (!GameScene.agentMinPlayerReady()) throw new IllegalStateException("NOT_READY");
+		if (!agentMinCliExamineAvailable()) throw new IllegalStateException("CONTROL_UNAVAILABLE");
+		if (GameScene.interfaceBlockingHero() || GameScene.agentMinCellSelectorActive()) {
+			throw new IllegalStateException("MODAL_BLOCKED");
+		}
+		GameScene.agentMinCliBeginExamine();
+	}
+
+	public boolean agentMinCliExamineAvailable() {
+		return instance == this && GameScene.agentMinCliToolbar() == this && exists && parent != null
+				&& isActive() && isVisible() && btnSearch != null && btnSearch.exists
+				&& btnSearch.parent == this && btnSearch.isActive() && btnSearch.isVisible();
+	}
+
+	public boolean agentMinCliInventoryAvailable() {
+		return instance == this && GameScene.agentMinCliToolbar() == this && exists && parent != null
+				&& isActive() && isVisible() && btnInventory != null && btnInventory.exists
+				&& btnInventory.isActive() && btnInventory.isVisible();
+	}
+
+	public void agentMinCliToggleInventory() {
+		agentMinCliCheckInventoryInput();
+		btnInventory.agentMinActivate();
+	}
+
+	/** Reuses the player's native inventory-button long press on both interface layouts. */
+	public void agentMinCliOpenQuickBag() {
+		agentMinCliCheckInventoryInput();
+		btnInventory.killTooltip();
+		btnInventory.onLongClick();
+	}
+
+	private void agentMinCliCheckInventoryInput() {
+		if (!GameScene.agentMinPlayerReady()) throw new IllegalStateException("NOT_READY");
+		if (!agentMinCliInventoryAvailable()) throw new IllegalStateException("CONTROL_UNAVAILABLE");
+		if (GameScene.interfaceBlockingHero() || GameScene.agentMinCellSelectorActive()) {
+			throw new IllegalStateException("MODAL_BLOCKED");
+		}
 	}
 	
 	@Override

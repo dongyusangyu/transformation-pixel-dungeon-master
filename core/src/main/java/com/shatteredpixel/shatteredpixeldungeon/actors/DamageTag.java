@@ -46,7 +46,11 @@ public enum DamageTag {
 	AMULET,
 	REASON,
 	ENDLESS_MALICE,
-	LIFE_SPORT;
+	LIFE_SPORT,
+	// Delivery provenance: a Hero missile weapon, not every generic ranged attack.
+	MISSILE_WEAPON,
+	// Explicitly delivered by the current hero's cast, independent of source identity.
+	HERO_CAST;
 
 	public enum Delivery {
 		NONE,

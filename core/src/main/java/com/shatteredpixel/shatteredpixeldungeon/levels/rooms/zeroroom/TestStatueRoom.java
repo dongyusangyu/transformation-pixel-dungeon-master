@@ -7,9 +7,6 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
 
 public abstract class TestStatueRoom  extends StandardRoom {
-    @Override
-    public int maxHeight() { return 7; }
-    public int maxWidth() { return 7; }
     public void paint(Level level ) {
 
         Painter.fill( level, this, Terrain.WALL );

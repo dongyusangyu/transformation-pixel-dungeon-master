@@ -42,6 +42,8 @@ import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Callback;
 
 public class GrimTrap extends Trap {
+	public static final boolean GENERATION_CAN_BE_HIDDEN = false;
+	public static final boolean GENERATION_AVOIDS_CLOSED_SPACES = true;
 
 	public static int grimDamage(Char target) {
 		return grimDamage(target.HT, target.HP, target == Dungeon.hero);
@@ -55,9 +57,8 @@ public class GrimTrap extends Trap {
 	{
 		color = GREY;
 		shape = LARGE_DOT;
-		
-		canBeHidden = false;
-		avoidsClosedSpaces = true;
+		canBeHidden = GENERATION_CAN_BE_HIDDEN;
+		avoidsClosedSpaces = GENERATION_AVOIDS_CLOSED_SPACES;
 	}
 
 	@Override

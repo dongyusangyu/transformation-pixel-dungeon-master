@@ -3,6 +3,11 @@ apply plugin: 'java-library'
 [compileJava, compileTestJava]*.options*.encoding = 'UTF-8'
 sourceCompatibility = targetCompatibility = appJavaCompatibility
 
+tasks.withType(Test).configureEach {
+    // Repeated boundary probes must retain JVM exception messages, including after JIT compilation.
+    jvmArgs '-XX:-OmitStackTraceInFastThrow'
+}
+
 dependencies {
     api project(':SPD-classes')
     implementation project(':services')

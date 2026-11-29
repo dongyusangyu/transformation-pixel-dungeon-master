@@ -23,8 +23,15 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard;
 
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Patch;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.BArray;
 import com.watabou.utils.PathFinder;
+import com.watabou.utils.Point;
+
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 //This room type uses the patch system to fill itself in in some manner
 //it's still up to the specific room to implement paint, but utility methods are provided
@@ -91,6 +98,74 @@ public abstract class PatchRoom extends StandardRoom {
 		}
 	}
 
+	/** Generates this room's patch without reading or changing global level/pathfinder state. */
+	protected void setupPatch(int mapWidth, int mapHeight, java.util.Random generator){
+		java.util.Random previous = generator == null ? null : swapLayoutRandom(generator);
+		try {
+			setupPatch(this, mapWidth, generator, this::fill, this::clustering, this::ensurePath,
+					value -> patch = value, this::cleanEdges, this::cleanDiagonalEdges);
+		} finally {
+			if (generator != null) swapLayoutRandom(previous);
+		}
+	}
+
+	static void setupPatch(Room room, int mapWidth, java.util.Random generator, Supplier<Float> fillRule,
+			IntSupplier clustering, BooleanSupplier ensurePath, Consumer<boolean[]> storePatch,
+			BooleanSupplier cleanEdges, Runnable clean) {
+		int attempts = 0;
+		if (ensurePath.getAsBoolean()){
+			float fill = fillRule.get();
+			int patchWidth = room.width() - 2;
+			int patchHeight = room.height() - 2;
+			int[] distance = new int[patchWidth * patchHeight];
+			int[] queue = new int[patchWidth * patchHeight];
+			boolean valid;
+			do {
+				boolean[] patch = Patch.generate(patchWidth, patchHeight, fill, clustering.getAsInt(), true, generator);
+				storePatch.accept(patch);
+				Point center = room.center();
+				if (room instanceof PatchRoom) patch = ((PatchRoom) room).patch;
+				int startPoint = center.x + center.y * mapWidth;
+				for (Door door : room.connected.values()) {
+					if (door.x == room.left) {
+						startPoint = xyToPatchCoords(room, door.x + 1, door.y);
+						patch[xyToPatchCoords(room, door.x + 1, door.y)] = false;
+						patch[xyToPatchCoords(room, door.x + 2, door.y)] = false;
+					} else if (door.x == room.right) {
+						startPoint = xyToPatchCoords(room, door.x - 1, door.y);
+						patch[xyToPatchCoords(room, door.x - 1, door.y)] = false;
+						patch[xyToPatchCoords(room, door.x - 2, door.y)] = false;
+					} else if (door.y == room.top) {
+						startPoint = xyToPatchCoords(room, door.x, door.y + 1);
+						patch[xyToPatchCoords(room, door.x, door.y + 1)] = false;
+						patch[xyToPatchCoords(room, door.x, door.y + 2)] = false;
+					} else if (door.y == room.bottom) {
+						startPoint = xyToPatchCoords(room, door.x, door.y - 1);
+						patch[xyToPatchCoords(room, door.x, door.y - 1)] = false;
+						patch[xyToPatchCoords(room, door.x, door.y - 2)] = false;
+					}
+				}
+				PathFinder.buildDistanceMap(startPoint, BArray.not(patch, null), patchWidth, distance, queue);
+				valid = true;
+				for (int i = 0; i < patch.length; i++){
+					if (!patch[i] && distance[i] == Integer.MAX_VALUE){
+						valid = false;
+						break;
+					}
+				}
+				attempts++;
+				if (attempts > 100){
+					fill -= 0.01f;
+					attempts = 0;
+				}
+			} while (!valid);
+		} else {
+			storePatch.accept(Patch.generate(room.width()-2, room.height()-2,
+					fillRule.get(), clustering.getAsInt(), true, generator));
+		}
+		if (cleanEdges.getAsBoolean()) clean.run();
+	}
+
 	//convenience method for the common case of just setting all terrain in the patch to a value
 	protected void fillPatch(Level level, int terrain){
 		for (int i = top + 1; i < bottom; i++) {
@@ -102,13 +177,24 @@ public abstract class PatchRoom extends StandardRoom {
 			}
 		}
 	}
+
+	protected void fillPatch(int[] map, int mapWidth, int terrain){
+		for (int y = top + 1; y < bottom; y++) {
+			for (int x = left + 1; x < right; x++) {
+				if (patch[xyToPatchCoords(x, y)]) map[x + y * mapWidth] = terrain;
+			}
+		}
+	}
 	
 	//removes all diagonal-only adjacent filled patch areas, handy for making things look cleaner
 	//note that this will reduce the fill rate very slightly
 	protected void cleanDiagonalEdges(){
 		if (patch == null) return;
-		
-		int pWidth = width()-2;
+		cleanDiagonalEdges(patch, width()-2);
+	}
+
+	static void cleanDiagonalEdges(boolean[] patch, int pWidth){
+		if (patch == null) return;
 		
 		for (int i = 0; i < patch.length - pWidth; i++){
 			if (!patch[i]) continue;
@@ -135,5 +221,12 @@ public abstract class PatchRoom extends StandardRoom {
 	
 	protected int xyToPatchCoords(int x, int y){
 		return (x-left-1) + ((y-top-1) * (width()-2));
+	}
+
+	private static int xyToPatchCoords(Room room, int x, int y) {
+		if (room instanceof PatchRoom) {
+			return ((PatchRoom) room).xyToPatchCoords(x, y);
+		}
+		return (x-room.left-1) + ((y-room.top-1) * (room.width()-2));
 	}
 }

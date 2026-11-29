@@ -87,9 +87,9 @@ public class ScrollOfMagicMapping extends Scroll {
 	}
 	
 	@Override
-	public int value() {
-		return isKnown() ? 40 * quantity : super.value();
-	}
+    public int value() {
+        return Scroll.value(ScrollOfMagicMapping.class, quantity, isKnown());
+    }
 	
 	public static void discover( int cell ) {
 		CellEmitter.get( cell ).start( Speck.factory( Speck.DISCOVER ), 0.1f, 4 );

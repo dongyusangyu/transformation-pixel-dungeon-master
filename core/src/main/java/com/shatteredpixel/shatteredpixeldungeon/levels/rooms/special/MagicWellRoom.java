@@ -29,8 +29,13 @@ import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
+
+import java.util.function.IntConsumer;
+import java.util.function.ObjIntConsumer;
+import java.util.function.Supplier;
 
 public class MagicWellRoom extends SpecialRoom {
 
@@ -40,23 +45,44 @@ public class MagicWellRoom extends SpecialRoom {
 	public Class<?extends WellWater> overrideWater = null;
 	
 	public void paint( Level level ) {
+		if (level.contentBuild != null) {
+			paint(this, level.map, level.width(), () -> overrideWater,
+					(water, cell) -> WellWater.seed(cell, 1, water, level), Dungeon.depth,
+					ignored -> level.addItemToSpawn(level.contentBuild.takeOne(this, 0)), null);
+			return;
+		}
+		paint(this, level.map, level.width(), () -> overrideWater,
+				(water, cell) -> WellWater.seed(cell, 1, water, level), Dungeon.depth,
+				ignored -> level.addItemToSpawn(new IronKey(Dungeon.depth)), null);
+	}
 
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY );
-		
-		Point c = center();
-		Painter.set( level, c.x, c.y, Terrain.WELL );
-		
-		@SuppressWarnings("unchecked")
-		Class<? extends WellWater> waterClass =
-			overrideWater != null ?
-			overrideWater :
-			(Class<? extends WellWater>)Random.element( WATERS );
-			
-		
-		WellWater.seed(c.x + level.width() * c.y, 1, waterClass, level);
-		
-		entrance().set( Door.Type.LOCKED );
-		level.addItemToSpawn( new IronKey( Dungeon.depth ) );
+	/** Null common retains the room binding and caller RNG stack. */
+	public static void paint(Room room, int[] map, int width, Class<? extends WellWater> overrideWater,
+			ObjIntConsumer<Class<? extends WellWater>> seed, int depth, IntConsumer key, java.util.Random common) {
+		paint(room, map, width, () -> overrideWater, seed, depth, key, common);
+	}
+
+	private static void paint(Room room, int[] map, int width, Supplier<Class<? extends WellWater>> overrideWater,
+			ObjIntConsumer<Class<? extends WellWater>> seed, int depth, IntConsumer key, java.util.Random common) {
+		java.util.Random previous = common == null ? null : room.swapLayoutRandom(common);
+		try {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left + 1, room.top + 1, room.width() - 2, room.height() - 2, Terrain.EMPTY);
+
+			Point c = room.center();
+			int cell = c.x + width * c.y;
+			map[cell] = Terrain.WELL;
+			Class<? extends WellWater> override = overrideWater.get();
+			Class<? extends WellWater> waterClass = override != null ? override
+					: WATERS[Random.Int(WATERS.length, common)].asSubclass(WellWater.class);
+			seed.accept(waterClass, cell);
+
+			Door door = room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next();
+			door.set(Door.Type.LOCKED);
+			key.accept(depth);
+		} finally {
+			if (common != null) room.swapLayoutRandom(previous);
+		}
 	}
 }

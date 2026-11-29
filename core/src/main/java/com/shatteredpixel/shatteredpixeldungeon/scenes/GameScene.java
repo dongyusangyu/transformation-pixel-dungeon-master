@@ -84,6 +84,8 @@ import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.ExtractionRaidLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.ExtractionRaidRun;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator;
@@ -182,6 +184,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 public class GameScene extends PixelScene {
 
@@ -202,6 +206,7 @@ public class GameScene extends PixelScene {
 	}
 
 	static GameScene scene;
+	private final AtomicInteger pendingInputDialogs = new AtomicInteger();
 	private static volatile boolean checkpointRequested;
 	private static volatile long checkpointRetryAfter;
 
@@ -217,6 +222,7 @@ public class GameScene extends PixelScene {
 	private HeroSprite hero;
 
 	private MenuPane menu;
+	private boolean defeatMenuReady;
 	private StatusPane status;
 
 	private BossHealthBar boss;
@@ -362,6 +368,9 @@ public class GameScene extends PixelScene {
 
 		floorEmitters = new Group();
 		add(floorEmitters);
+		if (level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleArenaLevel) {
+			com.shatteredpixel.shatteredpixeldungeon.effects.WhaleTelegraph.showArmedFoam(level);
+		}
 
 		heaps = new Group();
 		add( heaps );
@@ -665,7 +674,8 @@ public class GameScene extends PixelScene {
 		ArrayList<Item> dropped = Dungeon.droppedItems.get(droppedItemsKey);
 		if (dropped != null) {
 			for (Item item : dropped) {
-				int pos = level.randomRespawnCell( null );
+				int pos = level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.HuntressBossLevel
+						? level.safeArrivalCell(null) : level.randomRespawnCell(null);
 				if (pos == -1) pos = level.entrance();
 				if (item instanceof Potion) {
 					if(item instanceof PotionOfStrength){
@@ -728,8 +738,11 @@ public class GameScene extends PixelScene {
 							&& !((TowerBossLevel) level).bossEncounterDefeated();
 					int bossDepth = TowerBossGenerator.predictionDepth(
 							Dungeon.depth, currentBossPending, Statistics.highestTowerBossDefeated);
-					String bossId = TowerBossGenerator.selectId(Dungeon.seed, bossDepth,
-							TowerLevel.BRANCH);
+				String bossId = currentBossPending && bossDepth == Dungeon.depth
+						? ((TowerBossLevel) level).selectedBossId() : null;
+				if (bossId == null || bossId.isEmpty()) {
+					bossId = TowerBossGenerator.selectEncounterId(Dungeon.seed, bossDepth, TowerLevel.BRANCH);
+				}
 					GLog.w(towerBossPrediction(bossDepth, bossId));
 				}
 				if (InterlevelScene.mode == InterlevelScene.Mode.DESCEND
@@ -740,12 +753,6 @@ public class GameScene extends PixelScene {
 					&& (InterlevelScene.mode == InterlevelScene.Mode.DESCEND || InterlevelScene.mode == InterlevelScene.Mode.FALL)) {
 				GLog.h(Messages.get(this, "descend"), Dungeon.depth);
 				Sample.INSTANCE.play(Assets.Sounds.DESCEND);
-
-				for (Char ch : Actor.chars()){
-					if (ch instanceof DriedRose.GhostHero){
-						((DriedRose.GhostHero) ch).sayAppeared();
-					}
-				}
 
 				int spawnersAbove = Statistics.spawnersAlive;
 				if (spawnersAbove > 0 && Dungeon.depth <= 25) {
@@ -771,6 +778,8 @@ public class GameScene extends PixelScene {
 			} else {
 				GLog.h(Messages.get(this, "return"), Dungeon.depth);
 			}
+
+			sayGhostOnArrival();
 
 			if (Dungeon.hero.hasTalent(Talent.ROGUES_FORESIGHT)
 					&& level instanceof RegularLevel && Dungeon.branch == 0){
@@ -860,13 +869,15 @@ public class GameScene extends PixelScene {
 			GameScene.flashForDocument(Document.ADVENTURERS_GUIDE, Document.GUIDE_DIEING);
 		}
 
-		TrinketCatalyst cata = Dungeon.hero.belongings.getItem(TrinketCatalyst.class);
-		if (cata != null && cata.hasRolledTrinkets()){
+		TrinketCatalyst cata = TrinketCatalyst.pendingChoice(Dungeon.hero);
+		if (cata != null){
 			addToFront(new TrinketCatalyst.WndTrinket(cata));
 		}
 
 		if (!invVisible) toggleInvPane();
 		fadeIn();
+		com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleLiveEncounter.sceneAttached();
+		com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChallengeRun.onGameSceneReady();
 		WndNegative.showIfNeeded();
 		/*
 		if(Game.instance.bombExplodePos!=-1){
@@ -895,6 +906,7 @@ public class GameScene extends PixelScene {
 	}
 
 	public void destroy() {
+		com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleAiRuntime.detachScene();
 
 		//tell the actor thread to finish, then wait for it to complete any actions it may be doing.
 		if (!waitForActorThread( 4500, true )){
@@ -910,6 +922,22 @@ public class GameScene extends PixelScene {
 		Journal.saveGlobal();
 
 		super.destroy();
+	}
+
+	private static void sayGhostOnArrival() {
+		boolean regionalFloor = Dungeon.branch == TowerLevel.BRANCH
+				|| ExtractionRaidLevel.isRaidLocation(Dungeon.depth, Dungeon.branch);
+		boolean descending = InterlevelScene.mode == InterlevelScene.Mode.DESCEND
+				|| InterlevelScene.mode == InterlevelScene.Mode.FALL;
+		if (!descending && !(regionalFloor && InterlevelScene.mode == InterlevelScene.Mode.ASCEND)) return;
+		if (!regionalFloor && (Dungeon.branch != 0 || Dungeon.depth < 1
+				|| Dungeon.depth != Statistics.deepestFloor)) return;
+
+		for (Char ch : Actor.chars()) {
+			if (ch instanceof DriedRose.GhostHero) {
+				((DriedRose.GhostHero) ch).sayAppeared();
+			}
+		}
 	}
 
 	public static void endActorThread(){
@@ -935,13 +963,43 @@ public class GameScene extends PixelScene {
 		}
 	}
 
+	private static boolean actorSchedulerIdle() {
+		return actorThread == null || !actorThread.isAlive() || Actor.threadIdle();
+	}
+
 	private static boolean actorThreadIdle() {
-		return (actorThread == null || !actorThread.isAlive() || Actor.threadIdle())
-				&& !Pushing.hasPendingPushes();
+		return actorSchedulerIdle() && !Pushing.hasPendingPushes();
+	}
+
+	/** Also usable by native sub-scenes after GameScene has been destroyed. */
+	public static boolean agentMinActorIdle() {
+		return actorThreadIdle();
+	}
+
+	/** Render-thread observation boundary; does not wake or advance the Actor scheduler. */
+	public static boolean agentMinPlayerReady() {
+		return scene != null && Game.scene() == scene && !Game.switchingScene()
+				&& !com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleAiRuntime.worldInputBlocked()
+				&& actorThreadIdle() && Dungeon.hero != null && Dungeon.hero.ready
+				&& Dungeon.hero.isAlive() && Dungeon.hero.curAction == null
+				&& scene.pendingInputDialogs.get() == 0
+				&& !ExtractionRaidRun.isExtractionPromptPending(Dungeon.level);
+	}
+
+	public static boolean agentMinDefeatedAtBoundary() {
+		// The scheduler parks after death; queued but unstarted pushes cannot run until a scene change.
+		return scene != null && Game.scene() == scene && !Game.switchingScene()
+				&& actorSchedulerIdle() && !Pushing.hasStartedPushes()
+				&& Dungeon.hero != null && !Dungeon.hero.isAlive();
+	}
+
+	public static boolean agentMinFinalDefeatReady() {
+		return agentMinDefeatedAtBoundary() && WndResurrect.instance == null && scene.defeatMenuReady;
 	}
 
 	@Override
 	public synchronized void onPause() {
+		com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleAiRuntime.detachScene();
 		try {
 			if (!actorThreadIdle()) waitForActorThread(2000, false);
 			if (actorThreadIdle() && Dungeon.hero != null && Dungeon.hero.ready) {
@@ -965,8 +1023,25 @@ public class GameScene extends PixelScene {
 		}
 	}
 
-	private static Thread actorThread;
-	private static boolean saveAndReturnToTitleRequested;
+	private static volatile Thread actorThread;
+
+	public static Thread agentMinActorThread() {
+		return actorThread;
+	}
+	public enum PlayerSaveState { IDLE, PENDING, SAVED, FAILED }
+	private PlayerSaveState playerSaveState = PlayerSaveState.IDLE;
+	private SaveManager.SaveCommit playerSaveCommit;
+	private boolean leaveAfterSave;
+
+	public PlayerSaveState playerSaveState() { return playerSaveState; }
+	public SaveManager.SaveCommit playerSaveCommit() { return playerSaveCommit; }
+
+	public void requestPlayerSave(boolean returnToTitle) {
+		playerSaveCommit = null;
+		if (playerSaveState != PlayerSaveState.PENDING) leaveAfterSave = false;
+		leaveAfterSave |= returnToTitle;
+		playerSaveState = PlayerSaveState.PENDING;
+	}
 
 	//sometimes UI changes can be prompted by the actor thread.
 	// We queue any removed element destruction, rather than destroying them in the actor thread.
@@ -985,6 +1060,21 @@ public class GameScene extends PixelScene {
 
 	@Override
 	public synchronized void update() {
+		Hero hero = Dungeon.hero;
+		if (members == null || scene != this || hero == null) return;
+		if (actorThreadIdle()) {
+			com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChallengeRun.resolveActorBoundary();
+		}
+
+		for (Gizmo member : members) {
+			if (!(member instanceof Window)) continue;
+			Window window = (Window) member;
+			ArrayList<Gizmo> children = window.members;
+			if (children != null && agentMinCliOwnsExamineWindow(window)
+					&& !agentMinCliExamineWindowCurrent(window) && agentMinExamineSuppressed.add(window)) {
+				for (Gizmo child : children) if (child != null) child.visible = false;
+			}
+		}
 		lastOffset = null;
 
 		if (updateItemDisplays){
@@ -997,12 +1087,7 @@ public class GameScene extends PixelScene {
 			}
 		}
 
-		Hero hero = Dungeon.hero;
-		if (hero == null || scene == null) {
-			return;
-		}
-
-		if (commitSaveAndReturnToTitleIfSafe(hero)) {
+		if (commitPlayerSaveIfSafe(hero)) {
 			return;
 		}
 
@@ -1019,7 +1104,8 @@ public class GameScene extends PixelScene {
 			waterOfs = water.offsetY(); //re-assign to account for auto adjust
 		}
 
-		if (!Actor.processing() && hero.isAlive()) {
+		if (!Actor.processing() && hero.isAlive()
+				&& !com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChallengeRun.holdsArena()) {
 			if (actorThread == null || !actorThread.isAlive()) {
 
 				actorThread = new Thread() {
@@ -1037,7 +1123,8 @@ public class GameScene extends PixelScene {
 				Thread.currentThread().setName("SHPD Render Thread");
 				Actor.keepActorThreadAlive = true;
 				actorThread.start();
-			} else if (notifyDelay <= 0f) {
+			} else if (notifyDelay <= 0f && !com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleAiRuntime
+					.keepActorParked()) {
 				notifyDelay += 1/60f;
 				synchronized (actorThread) {
 					actorThread.notify();
@@ -1344,6 +1431,8 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void add( Mob mob ) {
+		if (level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleArenaLevel
+				&& !((com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleArenaLevel) level).acceptRuntimeMob(mob)) return;
 		level.mobs.add( mob );
 		if (scene != null) {
 			scene.addMobSprite(mob);
@@ -1372,6 +1461,8 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void add( Mob mob, float delay ) {
+		if (level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleArenaLevel
+				&& !((com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleArenaLevel) level).acceptRuntimeMob(mob)) return;
 		level.mobs.add( mob );
 		//mobs added on partial turns wait until next full turn to act
 		delay = (float)Math.ceil(Actor.now() + delay) - Actor.now();
@@ -1399,8 +1490,13 @@ public class GameScene extends PixelScene {
 		}
 	}
 
-	public static void effect( Visual effect ) {
+	public static void effect( Gizmo effect ) {
 		if (scene != null) scene.effects.add( effect );
+	}
+
+	/** Tile cues below actors and world fog; unlike emitters these can also hold a static image. */
+	public static void effectOnFloor( Visual effect ) {
+		if (scene != null && scene.floorEmitters != null) scene.floorEmitters.add(effect);
 	}
 
 	public static void effectOverFog( Visual effect ) {
@@ -1422,11 +1518,12 @@ public class GameScene extends PixelScene {
 	}
 
 	public static TargetedCell targetedCell(Actor owner, int pos, int color, float delay) {
+		return targetedCell(owner, "", pos, color, delay);
+	}
+
+	public static TargetedCell targetedCell(Actor owner, String group, int pos, int color, float delay) {
 		if (scene == null || scene.targetedCells == null) return null;
-		TargetedCell cell = new TargetedCell(pos, color, delay).ownedBy(owner);
-		synchronized (TargetedCell.cells) {
-			if (!TargetedCell.cells.containsKey(pos)) TargetedCell.cells.put(pos, cell);
-		}
+		TargetedCell cell = new TargetedCell(pos, color, delay).ownedBy(owner, group);
 		scene.targetedCells.add(cell);
 		return cell;
 	}
@@ -1620,6 +1717,43 @@ public class GameScene extends PixelScene {
 		}
 	}
 
+	/** Queue a window from the Actor thread without publishing a premature input boundary. */
+	public static void showOnRenderThread(Supplier<? extends Window> window) {
+		runInputOnRenderThread(() -> {
+			Window dialog = window.get();
+			if (dialog != null) show(dialog);
+		});
+	}
+
+	/** Queue native targeting under the same input boundary as a render-delayed window. */
+	public static void selectCellOnRenderThread(Supplier<? extends CellSelector.Listener> selector) {
+		runInputOnRenderThread(() -> {
+			CellSelector.Listener listener = selector.get();
+			if (listener != null) selectCell(listener);
+		});
+	}
+
+	/** Queue native work that may open a player selection, scoped to the current scene. */
+	public static void runInputOnRenderThread(Runnable open) {
+		GameScene owner = scene;
+		if (owner == null) return;
+		owner.pendingInputDialogs.incrementAndGet();
+		try {
+			Game.runOnRenderThread(() -> {
+				try {
+					if (scene == owner && Game.scene() == owner && !Game.switchingScene()) {
+						open.run();
+					}
+				} finally {
+					owner.pendingInputDialogs.decrementAndGet();
+				}
+			});
+		} catch (RuntimeException | Error failure) {
+			owner.pendingInputDialogs.decrementAndGet();
+			throw failure;
+		}
+	}
+
 	public static void show( Window wnd ) {
 		if (scene != null) {
 			cancel();
@@ -1656,8 +1790,14 @@ public class GameScene extends PixelScene {
 		return false;
 	}
 
+	/** Render-only modal for the pending scheduler turn; don't cancel any queued hero action. */
+	public static void showWhaleWaiting(Window wnd) {
+		if (scene != null) scene.addToFront(wnd);
+	}
+
 	public static boolean interfaceBlockingHero(){
 		if (scene == null) return false;
+		if (com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleAiRuntime.worldInputBlocked()) return true;
 
 		if (showingWindow()) return true;
 
@@ -1815,6 +1955,7 @@ public class GameScene extends PixelScene {
 				super.update();
 			}
 		};
+		restart.agentMinControlId("death.restart");
 		restart.icon(Icons.get(Icons.ENTER));
 		restart.alpha(0);
 		restart.camera = uiCamera;
@@ -1838,6 +1979,7 @@ public class GameScene extends PixelScene {
 				super.update();
 			}
 		};
+		menu.agentMinControlId("death.menu");
 		menu.icon(Icons.get(Icons.PREFS));
 		menu.alpha(0);
 		menu.camera = uiCamera;
@@ -1847,6 +1989,7 @@ public class GameScene extends PixelScene {
 				restart.bottom() + 2
 		);
 		scene.add(menu);
+		scene.defeatMenuReady = true;
 	}
 
 	public static void bossSlain() {
@@ -1908,6 +2051,53 @@ public class GameScene extends PixelScene {
 		return cellSelector != null
 				&& cellSelector.listener != null
 				&& cellSelector.listener != defaultCellListener;
+	}
+
+	public static InventoryPane agentMinCliInventoryPane() {
+		return scene == null ? null : scene.inventory;
+	}
+
+	public static Toolbar agentMinCliToolbar() {
+		return scene == null ? null : scene.toolbar;
+	}
+
+	public static CellSelector.Listener agentMinCliCellListener() {
+		return agentMinCellSelectorActive() ? cellSelector.listener : null;
+	}
+
+	public static boolean agentMinCliCellReady() {
+		return agentMinCellSelectorActive() && cellSelector.enabled && agentMinPlayerReady()
+				&& !interfaceBlockingHero();
+	}
+
+	/** Reuse player dispatch, but suppress ready()'s second cancellation notification. */
+	public static void agentMinCliSelectCell(CellSelector.Listener expected, Integer cell) {
+		if (!agentMinCliCellReady() || cellSelector.listener != expected) {
+			throw new IllegalStateException("INVALID_SELECTION");
+		}
+		if (cell != null && !expected.agentMinCliCanSelect(cell)) {
+			throw new IllegalStateException("INVALID_TARGET");
+		}
+		CellSelector.Listener once = new CellSelector.Listener() {
+			private boolean delivered;
+			@Override public void onSelect(Integer value) {
+				if (!delivered) {
+					delivered = true;
+					expected.onSelect(value);
+				}
+			}
+			@Override public String prompt() { return expected.prompt(); }
+		};
+		cellSelector.listener = once;
+		try {
+			if (cell == null) cancelCellSelector();
+			else cellSelector.select(cell, PointerEvent.LEFT);
+		} finally {
+			if (cellSelector.listener == once) {
+				cellSelector.listener = defaultCellListener;
+				ready();
+			}
+		}
 	}
 
 	public static boolean agentMinSelectCell(int cell) {
@@ -2145,10 +2335,13 @@ public class GameScene extends PixelScene {
 
 	//logic for preserving inventory selection windows on scene reset (e.g. via auto-rotate)
 	private static WndBag.ItemSelector savedSelector;
+	private static Runnable restoreCellSelection;
 
 	@Override
 	public synchronized void saveWindows() {
 		super.saveWindows();
+		restoreCellSelection = null;
+		savedSelector = null;
 		if (scene != null && scene.inventory != null && scene.inventory.getSelector() != null){
 			savedSelector = scene.inventory.getSelector();
 		} else {
@@ -2163,6 +2356,18 @@ public class GameScene extends PixelScene {
 				}
 			}
 		}
+		CellSelector.Listener listener = agentMinCliCellListener();
+		Hero owner = Dungeon.hero;
+		Level level = Dungeon.level;
+		if (savedSelector == null && owner != null && level != null
+				&& listener != null && listener.canRestoreAfterSceneReset()) {
+			restoreCellSelection = () -> {
+				if (Dungeon.hero == owner && Dungeon.level == level && owner.isAlive()
+						&& listener.canRestoreAfterSceneReset() && !agentMinCellSelectorActive()) {
+					selectCell(listener);
+				}
+			};
+		}
 	}
 
 	@Override
@@ -2176,6 +2381,9 @@ public class GameScene extends PixelScene {
 			}
 			savedSelector = null;
 		}
+		Runnable restore = restoreCellSelection;
+		restoreCellSelection = null;
+		if (restore != null) restore.run();
 	}
 
 	@Override
@@ -2256,37 +2464,37 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void requestSaveAndReturnToTitle() {
-		saveAndReturnToTitleRequested = true;
+		if (scene != null) scene.requestPlayerSave(true);
 	}
 
-	private static boolean commitSaveAndReturnToTitleIfSafe(Hero hero) {
+	private boolean commitPlayerSaveIfSafe(Hero hero) {
 		boolean heroAtSaveBoundary = hero.ready || !hero.isAlive();
-		if (!canCommitCheckpoint(saveAndReturnToTitleRequested, actorThreadIdle(), heroAtSaveBoundary)) {
+		if (!canCommitCheckpoint(playerSaveState == PlayerSaveState.PENDING, actorThreadIdle(), heroAtSaveBoundary)) {
 			return false;
 		}
 
 		Thread thread = actorThread;
 		if (thread == null || !thread.isAlive()) {
-			return saveAndReturnToTitle();
+			return commitPlayerSave();
 		}
 
 		synchronized (thread) {
-			if (!canCommitCheckpoint(saveAndReturnToTitleRequested, Actor.threadIdle(),
+			if (!canCommitCheckpoint(playerSaveState == PlayerSaveState.PENDING, Actor.threadIdle(),
 					hero.ready || !hero.isAlive()) || Pushing.hasPendingPushes()) {
 				return false;
 			}
-			return saveAndReturnToTitle();
+			return commitPlayerSave();
 		}
 	}
 
-	private static boolean saveAndReturnToTitle() {
+	private boolean commitPlayerSave() {
 		try {
-			Dungeon.saveAll();
-			saveAndReturnToTitleRequested = false;
-			Game.switchScene(TitleScene.class);
-			return true;
+			playerSaveCommit = Dungeon.saveAll();
+			playerSaveState = PlayerSaveState.SAVED;
+			if (leaveAfterSave) Game.switchScene(TitleScene.class);
+			return leaveAfterSave;
 		} catch (IOException e) {
-			saveAndReturnToTitleRequested = false;
+			playerSaveState = PlayerSaveState.FAILED;
 			ShatteredPixelDungeon.reportException(e);
 			return false;
 		}
@@ -2298,7 +2506,154 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void resetKeyHold(){
-		cellSelector.resetKeyHold();
+		CellSelector selector = cellSelector;
+		if (selector != null) selector.resetKeyHold();
+	}
+
+	private static final java.util.Map<Window, java.util.function.BooleanSupplier> agentMinExamineWindows = new java.util.WeakHashMap<>();
+	private static final java.util.Set<Window> agentMinExamineSuppressed = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<Window, Boolean>());
+
+	private static java.util.function.BooleanSupplier agentMinExamineLatch(java.util.function.BooleanSupplier guard) {
+		return new java.util.function.BooleanSupplier() {
+			private boolean expired;
+			@Override public boolean getAsBoolean() {
+				if (!expired && !guard.getAsBoolean()) expired = true;
+				return !expired;
+			}
+		};
+	}
+
+	private static ArrayList<Object> agentMinExamineTargets(int cell) {
+		ArrayList<Object> targets = getObjectsAtCell(cell);
+		targets.removeIf(o -> (o instanceof Mob && (((Mob)o).invisible > 0 || !((Mob)o).isAlive() || !((Mob)o).isActive()))
+				|| (o instanceof Heap && (((Heap)o).hidden || ((Heap)o).isEmpty())));
+		return targets;
+	}
+
+	public static boolean agentMinCliOwnsExamineWindow(Window window) {
+		return window instanceof AgentMinExamineOptions || agentMinExamineWindows.containsKey(window);
+	}
+
+	public static boolean agentMinCliExamineWindowCurrent(Window window) {
+		if (window instanceof AgentMinExamineOptions) return ((AgentMinExamineOptions) window).agentMinCliCurrent();
+		java.util.function.BooleanSupplier guard = agentMinExamineWindows.get(window);
+		return guard != null && guard.getAsBoolean();
+	}
+
+	private static void agentMinExamineDetail(CellSelector.Listener guard, int cell, Object target) {
+		final int terrain = Dungeon.level.map[cell];
+		final Heap.Type heapType = target instanceof Heap ? ((Heap) target).type : null;
+		final Heap.Type disguise = target instanceof Mob ? com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinVisibleObjects.chestDisguise((Mob) target) : null;
+		java.util.function.BooleanSupplier current = agentMinExamineLatch(() -> {
+			if (!guard.agentMinCliCanSelect(cell)) return false;
+			if (target instanceof Heap && ((Heap) target).type != heapType) return false;
+			if (target instanceof Mob && disguise != com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinVisibleObjects.chestDisguise((Mob) target)) return false;
+			if (target == null) return Dungeon.level.map[cell] == terrain && agentMinExamineTargets(cell).isEmpty();
+			return agentMinExamineTargets(cell).contains(target)
+					&& (!(target instanceof Mob) || (((Mob) target).invisible == 0 && ((Mob) target).isAlive()))
+					&& (!(target instanceof Heap) || !((Heap) target).isEmpty());
+		});
+		if (!current.getAsBoolean()) return;
+		java.util.function.Consumer<Window> showWindow = window -> {
+			agentMinExamineWindows.put(window, current);
+			GameScene.show(window);
+		};
+		if (target == null) showWindow.accept(new WndInfoCell(cell));
+		else if (disguise != null) showWindow.accept(new WndInfoItem(agentMinExamineShell(disguise)));
+		else if (heapType == Heap.Type.CRYSTAL_CHEST) showWindow.accept(new WndInfoItem(agentMinExamineShell(heapType)));
+		else examineObject(target, showWindow);
+	}
+
+	private static Heap agentMinExamineShell(Heap.Type appearance) {
+		Heap shell = new Heap() {
+			// ItemSprite checks size before rendering the container; no contents are supplied.
+			@Override public int size() { return 1; }
+			@Override public String info() {
+				return type == Type.CRYSTAL_CHEST ? Messages.get(Heap.class, "chest_desc") : super.info();
+			}
+		};
+		shell.type = appearance;
+		return shell;
+	}
+
+	private static String[] agentMinExamineNames(ArrayList<Object> targets) {
+		ArrayList<Object> appearances = new ArrayList<>();
+		for (Object target : targets) {
+			Heap.Type disguise = target instanceof Mob ? com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinVisibleObjects.chestDisguise((Mob) target) : null;
+			appearances.add(disguise == null ? target : agentMinExamineShell(disguise));
+		}
+		return getObjectNames(appearances).toArray(new String[0]);
+	}
+
+	public static void agentMinCliBeginExamine() {
+		final GameScene boundScene = scene;
+		final Level boundLevel = Dungeon.level;
+		final Hero boundHero = Dungeon.hero;
+		selectCell(new CellSelector.Listener() {
+			@Override public boolean agentMinCliCanSelect(int cell) {
+				return scene == boundScene && level == boundLevel && Dungeon.level == boundLevel
+						&& Dungeon.hero == boundHero && boundHero != null && boundHero.isAlive()
+						&& cell >= 0 && cell < boundLevel.length() && boundLevel.heroFOV[cell];
+			}
+			@Override public String prompt() { return Messages.get(Toolbar.class, "examine_prompt"); }
+			@Override public void onSelect(Integer cell) {
+				if (cell == null || !agentMinCliCanSelect(cell)) return;
+				ArrayList<Object> targets = agentMinExamineTargets(cell);
+				if (targets.isEmpty()) agentMinExamineDetail(this, cell, null);
+				else if (targets.size() == 1) agentMinExamineDetail(this, cell, targets.get(0));
+				else {
+					AgentMinExamineOptions options = new AgentMinExamineOptions(this, cell, targets);
+					GameScene.show(options);
+				}
+			}
+		});
+	}
+
+	public static class AgentMinExamineOptions extends WndOptions implements
+			com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinQuestOptions {
+		private final CellSelector.Listener guard;
+		private final int cell;
+		private final ArrayList<Object> targets;
+		private final Heap.Type[] disguises;
+		private boolean expired;
+		AgentMinExamineOptions(CellSelector.Listener guard, int cell, ArrayList<Object> targets) {
+			super(Icons.get(Icons.INFO), Messages.get(GameScene.class, "choose_examine"),
+					Messages.get(GameScene.class, "multiple_examine"), agentMinExamineNames(targets));
+			this.guard = guard;
+			this.cell = cell;
+			this.targets = targets;
+			this.disguises = new Heap.Type[targets.size()];
+			for (int i = 0; i < targets.size(); i++) {
+				Object target = targets.get(i);
+				if (target instanceof Mob) disguises[i] = com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinVisibleObjects.chestDisguise((Mob) target);
+			}
+		}
+		public boolean agentMinCliCurrent() {
+			if (expired) return false;
+			if (guard == null || !guard.agentMinCliCanSelect(cell)) { expired = true; return false; }
+			ArrayList<Object> current = agentMinExamineTargets(cell);
+			if (!current.equals(targets)) { expired = true; return false; }
+			for (int i = 0; i < targets.size(); i++) {
+				Object target = targets.get(i);
+				if (target instanceof Mob && disguises[i] != com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinVisibleObjects.chestDisguise((Mob) target)) {
+					expired = true;
+					return false;
+				}
+			}
+			return true;
+		}
+		@Override protected boolean optionCurrent(int index) { return agentMinCliCurrent(); }
+		@Override protected void onSelect(int index) {
+			if (agentMinCliCurrent() && index >= 0 && index < targets.size()) agentMinExamineDetail(guard, cell, targets.get(index));
+		}
+		@Override public com.shatteredpixel.shatteredpixeldungeon.ui.Button[] agentMinCliOptionButtons() {
+			return super.agentMinCliOptionButtons();
+		}
+		@Override public boolean agentMinCliQuestOptionCurrent(com.shatteredpixel.shatteredpixeldungeon.ui.Button button) {
+			for (com.shatteredpixel.shatteredpixeldungeon.ui.Button candidate : agentMinCliOptionButtons())
+				if (candidate == button) return agentMinCliCurrent();
+			return false;
+		}
 	}
 
 	public static void examineCell( Integer cell ) {
@@ -2338,8 +2693,8 @@ public class GameScene extends PixelScene {
 			objects.add(Dungeon.hero);
 
 		} else if (level.heroFOV[cell]) {
-			Mob mob = (Mob) Actor.findChar(cell);
-			if (mob != null) objects.add(mob);
+			Char character = Actor.findChar(cell);
+			if (character instanceof Mob) objects.add(character);
 		}
 
 		Heap heap = level.heaps.get(cell);
@@ -2367,25 +2722,29 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void examineObject(Object o){
+		examineObject(o, GameScene::show);
+	}
+
+	private static void examineObject(Object o, java.util.function.Consumer<Window> showWindow){
 		if (o == Dungeon.hero){
-			GameScene.show( new WndHero() );
+			showWindow.accept( new WndHero() );
 		} else if ( o instanceof Mob && ((Mob) o).isActive() ){
-			GameScene.show(new WndInfoMob((Mob) o));
+			showWindow.accept(new WndInfoMob((Mob) o));
 			if (o instanceof Snake && !Document.ADVENTURERS_GUIDE.isPageRead(Document.GUIDE_SURPRISE_ATKS)){
 				GameScene.flashForDocument(Document.ADVENTURERS_GUIDE, Document.GUIDE_SURPRISE_ATKS);
 			}
 		} else if ( o instanceof Heap && !((Heap) o).isEmpty() ){
-			GameScene.show(new WndInfoItem((Heap)o));
+			showWindow.accept(new WndInfoItem((Heap)o));
 		} else if ( o instanceof Plant ){
-			GameScene.show( new WndInfoPlant((Plant) o) );
+			showWindow.accept( new WndInfoPlant((Plant) o) );
 			//plants can be harmful to trample, so let the player ID just by examine
 			Bestiary.setSeen(o.getClass());
 		} else if ( o instanceof Trap ){
-			GameScene.show( new WndInfoTrap((Trap) o));
+			showWindow.accept( new WndInfoTrap((Trap) o));
 			//traps are often harmful to trigger, so let the player ID just by examine
 			Bestiary.setSeen(o.getClass());
 		} else {
-			GameScene.show( new WndMessage( Messages.get(GameScene.class, "dont_know") ) ) ;
+			showWindow.accept( new WndMessage( Messages.get(GameScene.class, "dont_know") ) ) ;
 		}
 	}
 

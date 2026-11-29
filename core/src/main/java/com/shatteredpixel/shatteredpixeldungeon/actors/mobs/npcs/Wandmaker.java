@@ -32,12 +32,15 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RotHeart;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
+import com.shatteredpixel.shatteredpixeldungeon.items.ContentPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Necronomicon;
@@ -60,14 +63,14 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.WandmakerSprite;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndQuest;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndWandmaker;
-import com.watabou.noosa.Game;
 import com.watabou.utils.Bundle;
-import com.watabou.utils.Callback;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntPredicate;
 
 public class Wandmaker extends NPC {
 
@@ -130,19 +133,23 @@ public class Wandmaker extends NPC {
 			Dungeon.level.drop(genLowValueConsumable(), Dungeon.hero.pos).sprite.drop();
 			Buff.affect(this,Talent.SuckerPunchTracker.class);
 		}
+		Hero visitor = Dungeon.hero;
+		Level level = Dungeon.level;
+		int questType = Quest.type;
 		if (Quest.shouldHandleInteraction(Quest.given, Quest.active())) {
-			Item item = Quest.itemForQuest(Dungeon.hero.belongings.backpack, Quest.type);
+			Item item = Quest.itemForQuest(visitor.belongings.backpack, questType);
 
 			if (item != null) {
-				Game.runOnRenderThread(new Callback() {
-					@Override
-					public void call() {
-						GameScene.show( new WndWandmaker( Wandmaker.this, item ) );
-					}
-				});
+				Wand firstReward = Quest.wand1;
+				Wand secondReward = Quest.wand2;
+				showConversation(() -> Quest.given && Quest.type == questType
+						&& firstReward != null && secondReward != null
+						&& Quest.wand1 == firstReward && Quest.wand2 == secondReward
+						&& Quest.itemForQuest(visitor.belongings.backpack, questType) == item
+						? new WndWandmaker(this, item) : null);
 			} else {
 				String msg;
-				switch(Quest.type){
+				switch(questType){
 					case 1: default:
 						msg = Messages.get(this, "reminder_dust", Messages.titleCase(Dungeon.hero.name()));
 						break;
@@ -153,12 +160,9 @@ public class Wandmaker extends NPC {
 						msg = Messages.get(this, "reminder_berry", Messages.titleCase(Dungeon.hero.name()));
 						break;
 				}
-				Game.runOnRenderThread(new Callback() {
-					@Override
-					public void call() {
-						GameScene.show(new WndQuest(Wandmaker.this, msg));
-					}
-				});
+				showConversation(() -> Quest.given && Quest.type == questType
+						&& Quest.itemForQuest(visitor.belongings.backpack, questType) == null
+						? new WndQuest(this, msg) : null);
 			}
 			
 		} else {
@@ -214,7 +218,7 @@ public class Wandmaker extends NPC {
 
 			msg1 += Messages.get(this, "intro_1");
 
-			switch (Quest.type){
+			switch (questType){
 				case 1:
 					msg2 += Messages.get(this, "intro_dust");
 					break;
@@ -230,20 +234,19 @@ public class Wandmaker extends NPC {
 			final String msg1Final = msg1;
 			final String msg2Final = msg2;
 			
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					GameScene.show(new WndQuest(Wandmaker.this, msg1Final){
-						@Override
-						public void hide() {
-							super.hide();
+			Quest.given = true;
+			showConversation(() -> {
+				if (!Quest.given || Quest.type != questType) return null;
+				return new WndQuest(this, msg1Final) {
+					@Override
+					public void hide() {
+						super.hide();
+						if (canContinueConversation(visitor, level) && Quest.given && Quest.type == questType) {
 							GameScene.show(new WndQuest(Wandmaker.this, msg2Final));
 						}
-					});
-				}
+					}
+				};
 			});
-
-			Quest.given = true;
 		}
 
 		return true;
@@ -379,43 +382,53 @@ public class Wandmaker extends NPC {
 		public static int type(){return type;}
 		
 		private static boolean questRoomSpawned;
+
+		static Runnable preserveGenerationState() {
+			boolean oldSpawned = spawned, oldGiven = given, oldRoomSpawned = questRoomSpawned;
+			int oldType = type, oldRitualPos = CeremonialCandle.ritualPos;
+			Wand oldWand1 = wand1, oldWand2 = wand2;
+			return () -> {
+				spawned = oldSpawned; given = oldGiven; questRoomSpawned = oldRoomSpawned;
+				type = oldType; CeremonialCandle.ritualPos = oldRitualPos;
+				wand1 = oldWand1; wand2 = oldWand2;
+			};
+		}
 		
 		public static void spawnWandmaker( Level level, Room room ) {
-			if (questRoomSpawned) {
+			ContentPlan.Source planned = level.contentBuild == null ? null
+					: level.contentBuild.floor.sources.stream().filter(source -> source.kind == ContentPlan.Kind.QUEST
+					&& source.carrier == Wandmaker.class).findFirst().orElse(null);
+			if (level.contentBuild != null && planned == null) return;
+			if (planned != null || questRoomSpawned) {
 				
 				questRoomSpawned = false;
 				
 				Wandmaker npc = new Wandmaker();
-				boolean validPos;
-				//Do not spawn wandmaker on the entrance, in front of a door, or on bad terrain.
-				do {
-					validPos = true;
-					npc.pos = level.pointToCell(room.random((room.width() > 6 && room.height() > 6) ? 2 : 1));
-					if (npc.pos == level.entrance() || level.solid[npc.pos]){
-						validPos = false;
-					}
-					for (Point door : room.connected.values()){
-						if (level.trueDistance( npc.pos, level.pointToCell( door ) ) <= 1){
-							validPos = false;
-						}
-					}
-					for (int i : PathFinder.NEIGHBOURS4){
-						if (level.map[npc.pos+i] == Terrain.DOOR){
-							validPos = false;
-						}
-					}
-					if (level.traps.get(npc.pos) != null
-							|| !level.passable[npc.pos]
-							|| level.map[npc.pos] == Terrain.EMPTY_SP){
-						validPos = false;
-					}
-
-				} while (!validPos);
+				npc.pos = spawnPosition(room, level.width(), level.entrance(), level.map, level.solid,
+						level.passable, cell -> level.traps.get(cell) != null, null);
 				level.mobs.add( npc );
 
 				spawned = true;
 
 				given = false;
+				if (planned != null) {
+					type = planned.taskType;
+					List<Item> rewards = level.contentBuild.take(planned);
+					if (rewards.size() != 2) throw new IllegalStateException("Invalid planned wandmaker offers");
+					wand1 = (Wand) rewards.get(0);
+					wand2 = (Wand) rewards.get(1);
+					return;
+				}
+				if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+					java.util.Random source = level.itemGenerationRandom();
+					Generator.State state = source == null ? null : Generator.snapshot();
+					List<GenerationPlan.Drop> rewards = GenerationPlan.questRewards(Wandmaker.class,
+							GenerationPlan.Context.capture(), state, source);
+					if (state != null) Generator.restore(state);
+					wand1 = (Wand) rewards.get(0).create();
+					wand2 = (Wand) rewards.get(1).create();
+					return;
+				}
 				wand1 = (Wand) Generator.random(Generator.Category.WAND);
 				wand1.cursed = false;
 				wand1.upgrade();
@@ -435,28 +448,53 @@ public class Wandmaker extends NPC {
 			}
 		}
 		
+		/** Shared placement rules; a null source retains the room's existing random binding. */
+		public static int spawnPosition(Room room, int width, int entrance, int[] map, boolean[] solid,
+				boolean[] passable, IntPredicate trapped, java.util.Random generator) {
+			if (room == null || width < 3 || map == null || map.length == 0 || map.length % width != 0
+					|| solid == null || solid.length != map.length || passable == null || passable.length != map.length
+					|| trapped == null || room.left < 0 || room.top < 0 || room.right >= width
+					|| room.bottom >= map.length / width || room.width() < 3 || room.height() < 3) {
+				throw new IllegalArgumentException("Complete wandmaker placement inputs are required");
+			}
+			for (Point door : room.connected.values()) {
+				if (door == null) throw new IllegalArgumentException("Task room doors must be prepared");
+			}
+			java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+			try {
+				int margin = room.width() > 6 && room.height() > 6 ? 2 : 1;
+				int[] neighbours = {-width, -1, 1, width};
+				int pos;
+				boolean valid;
+				do {
+					Point point = room.random(margin);
+					pos = point.x + point.y * width;
+					valid = true;
+					if (pos == entrance || solid[pos]) valid = false;
+					for (Point door : room.connected.values()) {
+						int doorCell = door.x + door.y * width;
+						int dx = pos % width - doorCell % width, dy = pos / width - doorCell / width;
+						if ((long)dx * dx + (long)dy * dy <= 1) valid = false;
+					}
+					for (int offset : neighbours) if (map[pos + offset] == Terrain.DOOR) valid = false;
+					if (trapped.test(pos) || !passable[pos] || map[pos] == Terrain.EMPTY_SP) valid = false;
+				} while (!valid);
+				return pos;
+			} finally {
+				if (generator != null) room.swapLayoutRandom(previous);
+			}
+		}
+
 		public static ArrayList<Room> spawnRoom( ArrayList<Room> rooms) {
 			questRoomSpawned = false;
-			if (!spawned && (type != 0 || (Dungeon.depth > 6 && Random.Int( 10 - Dungeon.depth ) == 0))) {
-
-				// decide between 1,2, or 3 for quest type.
-				if (type == 0) type = Random.Int(3)+1;
-				
-				switch (type){
-					case 1: default:
-						rooms.add(new MassGraveRoom());
-						break;
-					case 2:
-						rooms.add(new RitualSiteRoom());
-						break;
-					case 3:
-						rooms.add(new RotGardenRoom());
-						break;
-				}
-		
-				questRoomSpawned = true;
-				
-			}
+			QuestGenerationState activation = QuestGenerationState.select(Wandmaker.class,
+					Dungeon.depth, Dungeon.branch, spawned, type, null, selected -> {
+						type = selected.type;
+						if (selected.roomType == RitualSiteRoom.class) rooms.add(new RitualSiteRoom());
+						else if (selected.roomType == RotGardenRoom.class) rooms.add(new RotGardenRoom());
+						else rooms.add(new MassGraveRoom());
+					});
+			questRoomSpawned = activation.spawn;
 			return rooms;
 		}
 

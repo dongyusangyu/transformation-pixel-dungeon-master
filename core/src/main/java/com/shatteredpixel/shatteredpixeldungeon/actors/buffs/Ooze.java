@@ -96,6 +96,11 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 		this.acted = acted;
 	}
 
+	@Override
+	public void shortenDuration(int turns) {
+		left = shortenedDuration(left, turns);
+	}
+
 	public void extend( float duration ) {
 		left += BronzeWatch.adjustDuration(target, duration);
 	}

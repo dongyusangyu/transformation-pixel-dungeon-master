@@ -356,6 +356,22 @@ public enum Document {
 	}
 	
 	private static final String DOCUMENTS = "documents";
+
+	public static Runnable preserveGenerationState() {
+		Document[] documents = values();
+		java.util.List<LinkedHashMap<String, Integer>> pages = new java.util.ArrayList<>();
+		for (Document document : documents) {
+			pages.add(new LinkedHashMap<>(document.pagesStates));
+		}
+		boolean saveNeeded = Journal.saveNeeded;
+		return () -> {
+			for (int i = 0; i < documents.length; i++) {
+				documents[i].pagesStates.clear();
+				documents[i].pagesStates.putAll(pages.get(i));
+			}
+			Journal.saveNeeded = saveNeeded;
+		};
+	}
 	
 	public static void store( Bundle bundle ){
 		

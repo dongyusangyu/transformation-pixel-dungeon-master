@@ -53,12 +53,12 @@ public class Monk extends Mob {
 	
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 12, 25 );
+		return templateDamageRoll(12, 25);
 	}
 	
 	@Override
 	public int attackSkill( Char target ) {
-		return 30;
+		return templateAccuracy(30);
 	}
 	
 	@Override
@@ -68,7 +68,7 @@ public class Monk extends Mob {
 	
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 2);
+		return super.drRoll() + templateArmorRoll(0, 2);
 	}
 	
 	@Override

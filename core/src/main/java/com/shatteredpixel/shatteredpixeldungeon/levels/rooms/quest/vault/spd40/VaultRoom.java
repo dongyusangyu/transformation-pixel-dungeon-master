@@ -39,29 +39,9 @@ public abstract class VaultRoom extends StandardRoom {
 
 	//always 'large', with a static size of 9x9 internally
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 1, 0};
-	}
-
-	@Override
-	public int minHeight() { return 11; }
-	public int maxHeight() { return 11; }
-
-	@Override
-	public int minWidth() { return 11; }
-	public int maxWidth() { return 11; }
 
 	// no merging by default, maybe allow this in some specific cases?
-	@Override
-	public boolean canMerge(Level l, Room other, Point p, int mergeTerrain) {
-		return false;
-	}
 
-	@Override
-	public int sizeFactor() {
-		return 1;
-	}
 
 	protected Mob createMob(Level level) {
 		return createMob(level, false);
@@ -94,7 +74,7 @@ public abstract class VaultRoom extends StandardRoom {
 		return enemy;
 	}
 
-	private static ArrayList<Class<?extends VaultRoom>> rooms = new ArrayList<>();
+	private static final ArrayList<Class<?extends VaultRoom>> rooms = new ArrayList<>();
 	static {
 		rooms.add(VaultRingRoom.class);
 		rooms.add(VaultCrossRoom.class);
@@ -112,16 +92,17 @@ public abstract class VaultRoom extends StandardRoom {
 		// a simple enemy treasure room is also always generated
 	}
 
-	private static float[] chances = new float[0];
-
-	public static void setupChances(){
-		chances = new float[]{2,2,2,2,2, 1,1, 1,1,1};
+	public static float[] setupChances(){
+		return new float[]{2,2,2,2,2, 1,1, 1,1,1};
 	}
 
-	public static VaultRoom createRoom(){
+	public static VaultRoom createRoom(float[] chances){
+		if (chances == null || chances.length != rooms.size()) {
+			throw new IllegalArgumentException("Invalid vault room weights");
+		}
 		int idx = Random.chances(chances);
 		if (idx == -1){
-			setupChances();
+			System.arraycopy(setupChances(), 0, chances, 0, chances.length);
 			idx = Random.chances(chances);
 		}
 		chances[idx]--;

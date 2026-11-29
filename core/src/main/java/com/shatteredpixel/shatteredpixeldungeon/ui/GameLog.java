@@ -34,6 +34,7 @@ import java.util.regex.Pattern;
 public class GameLog extends Component implements Signal.Listener<String> {
 
 	private static final int MAX_LINES = 3;
+	private static final int BLUE_TINT = 0x74BDFF;
 
 	private static final Pattern PUNCTUATION = Pattern.compile( ".*[.,;?! ]$" );
 
@@ -84,6 +85,10 @@ public class GameLog extends Component implements Signal.Listener<String> {
 					if (text.startsWith( GLog.HIGHLIGHT )) {
 						text = text.substring( GLog.HIGHLIGHT.length() );
 						color = CharSprite.NEUTRAL;
+					} else
+					if (text.startsWith( GLog.BLUE )) {
+						text = text.substring( GLog.BLUE.length() );
+						color = BLUE_TINT;
 					}
 
 					if (lastEntry != null && color == lastColor && lastEntry.nLines < maxLines) {

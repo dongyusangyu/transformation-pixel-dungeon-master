@@ -24,7 +24,9 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
@@ -39,6 +41,12 @@ import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 
 import java.util.Arrays;
+import java.util.Objects;
+import java.util.function.BiConsumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 
 public class BlacksmithRoom extends StandardRoom {
 
@@ -57,128 +65,129 @@ public class BlacksmithRoom extends StandardRoom {
 		modernLayout = bundle.getBoolean("spd40_layout");
 	}
 	
-	@Override
-	public int minWidth() {
-		return Math.max(super.minWidth(), 8);
-	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(super.minHeight(), 8);
-	}
 
 	public void paint(Level level ) {
 		modernLayout = true;
+		Blacksmith[] npc = new Blacksmith[1];
+		paint(this, () -> level.map, level::width, () -> Random.Int(2), cell -> {
+			npc[0] = new Blacksmith();
+			npc[0].pos = cell;
+			level.mobs.add(npc[0]);
+		}, new Supplier<Item>() {
+			private int plannedIndex;
+			private boolean initialized;
+			private GenerationPlan.Context context;
+			@Override public Item get() {
+				if (level.contentBuild != null) return level.contentBuild.takeOne(BlacksmithRoom.this, plannedIndex++);
+				if (!initialized) {
+					context = Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION
+							? GenerationPlan.Context.capture() : null;
+					initialized = true;
+				}
+				return context == null
+						? Generator.random(Random.oneOf(Generator.Category.ARMOR,
+						Generator.Category.WEAPON, Generator.Category.MISSILE))
+						: plannedPrize(level, context, ignored -> null);
+			}
+		}, level::drop, cell -> level.transitions.add(new LevelTransition(level,
+				cell, LevelTransition.Type.BRANCH_EXIT, Dungeon.depth,
+				Dungeon.branch + 1, LevelTransition.Type.BRANCH_ENTRANCE)), cell -> {
+			CustomTilemap vis = new ModernQuestEntrance();
+			vis.pos(cell, level);
+			level.customTiles.add(vis);
+		});
 
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY );
-		Painter.fill( level, this, 2, Terrain.EMPTY_SP );
-		Painter.fill( level, left+2, top+1, width()-4, 1, Terrain.REGION_DECO_ALT);
+		CustomTilemap vis = new SmithyVisuals();
+		vis.setRect(left+2, top+2, width()-4, height()-4);
+		level.customTiles.add(vis);
 
-		for (Door door : connected.values()) {
+		FurnaceOverhang furnace = new FurnaceOverhang();
+		Point p = level.cellToPoint(npc[0].pos);
+		furnace.setRect(p.x-1, p.y-2, 1, 1);
+		level.customWalls.add(furnace);
+	}
+
+	public static <T> void paint(Room room, int[] map, int width, java.util.Random random,
+			IntConsumer spawnNpc, Supplier<T> reward, BiConsumer<T, Integer> drop,
+			IntConsumer branchTransition) {
+		Objects.requireNonNull(random);
+		paint(room, () -> map, () -> width, () -> random.nextInt(2),
+				spawnNpc, reward, drop, branchTransition, cell -> { });
+	}
+
+	private static <T> void paint(Room room, Supplier<int[]> map, IntSupplier width,
+			IntSupplier entranceChoice, IntConsumer spawnNpc, Supplier<T> reward,
+			BiConsumer<T, Integer> drop, IntConsumer branchTransition, IntConsumer entranceVisual) {
+		Painter.fill(map, width.getAsInt(), room.left, room.top, room.width(), room.height(), Terrain.WALL);
+		Painter.fill(map, width.getAsInt(), room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY);
+		Painter.fill(map, width.getAsInt(), room.left+2, room.top+2, room.width()-4, room.height()-4, Terrain.EMPTY_SP);
+		Painter.fill(map, width.getAsInt(), room.left+2, room.top+1, room.width()-4, 1, Terrain.REGION_DECO_ALT);
+
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.REGULAR );
-			Painter.drawInside( level, this, door, 1, Terrain.EMPTY );
+			Painter.drawInside(map, width, room, door, 1, Terrain.EMPTY);
 		}
 
-		Painter.fill( level, this, 2, Terrain.EMPTY_SP );
-		
-		Blacksmith npc = new Blacksmith();
-		npc.pos = left + 3 + (level.width()*(top+3));
-		level.mobs.add( npc );
+		Painter.fill(map, width.getAsInt(), room.left+2, room.top+2, room.width()-4, room.height()-4, Terrain.EMPTY_SP);
+		int npcPos = room.left + 3 + width.getAsInt()*(room.top+3);
+		spawnNpc.accept(npcPos);
 
-		Painter.set(level, npc.pos+1, Terrain.CUSTOM_DECO_WTR);
-		Painter.set(level, npc.pos+1-level.width(), Terrain.CUSTOM_DECO);
-		Painter.set(level, npc.pos-level.width(), Terrain.CUSTOM_DECO);
-		Painter.set(level, npc.pos-1-level.width(), Terrain.CUSTOM_DECO);
+		map.get()[npcPos+1] = Terrain.CUSTOM_DECO_WTR;
+		map.get()[npcPos+1-width.getAsInt()] = Terrain.CUSTOM_DECO;
+		map.get()[npcPos-width.getAsInt()] = Terrain.CUSTOM_DECO;
+		map.get()[npcPos-1-width.getAsInt()] = Terrain.CUSTOM_DECO;
 
-		int equipPos = right-3 + (bottom-3)*level.width();
-		if (height() == 8){
-			equipPos += level.width();
+		int equipPos = room.right-3 + (room.bottom-3)*width.getAsInt();
+		if (room.height() == 8){
+			equipPos += width.getAsInt();
 		}
 		for (int i=0; i < 2; i++) {
-			level.drop(
-					Generator.random( Random.oneOf(
-							Generator.Category.ARMOR,
-							Generator.Category.WEAPON,
-							Generator.Category.MISSILE
-					) ), equipPos );
-			Painter.set(level, equipPos, Terrain.PEDESTAL);
+			T equipment = reward.get();
+			drop.accept(equipment, equipPos);
+			map.get()[equipPos] = Terrain.PEDESTAL;
 			equipPos--;
 		}
 
-		boolean entranceOnLeft = Random.Int(2) == 0;
-		for (Door d : connected.values()){
-			if (d.y <= top+2){
-				if (d.x <= left+1){
+		boolean entranceOnLeft = entranceChoice.getAsInt() == 0;
+		for (Door d : room.connected.values()){
+			if (d.y <= room.top+2){
+				if (d.x <= room.left+1){
 					entranceOnLeft = false;
-				} else if (d.x >= right-1){
+				} else if (d.x >= room.right-1){
 					entranceOnLeft = true;
 				}
 			}
 		}
 
-		int entrancePos = (top+1)*level.width() + (entranceOnLeft ? left+1 : right-1);
-		level.transitions.add(new LevelTransition(level,
-				entrancePos,
-				LevelTransition.Type.BRANCH_EXIT,
-				Dungeon.depth,
-				Dungeon.branch + 1,
-				LevelTransition.Type.BRANCH_ENTRANCE));
-		Painter.set(level, entrancePos, Terrain.EXIT);
-
-		CustomTilemap vis = new ModernQuestEntrance();
-		vis.pos(entrancePos, level);
-		level.customTiles.add(vis);
-
-		vis = new SmithyVisuals();
-		vis.setRect(left+2, top+2, width()-4, height()-4);
-		level.customTiles.add(vis);
-
-		FurnaceOverhang furnace = new FurnaceOverhang();
-		Point p = level.cellToPoint(npc.pos);
-		furnace.setRect(p.x-1, p.y-2, 1, 1);
-		level.customWalls.add(furnace);
+		int entrancePos = (room.top+1)*width.getAsInt() + (entranceOnLeft ? room.left+1 : room.right-1);
+		branchTransition.accept(entrancePos);
+		map.get()[entrancePos] = Terrain.EXIT;
+		entranceVisual.accept(entrancePos);
 	}
 
-	@Override
-	public boolean canConnect(Room r) {
-		if (r.isExit()){
-			//prevents confusion where smith exit and floor exit are very close to each other.
-			return false;
-		}
-		return super.canConnect(r);
-	}
 
-	@Override
-	public int maxConnections(int direction) {
-		if (direction == TOP){
-			return 1;
-		} else {
-			return super.maxConnections(direction);
-		}
-	}
 
 	//single top connection can only be at corners, no left/right connection at corner
-	@Override
-	public boolean canConnect(Point p) {
-		if (p.y == top && p.x != left+1 && p.x != right-1){
-			return false;
-		} else if (p.y == top+1){
-			return false;
-		}
-		return super.canConnect(p);
-	}
 
 	@Override
 	public boolean canPlaceCharacter(Point p, Level l) {
-		return !modernLayout && l.map[l.pointToCell(p)] != Terrain.EXIT
-				&& super.canPlaceCharacter(p, l);
+		return canPlaceCharacter(this, p, modernLayout, point -> l.map[l.pointToCell(point)]);
+	}
+
+	public static boolean canPlaceCharacter(Room room, Point p, boolean modernLayout,
+			ToIntFunction<Point> terrain) {
+		return !modernLayout && terrain.applyAsInt(p) != Terrain.EXIT && room.inside(p);
 	}
 
 	@Override
 	public boolean canPlaceItem(Point p, Level l) {
-		return modernLayout ? inside(p) && l.map[l.pointToCell(p)] == Terrain.EMPTY
-				: super.canPlaceItem(p, l);
+		return canPlaceItem(this, p, modernLayout, point -> l.map[l.pointToCell(point)]);
+	}
+
+	public static boolean canPlaceItem(Room room, Point p, boolean modernLayout,
+			ToIntFunction<Point> terrain) {
+		return room.inside(p) && (!modernLayout || terrain.applyAsInt(p) == Terrain.EMPTY);
 	}
 
 	@Override
@@ -187,8 +196,8 @@ public class BlacksmithRoom extends StandardRoom {
 	}
 
 	@Override
-	public boolean canPlaceTrap(Point p) {
-		return !modernLayout && super.canPlaceTrap(p);
+	public boolean canPlaceTrap(Point p, int depth) {
+		return !modernLayout && super.canPlaceTrap(p, depth);
 	}
 
 	@Override
@@ -197,8 +206,8 @@ public class BlacksmithRoom extends StandardRoom {
 	}
 
 	@Override
-	public boolean canMerge(Level l, Room other, Point p, int mergeTerrain) {
-		return !modernLayout && super.canMerge(l, other, p, mergeTerrain);
+	public boolean canMerge(int[] map, int width, int depth, Room other, Point p, int mergeTerrain) {
+		return !modernLayout && super.canMerge(map, width, depth, other, p, mergeTerrain);
 	}
 
 	public static class QuestEntrance extends CustomTilemap {
@@ -328,4 +337,12 @@ public class BlacksmithRoom extends StandardRoom {
 
 	}
 
+
+	private static com.shatteredpixel.shatteredpixeldungeon.items.Item plannedPrize(Level level, GenerationPlan.Context context, java.util.function.Function<Class<? extends com.shatteredpixel.shatteredpixeldungeon.items.Item>, com.shatteredpixel.shatteredpixeldungeon.items.Item> claim) {
+		java.util.Random source = level.itemGenerationRandom();
+		Generator.State state = source == null ? null : Generator.snapshot();
+		com.shatteredpixel.shatteredpixeldungeon.items.Item result = GenerationPlan.roomPrize(BlacksmithRoom.class, context, claim, GenerationPlan.Drop::create, state, source);
+		if (state != null) Generator.restore(state);
+		return result;
+	}
 }

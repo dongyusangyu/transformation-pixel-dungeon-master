@@ -121,6 +121,7 @@ public class RankingsScene extends PixelScene {
 		};
 		btnCycleRankings.icon(Icons.get(
 				showsNewCycleRecords() ? Icons.RANKINGS : Icons.STAIRS));
+		btnCycleRankings.agentMinControlId(showsNewCycleRecords() ? "ranking.normal" : "ranking.new-cycle");
 		float cycleButtonWidth = btnCycleRankings.reqWidth() + 6;
 		float cycleButtonHeight = btnCycleRankings.reqHeight();
 		float cycleButtonTop = insets.top + h - cycleButtonHeight - 2;
@@ -141,6 +142,7 @@ public class RankingsScene extends PixelScene {
 				}
 			};
 			btnHeroHall.icon(new ItemSprite(EXItemSpriteSheet.HERO_HALL));
+			btnHeroHall.agentMinControlId("ranking.hall");
 			float hallButtonWidth = btnHeroHall.reqWidth() + 6;
 			btnHeroHall.setRect(
 					insets.left,
@@ -210,7 +212,8 @@ public class RankingsScene extends PixelScene {
 
 		float left = insets.left + (PixelScene.landscape() && !DeviceCompat.isDesktop() ? 10 : 0);
 
-		if (!showsNewCycleRecords() && Rankings.INSTANCE.latestDaily != null) {
+		if (!showsNewCycleRecords() && (Rankings.INSTANCE.latestDaily != null
+				|| Rankings.INSTANCE.latestDailyReplay != null || !Rankings.INSTANCE.dailyScoreHistory.isEmpty())) {
 			IconButton btnDailies = new IconButton(Icons.CALENDAR.get()) {
 				@Override
 				protected void onClick() {
@@ -222,6 +225,7 @@ public class RankingsScene extends PixelScene {
 					icon.hardlight(0.5f, 1f, 2f);
 				}
 			};
+			btnDailies.agentMinControlId("ranking.daily");
 			btnDailies.icon().hardlight(0.5f, 1f, 2f);
 			btnDailies.setRect( left, insets.top, 16, 20 );
 			left += 16;
@@ -280,6 +284,8 @@ public class RankingsScene extends PixelScene {
 		ShatteredPixelDungeon.switchNoFade(TitleScene.class);
 	}
 
+	public void agentMinCliBack() { onBackPressed(); }
+
 	protected boolean showsNewCycleRecords() {
 		return false;
 	}
@@ -317,6 +323,9 @@ public class RankingsScene extends PixelScene {
 			super();
 			
 			this.rec = rec;
+			if (rec.gameID != null && rec.gameID.matches("[A-Za-z0-9_.:-]{1,100}")) {
+				agentMinControlId("ranking.record." + rec.gameID);
+			}
 			this.fromHeroHall = fromHeroHall;
 			
 			if (latest) {
@@ -451,7 +460,11 @@ public class RankingsScene extends PixelScene {
 		
 		@Override
 		protected void onClick() {
-			parent.add( new WndRanking( rec, fromHeroHall ) );
+			openDetails();
+		}
+
+		void openDetails() {
+			ShatteredPixelDungeon.scene().addToFront(new WndRanking(rec, fromHeroHall));
 		}
 
 		@Override protected boolean onLongClick() {

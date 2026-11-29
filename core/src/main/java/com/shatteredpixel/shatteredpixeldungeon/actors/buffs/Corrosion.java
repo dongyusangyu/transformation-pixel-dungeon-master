@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.BronzeWatch;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCorrosion;
@@ -34,13 +36,16 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.Image;
 import com.watabou.utils.Bundle;
 
-public class Corrosion extends Buff implements Hero.Doom, Buff.TotalDamage {
+public class Corrosion extends Buff implements Hero.Doom, Buff.TotalDamage, Char.DeathAttribution {
 
 	private float damage = 1;
 	protected float left;
 
 	//used in specific cases where the source of the corrosion is important for death logic
 	private Class source;
+	private int casterId;
+	private boolean nonHeroSource;
+	private int provenCasterId;
 
 	private static final String DAMAGE	= "damage";
 	private static final String LEFT	= "left";
@@ -57,6 +62,8 @@ public class Corrosion extends Buff implements Hero.Doom, Buff.TotalDamage {
 		bundle.put( DAMAGE, damage );
 		bundle.put( LEFT, left );
 		bundle.put( SOURCE, source);
+		bundle.put("caster_id", casterId); bundle.put("non_hero_source", nonHeroSource);
+		bundle.put("proven_caster_id", provenCasterId);
 	}
 
 	@Override
@@ -65,6 +72,8 @@ public class Corrosion extends Buff implements Hero.Doom, Buff.TotalDamage {
 		damage = bundle.getFloat( DAMAGE );
 		left = bundle.getFloat( LEFT );
 		source = bundle.getClass( SOURCE );
+		casterId = bundle.getInt("caster_id"); nonHeroSource = bundle.getBoolean("non_hero_source");
+		provenCasterId = bundle.getInt("proven_caster_id");
 	}
 
 	public void set(float duration, int damage){
@@ -72,10 +81,22 @@ public class Corrosion extends Buff implements Hero.Doom, Buff.TotalDamage {
 	}
 
 	public void set(float duration, int damage, Class source) {
+		set(duration, damage, source, 0, false);
+	}
+
+	public void set(float duration, int damage, Class source, int casterId, boolean nonHeroSource) {
+		set(duration, damage, source, casterId, nonHeroSource, 0);
+	}
+
+	public void set(float duration, int damage, Class source, int casterId, boolean nonHeroSource,
+	                int provenCasterId) {
 		duration = BronzeWatch.adjustDuration(target, duration);
+		if (left <= 0) this.provenCasterId = provenCasterId;
+		else if (this.provenCasterId != provenCasterId) this.provenCasterId = 0;
 		this.left = Math.max(duration, left);
 		if (this.damage < damage) this.damage = damage;
 		this.source = source;
+		this.casterId = casterId; this.nonHeroSource = nonHeroSource;
 	}
 
 	/** Restores a saved state without applying BronzeWatch or changing Actor id. */
@@ -83,10 +104,24 @@ public class Corrosion extends Buff implements Hero.Doom, Buff.TotalDamage {
 		left = Math.max(duration, left);
 		this.damage = Math.max(this.damage, damage);
 		source = null;
+		casterId = 0; nonHeroSource = false;
+		provenCasterId = 0;
+	}
+
+	@Override
+	public void shortenDuration(int turns) {
+		left = shortenedDuration(left, turns);
 	}
 
 	public void extend( float duration ) {
 		left += BronzeWatch.adjustDuration(target, duration);
+		if (duration > 0) provenCasterId = 0;
+	}
+
+	@Override
+	public Char responsibleChar(Char victim) {
+		Actor caster = provenCasterId <= 0 ? null : Actor.findById(provenCasterId);
+		return caster instanceof Char ? (Char) caster : null;
 	}
 	
 	@Override
@@ -153,7 +188,7 @@ public class Corrosion extends Buff implements Hero.Doom, Buff.TotalDamage {
 	
 	@Override
 	public void onDeath() {
-		if (source == WandOfCorrosion.class){
+		if (!nonHeroSource && source == WandOfCorrosion.class){
 			Badges.validateDeathFromFriendlyMagic();
 		}
 

@@ -153,6 +153,7 @@ public class StatusPane extends Component {
 				return Messages.titleCase(Messages.get(WndKeyBindings.class, "hero_info"));
 			}
 		};
+		heroInfo.agentMinControlId(WndHero.CLI_OPEN);
 		add(heroInfo);
 
 		avatar = HeroSprite.avatar( hero );

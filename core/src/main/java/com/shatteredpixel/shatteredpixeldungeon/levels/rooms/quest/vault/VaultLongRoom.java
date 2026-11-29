@@ -12,29 +12,10 @@ public class VaultLongRoom extends StandardRoom {
 
 	private boolean wide = Random.Int(2) == 0;
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 0, 1};
-	}
 
 	@Override
-	public int minWidth() {
-		return wide ? 21 : 11;
-	}
-
-	@Override
-	public int maxWidth() {
-		return minWidth();
-	}
-
-	@Override
-	public int minHeight() {
-		return wide ? 11: 21;
-	}
-
-	@Override
-	public int maxHeight() {
-		return minHeight();
+	protected SizeBounds sizeBounds() {
+		return sizeBounds(getClass(), sizeCat, wide);
 	}
 
 	@Override
@@ -55,9 +36,5 @@ public class VaultLongRoom extends StandardRoom {
 		}
 	}
 
-	@Override
-	public boolean canMerge(Level l, Room other, Point p, int mergeTerrain) {
-		return false;
-	}
 
 }

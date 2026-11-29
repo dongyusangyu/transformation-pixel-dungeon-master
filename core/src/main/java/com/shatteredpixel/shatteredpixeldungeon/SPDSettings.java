@@ -502,6 +502,27 @@ public class SPDSettings extends GameSettings {
 		return getString( KEY_CLOUD_PLAYER_UUID, null );
 	}
 
+	public static boolean isInternalTester() {
+		return com.shatteredpixel.shatteredpixeldungeon.services.cloud.CloudRestoreIdentity.INTERNAL_PLAYER_UUID.equals(
+				com.shatteredpixel.shatteredpixeldungeon.services.cloud.CloudRestoreIdentity.normalize(cloudPlayerUUID()));
+	}
+
+	public static boolean isInternalTestRun() {
+		return isInternalTester() && Dungeon.isChallenged(Challenges.TEST_MODE);
+	}
+
+	public static int internalCatalogMode() {
+		if (!isInternalTester()) return 0;
+		int mode = getInt("internal_catalog_mode", 1);
+		return mode >= 0 && mode <= 2 ? mode : 0;
+	}
+
+	public static void internalCatalogMode(int mode) {
+		if (!isInternalTester() || mode < 0 || mode > 2) return;
+		put("internal_catalog_mode", mode);
+		put("internal_catalog_entries", "");
+	}
+
 	public static void legacySavesMigrated( boolean value ){
 		put( KEY_LEGACY_SAVES_MIGRATED, value );
 	}

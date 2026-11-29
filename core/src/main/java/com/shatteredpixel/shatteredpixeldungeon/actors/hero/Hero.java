@@ -21,6 +21,11 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.hero;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarVictory;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController;
+
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
@@ -120,11 +125,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.M
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AuxiliaryDrone;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.BodyForm;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.DivineBody;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.KnightsLance;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.HallowedGround;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.HolyWard;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.HolyWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Resurrection;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Revelation;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.SacredRunes;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Smite;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300;
@@ -187,6 +195,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.journal.Guidebook;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
@@ -197,6 +206,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.keys.WornKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfExperience;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.TowerPotionRules;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfMight;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold;
@@ -215,6 +225,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfCha
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.GoldIngot;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ThirteenLeafClover;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
@@ -250,8 +261,13 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.BossDeathAttribution;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.mobs.DeferredScorpio;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.WeakFloorRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TowerRoomAbyssExplosiveTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
+import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleArenaLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleAiRuntime;
+import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleFoamTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleLiveEncounter;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.ShadowCaster;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.AlchemyScene;
@@ -288,6 +304,18 @@ import java.util.LinkedHashMap;
 import java.util.Objects;
 
 public class Hero extends Char {
+	@Override
+	public int loseHealth(int amount, Object cause) {
+		if (amount > 0 && HP > 0 && damageInterrupt) interrupt();
+		return super.loseHealth(amount, cause);
+	}
+
+	@Override
+	protected int limitHealthLoss(int amount, Object cause) {
+		if (HP > 0 && amount >= HP && Talent.triggerDyingWill(this, cause)) return HP - 1;
+		return amount;
+	}
+
 	private boolean directAttackDamageInProgress;
 	private boolean directAttackReductionPending;
 
@@ -337,6 +365,9 @@ public class Hero extends Char {
 	private int defenseSkill = 5;
 
 	public boolean ready = false;
+	private volatile long inputGeneration;
+
+	public long inputGeneration() { return inputGeneration; }
 	public boolean damageInterrupt = true;
 	public HeroAction curAction = null;
 	public HeroAction lastAction = null;
@@ -345,7 +376,7 @@ public class Hero extends Char {
 	private boolean resolvingAttackAction;
 	private transient boolean checkingAbilityRange;
 	
-	public boolean resting = false;
+	public volatile boolean resting = false;
 	
 	public Belongings belongings;
 	
@@ -462,6 +493,7 @@ public class Hero extends Char {
 	private static final String ATTACK		= "attackSkill";
 	private static final String DEFENSE		= "defenseSkill";
 	private static final String STRENGTH	= "STR";
+	private static final String STRENGTH_BONUS = "STR_BONUS";
 	private static final String LEVEL		= "lvl";
 	private static final String SKIN		= "skin";
 	private static final String EXPERIENCE	= "exp";
@@ -485,6 +517,7 @@ public class Hero extends Char {
 		bundle.put( DEFENSE, defenseSkill );
 		
 		bundle.put( STRENGTH, STR );
+		bundle.put( STRENGTH_BONUS, STR() - STR );
 		
 		bundle.put( LEVEL, lvl );
 		bundle.put(SKIN,Dungeon.skin);
@@ -537,6 +570,7 @@ public class Hero extends Char {
 	public static void preview( GamesInProgress.Info info, Bundle bundle ) {
 		info.level = bundle.getInt( LEVEL );
 		info.str = bundle.getInt( STRENGTH );
+		info.strBonus = bundle.getInt( STRENGTH_BONUS );
 		info.exp = bundle.getInt( EXPERIENCE );
 		info.hp = bundle.getInt( Char.TAG_HP );
 		info.ht = bundle.getInt( Char.TAG_HT );
@@ -855,6 +889,7 @@ public class Hero extends Char {
 	}
 	
 	public boolean shoot( Char enemy, MissileWeapon wep ) {
+		if (WarCommander.protects(this)) return false;
 
 		this.enemy = enemy;
 		boolean wasEnemy = enemy.alignment == Alignment.ENEMY
@@ -887,6 +922,7 @@ public class Hero extends Char {
 	@Override
 	public boolean attack(Char enemy, float dmgMulti, float dmgBonus, float accMulti,
 			DamageTag... damageTags) {
+		if (WarCommander.protects(this)) return false;
 		KindOfWeapon attackWeapon = belongings.attackingWeapon();
 		MeleeWeapon meleeWeapon = attackWeapon instanceof MeleeWeapon
 				? (MeleeWeapon) attackWeapon : null;
@@ -1249,6 +1285,7 @@ public class Hero extends Char {
 
 	@Override
 	public int drRoll() {
+		if (WarVictory.heavenPunishment(this)) return 0;
 		int dr = super.drRoll();
 
 		if (belongings.armor() != null) {
@@ -1339,12 +1376,22 @@ public class Hero extends Char {
 	@Override
 	public int damageRoll() {
 		KindOfWeapon wep = belongings.attackingWeapon();
+		boolean unarmed = RingOfForce.fightingUnarmed(this);
+		boolean shadowSurprise = hasTalent(Talent.SHADOW_KILLER)
+				&& enemy instanceof Mob && ((Mob) enemy).surprisedBy(hero);
 		int dmg;
-		if (!RingOfForce.fightingUnarmed(this)) {
+		if (!unarmed) {
 			dmg = wep.damageRoll( this );
-			if (!(wep instanceof MissileWeapon)) dmg += RingOfForce.armedDamageBonus(this);
+			if (!shadowSurprise) {
+				// Weapon abilities retain their flat bonus, including multi-hit attacks.
+				if (belongings.abilityWeapon != null && belongings.thrownWeapon == null) {
+					if (!(wep instanceof MissileWeapon)) dmg += RingOfForce.armedDamageBonus(this);
+				} else {
+					dmg += RingOfForce.armedDamageBonus(this, wep);
+				}
+			}
 		} else {
-			if(hasTalent(Talent.SHADOW_KILLER) && enemy instanceof Mob && ((Mob) enemy).surprisedBy(hero)){
+			if (shadowSurprise){
 				int min=100000000;
 				int max=0;
 				for(int i =0;i<1000;i++){
@@ -1372,42 +1419,44 @@ public class Hero extends Char {
 
 
 		}
-		if(hasTalent(Talent.SHADOW_KILLER) && wep!=null && !RingOfForce.fightingUnarmed(this)){
-			if (enemy instanceof Mob && ((Mob) enemy).surprisedBy(hero)) {
-				float mult = 0.5f+0.25f*pointsInTalent(Talent.SHADOW_KILLER);
-				//deals 75% toward max to max on surprise, instead of min to max.
-				int diff = wep.max() - wep.min();
-				int damage = ((Weapon)belongings.attackingWeapon()).augment.damageFactor(Hero.heroDamageIntRange(
-						wep.min() + Math.round(diff*mult),
-						wep.max()));
-				int exStr = hero.STR() - ((Weapon)belongings.attackingWeapon()).STRReq();
-				if (exStr > 0) {
-					damage += wep instanceof MeleeWeapon
-							? ((MeleeWeapon) wep).excessStrengthDamage(this)
-							: heroDamageIntRange(0, exStr);
-				}
-				int ringdmg=0;
-				if (hero.buff(RingOfForce.BrawlersStance.class) != null
-						&& hero.buff(RingOfForce.BrawlersStance.class).active){
-					int min=100000000;
-					int max=0;
-					for(int i =0;i<1000;i++){
-						int d=RingOfForce.damageRoll(this);
-						if(d>max){
-							max=d;
-						}
-						if(d<min){
-							min=d;
-						}
-					}
-					//deals 75% toward max to max on surprise, instead of min to max.
-					diff = max - min;
-					ringdmg=min+ Math.round(diff*mult)+(int)(enemy.drRoll()*(0.5f+0.5f*pointsInTalent(Talent.SHADOW_KILLER)));
-				}else{
-					if (!(wep instanceof MissileWeapon)) ringdmg = RingOfForce.armedDamageBonus(this);
-				}
-				dmg=damage+(int)(enemy.drRoll()*(0.5f+0.5f*pointsInTalent(Talent.SHADOW_KILLER)))+ringdmg;
+		if (shadowSurprise && !unarmed) {
+			float mult = 0.5f+0.25f*pointsInTalent(Talent.SHADOW_KILLER);
+			//deals 75% toward max to max on surprise, instead of min to max.
+			int diff = wep.max() - wep.min();
+			int damage = ((Weapon)belongings.attackingWeapon()).augment.damageFactor(Hero.heroDamageIntRange(
+					wep.min() + Math.round(diff*mult),
+					wep.max()));
+			int exStr = hero.STR() - ((Weapon)belongings.attackingWeapon()).STRReq();
+			if (exStr > 0) {
+				damage += wep instanceof MeleeWeapon
+						? ((MeleeWeapon) wep).excessStrengthDamage(this)
+						: heroDamageIntRange(0, exStr);
 			}
+			int ringdmg=0;
+			if (hero.buff(RingOfForce.BrawlersStance.class) != null
+					&& hero.buff(RingOfForce.BrawlersStance.class).active){
+				int min=100000000;
+				int max=0;
+				for(int i =0;i<1000;i++){
+					int d=RingOfForce.damageRoll(this);
+					if(d>max){
+						max=d;
+					}
+					if(d<min){
+						min=d;
+					}
+				}
+				//deals 75% toward max to max on surprise, instead of min to max.
+				diff = max - min;
+				ringdmg=min+ Math.round(diff*mult)+(int)(enemy.drRoll()*(0.5f+0.5f*pointsInTalent(Talent.SHADOW_KILLER)));
+			}else{
+				if (RingOfForce.usesFixedRangedBonus(wep)) {
+					ringdmg = RingOfForce.armedDamageBonus(this, wep);
+				} else if (!(wep instanceof MissileWeapon)) {
+					ringdmg = RingOfForce.armedDamageBonus(this);
+				}
+			}
+			dmg=damage+(int)(enemy.drRoll()*(0.5f+0.5f*pointsInTalent(Talent.SHADOW_KILLER)))+ringdmg;
 		}
 
 		AlternatingWeapons alternatingWeapons = buff(AlternatingWeapons.class);
@@ -1429,7 +1478,7 @@ public class Hero extends Char {
 
 		if (!MeleeWeapon.canUseWeaponAbility(this)
 				&& hasTalent(Talent.WEAPON_RECHARGING)
-				&& (buff(Recharging.class) != null || buff(ArtifactRecharge.class) != null)){
+				&& (hasBuffOfType(Recharging.class) || hasBuffOfType(ArtifactRecharge.class))){
 			dmg = Math.round(dmg * (1.025f + 0.025f*pointsInTalent(Talent.WEAPON_RECHARGING)));
 		}
 
@@ -1491,8 +1540,6 @@ public class Hero extends Char {
 			speed *= (2f + 0.25f*pointsInTalent(Talent.GROWING_POWER));
 		}
 
-		speed = AscensionChallenge.modifyHeroSpeed(speed);
-
 		if (this.pointsInTalent(Talent.RUSH)==1){
 			speed*=1.5;
 		}else if(this.pointsInTalent(Talent.RUSH)==2){
@@ -1505,16 +1552,13 @@ public class Hero extends Char {
 				|| Dungeon.level.map[pos] == Terrain.FURROWED_GRASS)) {
 			speed *= Talent.naturalStrideSpeedMultiplier(pointsInTalent(Talent.NATURAL_STRIDE));
 		}
-		if (this.pointsInTalent(Talent.OVERLOAD_CHARGE)==1 && (this.buff(Recharging.class)!=null || this.buff(ArtifactRecharge.class)!=null)){
+		if (this.pointsInTalent(Talent.OVERLOAD_CHARGE)==1 && (hasBuffOfType(Recharging.class) || hasBuffOfType(ArtifactRecharge.class))){
 			speed*=1.5;
-		}else if(this.pointsInTalent(Talent.OVERLOAD_CHARGE)==2 && (this.buff(Recharging.class)!=null || this.buff(ArtifactRecharge.class)!=null)){
+		}else if(this.pointsInTalent(Talent.OVERLOAD_CHARGE)==2 && (hasBuffOfType(Recharging.class) || hasBuffOfType(ArtifactRecharge.class))){
 			speed*=1.75;
 		}
 		if(HP<HT*0.3 && hasTalent(Talent.AFRAID_DEATH)){
 			speed*=1.2+pointsInTalent(Talent.AFRAID_DEATH)*0.1;
-		}
-		if(belongings.getItem( Amulet.class)!=null && hasTalent(Talent.HOMETOWN_CLOUD)){
-			speed*=1+0.2*pointsInTalent(Talent.HOMETOWN_CLOUD);
 		}
 		if(hasTalent(Talent.SEA_WIND) && Dungeon.level.water[pos]){
 			speed*=1f+0.2f*pointsInTalent(Talent.SEA_WIND);
@@ -1547,13 +1591,23 @@ public class Hero extends Char {
         if(buff(MarchForward.Forward.class)!=null){
             speed*=1+buff(MarchForward.Forward.class).speed;
         }
+		speed *= Exhilaration.encounterMovementMultiplier(this);
+		// The war reward is a multiplier; Heaven Punishment is a final cap.
+		boolean heavenPunishment = WarVictory.heavenPunishment(this);
+		if (!heavenPunishment) speed = WarVictory.heroSpeed(this, speed);
+		speed = AscensionChallenge.modifyHeroSpeed(speed);
+
+		// Hometown Cloud lifts only the amulet cap, not encounter-specific caps.
+		int hometownCloud = pointsInTalent(Talent.HOMETOWN_CLOUD);
+		if (hometownCloud > 0 && belongings.getItem(Amulet.class) != null) {
+			speed *= 1f + 0.2f * hometownCloud;
+		}
 		if (buff(PostPlagueFatigue.class) != null) {
 			speed /= PostPlagueFatigue.MOVE_DELAY_MULTIPLIER;
 		}
-		speed *= Exhilaration.encounterMovementMultiplier(this);
 		speed = HungerKnightMagicLease.capMovementSpeed(this, speed);
 		speed *= com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwampEntanglement.movementMultiplier(this);
-		return speed;
+		return heavenPunishment ? WarVictory.heroSpeed(this, speed) : speed;
 		
 	}
 
@@ -1625,6 +1679,7 @@ public class Hero extends Char {
 			int extraReach = bloodthirstyReach && !(wep instanceof MissileWeapon) ? 1 : 0;
 			return wep.canReach(this, enemy.pos, extraReach);
 		} else{
+			reach += KnightsLance.reachBonus(this);
 			boolean[] passable = BArray.not(Dungeon.level.solid, null);
 			for (Char ch : Actor.chars()) {
 				if (ch != this) passable[ch.pos] = false;
@@ -1637,12 +1692,12 @@ public class Hero extends Char {
 	}
 	
 	public float attackDelay() {
-		return attackDelay(true);
+		return WarVictory.attackDelay(this, attackDelay(true));
 	}
 
 	/** Queries attack time without consuming momentum or rolling a free-attack chance. */
 	public float peekAttackDelay() {
-		return attackDelay(false);
+		return WarVictory.attackDelay(this, attackDelay(false));
 	}
 
 	private float attackDelay(boolean resolveFreeAttack) {
@@ -1725,10 +1780,25 @@ public class Hero extends Char {
 		super.spend(time);
 	}
 
+	private transient volatile long actionSpendCount;
+
+	/** Includes committed zero-time moves, but not waiting for input or opening a selector. */
+	public long actionSpendCount() {
+		return actionSpendCount;
+	}
+
 	@Override
 	public void spendConstant(float time) {
 		justMoved = false;
+		if (time >= 0f) actionSpendCount++;
 		super.spendConstant(time);
+	}
+
+	/** Advances the turn clock without applying speed modifiers or spending frozen time. */
+	public void spendFixedActionTime(float time) {
+		justMoved = false;
+		if (time >= 0f) actionSpendCount++;
+		postpone(cooldown() + time);
 	}
 
 	public void spendAndNextConstant(float time ) {
@@ -1769,7 +1839,7 @@ public class Hero extends Char {
 			Dungeon.level.onHeroTurnStarted(this);
 
 			//do a full observe (including fog update) if not resting.
-			if (!resting || buff(MindVision.class) != null || buff(Awareness.class) != null) {
+			if (!resting || hasBuffOfType(MindVision.class) || buff(Awareness.class) != null) {
 				Dungeon.observe();
 			} else {
 				//otherwise just directly re-calculate FOV
@@ -1780,6 +1850,10 @@ public class Hero extends Char {
         }
 		
 		checkVisibleMobs();
+		TalismanOfForesight.Foresight talisman = buff(TalismanOfForesight.Foresight.class);
+		if (talisman != null) {
+			talisman.checkAwareness();
+		}
 		BuffIndicator.refreshHero();
 		BuffIndicator.refreshBoss();
 		
@@ -1792,6 +1866,10 @@ public class Hero extends Char {
 			return false;
 		}
 		
+		if (WarCommander.protects(this)) {
+			curAction = lastAction = null;
+			resting = false;
+		}
 		boolean actResult;
 		if (curAction == null) {
 			
@@ -1808,15 +1886,9 @@ public class Hero extends Char {
 			}
 
 
-			//if we just loaded into a level and have a search buff, make sure to process them
-			if(Actor.now() == 0){
-				if (buff(Foresight.class) != null){
-					search(false);
-				} else if (buff(TalismanOfForesight.Foresight.class) != null){
-					buff(TalismanOfForesight.Foresight.class).checkAwareness();
-				}
-
-
+			// Process magical searching immediately on entering a level.
+			if (Actor.now() == 0 && buff(Foresight.class) != null) {
+				search(false);
 			}
 			
 			actResult = false;
@@ -1829,6 +1901,13 @@ public class Hero extends Char {
 			resting = false;
 			
 			ready = false;
+			if (curAction == guardedAction && actionGuard != null) {
+				if (guardedActionStarted || !actionGuard.getAsBoolean()) {
+					ready();
+					return false;
+				}
+				guardedActionStarted = true;
+			}
 			AgentMinDatasetRecorder.onHeroActing(curAction);
 			
 			if (curAction instanceof HeroAction.Move) {
@@ -1861,6 +1940,17 @@ public class Hero extends Char {
 			} else if (curAction instanceof HeroAction.Alchemy) {
 				actResult = actAlchemy( (HeroAction.Alchemy)curAction );
 				
+			} else if (curAction instanceof HeroAction.DisarmWhaleFoam) {
+				if (Dungeon.level instanceof WhaleArenaLevel
+						&& ((WhaleArenaLevel) Dungeon.level).tryDisarmFoam(this, curAction.dst)) {
+					WhaleLiveEncounter.completeCell(this, curAction);
+					curAction = null;
+					spendConstant(TICK);
+					actResult = true;
+				} else {
+					ready();
+					actResult = false;
+				}
 			} else {
 				actResult = false;
 			}
@@ -1876,10 +1966,18 @@ public class Hero extends Char {
 	public void busy() {
 		ready = false;
 	}
+
+	/** Called once a ranged action is committed, not while its selector is open. */
+	public void beginRangedAction() {
+		WhaleLiveEncounter.acknowledgeDirectAction(this);
+		busy();
+	}
 	
 	private void ready() {
 		if (sprite.looping()) sprite.idle();
 		curAction = null;
+		guardedAction = null;
+		actionGuard = null;
 		if (buff(Talent.HandSlipVulnerability.class) != null){
 			buff(Talent.HandSlipVulnerability.class).detach();
 		}
@@ -1895,6 +1993,8 @@ public class Hero extends Char {
 		GameScene.requestCheckpoint();
 		AgentMinRealtimeController.onHeroReady();
 		AgentMinDatasetRecorder.onHeroReady();
+		inputGeneration++;
+		WhaleLiveEncounter.heroReady(this);
 	}
 
 	private void warnAboutVaultInjuries() {
@@ -1904,9 +2004,11 @@ public class Hero extends Char {
 				&& SPDSettings.vaultInjureWarns() < 3){
 			SPDSettings.vaultInjureWarns(SPDSettings.vaultInjureWarns()+1);
 			Statistics.vaultInjureWarned = true;
-			ShatteredPixelDungeon.runOnRenderThread(new Callback() {
+			Level warningLevel = Dungeon.level;
+			GameScene.runInputOnRenderThread(new Callback() {
 				@Override
 				public void call() {
+					if (Dungeon.hero != Hero.this || Dungeon.level != warningLevel || !isAlive()) return;
 					String text = Messages.get(EscapeCrystal.class, "injure_warning_1");
 					if (!Dungeon.level.locked) {
 						text += "\n\n" + Messages.get(EscapeCrystal.class, "injure_warning_2");
@@ -1929,7 +2031,7 @@ public class Hero extends Char {
 						}
 					});
 				}
-			});
+			}::call);
 		}
 	}
 	
@@ -2022,14 +2124,15 @@ public class Hero extends Char {
 
 			ready();
 			
-			Heap heap = Dungeon.level.heaps.get( dst );
+			Level level = Dungeon.level;
+			Heap heap = level.heaps.get(dst);
 			if (heap != null && heap.type == Type.FOR_SALE && heap.size() == 1) {
-				Game.runOnRenderThread(new Callback() {
-					@Override
-					public void call() {
-						GameScene.show( new WndTradeItem( heap ) );
-					}
-				});
+				Item offered = heap.peek();
+				long generation = inputGeneration();
+				GameScene.showOnRenderThread(() -> Dungeon.hero == this && Dungeon.level == level
+						&& isAlive() && pos == dst && ready && curAction == null && inputGeneration() == generation
+						&& level.heaps.get(dst) == heap && heap.type == Type.FOR_SALE && heap.size() == 1
+						&& heap.peek() == offered ? new WndTradeItem(heap) : null);
 			}
 
 			return false;
@@ -2115,6 +2218,7 @@ public class Hero extends Char {
 		Heap heap = Dungeon.level.heaps.get(pos);
 		while (heap != null && heap.type == Type.HEAP && !heap.isEmpty() && isAlive()) {
 			Item item = heap.peek();
+			if (item instanceof Bag && TowerPotionRules.bagPickupExcess(this, (Bag) item) > 0) return;
 			boolean pickedUp;
 			automaticPickupInProgress = true;
 			try {
@@ -2133,15 +2237,64 @@ public class Hero extends Char {
 		}
 	}
 
+	private void confirmHealingBagPickup(Heap heap, Bag bag, int excess) {
+		Level level = Dungeon.level;
+		int cell = pos;
+		ready();
+		long generation = inputGeneration();
+		GameScene.showOnRenderThread(() -> {
+			if (!canConfirmBagPickup(level, cell, heap, bag, generation, excess)) return null;
+			return new WndOptions(bag.name(),
+					Messages.get(TowerPotionRules.class, "bag_pickup", TowerPotionRules.HEALING_LIMIT, excess),
+					Messages.get(TowerPotionRules.class, "pick_up"),
+					Messages.get(TowerPotionRules.class, "cancel")) {
+				@Override
+				protected boolean optionCurrent(int index) {
+					return index != 0 || canConfirmBagPickup(level, cell, heap, bag, generation, excess);
+				}
+
+				@Override
+				protected void onSelect(int index) {
+					if (index == 0) {
+						curAction = new HeroAction.PickUp(cell, heap, bag, excess);
+						lastAction = null;
+						next();
+					}
+				}
+			};
+		});
+	}
+
+	private boolean canConfirmBagPickup(Level level, int cell, Heap heap, Bag bag, long generation, int excess) {
+		return Dungeon.hero == this && Dungeon.level == level && pos == cell && isAlive()
+				&& ready && curAction == null && inputGeneration() == generation
+				&& !WarCommander.protects(this) && level.heaps.get(cell) == heap && heap.peek() == bag
+				&& TowerPotionRules.bagPickupExcess(this, bag) == excess;
+	}
+
 	private boolean actPickUp( HeroAction.PickUp action ) {
 		int dst = action.dst;
+		boolean confirmed = action.confirmedBag != null;
+		if (confirmed && (pos != dst || Dungeon.level.heaps.get(pos) != action.confirmedHeap
+				|| action.confirmedHeap.peek() != action.confirmedBag
+				|| TowerPotionRules.bagPickupExcess(this, action.confirmedBag) != action.confirmedExcess)) {
+			ready();
+			return false;
+		}
 		if (pos == dst) {
 			
 			Heap heap = Dungeon.level.heaps.get( pos );
-			if (heap != null) {
+			if (heap != null && !heap.isEmpty()) {
 				Item item = heap.peek();
-				if (item.doPickUp( this )) {
-					heap.pickUp();
+				if (!confirmed && item instanceof Bag) {
+					int excess = TowerPotionRules.bagPickupExcess(this, (Bag) item);
+					if (excess > 0) {
+						confirmHealingBagPickup(heap, (Bag) item, excess);
+						return false;
+					}
+				}
+				if (confirmed ? action.confirmedBag.pickUpWithHealingLimit(this, heap) : item.doPickUp(this)) {
+					if (!confirmed) heap.pickUp();
 					logPickedUpItem(item);
 					
 					curAction = null;
@@ -2153,9 +2306,9 @@ public class Hero extends Char {
 					}
 
 					//allow the hero to move between levels even if they can't collect the item
-					if (Dungeon.level.getTransition(pos) != null){
+					if (!confirmed && Dungeon.level.getTransition(pos) != null){
 						throwItems();
-					} else {
+					} else if (heap.sprite != null) {
 						heap.sprite.drop();
 					}
 
@@ -2501,13 +2654,15 @@ public class Hero extends Char {
 				Buff.affect(this, Talent.AggressiveBarrierCooldown.class, 50f);
 
 			}
+			action.started = true;
+			WhaleLiveEncounter.completeCell(this, action);
 			sprite.attack( enemy.pos );
 
 			return false;
 
 		} else {
 
-			if (fieldOfView[enemy.pos] && getCloser( enemy.pos )) {
+			if (action.allowApproach && fieldOfView[enemy.pos] && getCloser( enemy.pos )) {
 
 				return true;
 
@@ -2528,7 +2683,21 @@ public class Hero extends Char {
 		return resolvingAttackAction;
 	}
 	
+	/** The deliberate, single-turn Wait command (not auto-wait or Rest). */
+	public void waitTurn() {
+		rest(false, true);
+	}
+
 	public void rest( boolean fullRest ) {
+		rest(fullRest, false);
+	}
+
+	private void rest(boolean fullRest, boolean explicitWait) {
+		if (WhaleAiRuntime.worldInputBlocked()) return;
+		if (WarCommander.protects(this)) fullRest = false;
+		if (explicitWait) WhaleLiveEncounter.explicitWait(this);
+		else if (!fullRest) WhaleLiveEncounter.acknowledgeAction(this);
+		else WhaleLiveEncounter.acknowledgeDirectAction(this);
 		AgentMinDatasetRecorder.onWait(fullRest);
 		spendAndNextConstant( TIME_TO_REST );
 		Dungeon.level.onHeroWaited(this);
@@ -2775,6 +2944,7 @@ public class Hero extends Char {
 
 	@Override
 	public void damage(int dmg, Object src, DamageTag... damageTags) {
+		if (WarCommander.protects(this)) return;
 		//Consume the pre-armor reduction only for this hit, not recursive damage calls.
 		boolean reducedInAttack = directAttackReductionPending;
 		directAttackReductionPending = false;
@@ -2783,6 +2953,10 @@ public class Hero extends Char {
 		if (!unavoidable && (buff(TimekeepersHourglass.timeStasis.class) != null
 				|| buff(TimeStasis.class) != null)) {
 			return;
+		}
+
+		if (!unavoidable && !reducedInAttack) {
+			dmg = Math.round(dmg * DivineBody.damageMultiplier(this, src));
 		}
 
 		if(!unavoidable && !buffs(GreatShoper.GoldCurse.class).isEmpty() && !(src instanceof Viscosity.DeferedDamage)){
@@ -2980,6 +3154,7 @@ public class Hero extends Char {
 	}
 	
 	private boolean walkingToVisibleTrapInFog = false;
+	private HeroAction deliberateTrapStep;
 	
 	//FIXME this is a fairly crude way to track this, really it would be nice to have a short
 	//history of hero actions
@@ -3051,6 +3226,12 @@ public class Hero extends Char {
 		}
 
 		if (step != -1) {
+			Trap trap = Dungeon.level.traps == null ? null : Dungeon.level.traps.get(step);
+			if (trap instanceof TowerRoomAbyssExplosiveTrap && trap.visible && trap.active
+					&& (deliberateTrapStep == null || curAction != deliberateTrapStep || step != target)) {
+				path = null;
+				return false;
+			}
 
 			float delay = 1 ;
 
@@ -3061,8 +3242,7 @@ public class Hero extends Char {
 			if (Dungeon.level.pit[step] && !Dungeon.level.solid[step]
 					&& (!flying || buff(Levitation.class) != null && buff(Levitation.class).detachesWithinDelay(delay))){
 				if (!Chasm.jumpConfirmed && !AgentMinBridgeConfig.ENABLED){
-					Chasm.heroJump(this);
-					interrupt();
+					Chasm.heroJump(this, step);
 				} else {
 					flying = false;
 					remove(buff(Levitation.class)); //directly remove to prevent cell pressing
@@ -3095,6 +3275,7 @@ public class Hero extends Char {
 				sprite.move(pos, step);
 			}
 			int oldPos = pos;
+			boolean wasFlying = flying;
 			move(step);
 			if (oldPos != pos) MeleeWeapon.notifyHeroStep(this, oldPos, pos);
             MarchForward.Forward f=buff(MarchForward.Forward.class);
@@ -3108,9 +3289,12 @@ public class Hero extends Char {
 			}
 			float movementTime = delay / speed();
 			if (oldPos != pos) {
+				WhaleLiveEncounter.completeCell(this, curAction);
 				autoPickUpAtCurrentCell();
 			}
 			spend(movementTime);
+			float foam = WhaleFoamTrap.onLiveOrdinaryStep(this, oldPos, wasFlying);
+			if (foam > 0f) spendConstant(foam);
 			justMoved = true;
 			
 			search(false);
@@ -3126,6 +3310,14 @@ public class Hero extends Char {
 	}
 	
 	public boolean handle( int cell ) {
+		if (WhaleAiRuntime.worldInputBlocked()) return false;
+		WarBattleController battle = WarCommander.source(this);
+		if (battle != null) {
+			Char occupant = Actor.findChar(cell);
+			if (occupant instanceof PrimordialHero && battle.controls((PrimordialHero) occupant))
+				occupant.interact(this);
+			return false; // the free menu never schedules another turn
+		}
 		
 		if (cell == -1) {
 			return false;
@@ -3136,21 +3328,16 @@ public class Hero extends Char {
 			Dungeon.level.updateFieldOfView( this, fieldOfView );
 		}
 
-		if (!Dungeon.level.visited[cell] && !Dungeon.level.mapped[cell]
-				&& Dungeon.level.traps.get(cell) != null
-				&& Dungeon.level.traps.get(cell).visible
-				&& Dungeon.level.traps.get(cell).active) {
-			walkingToVisibleTrapInFog = true;
-		} else {
-			walkingToVisibleTrapInFog = false;
-		}
-		
 		Char ch = Actor.findChar( cell );
 		VaultTokenDoor tokenDoor = VaultTokenDoor.findAt(cell);
 		Heap heap = Dungeon.level.heaps.get( cell );
 		LevelTransition transition = Dungeon.level.getTransition( cell );
 
-		if (tokenDoor != null && (fieldOfView[cell] || Dungeon.level.visited[cell] || Dungeon.level.mapped[cell])) {
+		if (Dungeon.level instanceof WhaleArenaLevel && !flying && fieldOfView[cell]
+				&& Dungeon.level.adjacent(pos, cell)
+				&& Dungeon.level.traps.get(cell) instanceof WhaleFoamTrap && Dungeon.level.traps.get(cell).active) {
+			curAction = new HeroAction.DisarmWhaleFoam(cell);
+		} else if (tokenDoor != null && (fieldOfView[cell] || Dungeon.level.visited[cell] || Dungeon.level.mapped[cell])) {
 			// Keep this as a token interaction for the entire automatic walk.
 			curAction = new HeroAction.Interact(tokenDoor);
 		} else if (Dungeon.level.map[cell] == Terrain.ALCHEMY && cell != pos) {
@@ -3220,9 +3407,65 @@ public class Hero extends Char {
 			
 		}
 
+		updateWalkingToTrap(cell);
+		WhaleLiveEncounter.submitCell(this, curAction);
 		AgentMinDatasetRecorder.onHeroActionSelected(curAction);
 
 		return true;
+	}
+
+	private void updateWalkingToTrap(int cell) {
+		Trap trap = Dungeon.level.traps.get(cell);
+		walkingToVisibleTrapInFog = !Dungeon.level.visited[cell] && !Dungeon.level.mapped[cell]
+				&& trap != null && trap.visible && trap.active;
+		// An automatic walk eventually makes its target adjacent, so remember how the move was chosen.
+		deliberateTrapStep = trap instanceof TowerRoomAbyssExplosiveTrap
+				&& curAction instanceof HeroAction.Move && Dungeon.level.adjacent(pos, cell)
+				? curAction : null;
+	}
+
+	private HeroAction guardedAction;
+	private java.util.function.BooleanSupplier actionGuard;
+	private boolean guardedActionStarted;
+
+	/** Selects a normal action, but rechecks an explicit target before any approach fallback. */
+	public void selectGuardedAction(HeroAction action, java.util.function.BooleanSupplier guard) {
+		if (WarCommander.protects(this)) throw new IllegalStateException("HERO_CONTROLLED");
+		if (action == null || guard == null || !guard.getAsBoolean()) {
+			throw new IllegalArgumentException("INVALID_TARGET");
+		}
+		curAction = guardedAction = action;
+		if (action instanceof HeroAction.Move) updateWalkingToTrap(action.dst);
+		actionGuard = guard;
+		guardedActionStarted = false;
+		lastAction = null;
+		WhaleLiveEncounter.submitCell(this, action);
+		AgentMinDatasetRecorder.onHeroActionSelected(curAction);
+		next();
+	}
+
+	/** Uses normal attack resolution; an invalidated target must not start a chase. */
+	public HeroAction.Attack selectAttackInPlace(Char target) {
+		if (WarCommander.protects(this)) throw new IllegalStateException("HERO_CONTROLLED");
+		HeroAction.Attack action = new HeroAction.Attack(target, false);
+		curAction = action;
+		lastAction = null;
+		WhaleLiveEncounter.submitCell(this, curAction);
+		AgentMinDatasetRecorder.onHeroActionSelected(curAction);
+		next();
+		return action;
+	}
+
+	/** A directed step uses the normal move action without interpreting the cell as a click. */
+	public void selectAdjacentStep(int cell) {
+		if (WarCommander.protects(this)) return;
+		if (!Dungeon.level.adjacent(pos, cell)) throw new IllegalArgumentException("NOT_ADJACENT");
+		curAction = new HeroAction.Move(cell);
+		updateWalkingToTrap(cell);
+		lastAction = null;
+		WhaleLiveEncounter.submitCell(this, curAction);
+		AgentMinDatasetRecorder.onHeroActionSelected(curAction);
+		next();
 	}
 	
 	public void earnExp( int exp, Class source ) {
@@ -3232,6 +3475,7 @@ public class Hero extends Char {
 			this.exp += exp;
 		}
 		float percent = exp/(float)maxExp();
+
 
 		EtherealChains.chainsRecharge chains = buff(EtherealChains.chainsRecharge.class);
 		if (chains != null) chains.gainExp(percent);
@@ -3306,6 +3550,8 @@ public class Hero extends Char {
 		while (this.exp >= maxExp()) {
 			this.exp -= maxExp();
 			levelUp = upLevel();
+			// At the level cap a full experience bar still counts as a refill.
+			if (!levelUp && lvl == MAX_LEVEL) SacredRunes.refill(this);
 		}
 		
 		if (levelUp) {
@@ -3343,6 +3589,7 @@ public class Hero extends Char {
 
 		if (lvl+level <= MAX_LEVEL || level<0) {
 			lvl+=level;
+			if (level > 0) SacredRunes.refill(this);
 
 
 			if (buff(ElixirOfMight.HTBoost.class) != null){
@@ -3449,6 +3696,9 @@ public class Hero extends Char {
 	public void die( Object cause ) {
 		
 		curAction = null;
+		if (com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChallengeRun.onHeroDefeated(this)) {
+			return;
+		}
 		if (com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction
 				.ExtractionRaidRun.handleHeroDeath(this, cause)) {
 			return;
@@ -3480,6 +3730,7 @@ public class Hero extends Char {
 				DeathKnightExecutionMark.clearAll(this);
 
 				this.HP = HT / 4;
+				com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.Radiation.onBlessedResurrection(this);
 
 				PotionOfHealing.cure(this);
 				Buff.prolong(this, Invulnerability.class, Invulnerability.DURATION);
@@ -3527,7 +3778,10 @@ public class Hero extends Char {
 				//it actually gets created. This is important so that the game knows to not
 				//delete the run or submit it to rankings, because a WndResurrect is about to exist
 				//this is needed because the actual creation of the window is delayed here
-				WndResurrect.instance = new Object();
+				Object pendingResurrection = new Object();
+				Level deathLevel = Dungeon.level;
+				WndResurrect.instance = pendingResurrection;
+				com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.Radiation.awaitingResurrection(this);
 				Ankh finalAnkh = ankh;
 
 				if (cause instanceof Hero.Doom) {
@@ -3539,15 +3793,22 @@ public class Hero extends Char {
 					sacMark.detach();
 				}
 
-				Game.runOnRenderThread(new Callback() {
-					@Override
-					public void call() {
-						GameScene.show( new WndResurrect(finalAnkh) );
-						try {
-							Dungeon.saveAll();
-						} catch (IOException e) {
-							ShatteredPixelDungeon.reportException(e);
-						}
+				Game.runOnRenderThread(() -> {
+					if (!(Game.scene() instanceof GameScene) || Dungeon.hero != this
+							|| Dungeon.level != deathLevel || isAlive()) {
+						if (WndResurrect.instance == pendingResurrection) WndResurrect.instance = null;
+						return;
+					}
+					// A recreated GameScene may already have opened the window for this death.
+					if (WndResurrect.instance == pendingResurrection) {
+						if (!Game.switchingScene()) GameScene.show(new WndResurrect(finalAnkh));
+					} else if (!(WndResurrect.instance instanceof WndResurrect)) {
+						return;
+					}
+					try {
+						Dungeon.saveAll();
+					} catch (IOException e) {
+						ShatteredPixelDungeon.reportException(e);
 					}
 				});
 
@@ -3630,7 +3891,7 @@ public class Hero extends Char {
 			}
 		});
 
-		if (BossDeathAttribution.activeBossCause() != null) {
+		if (BossDeathAttribution.deathMessageCause(cause) != null) {
 			Dungeon.fail(cause);
 		}
 		if (cause instanceof Hero.Doom) {
@@ -3661,6 +3922,7 @@ public class Hero extends Char {
 
 	@Override
 	public void move(int step, boolean travelling) {
+		if (WarCommander.protects(this)) return;
 		boolean wasHighGrass = Dungeon.level.map[step] == Terrain.HIGH_GRASS;
 		int oldPos = pos;
 
@@ -3668,6 +3930,7 @@ public class Hero extends Char {
 		com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.MountainGuard
 				.onHeroMoved(this, oldPos, pos);
 		Talent.onHeroMoved(this, oldPos);
+		if (oldPos != pos) WhaleLiveEncounter.observe();
 		AgentMinRewardTracker.onHeroMove(oldPos, pos, travelling);
 		
 		if (!flying && travelling) {
@@ -3698,6 +3961,9 @@ public class Hero extends Char {
 	
 	@Override
 	public void onAttackComplete() {
+		if (WarCommander.protects(this)) {
+			curAction = null; super.onAttackComplete(); return;
+		}
 
 		KindOfWeapon completedWeapon = belongings.attackingWeapon();
 		if (enemy == null){
@@ -3782,6 +4048,11 @@ public class Hero extends Char {
 	
 	@Override
 	public void onOperateComplete() {
+		if (WarCommander.protects(this)) {
+			curAction=null;
+			if (!ready) super.onOperateComplete();
+			return;
+		}
 		
 		if (curAction instanceof HeroAction.Unlock) {
 
@@ -3900,6 +4171,7 @@ public class Hero extends Char {
 	}
 
 	public boolean search( boolean intentional ) {
+		if (intentional && WarCommander.protects(this)) return false;
 
 		if (!isAlive()) return false;
 		
@@ -4064,6 +4336,8 @@ public class Hero extends Char {
 	
 	public void resurrect() {
 		HP = HT;
+		com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.Radiation.onUnblessedResurrection(this);
+		TwinDemonEyes.cancelLockForTransition(this);
 		live();
 
 		MagicalHolster holster = belongings.getItem(MagicalHolster.class);

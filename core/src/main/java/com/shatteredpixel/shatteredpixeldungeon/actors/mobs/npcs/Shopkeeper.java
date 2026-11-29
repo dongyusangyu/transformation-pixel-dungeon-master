@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
@@ -44,6 +45,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -56,12 +58,10 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTradeItem;
-import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
 import com.watabou.utils.BArray;
 import com.watabou.utils.Bundlable;
 import com.watabou.utils.Bundle;
-import com.watabou.utils.Callback;
 import com.watabou.utils.PathFinder;
 
 import java.util.ArrayList;
@@ -216,7 +216,11 @@ public class Shopkeeper extends NPC {
 	}
 
 	public static int sellPrice(Item item, int depth){
-		long price = item.value() * 5L * (depth / 5 + 1L);
+		return sellPrice(item.value(), depth);
+	}
+
+	public static int sellPrice(int value, int depth){
+		long price = value * 5L * (depth / 5 + 1L);
 		return (int) Math.min(Integer.MAX_VALUE, price);
 	}
 	
@@ -268,73 +272,83 @@ public class Shopkeeper extends NPC {
 			Dungeon.level.drop(genLowValueConsumable(), Dungeon.hero.pos).sprite.drop();
 			Buff.affect(this,Talent.SuckerPunchTracker.class);
 		}
-		Game.runOnRenderThread(new Callback() {
-			@Override
-			public void call() {
-				String[] options = new String[2+ buybackItems.size()];
-				int maxLen = PixelScene.landscape() ? 30 : 25;
-				int i = 0;
-				options[i++] = Messages.get(Shopkeeper.this, "sell");
-				options[i++] = Messages.get(Shopkeeper.this, "talk");
-				for (Item item : buybackItems){
-					options[i] = Messages.get(Heap.class, "for_sale", item.value(), Messages.titleCase(item.title()));
-					if (options[i].length() > maxLen) options[i] = options[i].substring(0, maxLen-3) + "...";
-					i++;
-				}
-				GameScene.show(new WndOptions(sprite(), Messages.titleCase(name()), description(), options){
-					@Override
-					protected void onSelect(int index) {
-						super.onSelect(index);
-						if (index == 0){
-							sell();
-						} else if (index == 1){
-							GameScene.show(new WndTitledMessage(sprite(), Messages.titleCase(name()), chatText()));
-						} else if (index > 1){
-							GLog.i(Messages.get(Shopkeeper.this, "buyback"));
-							Item returned = buybackItems.remove(index-2);
-							Dungeon.gold -= returned.value();
-							Statistics.goldCollected -= returned.value();
-							if (returned instanceof MissileWeapon) {
-								MissileWeapon.UpgradedSetTracker.restoreFromMerchant(
-										Dungeon.hero, (MissileWeapon) returned);
-							}
-							if (!returned.doPickUp(Dungeon.hero)){
-								Dungeon.level.drop(returned, Dungeon.hero.pos);
-							}
-						}
-					}
-
-					@Override
-					protected boolean enabled(int index) {
-						if (index > 1){
-							return Dungeon.gold >= buybackItems.get(index-2).value();
-						} else {
-							return super.enabled(index);
-						}
-					}
-
-					@Override
-					protected boolean hasIcon(int index) {
-						return index > 1;
-					}
-
-					@Override
-					protected Image getIcon(int index) {
-						if (index > 1){
-							return new ItemSprite(buybackItems.get(index-2));
-						}
-						return null;
-					}
-
-					@Override
-					public void hide() {
-						super.hide();
-						CurrencyIndicator.showGold = false;
-					}
-				});
-			}
-		});
+		Hero visitor = Dungeon.hero;
+		Level level = Dungeon.level;
+		GameScene.showOnRenderThread(() -> canTradeWith(visitor, level) ? tradeWindow(visitor, level) : null);
 		return true;
+	}
+
+	private boolean canTradeWith(Hero visitor, Level level) {
+		return Dungeon.hero == visitor && Dungeon.level == level && visitor.isAlive()
+				&& isAlive() && level.mobs.contains(this) && canInteract(visitor);
+	}
+
+	private WndOptions tradeWindow(Hero visitor, Level level) {
+		Item[] offered = buybackItems.toArray(new Item[0]);
+		int[] prices = new int[offered.length];
+		int[] quantities = new int[offered.length];
+		int wallet = Dungeon.gold;
+		String[] options = new String[2 + offered.length];
+		options[0] = Messages.get(this, "sell");
+		options[1] = Messages.get(this, "talk");
+		int maxLen = PixelScene.landscape() ? 30 : 25;
+		for (int i = 0; i < offered.length; i++) {
+			prices[i] = offered[i].value();
+			quantities[i] = offered[i].quantity();
+			String label = Messages.get(Heap.class, "for_sale", prices[i], Messages.titleCase(offered[i].title()));
+			options[i + 2] = label.length() > maxLen ? label.substring(0, maxLen - 3) + "..." : label;
+		}
+		return new WndOptions(sprite(), Messages.titleCase(name()), description(), options) {
+			@Override
+			protected boolean enabled(int index) {
+				return index < 2 || wallet >= prices[index - 2];
+			}
+
+			@Override
+			protected boolean optionCurrent(int index) {
+				if (!canTradeWith(visitor, level)) return false;
+				if (index < 2) return true;
+				int slot = index - 2;
+				return Dungeon.gold == wallet && slot < buybackItems.size()
+						&& buybackItems.get(slot) == offered[slot] && offered[slot].value() == prices[slot]
+						&& offered[slot].quantity() == quantities[slot];
+			}
+
+			@Override
+			protected void onSelect(int index) {
+				if (index == 0) {
+					sell();
+				} else if (index == 1) {
+					GameScene.show(new WndTitledMessage(sprite(), Messages.titleCase(name()), chatText()));
+				} else {
+					int slot = index - 2;
+					GLog.i(Messages.get(Shopkeeper.this, "buyback"));
+					Item returned = buybackItems.remove(slot);
+					Dungeon.gold -= prices[slot];
+					Statistics.goldCollected -= prices[slot];
+					if (returned instanceof MissileWeapon) {
+						MissileWeapon.UpgradedSetTracker.restoreFromMerchant(visitor, (MissileWeapon) returned);
+					}
+					if (!returned.doPickUp(visitor)) level.drop(returned, visitor.pos);
+				}
+			}
+
+			@Override
+			protected boolean hasIcon(int index) {
+				return index >= 2;
+			}
+
+			@Override
+			protected Image getIcon(int index) {
+				return index >= 2 ? new ItemSprite(offered[index - 2]) : null;
+			}
+
+			@Override
+			public void hide() {
+				super.hide();
+				CurrencyIndicator.showGold = false;
+			}
+		};
 	}
 
 	@Override

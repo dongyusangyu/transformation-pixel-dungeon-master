@@ -84,7 +84,7 @@ public class WndDictionaryIndex extends Window {
         }
     }
 
-    DictionaryPane pane() {
+    public DictionaryPane pane() {
         return pane;
     }
 }

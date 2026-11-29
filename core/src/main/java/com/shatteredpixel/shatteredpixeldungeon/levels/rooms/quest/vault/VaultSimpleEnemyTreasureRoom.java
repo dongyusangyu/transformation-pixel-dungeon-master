@@ -16,10 +16,6 @@ import com.watabou.utils.Random;
 
 public class VaultSimpleEnemyTreasureRoom extends StandardRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 1, 0};
-	}
 
 	@Override
 	public void paint(Level level) {
@@ -85,9 +81,5 @@ public class VaultSimpleEnemyTreasureRoom extends StandardRoom {
 
 	}
 
-	@Override
-	public boolean canMerge(Level l, Room other, Point p, int mergeTerrain) {
-		return false;
-	}
 
 }

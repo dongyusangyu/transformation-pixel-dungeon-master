@@ -21,8 +21,6 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items;
 
-import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
-
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
@@ -122,103 +120,103 @@ public class TengusMask extends Item {
 		return true;
 	}
 	
-	public void choose( HeroSubClass way ) {
+	public void choose( Hero hero, HeroSubClass way ) {
 		
-		detach( curUser.belongings.backpack );
+		if (!hero.belongings.contains(this) || detach(hero.belongings.backpack) == null) return;
 		Catalog.countUse( getClass() );
 		
-		curUser.spend( Actor.TICK );
-		curUser.busy();
+		hero.spend( Actor.TICK );
+		hero.busy();
 		
-		curUser.subClass = way;
-		Talent.initSubclassTalents(curUser);
-		curUser.ensureSubclassBuffs();
-		grantRandomModeKit(way);
+		hero.subClass = way;
+		Talent.initSubclassTalents(hero);
+		hero.ensureSubclassBuffs();
+		grantRandomModeKit(hero, way);
 
 		if (way.is(HeroSubClass.TATTEKI_NINJA)){
 			Tatteki t =new Tatteki();
 			t.identify();
-            if (!t.collect(curUser.belongings.backpack)){
-                Dungeon.level.drop(t, curUser.pos).sprite.drop();
+            if (!t.collect(hero.belongings.backpack)){
+                Dungeon.level.drop(t, hero.pos).sprite.drop();
             }else{
 
             }
 		}
-		if (way.is(HeroSubClass.PIOUS) && curUser.belongings.getItem(RitualDagger.class) == null){
+		if (way.is(HeroSubClass.PIOUS) && hero.belongings.getItem(RitualDagger.class) == null){
 			RitualDagger dagger = new RitualDagger();
 			dagger.identify();
-			if (!dagger.collect(curUser.belongings.backpack)){
-				Dungeon.level.drop(dagger, curUser.pos).sprite.drop();
+			if (!dagger.collect(hero.belongings.backpack)){
+				Dungeon.level.drop(dagger, hero.pos).sprite.drop();
 			} else {
-				dagger.resetRitual(curUser);
+				dagger.resetRitual(hero);
 			}
 		}
 		hero.updateHT(true);
 
-		curUser.sprite.operate( curUser.pos );
+		hero.sprite.operate( hero.pos );
 		Sample.INSTANCE.play( Assets.Sounds.MASTERY );
 		
-		Emitter e = curUser.sprite.centerEmitter();
+		Emitter e = hero.sprite.centerEmitter();
 		e.pos(e.x-2, e.y-6, 4, 4);
 		e.start(Speck.factory(Speck.MASK), 0.05f, 20);
 		GLog.p( Messages.get(this, "used"));
 		
 	}
 
-	private void grantRandomModeKit(HeroSubClass way) {
-		if (!HeroRandomizer.active(curUser)) {
+	private void grantRandomModeKit(Hero hero, HeroSubClass way) {
+		if (!HeroRandomizer.active(hero)) {
 			return;
 		}
 
 		if ((way.is(HeroSubClass.BERSERKER) || way.is(HeroSubClass.GLADIATOR))
-				&& !hasBrokenSeal()) {
-			collectOrDrop(new BrokenSeal());
+				&& !hasBrokenSeal(hero)) {
+			collectOrDrop(hero, new BrokenSeal());
 		}
 		if ((way.is(HeroSubClass.BATTLEMAGE))
-				&& curUser.belongings.getItem(MagesStaff.class) == null) {
-			collectOrDrop(new MagesStaff((Wand) Generator.random(Generator.Category.WAND)));
+				&& hero.belongings.getItem(MagesStaff.class) == null) {
+			collectOrDrop(hero, new MagesStaff((Wand) Generator.random(Generator.Category.WAND)));
 		}
 		if ((way.is(HeroSubClass.ASSASSIN))
-				&& curUser.belongings.getItem(CloakOfShadows.class) == null) {
-			collectOrDrop(new CloakOfShadows());
+				&& hero.belongings.getItem(CloakOfShadows.class) == null) {
+			collectOrDrop(hero, new CloakOfShadows());
 		}
 		if ((way.is(HeroSubClass.SNIPER))
-				&& curUser.belongings.getItem(SpiritBow.class) == null) {
-			collectOrDrop(new SpiritBow());
+				&& hero.belongings.getItem(SpiritBow.class) == null) {
+			collectOrDrop(hero, new SpiritBow());
 		}
 		if ((way.is(HeroSubClass.PRIEST) || way.is(HeroSubClass.PALADIN))
-				&& curUser.belongings.getItem(HolyTome.class) == null) {
-			collectOrDrop(new HolyTome());
+				&& hero.belongings.getItem(HolyTome.class) == null) {
+			collectOrDrop(hero, new HolyTome());
 		}
 		if ((way.is(HeroSubClass.AT400) || way.is(HeroSubClass.AU400))
-				&& curUser.belongings.getItem(InstructionTool.class) == null) {
-			collectOrDrop(new InstructionTool());
+				&& hero.belongings.getItem(InstructionTool.class) == null) {
+			collectOrDrop(hero, new InstructionTool());
 		}
         /*
 		if ((way.is(HeroSubClass.RUNEMAGE) || way.is(HeroSubClass.COMBATMASTER))
-				&& curUser.belongings.getItem(RingOfKing.class) == null) {
-			collectOrDrop(new RingOfKing());
+				&& hero.belongings.getItem(RingOfKing.class) == null) {
+			collectOrDrop(hero, new RingOfKing());
 		}
 
          */
-		if (way.is(HeroSubClass.ALCHEMIST) && curUser.belongings.getItem(SprayGun.class) == null) {
-			collectOrDrop(new SprayGun());
+		if (way.is(HeroSubClass.ALCHEMIST) && hero.belongings.getItem(SprayGun.class) == null) {
+			collectOrDrop(hero, new SprayGun());
 		}
 	}
 
-	private boolean hasBrokenSeal() {
-		Armor armor = curUser.belongings.armor();
-		return curUser.belongings.getItem(BrokenSeal.class) != null
+	private boolean hasBrokenSeal(Hero hero) {
+		Armor armor = hero.belongings.armor();
+		return hero.belongings.getItem(BrokenSeal.class) != null
 				|| (armor != null && armor.checkSeal() != null);
 	}
 
-	private void collectOrDrop(Item item) {
+	private void collectOrDrop(Hero hero, Item item) {
 		if (item instanceof Artifact && !Generator.claimArtifact(((Artifact) item).getClass())) {
 			return;
 		}
 		item.identify();
-		if (!item.collect(curUser.belongings.backpack)){
-			Dungeon.level.drop(item, curUser.pos).sprite.drop();
+		if (!item.collect(hero.belongings.backpack)){
+			Dungeon.level.drop(item, hero.pos).sprite.drop();
 		}
 	}
 }

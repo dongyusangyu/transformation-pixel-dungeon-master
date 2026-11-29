@@ -32,6 +32,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.CavesPainter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BurningTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ConfusionTrap;
@@ -60,7 +62,6 @@ import com.watabou.noosa.Game;
 import com.watabou.noosa.Group;
 import com.watabou.noosa.audio.Music;
 import com.watabou.noosa.particles.PixelParticle;
-import com.watabou.utils.Callback;
 import com.watabou.utils.PointF;
 import com.watabou.utils.Random;
 
@@ -89,21 +90,17 @@ public class CavesLevel extends RegularLevel {
 
 	@Override
 	protected ArrayList<Room> initRooms() {
-		return Blacksmith.Quest.spawn(super.initRooms());
+		return Blacksmith.Quest.spawn(super.initRooms(), this);
 	}
 	
 	@Override
 	protected int standardRooms(boolean forceMax) {
-		if (forceMax) return 7;
-		//6 to 7, average 6.333
-		return 6+Random.chances(new float[]{2, 1});
+		return StandardRoom.roomCount(2, forceMax, null);
 	}
 	
 	@Override
 	protected int specialRooms(boolean forceMax) {
-		if (forceMax) return 3;
-		//2 to 3, average 2.2
-		return 2+Random.chances(new float[]{4, 1});
+		return SpecialRoom.roomCount(2, forceMax, null);
 	}
 	
 	@Override
@@ -130,32 +127,38 @@ public class CavesLevel extends RegularLevel {
 			if (smith == null || !Blacksmith.Quest.given() || Blacksmith.Quest.completed()) {
 				GLog.w(Messages.get(Blacksmith.class, "entrance_blocked"));
 			} else {
-				final Pickaxe pick = hero.belongings.getItem(Pickaxe.class);
-				Game.runOnRenderThread(new Callback() {
-					@Override
-					public void call() {
-						if (pick == null){
-							GameScene.show( new WndTitledMessage(new BlacksmithSprite(),
-									Messages.titleCase(Messages.get(Blacksmith.class, "name")),
-									Messages.get(Blacksmith.class, "lost_pick"))
-							);
-						} else {
-							GameScene.show( new WndOptions( new BlacksmithSprite(),
-									Messages.titleCase(Messages.get(Blacksmith.class, "name")),
-									Messages.get(Blacksmith.class, "quest_start_prompt"),
-									Messages.get(Blacksmith.class, "enter_yes"),
-									Messages.get(Blacksmith.class, "enter_no")){
-								@Override
-								protected void onSelect(int index) {
-									if (index == 0){
-										Blacksmith.Quest.start();
-										CavesLevel.super.activateTransition(hero, transition);
-									}
-								}
-							} );
+				Blacksmith questGiver = smith;
+				int questType = Blacksmith.Quest.Type();
+				GameScene.showOnRenderThread(() -> {
+					if (!mineEntranceCurrent(hero, transition, questGiver, questType)) return null;
+					Pickaxe pick = hero.belongings.getItem(Pickaxe.class);
+					String title = Messages.titleCase(Messages.get(Blacksmith.class, "name"));
+					if (pick == null) {
+						return new WndTitledMessage(new BlacksmithSprite(), title, Messages.get(Blacksmith.class, "lost_pick"));
+					}
+					return new WndOptions(new BlacksmithSprite(), title,
+							Messages.get(Blacksmith.class, "quest_start_prompt"),
+							Messages.get(Blacksmith.class, "enter_yes"),
+							Messages.get(Blacksmith.class, "enter_no")) {
+						{
+							optionControlId(0, "selection.mine.enter");
+							optionControlId(1, "selection.mine.stay_outside");
 						}
 
-					}
+						@Override
+						protected boolean optionCurrent(int index) {
+							return index != 0 || (mineEntranceCurrent(hero, transition, questGiver, questType)
+									&& hero.belongings.getItem(Pickaxe.class) == pick);
+						}
+
+						@Override
+						protected void onSelect(int index) {
+							if (index == 0) {
+								Blacksmith.Quest.start();
+								CavesLevel.super.activateTransition(hero, transition);
+							}
+						}
+					};
 				});
 			}
 			return false;
@@ -163,6 +166,12 @@ public class CavesLevel extends RegularLevel {
 		} else {
 			return super.activateTransition(hero, transition);
 		}
+	}
+
+	private boolean mineEntranceCurrent(Hero hero, LevelTransition transition, Blacksmith smith, int questType) {
+		return transitionPromptCurrent(hero, transition) && mobs.contains(smith) && smith.isAlive()
+				&& Blacksmith.Quest.Type() == questType && Blacksmith.Quest.given()
+				&& !Blacksmith.Quest.completed() && !Blacksmith.Quest.started();
 	}
 
 	@Override
@@ -177,6 +186,10 @@ public class CavesLevel extends RegularLevel {
 	
 	@Override
 	protected Class<?>[] trapClasses() {
+		return trapClasses(Dungeon.depth);
+	}
+
+	public static Class<?>[] trapClasses(int depth) {
 		return new Class[]{
 				BurningTrap.class, PoisonDartTrap.class, FrostTrap.class, StormTrap.class, CorrosionTrap.class,
 				GrippingTrap.class, RockfallTrap.class,  GuardianTrap.class,
@@ -186,6 +199,10 @@ public class CavesLevel extends RegularLevel {
 
 	@Override
 	protected float[] trapChances() {
+		return trapChances(Dungeon.depth);
+	}
+
+	public static float[] trapChances(int depth) {
 		return new float[]{
 				4, 4, 4, 4, 4,
 				2, 2, 2,

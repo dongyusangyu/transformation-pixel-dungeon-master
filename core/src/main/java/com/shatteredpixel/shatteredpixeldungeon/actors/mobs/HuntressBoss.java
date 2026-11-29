@@ -11,6 +11,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 
 import com.badlogic.gdx.Gdx;
+import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
@@ -53,6 +54,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.GaleArrowParticle;
 import com.watabou.noosa.particles.Emitter;
+import com.watabou.noosa.audio.Sample;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HuntressBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -1549,7 +1551,7 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 		final int targetCell = enemy.pos;
 		spend(attackDelay());
 		if (sprite != null && sprite.parent != null
-				&& (sprite.visible || enemy.sprite.visible)) {
+				&& (sprite.visible || enemy.sprite != null && enemy.sprite.visible)) {
 			sprite.zap(targetCell, new Callback() {
 				@Override
 				public void call() {
@@ -1672,6 +1674,7 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 			callback.call();
 			return;
 		}
+		Sample.INSTANCE.play(Assets.Sounds.ATK_SPIRITBOW);
 		((MissileSprite) sprite.parent.recycle(MissileSprite.class))
 				.reset(sprite, destination, projectileFor(gale), callback);
 	}
@@ -1964,18 +1967,20 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 			Dungeon.level.unseal();
 		}
 
-		Dungeon.level.drop(new BowFragment(), pos).sprite.drop();
-		int shards = Random.chances(new float[]{0, 0, 6, 3, 1});
-		for (int i = 0; i < shards; i++) {
-			int dropPos = pos;
-			for (int tries = 0; tries < 8; tries++) {
-				int candidate = pos + PathFinder.NEIGHBOURS8[Random.Int(8)];
-				if (Dungeon.level.insideMap(candidate) && Dungeon.level.passable[candidate]) {
-					dropPos = candidate;
-					break;
+		if (!Dungeon.level.dropContentRewards(HuntressBoss.class, pos)) {
+			Dungeon.level.drop(new BowFragment(), pos).sprite.drop();
+			int shards = Random.chances(new float[]{0, 0, 6, 3, 1});
+			for (int i = 0; i < shards; i++) {
+				int dropPos = pos;
+				for (int tries = 0; tries < 8; tries++) {
+					int candidate = pos + PathFinder.NEIGHBOURS8[Random.Int(8)];
+					if (Dungeon.level.insideMap(candidate) && Dungeon.level.passable[candidate]) {
+						dropPos = candidate;
+						break;
+					}
 				}
+				Dungeon.level.drop(Generator.random(Generator.Category.SEED), dropPos).sprite.drop(pos);
 			}
-			Dungeon.level.drop(Generator.random(Generator.Category.SEED), dropPos).sprite.drop(pos);
 		}
 		if (!Statistics.subLimation[2]) {
 			Dungeon.level.drop(sublimationDrop(), pos).sprite.drop();

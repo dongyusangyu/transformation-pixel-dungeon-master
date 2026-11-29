@@ -28,6 +28,8 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 
 public class RingOfSharpshooting extends Ring {
 
+	private static final double DURABILITY_MULTIPLIER = 1.25;
+
 	{
 		icon = ItemSpriteSheet.Icons.RING_SHARPSHOOT;
 		buffClass = Aim.class;
@@ -36,15 +38,23 @@ public class RingOfSharpshooting extends Ring {
 	public String statsInfo() {
 		if (isIdentified()){
 			String info = Messages.get(this, "stats",
-					soloBuffedBonus(), Messages.decimalFormat("#.##", 100f * (Math.pow(1.2, soloBonus()) - 1f)));
-			if (isEquipped(Dungeon.hero) && soloBuffedBonus() != combinedBuffedBonus(Dungeon.hero)){
-				info += "\n\n" + Messages.get(this, "combined_stats",
-						combinedBuffedBonus(Dungeon.hero), Messages.decimalFormat("#.##", 100f * (Math.pow(1.2, combinedBonus(Dungeon.hero)) - 1f)));
+					soloBuffedBonus(), durabilityBonusText(soloBonus()));
+			if (isEquipped(Dungeon.hero)){
+				int damageBonus = levelDamageBonus(Dungeon.hero);
+				int durabilityBonus = getBonus(Dungeon.hero, Aim.class);
+				if (soloBuffedBonus() != damageBonus || soloBonus() != durabilityBonus){
+					info += "\n\n" + Messages.get(this, "combined_stats",
+							damageBonus, durabilityBonusText(durabilityBonus));
+				}
 			}
 			return info;
 		} else {
-			return Messages.get(this, "typical_stats", 1, Messages.decimalFormat("#.##", 20f));
+			return Messages.get(this, "typical_stats", 1, durabilityBonusText(1));
 		}
+	}
+
+	private static String durabilityBonusText(int bonus) {
+		return Messages.decimalFormat("#.##", 100 * (Math.pow(DURABILITY_MULTIPLIER, bonus) - 1));
 	}
 
 	@Override
@@ -56,7 +66,7 @@ public class RingOfSharpshooting extends Ring {
 	@Override
 	public String upgradeStat2(int level) {
 		if (cursed && cursedKnown) level = Math.min(-1, level-3);
-		return Messages.decimalFormat("#.##", 100f * (Math.pow(1.2, level+1)-1f)) + "%";
+		return durabilityBonusText(level+1) + "%";
 	}
 	
 	@Override
@@ -69,7 +79,7 @@ public class RingOfSharpshooting extends Ring {
 	}
 	
 	public static float durabilityMultiplier( Char target ){
-		return (float)(Math.pow(1.2, getBonus(target, Aim.class)));
+		return (float)Math.pow(DURABILITY_MULTIPLIER, getBonus(target, Aim.class));
 	}
 
 	public class Aim extends RingBuff {

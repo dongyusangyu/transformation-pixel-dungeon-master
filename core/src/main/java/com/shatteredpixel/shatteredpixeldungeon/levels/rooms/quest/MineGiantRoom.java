@@ -41,22 +41,12 @@ import java.util.ArrayList;
 
 public class MineGiantRoom extends CaveRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 0, 1};
-	}
 
 	@Override
 	protected float fill() {
 		return 0.70f;
 	}
 
-	@Override
-	public int mobSpawnWeight() {
-		//This room contains the boss
-		// so don't amp up regular enemy spawns too
-		return 1;
-	}
 
 	@Override
 	public void paint(Level level) {

@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.TransformSpell;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -14,12 +15,14 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.TalentChoiceWindow;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentsPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
@@ -86,7 +89,25 @@ public class TestTalent  extends TestGenerator {
     private static boolean isTestNegativeCandidate(Talent talent){
         return talent == hero.testModeNegativeTalent || !hero.negativeTalents.containsKey(talent);
     }
-    public static class WndMetamorphChoose extends Window {
+    public abstract static class TransformWindow extends TalentChoiceWindow {
+        private final Item castItem = curItem;
+
+        protected boolean fromTransformSpell() {
+            return castItem instanceof TransformSpell;
+        }
+
+        @Override
+        public boolean agentMinCliCurrent() {
+            return fromTransformSpell() && super.agentMinCliCurrent() && curItem == castItem && curUser == talentOwner
+                    && castItem.quantity() > 0 && talentOwner.belongings.backpack.contains(castItem);
+        }
+
+        protected boolean ownsSource(Talent talent, int tier) {
+            return tier > 0 && tier <= talentOwner.talents.size() && talentOwner.talents.get(tier - 1).containsKey(talent);
+        }
+    }
+
+    public static class WndMetamorphChoose extends TransformWindow {
 
         public static WndMetamorphChoose INSTANCE;
 
@@ -117,6 +138,7 @@ public class TestTalent  extends TestGenerator {
 
 
             pane = new TalentsPane(TalentButton.Mode.METAMORPH_ALL, talents);
+            if (fromTransformSpell()) pane.agentMinCliTalentOptions("selection.transform.source", cliOptions);
             add(pane);
             pane.setPos(0, top);
             pane.setSize(120, pane.content().height());
@@ -125,9 +147,15 @@ public class TestTalent  extends TestGenerator {
         }
 
         @Override
+        public boolean agentMinCliOptionEnabled(Button button) {
+            return INSTANCE == this && super.agentMinCliOptionEnabled(button)
+                    && ((TalentButton) button).agentMinCliMetamorphTalentOwned();
+        }
+
+        @Override
         public void hide() {
             super.hide();
-            INSTANCE = null;
+            if (INSTANCE == this) INSTANCE = null;
         }
 
         @Override
@@ -154,7 +182,7 @@ public class TestTalent  extends TestGenerator {
     }
 
 
-    public static class WndMetamorphReplace extends Window {
+    public static class WndMetamorphReplace extends TransformWindow {
 
         public static WndMetamorphReplace INSTANCE;
         private static final int WIDTH		= 120;
@@ -234,6 +262,10 @@ public class TestTalent  extends TestGenerator {
             for (Talent talent: replaceOptions.keySet()){
 
                 TalentButton gridItem = new TalentButton(tier,talent,0,TalentButton.Mode.METAMORPH_REPLACE);
+                if (fromTransformSpell()) {
+                    gridItem.agentMinCliTagTalentOption("selection.transform.candidate");
+                    cliOptions.add(gridItem);
+                }
                 //content.add(gridItem);
                 content.add(gridItem);
                 gridItem.setRect(x,pos,BUTTON_WIDTH,BUTTON_HEIGHT);
@@ -251,6 +283,15 @@ public class TestTalent  extends TestGenerator {
             //resize(120, (int)pane.bottom());
         }
         protected void onClick(float x, float y) {/* do nothing */}
+
+        @Override
+        public ScrollPane agentMinCliScrollPane() { return pane; }
+
+        @Override
+        public boolean agentMinCliOptionEnabled(Button button) {
+            return INSTANCE == this && super.agentMinCliOptionEnabled(button) && ownsSource(replacing, tier)
+                    && !((TalentButton) button).agentMinCliMetamorphTalentOwned();
+        }
 
         @Override
         public void hide() {
@@ -308,7 +349,7 @@ public class TestTalent  extends TestGenerator {
     }
 
 
-    public static class WndType extends Window {
+    public static class WndType extends TransformWindow {
 
         private static final int WIDTH		= 120;
         private static final int TTL_HEIGHT = 16;
@@ -319,10 +360,14 @@ public class TestTalent  extends TestGenerator {
 
         private boolean editable;
         private ArrayList<RedButton> boxes;
+        private final int sourceTier;
+        private final Talent sourceTalent;
 
         public WndType( int tier,Talent talent ) {
 
             super();
+            sourceTier = tier;
+            sourceTalent = talent;
 
             float pos = 0;
 
@@ -350,6 +395,10 @@ public class TestTalent  extends TestGenerator {
                         GameScene.show(new WndMetamorphReplace(talent, tier, type));
                     }
                 };
+                if (fromTransformSpell()) {
+                    cb.agentMinControlId("selection.transform.category." + type.name());
+                    cliOptions.add(cb);
+                }
 
                 if (!boxes.isEmpty()) {
                     pos += GAP;
@@ -375,6 +424,11 @@ public class TestTalent  extends TestGenerator {
             }
 
             resize( WIDTH, (int)pos );
+        }
+
+        @Override
+        public boolean agentMinCliOptionEnabled(Button button) {
+            return super.agentMinCliOptionEnabled(button) && ownsSource(sourceTalent, sourceTier);
         }
 
         @Override

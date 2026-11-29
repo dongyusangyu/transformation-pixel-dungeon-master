@@ -16,6 +16,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
@@ -49,6 +50,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnc
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.ExtractionRaidRun;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
@@ -61,10 +63,8 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTextInput;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
-import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
 import com.watabou.utils.Bundle;
-import com.watabou.utils.Callback;
 import com.watabou.utils.Reflection;
 
 import java.util.LinkedHashSet;
@@ -75,6 +75,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class SurfaceShopkeeper extends Shopkeeper {
+	public static final String CLI_QUERY_INPUT = "surface.shop.query";
 
 	public static final int QUERY_LIMIT = 5;
 	public static final int QUERY_PRICE_DEPTH = 25;
@@ -217,28 +218,34 @@ public class SurfaceShopkeeper extends Shopkeeper {
 		if (c != Dungeon.hero) {
 			return true;
 		}
-		Game.runOnRenderThread(new Callback() {
-			@Override
-			public void call() {
-				showMerchantMenu();
-			}
-		});
+		Hero visitor = Dungeon.hero;
+		Level level = Dungeon.level;
+		showConversation(() -> merchantMenu(visitor, level));
 		return true;
 	}
 
-	private void showMerchantMenu() {
-		String[] options = new String[4 + buybackItems.size()];
-		int i = 0;
-		options[i++] = Messages.get(this, "sell");
-		options[i++] = Messages.get(this, "query");
-		options[i++] = Messages.get(this, "raid");
-		options[i++] = Messages.get(this, "talk");
-		for (Item item : buybackItems) {
-			options[i++] = Messages.get(Heap.class, "for_sale",
-					item.value(), Messages.titleCase(item.title()));
+	private WndOptions merchantMenu(Hero visitor, Level level) {
+		Item[] offered = buybackItems.toArray(new Item[0]);
+		int[] prices = new int[offered.length];
+		int[] quantities = new int[offered.length];
+		int wallet = Dungeon.gold;
+		String[] options = new String[4 + offered.length];
+		options[0] = Messages.get(this, "sell");
+		options[1] = Messages.get(this, "query");
+		options[2] = Messages.get(this, "raid");
+		options[3] = Messages.get(this, "talk");
+		for (int i = 0; i < offered.length; i++) {
+			prices[i] = offered[i].value();
+			quantities[i] = offered[i].quantity();
+			options[i + 4] = Messages.get(Heap.class, "for_sale", prices[i], Messages.titleCase(offered[i].title()));
 		}
 
-		GameScene.show(new WndOptions(sprite(), Messages.titleCase(name()), description(), options) {
+		return new WndOptions(sprite(), Messages.titleCase(name()), description(), options) {
+			{
+				optionControlId(1, "surface.shop.menu.query");
+				optionControlId(2, "surface.shop.menu.raid");
+			}
+
 			@Override
 			protected void onSelect(int index) {
 				super.onSelect(index);
@@ -252,13 +259,23 @@ public class SurfaceShopkeeper extends Shopkeeper {
 					GameScene.show(new WndTitledMessage(sprite(),
 							Messages.titleCase(name()), Messages.get(SurfaceShopkeeper.this, "talk_text")));
 				} else if (index > 3) {
-					buyBack(index - 4);
+					buyBack(index - 4, prices[index - 4], visitor, level);
 				}
 			}
 
 			@Override
 			protected boolean enabled(int index) {
-				return index <= 3 || Dungeon.gold >= buybackItems.get(index - 4).value();
+				return index < 4 || wallet >= prices[index - 4];
+			}
+
+			@Override
+			protected boolean optionCurrent(int index) {
+				if (!canContinueConversation(visitor, level)) return false;
+				if (index < 4) return true;
+				int slot = index - 4;
+				return Dungeon.gold == wallet && slot < buybackItems.size()
+						&& buybackItems.get(slot) == offered[slot] && offered[slot].value() == prices[slot]
+						&& offered[slot].quantity() == quantities[slot];
 			}
 
 			@Override
@@ -268,7 +285,7 @@ public class SurfaceShopkeeper extends Shopkeeper {
 
 			@Override
 			protected Image getIcon(int index) {
-				return index > 3 ? new ItemSprite(buybackItems.get(index - 4)) : null;
+				return index > 3 ? new ItemSprite(offered[index - 4]) : null;
 			}
 
 			@Override
@@ -276,7 +293,7 @@ public class SurfaceShopkeeper extends Shopkeeper {
 				super.hide();
 				CurrencyIndicator.showGold = false;
 			}
-		});
+		};
 	}
 
 	private void showRaidOffer() {
@@ -288,6 +305,11 @@ public class SurfaceShopkeeper extends Shopkeeper {
 						ExtractionRaidRun.EXTRA_CRYSTAL_KEY_BONUS),
 				Messages.get(this, "raid_enter"),
 				Messages.get(this, "raid_cancel")) {
+			{
+				optionControlId(0, "surface.shop.raid.enter");
+				optionControlId(1, "surface.shop.raid.cancel");
+			}
+
 			@Override
 			protected void onSelect(int index) {
 				super.onSelect(index);
@@ -307,22 +329,22 @@ public class SurfaceShopkeeper extends Shopkeeper {
 		});
 	}
 
-	private void buyBack(int buybackIndex) {
+	private void buyBack(int buybackIndex, int price, Hero visitor, Level level) {
 		GLog.i(Messages.get(this, "buyback"));
 		Item returned = buybackItems.remove(buybackIndex);
-		Dungeon.gold -= returned.value();
-		Statistics.goldCollected -= returned.value();
+		Dungeon.gold -= price;
+		Statistics.goldCollected -= price;
 		if (returned instanceof MissileWeapon) {
 			MissileWeapon.UpgradedSetTracker.restoreFromMerchant(
-					Dungeon.hero, (MissileWeapon) returned);
+					visitor, (MissileWeapon) returned);
 		}
-		if (!returned.doPickUp(Dungeon.hero)) {
-			Dungeon.level.drop(returned, Dungeon.hero.pos);
+		if (!returned.doPickUp(visitor)) {
+			level.drop(returned, visitor.pos);
 		}
 	}
 
 	private void showQueryInput() {
-		GameScene.show(new WndTextInput(
+		WndTextInput input = new WndTextInput(
 				Messages.get(this, "query_title"),
 				Messages.get(this, "query_body"),
 				"", 80, false,
@@ -334,7 +356,9 @@ public class SurfaceShopkeeper extends Shopkeeper {
 					handleQuery(text);
 				}
 			}
-		});
+		};
+		input.agentMinCliExpose(CLI_QUERY_INPUT, "cancel");
+		GameScene.show(input);
 	}
 
 	@SuppressWarnings("unchecked")
@@ -364,6 +388,11 @@ public class SurfaceShopkeeper extends Shopkeeper {
 				Messages.get(this, "query_offer", query.quantity, unitPrice, totalPrice, remaining),
 				Messages.get(this, "buy"),
 				Messages.get(this, "query_cancel")) {
+			{
+				optionControlId(0, "surface.shop.offer.buy");
+				optionControlId(1, "surface.shop.offer.cancel");
+			}
+
 			@Override
 			protected void onSelect(int index) {
 				super.onSelect(index);

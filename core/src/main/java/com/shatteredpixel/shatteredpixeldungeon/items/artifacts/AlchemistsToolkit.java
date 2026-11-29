@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -60,6 +61,9 @@ public class AlchemistsToolkit extends Artifact {
 	public static final String AC_ENERGIZE = "ENERGIZE";
 
 	private float warmUpDelay;
+	private String warChargeEncounter;
+	private int warChargeWhole;
+	private float warChargeFraction;
 
 	@Override
 	public ArrayList<String> actions( Hero hero ) {
@@ -177,6 +181,43 @@ public class AlchemistsToolkit extends Artifact {
 		return charge;
 	}
 
+	@Override
+	public void fillBattleCharge() {
+		// Alchemy energy has no finite native full value.
+	}
+
+	/** Fractional part of the native energy, to capture with availableEnergy(). */
+	public float battleChargeFraction() {
+		return partialCharge;
+	}
+
+	/** Raises native energy to a captured floor; the caller owns eligibility and item identity. */
+	public void restoreBattleChargeFloor(int whole, float fraction) {
+		if (charge < whole || (charge == whole && partialCharge < fraction)) {
+			charge = whole;
+			partialCharge = fraction;
+			updateQuickslot();
+		}
+	}
+
+	public void captureWarChargeFloor(String encounterToken) {
+		warChargeEncounter = encounterToken;
+		warChargeWhole = availableEnergy();
+		warChargeFraction = battleChargeFraction();
+	}
+
+	public void settleWarChargeFloor(String encounterToken, boolean restore) {
+		if (!encounterToken.equals(warChargeEncounter)) return;
+		warChargeEncounter = null;
+		if (restore) restoreBattleChargeFloor(warChargeWhole, warChargeFraction);
+	}
+
+	@Override public Item duplicate() {
+		AlchemistsToolkit copy = (AlchemistsToolkit) super.duplicate();
+		if (copy != null) copy.warChargeEncounter = null;
+		return copy;
+	}
+
 	public int consumeEnergy(int amount){
 		int result = amount - charge;
 		charge = Math.max(0, charge - amount);
@@ -213,12 +254,20 @@ public class AlchemistsToolkit extends Artifact {
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
 		bundle.put(WARM_UP, warmUpDelay);
+		if (warChargeEncounter != null) {
+			bundle.put("war_charge_encounter", warChargeEncounter);
+			bundle.put("war_charge_whole", warChargeWhole);
+			bundle.put("war_charge_fraction", warChargeFraction);
+		}
 	}
 	
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
 		warmUpDelay = bundle.getFloat(WARM_UP);
+		warChargeEncounter = bundle.contains("war_charge_encounter") ? bundle.getString("war_charge_encounter") : null;
+		warChargeWhole = bundle.getInt("war_charge_whole");
+		warChargeFraction = bundle.getFloat("war_charge_fraction");
 	}
 	
 	public class kitEnergy extends ArtifactBuff {

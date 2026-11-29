@@ -96,10 +96,10 @@ public class FigureEightBuilder extends RegularBuilder {
 		mainPathRooms.remove(landmarkRoom);
 		multiConnections.remove(landmarkRoom);
 		
-		float startAngle = Random.Float(0, 360);
+		float startAngle = Random.Float(0, 360, generator);
 
 		int roomsOnFirstLoop = mainPathRooms.size()/2;
-		if (mainPathRooms.size() % 2 == 1) roomsOnFirstLoop += Random.Int(2);
+		if (mainPathRooms.size() % 2 == 1) roomsOnFirstLoop += Random.Int(2, generator);
 
 		ArrayList<Room> roomsToLoop = (ArrayList<Room>) mainPathRooms.clone();
 
@@ -116,15 +116,15 @@ public class FigureEightBuilder extends RegularBuilder {
 		for (Room r : firstLoopTemp){
 			firstLoop.add(r);
 
-			int tunnels = Random.chances(pathTunnels);
+			int tunnels = Random.chances(pathTunnels, generator);
 			if (tunnels == -1){
 				pathTunnels = pathTunnelChances.clone();
-				tunnels = Random.chances(pathTunnels);
+				tunnels = Random.chances(pathTunnels, generator);
 			}
 			pathTunnels[tunnels]--;
 
 			for (int j = 0; j < tunnels; j++){
-				firstLoop.add(ConnectionRoom.createRoom());
+				firstLoop.add(createConnectionRoom());
 			}
 		}
 		ArrayList<Room> secondLoopTemp = new ArrayList<>();
@@ -136,19 +136,19 @@ public class FigureEightBuilder extends RegularBuilder {
 		for (Room r : secondLoopTemp){
 			secondLoop.add(r);
 
-			int tunnels = Random.chances(pathTunnels);
+			int tunnels = Random.chances(pathTunnels, generator);
 			if (tunnels == -1){
 				pathTunnels = pathTunnelChances.clone();
-				tunnels = Random.chances(pathTunnels);
+				tunnels = Random.chances(pathTunnels, generator);
 			}
 			pathTunnels[tunnels]--;
 
 			for (int j = 0; j < tunnels; j++){
-				secondLoop.add(ConnectionRoom.createRoom());
+				secondLoop.add(createConnectionRoom());
 			}
 		}
 		
-		landmarkRoom.setSize();
+		landmarkRoom.setSize(generator);
 		landmarkRoom.setPos(0, 0);
 		
 		Room prev = landmarkRoom;
@@ -156,7 +156,7 @@ public class FigureEightBuilder extends RegularBuilder {
 		for (int i = 1; i < firstLoop.size(); i++){
 			Room r = firstLoop.get(i);
 			targetAngle = startAngle + targetAngle( i / (float)firstLoop.size());
-			if (placeRoom(rooms, prev, r, targetAngle) != -1) {
+			if (placeRoom(rooms, prev, r, targetAngle, generator) != -1) {
 				prev = r;
 				if (!rooms.contains(prev))
 					rooms.add(prev);
@@ -170,8 +170,8 @@ public class FigureEightBuilder extends RegularBuilder {
 		// should just write a general function for stitching two rooms together in builder
 		while (!prev.connect(landmarkRoom)){
 			
-			ConnectionRoom c = ConnectionRoom.createRoom();
-			if (placeRoom(rooms, prev, c, angleBetweenRooms(prev, landmarkRoom)) == -1){
+			ConnectionRoom c = createConnectionRoom();
+			if (placeRoom(rooms, prev, c, angleBetweenRooms(prev, landmarkRoom), generator) == -1){
 				return null;
 			}
 			firstLoop.add(c);
@@ -184,7 +184,7 @@ public class FigureEightBuilder extends RegularBuilder {
 		for (int i = 1; i < secondLoop.size(); i++){
 			Room r = secondLoop.get(i);
 			targetAngle = startAngle + targetAngle( i / (float)secondLoop.size());
-			if (placeRoom(rooms, prev, r, targetAngle) != -1) {
+			if (placeRoom(rooms, prev, r, targetAngle, generator) != -1) {
 				prev = r;
 				if (!rooms.contains(prev))
 					rooms.add(prev);
@@ -198,8 +198,8 @@ public class FigureEightBuilder extends RegularBuilder {
 		// should just write a general function for stitching two rooms together in builder
 		while (!prev.connect(landmarkRoom)){
 			
-			ConnectionRoom c = ConnectionRoom.createRoom();
-			if (placeRoom(rooms, prev, c, angleBetweenRooms(prev, landmarkRoom)) == -1){
+			ConnectionRoom c = createConnectionRoom();
+			if (placeRoom(rooms, prev, c, angleBetweenRooms(prev, landmarkRoom), generator) == -1){
 				return null;
 			}
 			secondLoop.add(c);
@@ -211,7 +211,7 @@ public class FigureEightBuilder extends RegularBuilder {
 			float angle;
 			int tries = 10;
 			do {
-				angle = placeRoom(rooms, entrance, shop, Random.Float(360f));
+				angle = placeRoom(rooms, entrance, shop, Random.Float(360f, generator), generator);
 				tries--;
 			} while (angle == -1 && tries >= 0);
 			if (angle == -1) return null;
@@ -250,7 +250,7 @@ public class FigureEightBuilder extends RegularBuilder {
 		for (Room r : rooms){
 			for (Room n : r.neigbours){
 				if (!n.connected.containsKey(r)
-						&& Random.Float() < extraConnectionChance){
+						&& Random.Float(generator) < extraConnectionChance){
 					r.connect(n);
 				}
 			}
@@ -274,9 +274,9 @@ public class FigureEightBuilder extends RegularBuilder {
 			float toCenter = angleBetweenPoints( new PointF((r.left + r.right)/2f, (r.top + r.bottom)/2f), center);
 			if (toCenter < 0) toCenter += 360f;
 			
-			float currAngle = Random.Float(360f);
+			float currAngle = Random.Float(360f, generator);
 			for( int i = 0; i < 4; i ++){
-				float newAngle = Random.Float(360f);
+				float newAngle = Random.Float(360f, generator);
 				if (Math.abs(toCenter - newAngle) < Math.abs(toCenter - currAngle)){
 					currAngle = newAngle;
 				}

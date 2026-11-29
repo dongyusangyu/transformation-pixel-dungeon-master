@@ -82,30 +82,31 @@ public class WandOfLivingEarth extends DamageWand {
 	@Override
 	public void onZap(Ballistica bolt) {
 		Char ch = Actor.findChar(bolt.collisionPos);
-		int damage = damageRoll(ch);
-		int armorToAdd = damage * (curUser.hasTalent(Talent.ROCK_SOLID) ? 2 : 1);
+		boolean rejected = ch != null && ch.rejectsAttackDelivery(caster());
+		int damage = rejected ? 0 : damageRoll(ch);
+		int armorToAdd = damage * (heroCaster() != null && heroCaster().hasTalent(Talent.ROCK_SOLID) ? 2 : 1);
 
 		EarthGuardian guardian = null;
 		for (Mob m : Dungeon.level.mobs){
-			if (m instanceof EarthGuardian){
+			if (m instanceof EarthGuardian && ((EarthGuardian)m).ownedBy(caster())){
 				guardian = (EarthGuardian) m;
 				break;
 			}
 		}
 
-		if (Stasis.getStasisAlly() instanceof EarthGuardian){
+		if (Stasis.getStasisAlly() instanceof EarthGuardian && ((EarthGuardian)Stasis.getStasisAlly()).ownedBy(caster())){
 			guardian = (EarthGuardian)Stasis.getStasisAlly();
 		}
 
-		RockArmor buff = curUser.buff(RockArmor.class);
+		RockArmor buff = caster().buff(RockArmor.class);
 		//only grant armor if we are shooting at an enemy, a hiding mimic, or the guardian
-		if ((guardian == null || ch != guardian) && (ch == null
-				|| ch.alignment == Char.Alignment.ALLY
+		if (rejected || (guardian == null || ch != guardian) && (ch == null
+				|| ch.alignment == caster().alignment
 				|| ch.alignment == Char.Alignment.NEUTRAL && !(ch instanceof Mimic))){
 			armorToAdd = 0;
 		} else {
 			if (buff == null && guardian == null) {
-				buff = Buff.affect(curUser, RockArmor.class);
+				buff = Buff.affect(caster(), RockArmor.class);
 			}
 			if (buff != null) {
 				buff.addArmor( buffedLvl(), armorToAdd);
@@ -114,8 +115,8 @@ public class WandOfLivingEarth extends DamageWand {
 
 		//shooting at the guardian
 		if (guardian != null && guardian == ch){
-			guardian.sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + buffedLvl() / 2);
-			guardian.setInfo(curUser, buffedLvl(), armorToAdd);
+			if (hasCastVisuals() && guardian.sprite != null) guardian.sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + buffedLvl() / 2);
+			guardian.setInfo(caster(), growthLevel(), buffedLvl(), armorToAdd);
 			wandProc(guardian, chargesPerCast());
 			Sample.INSTANCE.play( Assets.Sounds.HIT_MAGIC, 1, 0.9f * Random.Float(0.87f, 1.15f) );
 
@@ -124,7 +125,7 @@ public class WandOfLivingEarth extends DamageWand {
 
 			//create a new guardian
 			guardian = new EarthGuardian();
-			guardian.setInfo(curUser, buffedLvl(), buff.armor);
+			guardian.setInfo(caster(), growthLevel(), buffedLvl(), buff.armor);
 
 			if (buff.powerOfManyTurns > 0){
 				Buff.affect(guardian, PowerOfMany.PowerBuff.class, buff.powerOfManyTurns);
@@ -134,10 +135,11 @@ public class WandOfLivingEarth extends DamageWand {
 			//adjacent cell which is closes to the user of the wand.
 			if (ch != null){
 
-				ch.sprite.centerEmitter().burst(MagicMissile.EarthParticle.BURST, 5 + buffedLvl()/2);
-
-				wandProc(ch, chargesPerCast());
-				ch.damage(damage, this, DamageTag.MAGICAL);
+				if (!rejected) {
+					if (hasCastVisuals() && ch.sprite != null) ch.sprite.centerEmitter().burst(MagicMissile.EarthParticle.BURST, 5 + buffedLvl()/2);
+					wandProc(ch, chargesPerCast());
+					ch.damage(damage, this, DamageTag.MAGICAL);
+				}
 
 				int closest = -1;
 				boolean[] passable = Dungeon.level.passable;
@@ -145,65 +147,65 @@ public class WandOfLivingEarth extends DamageWand {
 				for (int n : PathFinder.NEIGHBOURS9) {
 					int c = bolt.collisionPos + n;
 					if (passable[c] && Actor.findChar( c ) == null
-						&& (closest == -1 || (Dungeon.level.trueDistance(c, curUser.pos) < (Dungeon.level.trueDistance(closest, curUser.pos))))) {
+							&& (closest == -1 || (Dungeon.level.trueDistance(c, caster().pos) < (Dungeon.level.trueDistance(closest, caster().pos))))) {
 						closest = c;
 					}
 				}
 
 				if (closest == -1){
-					if (armorToAdd > 0) {
-						curUser.sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + buffedLvl() / 2);
+					if (armorToAdd > 0 && hasCastVisuals()) {
+						caster().sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + buffedLvl() / 2);
 					}
 					return; //do not spawn guardian or detach buff
 				} else {
 					guardian.pos = closest;
-					GameScene.add(guardian, 1);
+					addCastSummon(guardian, 1);
 					Dungeon.level.occupyCell(guardian);
 				}
 
-				if (ch.alignment == Char.Alignment.ENEMY || ch.buff(Amok.class) != null) {
+				if (!rejected && (ch.alignment != caster().alignment && ch.alignment != Char.Alignment.NEUTRAL || ch.buff(Amok.class) != null)) {
 					guardian.aggro(ch);
 				}
 
 			} else {
 				guardian.pos = bolt.collisionPos;
-				GameScene.add(guardian, 1);
+				addCastSummon(guardian, 1);
 				Dungeon.level.occupyCell(guardian);
 			}
 
-			if (curUser.pointsInTalent(Talent.ROCK_SOLID) >= 2) {
+			if (heroCaster() != null && heroCaster().pointsInTalent(Talent.ROCK_SOLID) >= 2) {
 				Buff.prolong(guardian, StoneOfAggression.Aggression.class, 10f);
 			}
-			guardian.sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + buffedLvl()/2);
+			if (hasCastVisuals() && guardian.sprite != null) guardian.sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + buffedLvl()/2);
 			buff.detach();
 			Sample.INSTANCE.play( Assets.Sounds.HIT_MAGIC, 1, 0.9f * Random.Float(0.87f, 1.15f) );
 
 		//shooting at a location/enemy with no guardian being shot
 		} else {
 
-			if (ch != null) {
+			if (ch != null && !rejected) {
 
-				ch.sprite.centerEmitter().burst(MagicMissile.EarthParticle.BURST, 5 + buffedLvl() / 2);
+				if (hasCastVisuals() && ch.sprite != null) ch.sprite.centerEmitter().burst(MagicMissile.EarthParticle.BURST, 5 + buffedLvl() / 2);
 
 				wandProc(ch, chargesPerCast());
 				ch.damage(damage, this, DamageTag.MAGICAL);
 				Sample.INSTANCE.play( Assets.Sounds.HIT_MAGIC, 1, 0.8f * Random.Float(0.87f, 1.15f) );
 				
 				if (guardian == null) {
-					if (armorToAdd > 0) {
-						curUser.sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + buffedLvl() / 2);
+					if (armorToAdd > 0 && hasCastVisuals()) {
+						caster().sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + buffedLvl() / 2);
 					}
 				} else {
-					if (guardian.sprite != null) { //may be in stasis
+					if (hasCastVisuals() && guardian.sprite != null) { //may be in stasis
 						guardian.sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + buffedLvl() / 2);
 					}
-					guardian.setInfo(curUser, buffedLvl(), armorToAdd);
-					if (ch.alignment == Char.Alignment.ENEMY || ch.buff(Amok.class) != null) {
+					guardian.setInfo(caster(), growthLevel(), buffedLvl(), armorToAdd);
+					if (ch.alignment != caster().alignment && ch.alignment != Char.Alignment.NEUTRAL || ch.buff(Amok.class) != null) {
 						guardian.aggro(ch);
 					}
 				}
 
-			} else {
+			} else if (ch == null) {
 				Dungeon.level.pressCell(bolt.collisionPos);
 			}
 		}
@@ -226,9 +228,10 @@ public class WandOfLivingEarth extends DamageWand {
 
 	@Override
 	public void fx(Ballistica bolt, Callback callback) {
-		MagicMissile.boltFromChar(curUser.sprite.parent,
+		if (!hasCastVisuals()) { callback.call(); return; }
+		MagicMissile.boltFromChar(caster().sprite.parent,
 				MagicMissile.EARTH,
-				curUser.sprite,
+				caster().sprite,
 				bolt.collisionPos,
 				callback);
 		Sample.INSTANCE.play(Assets.Sounds.ZAP);
@@ -238,7 +241,7 @@ public class WandOfLivingEarth extends DamageWand {
 	public void onHit(MagesStaff staff, Char attacker, Char defender, int damage) {
 		EarthGuardian guardian = null;
 		for (Mob m : Dungeon.level.mobs){
-			if (m instanceof EarthGuardian){
+			if (m instanceof EarthGuardian && ((EarthGuardian)m).ownedBy(attacker)){
 				guardian = (EarthGuardian) m;
 				break;
 			}
@@ -397,8 +400,20 @@ public class WandOfLivingEarth extends DamageWand {
 		}
 
 		private int wandLevel = -1;
+		private int ownerCasterId;
+		private boolean ownedBy(Char caster) { return caster != null && (ownerCasterId == 0 ? caster == Dungeon.hero : caster.id() == ownerCasterId); }
+		private Char ownerCaster() {
+			Actor actor = ownerCasterId == 0 ? Dungeon.hero : Actor.findById(ownerCasterId);
+			return actor instanceof Char ? (Char)actor : null;
+		}
 
 		public void setInfo(Hero hero, int wandLevel, int healthToAdd){
+			setInfo(hero, hero.lvl, wandLevel, healthToAdd);
+		}
+
+		private void setInfo(Char caster, int growthLevel, int wandLevel, int healthToAdd){
+			ownerCasterId = caster == Dungeon.hero ? 0 : caster.id();
+			alignment = caster.alignment;
 			if (wandLevel > this.wandLevel) {
 				this.wandLevel = wandLevel;
 				HT = 16 + 8 * wandLevel;
@@ -409,7 +424,7 @@ public class WandOfLivingEarth extends DamageWand {
                 heal(healthToAdd,false);
             }
 			//half of hero's evasion
-			defenseSkill = (hero.lvl + 4)/2;
+			defenseSkill = (growthLevel + 4)/2;
 		}
 
 		@Override
@@ -467,6 +482,7 @@ public class WandOfLivingEarth extends DamageWand {
 			super.storeInBundle(bundle);
 			bundle.put(DEFENSE, defenseSkill);
 			bundle.put(WAND_LEVEL, wandLevel);
+			bundle.put("caster_id", ownerCasterId);
 		}
 
 		@Override
@@ -474,10 +490,11 @@ public class WandOfLivingEarth extends DamageWand {
 			super.restoreFromBundle(bundle);
 			defenseSkill = bundle.getInt(DEFENSE);
 			wandLevel = bundle.getInt(WAND_LEVEL);
+			ownerCasterId = bundle.getInt("caster_id");
 		}
         @Override
         public void die( Object cause ) {
-            if(hero.pointsInTalent(Talent.BEHEST)>=1){
+            if(ownerCasterId == 0 && hero.pointsInTalent(Talent.BEHEST)>=1){
                 Buff.affect(hero, Adrenaline.class,hero.pointsInTalent(Talent.BEHEST)*5);}
             super.die(cause);
         }
@@ -488,13 +505,17 @@ public class WandOfLivingEarth extends DamageWand {
 			@Override
 			public boolean act(boolean enemyInFOV, boolean justAlerted) {
 				if (!enemyInFOV){
-					Buff.affect(hero, RockArmor.class).addArmor(wandLevel, HP);
-					if (buff(PowerOfMany.PowerBuff.class) != null){
-						Buff.affect(hero, RockArmor.class).powerOfManyTurns = buff(PowerOfMany.PowerBuff.class).cooldown()+1;
+					Char owner = ownerCaster();
+					if (owner != null && owner.isAlive()) {
+						Buff.affect(owner, RockArmor.class).addArmor(wandLevel, HP);
+						if (buff(PowerOfMany.PowerBuff.class) != null){
+							Buff.affect(owner, RockArmor.class).powerOfManyTurns = buff(PowerOfMany.PowerBuff.class).cooldown()+1;
+						}
+						if (owner.sprite != null && com.watabou.noosa.Game.instance != null && com.watabou.noosa.Game.scene() instanceof GameScene)
+							owner.sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + wandLevel/2);
 					}
-					hero.sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + wandLevel/2);
 					destroy();
-					sprite.die();
+					if (sprite != null) sprite.die();
 					return true;
 				} else {
 					return super.act(enemyInFOV, justAlerted);

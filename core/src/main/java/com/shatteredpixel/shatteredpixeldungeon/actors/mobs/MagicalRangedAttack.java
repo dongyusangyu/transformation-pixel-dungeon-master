@@ -10,6 +10,7 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 
 public interface MagicalRangedAttack extends RangedAttack {
@@ -22,5 +23,15 @@ public interface MagicalRangedAttack extends RangedAttack {
 	@Override
 	default int rangedAttackBallisticaMode() {
 		return Ballistica.MAGIC_BOLT;
+	}
+
+	// Keep the concrete effect type for resistances while carrying the caster separately.
+	abstract class SpellDamage implements Char.DeathAttribution {
+		private final Char caster;
+
+		protected SpellDamage(Char caster) { this.caster = caster; }
+
+		@Override
+		public final Char responsibleChar(Char victim) { return caster; }
 	}
 }

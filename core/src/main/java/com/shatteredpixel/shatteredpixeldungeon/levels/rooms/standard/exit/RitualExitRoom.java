@@ -30,15 +30,7 @@ import com.watabou.utils.Point;
 
 public class RitualExitRoom extends RitualRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 1, 0};
-	}
 
-	@Override
-	public boolean isExit() {
-		return true;
-	}
 
 	@Override
 	protected void placeloot(Level level, Point p) {

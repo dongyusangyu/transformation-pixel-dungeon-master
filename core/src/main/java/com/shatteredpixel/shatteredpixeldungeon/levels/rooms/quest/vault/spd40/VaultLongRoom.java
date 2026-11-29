@@ -47,28 +47,9 @@ public abstract class VaultLongRoom extends VaultRoom {
 	}
 
 	@Override
-	public int minWidth() {
-		return wide() ? 21 : 11;
+	protected SizeBounds sizeBounds() {
+		return sizeBounds(getClass(), sizeCat, wide());
 	}
 
-	@Override
-	public int maxWidth() {
-		return minWidth();
-	}
-
-	@Override
-	public int minHeight() {
-		return wide() ? 11: 21;
-	}
-
-	@Override
-	public int maxHeight() {
-		return minHeight();
-	}
-
-	@Override
-	public int sizeFactor() {
-		return 2;
-	}
 
 }

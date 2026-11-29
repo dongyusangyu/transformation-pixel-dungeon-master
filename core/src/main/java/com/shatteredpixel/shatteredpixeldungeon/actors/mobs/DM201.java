@@ -39,6 +39,14 @@ import com.watabou.utils.Random;
 
 public class DM201 extends DM200 {
 
+	public DM201() {
+		this(null);
+	}
+
+	public DM201(java.util.Random source) {
+		super(source);
+	}
+
 	{
 		spriteClass = DM201Sprite.class;
 
@@ -51,7 +59,7 @@ public class DM201 extends DM200 {
 
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 15, 25 );
+		return templateDamageRoll(15, 25);
 	}
 
 	private boolean threatened = false;

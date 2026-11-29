@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.ui;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
@@ -53,6 +55,8 @@ import com.watabou.utils.PointF;
 import com.watabou.utils.Signal;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public class InventoryPane extends Component {
 
@@ -407,6 +411,72 @@ public class InventoryPane extends Component {
 		return selector;
 	}
 
+	public Bag agentMinCliActiveBag() {
+		return lastBag;
+	}
+
+	private long agentMinCliNextItem;
+
+	public boolean agentMinCliItemAvailable(InventorySlot slot) {
+		Item item = slot.item();
+		return GameScene.agentMinCliInventoryPane() == this && exists && isVisible() && isActive()
+				&& Dungeon.hero != null && selector == null
+				&& slot.parent == this && slot.exists && slot.isVisible() && slot.isActive()
+				&& item != null && !(item instanceof WndBag.Placeholder)
+				&& slot instanceof InventoryPaneSlot && ((InventoryPaneSlot) slot).agentMinCliQuantity == item.quantity()
+				&& Dungeon.hero.belongings.getBags().contains(lastBag)
+				&& (item == lastBag || lastBag.items.contains(item) || item.isEquipped(Dungeon.hero))
+				&& Dungeon.hero.belongings.contains(item);
+	}
+
+	public ArrayList<InventorySlot> agentMinCliItemSlots() {
+		ArrayList<InventorySlot> result = new ArrayList<>();
+		if (selector != null) return result;
+		for (InventorySlot slot : equipped) {
+			if (slot.item() != null && !(slot.item() instanceof WndBag.Placeholder)) result.add(slot);
+		}
+		for (InventorySlot slot : bagItems) {
+			if (slot.item() != null && !(slot.item() instanceof WndBag.Placeholder)) result.add(slot);
+		}
+		return result;
+	}
+
+	public Map<Bag, Boolean> agentMinCliBagTabs() {
+		Map<Bag, Boolean> result = new LinkedHashMap<>();
+		for (BagButton button : bags) {
+			if (button.bag != null && button.exists && button.isVisible()) {
+				result.put(button.bag, button.isActive() && button.bag != lastBag);
+			}
+		}
+		return result;
+	}
+
+	public void agentMinCliSwitchBag(Bag bag) {
+		if (Dungeon.hero == null || !Dungeon.hero.belongings.getBags().contains(lastBag)
+				|| !Dungeon.hero.belongings.getBags().contains(bag)) {
+			throw new IllegalStateException("CONTROL_UNAVAILABLE");
+		}
+		for (BagButton button : bags) {
+			if (button.bag == bag && bag != lastBag && button.exists && button.isVisible() && button.isActive()) {
+				button.onClick();
+				return;
+			}
+		}
+		throw new IllegalStateException("CONTROL_UNAVAILABLE");
+	}
+
+	/** Mirrors the pane's player path: clear before callback, then refresh the inventory. */
+	public void agentMinCliSelectItem(Item item) {
+		WndBag.ItemSelector selecting = selector;
+		if (selecting == null || (item != null && !selecting.itemSelectable(item))) {
+			throw new IllegalStateException("INVALID_SELECTION");
+		}
+		GameScene.centerNextWndOnInvPane();
+		selector = null;
+		selecting.onSelect(item);
+		updateInventory();
+	}
+
 	public boolean isSelecting(){
 		return selector != null;
 	}
@@ -493,9 +563,20 @@ public class InventoryPane extends Component {
 	}
 
 	private class InventoryPaneSlot extends InventorySlot {
+		private int agentMinCliQuantity;
 
 		private InventoryPaneSlot( Item item ){
 			super(item);
+		}
+
+		@Override
+		public void item(Item item) {
+			if (item != this.item || agentMinControlId() == null
+					|| item != null && agentMinCliQuantity != item.quantity()) {
+				agentMinControlId("inventory.item." + ++agentMinCliNextItem);
+			}
+			agentMinCliQuantity = item == null ? 0 : item.quantity();
+			super.item(item);
 		}
 
 		@Override
@@ -507,6 +588,7 @@ public class InventoryPane extends Component {
 
 			if (targeting){
 				if (targetingSlot == this){
+					if (WarCommander.protects(Dungeon.hero)) {cancelTargeting(); return;}
 					int cell = QuickSlotButton.autoAim(lastTarget, item());
 
 					if (cell != -1){
@@ -567,6 +649,7 @@ public class InventoryPane extends Component {
 			}
 
 			if (selector == null && item.defaultAction() != null){
+				if (WarCommander.protects(Dungeon.hero)) return;
 				item.execute(Dungeon.hero);
 				if (item != null && item.usesTargeting) {
 					targetingSlot = this;
@@ -673,24 +756,16 @@ public class InventoryPane extends Component {
 		protected void onClick() {
 			super.onClick();
 			GameScene.cancel();
+			if (!InventoryPane.this.visible) {
+				GameScene.toggleInvPane();
+			}
 			lastBag = bag;
 			refresh();
 		}
 
 		@Override
 		public GameAction keyAction() {
-			switch (index){
-				case 1: default:
-					return SPDAction.BAG_1;
-				case 2:
-					return SPDAction.BAG_2;
-				case 3:
-					return SPDAction.BAG_3;
-				case 4:
-					return SPDAction.BAG_4;
-				case 5:
-					return SPDAction.BAG_5;
-			}
+			return WndBag.bagKeyAction(index);
 		}
 
 		@Override

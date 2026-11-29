@@ -21,12 +21,10 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic;
 
-import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
-
-import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
-import com.shatteredpixel.shatteredpixeldungeon.effects.Enchanting;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.SlimeArmor;
@@ -34,22 +32,21 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.SlimeGirlArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.InventoryScroll;
-import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
-import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
-import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndEnchantmentChoice;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
-import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
-import com.watabou.noosa.audio.Sample;
+
+import java.util.concurrent.Callable;
 
 public class ScrollOfEnchantment extends ExoticScroll {
 	
@@ -61,49 +58,43 @@ public class ScrollOfEnchantment extends ExoticScroll {
 		talentFactor = 2f;
 	}
 
-	protected static boolean identifiedByUse = false;
-	
 	@Override
 	public void doRead() {
-		if (!isKnown()) {
+		Hero user = curUser;
+		boolean identifiedByUse = !isKnown();
+		ScrollOfEnchantment paid = null;
+		if (identifiedByUse) {
 			identify();
-			curItem = detach(curUser.belongings.backpack);
-			identifiedByUse = true;
-		} else {
-			identifiedByUse = false;
+			paid = (ScrollOfEnchantment) detach(user.belongings.backpack);
+			if (paid == null) return;
 		}
-		GameScene.selectItem( itemSelector );
+		GameScene.selectItem(new EnchantmentRead(user, this, paid));
 	}
 
-	public static boolean enchantable( Item item ){
+	public static boolean enchantable(Item item) {
 		return (item instanceof Weapon || item instanceof Armor)
 				&& (item.isUpgradable() || item instanceof SpiritBow
-				|| item instanceof Tatteki || item instanceof SlimeArmor || item instanceof SlimeGirlArmor) || item instanceof RingOfKing || item instanceof RitualDagger;
+				|| item instanceof Tatteki || item instanceof SlimeArmor || item instanceof SlimeGirlArmor)
+				|| item instanceof RingOfKing || item instanceof RitualDagger;
 	}
 
-	private void confirmCancelation() {
-		GameScene.show( new WndOptions(new ItemSprite(this),
-				Messages.titleCase(name()),
-				Messages.get(InventoryScroll.class, "warning"),
-				Messages.get(InventoryScroll.class, "yes"),
-				Messages.get(InventoryScroll.class, "no") ) {
-			@Override
-			protected void onSelect( int index ) {
-				switch (index) {
-					case 0:
-						curUser.spendAndNext( TIME_TO_READ );
-						identifiedByUse = false;
-						break;
-					case 1:
-						GameScene.selectItem(itemSelector);
-						break;
-				}
-			}
-			public void onBackPressed() {}
-		} );
-	}
-	
-	protected WndBag.ItemSelector itemSelector = new WndBag.ItemSelector() {
+	private static final class EnchantmentRead extends WndBag.ItemSelector {
+		private final Hero user;
+		private final Level level = Dungeon.level;
+		private final ScrollOfEnchantment source;
+		private final ScrollOfEnchantment paid;
+		private final boolean requiresSource;
+
+		EnchantmentRead(Hero user, ScrollOfEnchantment source, ScrollOfEnchantment paid) {
+			this.user = user;
+			this.source = source;
+			this.paid = paid;
+			requiresSource = paid == null && user.belongings.contains(source);
+		}
+
+		boolean current() {
+			return Dungeon.hero == user && Dungeon.level == level && user.isAlive();
+		}
 
 		@Override
 		public String textPrompt() {
@@ -111,223 +102,87 @@ public class ScrollOfEnchantment extends ExoticScroll {
 		}
 
 		@Override
-		public Class<?extends Bag> preferredBag(){
+		public Class<? extends Bag> preferredBag() {
 			return Belongings.Backpack.class;
 		}
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return enchantable(item);
+			return current() && (!requiresSource || user.belongings.contains(source)) && enchantable(item);
 		}
 
 		@Override
-		public void onSelect(final Item item) {
-			if(item instanceof RingOfKing){
-                if (!identifiedByUse) {
-                    curItem.detach(curUser.belongings.backpack);
-                }
-                identifiedByUse = false;
-                ((RingOfKing)item).enchant(curItem);
-            }
-			else if (item instanceof Weapon){
-				if (!identifiedByUse) {
-					curItem.detach(curUser.belongings.backpack);
-				}
-				identifiedByUse = false;
-				
-				final Weapon.Enchantment enchants[] = new Weapon.Enchantment[3];
-				
-				Class<? extends Weapon.Enchantment> existing = ((Weapon) item).enchantment != null ? ((Weapon) item).enchantment.getClass() : null;
-				enchants[0] = Weapon.Enchantment.randomCommon( existing );
-				enchants[1] = Weapon.Enchantment.randomUncommon( existing );
-				enchants[2] = Weapon.Enchantment.random( existing, enchants[0].getClass(), enchants[1].getClass());
+		public void onSelect(Item item) {
+			if (!current()) return;
+			if (item == null) {
+				if (paid != null) GameScene.show(new ConfirmReadCancellation(this));
+				return;
+			}
+			if (!itemSelectable(item) || !user.belongings.contains(item)) return;
+			ScrollOfEnchantment scroll = paid != null ? paid
+					: (ScrollOfEnchantment) source.detach(user.belongings.backpack);
+			if (scroll == null) return;
 
-				GameScene.show(new WndEnchantSelect((Weapon) item, enchants[0], enchants[1], enchants[2]));
-			
+			if (item instanceof RingOfKing) {
+				((RingOfKing) item).enchant(user, scroll);
+			} else if (item instanceof Weapon) {
+				Weapon weapon = (Weapon) item;
+				Class<? extends Weapon.Enchantment> existing = weapon.enchantment == null ? null : weapon.enchantment.getClass();
+				Weapon.Enchantment common = Weapon.Enchantment.randomCommon(existing);
+				Weapon.Enchantment uncommon = Weapon.Enchantment.randomUncommon(existing);
+				Weapon.Enchantment extra = Weapon.Enchantment.random(existing, common.getClass(), uncommon.getClass());
+				GameScene.show(WndEnchantmentChoice.weapon(user, weapon, scroll,
+						new Weapon.Enchantment[]{common, uncommon, extra}, weapon::enchant));
 			} else if (item instanceof Armor) {
-				if (!identifiedByUse) {
-					curItem.detach(curUser.belongings.backpack);
-				}
-				identifiedByUse = false;
-				
-				final Armor.Glyph glyphs[] = new Armor.Glyph[3];
-				
-				Class<? extends Armor.Glyph> existing = ((Armor) item).glyph != null ? ((Armor) item).glyph.getClass() : null;
-				glyphs[0] = Armor.Glyph.randomCommon( existing );
-				glyphs[1] = Armor.Glyph.randomUncommon( existing );
-				glyphs[2] = Armor.Glyph.random( existing, glyphs[0].getClass(), glyphs[1].getClass());
-				
-				GameScene.show(new WndGlyphSelect((Armor) item, glyphs[0], glyphs[1], glyphs[2]));
-			} else if (identifiedByUse){
-				((ScrollOfEnchantment)curItem).confirmCancelation();
+				Armor armor = (Armor) item;
+				Class<? extends Armor.Glyph> existing = armor.glyph == null ? null : armor.glyph.getClass();
+				Armor.Glyph common = Armor.Glyph.randomCommon(existing);
+				Armor.Glyph uncommon = Armor.Glyph.randomUncommon(existing);
+				Armor.Glyph extra = Armor.Glyph.random(existing, common.getClass(), uncommon.getClass());
+				GameScene.show(WndEnchantmentChoice.glyph(user, armor, scroll,
+						new Armor.Glyph[]{common, uncommon, extra}, armor::inscribe));
 			}
-			if(hero.pointsNegative(Talent.CURSEDMAN)==2){
+			if (user.pointsNegative(Talent.CURSEDMAN) == 2) {
 				if (item instanceof Weapon) {
-					Weapon w = (Weapon) item;
-					w.enchant(Weapon.Enchantment.randomCurse());
-				} else if (item instanceof Armor){
-					Armor a = (Armor) item;
-					a.inscribe(Armor.Glyph.randomCurse());
+					((Weapon) item).enchant(Weapon.Enchantment.randomCurse());
+				} else if (item instanceof Armor) {
+					((Armor) item).inscribe(Armor.Glyph.randomCurse());
 				}
-				if(item!=null){
-					item.cursed=true;
-				}
+				item.cursed = true;
 			}
 		}
-	};
-
-	public static class WndEnchantSelect extends WndOptions {
-
-		private static Weapon wep;
-		private static Weapon.Enchantment[] enchantments;
-
-		//used in PixelScene.restoreWindows
-		public WndEnchantSelect(){
-			this(wep, enchantments[0], enchantments[1], enchantments[2]);
-		}
-
-		public WndEnchantSelect(Weapon wep, Weapon.Enchantment ench1,
-		                           Weapon.Enchantment ench2, Weapon.Enchantment ench3){
-			super(new ItemSprite(new ScrollOfEnchantment()),
-					Messages.titleCase(new ScrollOfEnchantment().name()),
-					Messages.get(ScrollOfEnchantment.class, "weapon"),
-					ench1.name(),
-					ench2.name(),
-					ench3.name(),
-					Messages.get(ScrollOfEnchantment.class, "cancel"));
-			this.wep = wep;
-			enchantments = new Weapon.Enchantment[3];
-			enchantments[0] = ench1;
-			enchantments[1] = ench2;
-			enchantments[2] = ench3;
-		}
-
-		@Override
-		protected void onSelect(int index) {
-			if (index < 3) {
-				wep.enchant(enchantments[index]);
-				GLog.p(Messages.get(StoneOfEnchantment.class, "weapon"));
-				((ScrollOfEnchantment)curItem).readAnimation();
-
-				Sample.INSTANCE.play( Assets.Sounds.READ );
-				Enchanting.show(curUser, wep);
-			} else {
-				GameScene.show(new WndConfirmCancel());
-			}
-		}
-
-		@Override
-		protected boolean hasInfo(int index) {
-			return index < 3;
-		}
-
-		@Override
-		protected void onInfo( int index ) {
-			GameScene.show(new WndTitledMessage(
-					Icons.get(Icons.INFO),
-					Messages.titleCase(enchantments[index].name()),
-					enchantments[index].desc()));
-		}
-
-		@Override
-		public void onBackPressed() {
-			//do nothing, reader has to cancel
-		}
-
 	}
 
-	public static class WndGlyphSelect extends WndOptions {
+	private static final class ConfirmReadCancellation extends WndOptions {
+		private final EnchantmentRead read;
 
-		private static Armor arm;
-		private static Armor.Glyph[] glyphs;
-
-		//used in PixelScene.restoreWindows
-		public WndGlyphSelect() {
-			this(arm, glyphs[0], glyphs[1], glyphs[2]);
+		ConfirmReadCancellation(EnchantmentRead read) {
+			super(new ItemSprite(read.paid), Messages.titleCase(read.paid.name()),
+					Messages.get(InventoryScroll.class, "warning"),
+					Messages.get(InventoryScroll.class, "yes"),
+					Messages.get(InventoryScroll.class, "no"));
+			this.read = read;
+			shareSceneRestoreIdentity(read);
 		}
 
-		public WndGlyphSelect(Armor arm, Armor.Glyph glyph1,
-		                      Armor.Glyph glyph2, Armor.Glyph glyph3) {
-			super(new ItemSprite(new ScrollOfEnchantment()),
-					Messages.titleCase(new ScrollOfEnchantment().name()),
-					Messages.get(ScrollOfEnchantment.class, "armor"),
-					glyph1.name(),
-					glyph2.name(),
-					glyph3.name(),
-					Messages.get(ScrollOfEnchantment.class, "cancel"));
-			this.arm = arm;
-			glyphs = new Armor.Glyph[3];
-			glyphs[0] = glyph1;
-			glyphs[1] = glyph2;
-			glyphs[2] = glyph3;
+		@Override
+		protected boolean optionCurrent(int index) {
+			return read.current();
 		}
 
 		@Override
 		protected void onSelect(int index) {
-			if (index < 3) {
-				arm.inscribe(glyphs[index]);
-				GLog.p(Messages.get(StoneOfEnchantment.class, "armor"));
-				((ScrollOfEnchantment) curItem).readAnimation();
-
-				Sample.INSTANCE.play(Assets.Sounds.READ);
-				Enchanting.show(curUser, arm);
-			} else {
-				GameScene.show(new WndConfirmCancel());
-			}
+			if (index == 0) read.user.spendAndNext(TIME_TO_READ);
+			else GameScene.selectItem(read);
 		}
 
 		@Override
-		protected boolean hasInfo(int index) {
-			return index < 3;
-		}
+		public void onBackPressed() {}
 
 		@Override
-		protected void onInfo(int index) {
-			GameScene.show(new WndTitledMessage(
-					Icons.get(Icons.INFO),
-					Messages.titleCase(glyphs[index].name()),
-					glyphs[index].desc()));
-		}
-
-		@Override
-		public void onBackPressed() {
-			//do nothing, reader has to cancel
-		}
-
-	}
-
-	public static class WndConfirmCancel extends WndOptions{
-
-		public WndConfirmCancel(){
-			super(new ItemSprite(new ScrollOfEnchantment()),
-					Messages.titleCase(new ScrollOfEnchantment().name()),
-					Messages.get(ScrollOfEnchantment.class, "cancel_warn"),
-					Messages.get(ScrollOfEnchantment.class, "cancel_warn_yes"),
-					Messages.get(ScrollOfEnchantment.class, "cancel_warn_no"));
-		}
-
-		@Override
-		protected void onSelect(int index) {
-			super.onSelect(index);
-			if (index == 1){
-				if (WndEnchantSelect.wep != null) {
-					GameScene.show(new WndEnchantSelect());
-				} else if (WndGlyphSelect.arm != null){
-					GameScene.show(new WndGlyphSelect());
-				}else{
-
-                }
-			} else {
-				WndEnchantSelect.wep = null;
-				WndEnchantSelect.enchantments = null;
-				WndGlyphSelect.arm = null;
-				WndGlyphSelect.glyphs = null;
-			}
-		}
-
-		@Override
-		public void onBackPressed() {
-			//do nothing
+		public Callable<? extends Window> sceneRestoreFactory() {
+			EnchantmentRead pending = read;
+			return () -> pending.current() ? new ConfirmReadCancellation(pending) : null;
 		}
 	}
 }

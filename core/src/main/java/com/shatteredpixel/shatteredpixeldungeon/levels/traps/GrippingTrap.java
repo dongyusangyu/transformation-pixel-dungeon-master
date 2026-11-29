@@ -30,13 +30,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Wound;
 
 public class GrippingTrap extends Trap {
+	public static final boolean GENERATION_AVOIDS_CLOSED_SPACES = true;
 
 	{
 		color = GREY;
 		shape = DOTS;
 
 		disarmedByActivation = false;
-		avoidsClosedSpaces = true;
+		avoidsClosedSpaces = GENERATION_AVOIDS_CLOSED_SPACES;
 	}
 
 	@Override

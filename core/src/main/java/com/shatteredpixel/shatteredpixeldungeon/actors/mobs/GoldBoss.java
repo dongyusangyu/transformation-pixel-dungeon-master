@@ -358,7 +358,7 @@ public abstract class GoldBoss extends Mob {
                         && (Char.hasProp(enemy, Property.BOSS) || Char.hasProp(enemy, Property.MINIBOSS))){
                     dmg *= 0.5f;
                 }
-                enemy.damage( dmg, new Warlock.DarkBolt() , DamageTag.MAGICAL);
+                enemy.damage( dmg, new Warlock.DarkBolt(this) , DamageTag.MAGICAL);
 
                 if (enemy == hero && !enemy.isAlive()) {
                     Badges.validateDeathFromEnemyMagic();
@@ -420,7 +420,7 @@ public abstract class GoldBoss extends Mob {
                             Buff.affect(ch, Slow.class,5);
                         }else if(ch.alignment != this.alignment && !ch.properties().contains(Property.BOSS)){
                             ch.sprite.showStatus( CharSprite.WARNING, "die" );
-                            ch.die(this);
+                            ch.dieFromCombat(this);
                         }
                     }
                 }

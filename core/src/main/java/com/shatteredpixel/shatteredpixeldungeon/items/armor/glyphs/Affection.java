@@ -45,10 +45,8 @@ public class Affection extends Glyph {
 		}
 
 		
-		// lvl 0 - 15%
-		// lvl 1 ~ 19%
-		// lvl 2 ~ 23%
-		float procChance = (level+3f)/(level+20f) * procChanceMultiplier(defender);
+		// +0: 20%, +1: 27%, +2: 33%.
+		float procChance = (level+2f)/(level+10f) * procChanceMultiplier(defender);
 		if (Random.Float() < procChance) {
 
 			float powerMulti = Math.max(1f, procChance);

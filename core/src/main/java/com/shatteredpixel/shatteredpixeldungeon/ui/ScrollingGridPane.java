@@ -53,7 +53,45 @@ public class ScrollingGridPane extends ScrollPane {
 
 	public void addItem( ScrollingGridPane.GridItem item ){
 		content.add(item);
-		items.add(item);
+		if (replacement != null) {
+			int index = items.indexOf(replacement);
+			item.setRect(replacement.left(), replacement.top(), replacement.width(), replacement.height());
+			items.set(index, item);
+			content.remove(replacement);
+			replacement.destroy();
+			replacement = null;
+		} else items.add(item);
+	}
+
+	private GridItem replacement;
+
+	public void replaceItem(GridItem old, Runnable create) {
+		if (!items.contains(old)) return;
+		replacement = old;
+		try { create.run(); } finally { replacement = null; }
+	}
+
+	public boolean isReplacing() { return replacement != null; }
+
+	public void refreshHeaders() {
+		for (Component item : items) if (item instanceof GridHeader) ((GridHeader) item).refresh();
+	}
+
+	public void addHeader(java.util.function.Supplier<String> title, int size, boolean center) {
+		GridHeader header = new GridHeader(title.get(), size, center);
+		header.title = title;
+		content.add(header);
+		items.add(header);
+	}
+
+	@Override protected boolean onLongClick(float x, float y) {
+		for (Component item : items) {
+			if (item instanceof GridItem && item.inside(x, y) && ((GridItem) item).longClickAction != null) {
+				((GridItem) item).longClickAction.run();
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public void addHeader( String text ){
@@ -68,6 +106,7 @@ public class ScrollingGridPane extends ScrollPane {
 
 	@Override
 	public synchronized void clear() {
+		controller.reset();
 		content.clear();
 		items.clear();
 		separators.clear();
@@ -166,6 +205,7 @@ public class ScrollingGridPane extends ScrollPane {
 	}
 
 	public static class GridItem extends Component {
+		public Runnable longClickAction;
 
 		protected Image icon;
 
@@ -226,6 +266,10 @@ public class ScrollingGridPane extends ScrollPane {
 	}
 
 	public static class GridHeader extends Component {
+		private java.util.function.Supplier<String> title;
+		void refresh() {
+			if (title != null) { text.text(title.get()); layout(); }
+		}
 
 		protected RenderedTextBlock text;
 		boolean center;

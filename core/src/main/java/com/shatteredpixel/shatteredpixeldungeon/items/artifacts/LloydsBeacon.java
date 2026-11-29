@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -292,17 +293,22 @@ public class LloydsBeacon extends Artifact {
 					ScrollOfTeleportation.teleportChar(curUser);
 					curUser.spendAndNext( 1f );
 				} else {
+					final Hero caster = curUser;
 					Sample.INSTANCE.play( Assets.Sounds.ZAP );
-					curUser.sprite.zap(bolt.collisionPos);
-					curUser.busy();
+					caster.sprite.zap(bolt.collisionPos);
+					caster.busy();
 
-					MagicMissile.boltFromChar(curUser.sprite.parent,
+					MagicMissile.boltFromChar(caster.sprite.parent,
 							MagicMissile.BEACON,
-							curUser.sprite,
+							caster.sprite,
 							bolt.collisionPos,
 							new Callback() {
 								@Override
 								public void call() {
+									if (WarCommander.protects(caster)) {
+										caster.next();
+										return;
+									}
 									if (ch != null) {
 										if (ScrollOfTeleportation.teleportChar(ch)) {
 											if (ch.isAlive() && ch.alignment == Char.Alignment.ENEMY) {
@@ -318,7 +324,7 @@ public class LloydsBeacon extends Artifact {
 									} else {
 										GLog.w( Messages.get(PhaseShift.class, "no_target") );
 									}
-									curUser.spendAndNext(1f);
+									caster.spendAndNext(1f);
 								}
 							});
 

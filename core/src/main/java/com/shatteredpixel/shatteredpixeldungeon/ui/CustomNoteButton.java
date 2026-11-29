@@ -21,7 +21,7 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.ui;
 
-import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
@@ -46,12 +46,17 @@ import com.watabou.utils.Reflection;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.function.BooleanSupplier;
 
 //this is contained in its own class as custom notes have a lot of messy window UI logic
 public class CustomNoteButton extends IconButton {
+	private WndNoteTypeSelect typePicker;
+	private Window choice;
+	private WndTextInput draft;
 
 	public CustomNoteButton () {
 		super(Icons.PLUS.get());
+		agentMinControlId("journal.notes.add");
 
 		width = 11;
 		height = 11;
@@ -62,13 +67,14 @@ public class CustomNoteButton extends IconButton {
 		super.onClick();
 
 		if (Notes.getRecords(Notes.CustomRecord.class).size() >= Notes.customRecordLimit()){
-			GameScene.show(new WndTitledMessage.WndTitledMessage1(Icons.INFO.get(),
+			showChoice(new WndTitledMessage.WndTitledMessage1(Icons.INFO.get(),
 					Messages.get(this, "limit_title"),
 					Messages.get(this, "limit_text")));
 			return;
 		}
 
-		GameScene.show(new WndNoteTypeSelect());
+		typePicker = new WndNoteTypeSelect();
+		GameScene.show(typePicker);
 
 	}
 
@@ -77,7 +83,19 @@ public class CustomNoteButton extends IconButton {
 		return Messages.get(this, "title");
 	}
 
-	private static WndNoteTypeSelect NOTE_SELECT_INSTANCE;
+	private void showChoice(Window window) {
+		choice = window;
+		GameScene.show(window);
+	}
+
+	private boolean ownsBag(Window window) {
+		return typePicker != null && typePicker.parent != null
+				&& window instanceof WndBag && ((WndBag) window).getSelector() == itemSelector;
+	}
+
+	public boolean agentMinCliOwns(Window window) {
+		return window != null && (window == typePicker || window == choice || window == draft || ownsBag(window));
+	}
 
 	private class WndNoteTypeSelect extends WndOptions {
 
@@ -89,7 +107,10 @@ public class CustomNoteButton extends IconButton {
 					Messages.get(CustomNoteButton.class, "new_floor"),
 					Messages.get(CustomNoteButton.class, "new_inv"),
 					Messages.get(CustomNoteButton.class, "new_type"));
-			NOTE_SELECT_INSTANCE = this;
+			optionControlId(0, "journal.notes.kind.text");
+			optionControlId(1, "journal.notes.kind.floor");
+			optionControlId(2, "journal.notes.kind.inventory");
+			optionControlId(3, "journal.notes.kind.item_type");
 		}
 
 		@Override
@@ -100,11 +121,11 @@ public class CustomNoteButton extends IconButton {
 						Messages.get(CustomNoteButton.class, "new_text"),
 						Messages.get(CustomNoteButton.class, "new_text_title"));
 			} else if (index == 1){
-				GameScene.show(new WndDepthSelect());
+				showChoice(new WndDepthSelect());
 			} else if (index == 2){
 				GameScene.selectItem(itemSelector);
 			} else {
-				GameScene.show(new WndItemtypeSelect());
+				showChoice(new WndItemtypeSelect());
 			}
 		}
 
@@ -116,7 +137,9 @@ public class CustomNoteButton extends IconButton {
 		@Override
 		public void onBackPressed() {
 			super.hide(); //actually hide in this case
-			NOTE_SELECT_INSTANCE = null;
+			typePicker = null;
+			choice = null;
+			draft = null;
 		}
 	}
 
@@ -144,6 +167,7 @@ public class CustomNoteButton extends IconButton {
 								Messages.get(CustomNoteButton.class, "new_floor_title", finalI));
 					}
 				};
+				btnDepth.agentMinControlId("journal.notes.floor.pick." + finalI);
 				btnDepth.setRect(left, top, 23, 16);
 				left += 24;
 				add(btnDepth);
@@ -169,13 +193,15 @@ public class CustomNoteButton extends IconButton {
 		}
 
 		@Override
+		public String agentMinCliItemPrefix() {
+			return "journal.notes.inventory.";
+		}
+
+		@Override
 		public boolean itemSelectable(Item item) {
-			if (item instanceof EquipableItem){
-				if (item instanceof Ring && Notes.findCustomRecord(item.getClass()) != null){
-					return false;
-				}
-				return item.customNoteID == -1
-						|| Notes.findCustomRecord(item.customNoteID) == null;
+			if (item instanceof EquipableItem || item instanceof Wand || item instanceof Trinket){
+				return (!(item instanceof Ring) || Notes.findCustomRecord(item.getClass()) == null) && (item.customNoteID == -1
+						|| Notes.findCustomRecord(item.customNoteID) == null);
 			} else {
 				return Notes.findCustomRecord(item.getClass()) == null;
 			}
@@ -183,25 +209,19 @@ public class CustomNoteButton extends IconButton {
 
 		@Override
 		public void onSelect( Item item ) {
-			if (item != null){
-				Notes.CustomRecord custom;
-				if (item instanceof EquipableItem || item instanceof Wand || item instanceof Trinket) {
-					custom = new Notes.CustomRecord(item, "", "");
-					custom.assignID();
-					item.customNoteID = custom.ID();
-				} else {
-					custom = new Notes.CustomRecord(item.getClass(), "", "");
-					custom.assignID();
-				}
-
-				addNote(null, custom,
+			if (item != null && itemSelectable(item)){
+				boolean specific = item instanceof EquipableItem || item instanceof Wand || item instanceof Trinket;
+				Notes.CustomRecord custom = specific ? new Notes.CustomRecord(item, "", "")
+						: new Notes.CustomRecord(item.getClass(), "", "");
+				addNote(null, custom, specific ? item : null,
+						() -> Dungeon.hero != null && Dungeon.hero.belongings.contains(item) && itemSelectable(item),
 						Messages.get(CustomNoteButton.class, "new_inv"),
 						Messages.get(CustomNoteButton.class, "new_item_title", Messages.titleCase(item.name())));
 			}
 		}
 	};
 
-	private static class WndItemtypeSelect extends WndTitledMessage.WndTitledMessage1 {
+	private class WndItemtypeSelect extends WndTitledMessage.WndTitledMessage1 {
 
 		public WndItemtypeSelect() {
 			super(Icons.SCROLL_COLOR.get(),
@@ -222,16 +242,19 @@ public class CustomNoteButton extends IconButton {
 				items.add((Item) Reflection.newInstance(potionCls));
 			}
 			Collections.sort(items, itemVisualcomparator);
+			int index = 0;
 			for (Item item : items) {
 				ItemButton itemButton = new ItemButton(){
 					@Override
 					protected void onClick() {
-						addNote(WndItemtypeSelect.this, new Notes.CustomRecord(item.getClass(), "", ""),
+						addNote(WndItemtypeSelect.this, new Notes.CustomRecord(item.getClass(), "", ""), null,
+								() -> Notes.findCustomRecord(item.getClass()) == null,
 								Messages.get(CustomNoteButton.class, "new_type"),
 								Messages.get(CustomNoteButton.class, "new_item_title", Messages.titleCase(item.name())));
 					}
 				};
 				itemButton.item(item);
+				itemButton.slot().agentMinControlId("journal.notes.type.pick." + index++);
 				itemButton.setRect(left, top, 19, 19);
 				add(itemButton);
 
@@ -272,14 +295,37 @@ public class CustomNoteButton extends IconButton {
 	};
 
 	public static class CustomNoteWindow extends WndJournalItem.WndJournalItem1 {
+		private final Notes.CustomRecord record;
+		private Window prompt;
+
+		public boolean agentMinCliOwns(Window window) {
+			return window != null && window == prompt && current();
+		}
+
+		private boolean current() {
+			return Notes.findCustomRecord(record.ID()) == record;
+		}
+
+		private void showEditor(WndTextInput editor, String id) {
+			editor.agentMinCliExpose(id, "cancel");
+			prompt = editor;
+			GameScene.show(editor);
+		}
+
+		private void reopen(Window parentWindow) {
+			hide();
+			if (parentWindow instanceof WndJournal) ((WndJournal) parentWindow).showCustomNote(record);
+			else GameScene.show(new CustomNoteWindow(record, parentWindow));
+		}
 
 		public CustomNoteWindow(Notes.CustomRecord rec, Window parentWindow) {
 			super(rec.icon(), rec.title(), rec.desc());
+			record = rec;
 
 			RedButton title = new RedButton( Messages.get(CustomNoteWindow.class, "edit_title") ){
 				@Override
 				protected void onClick() {
-					GameScene.show(new WndTextInput(Messages.get(CustomNoteWindow.class, "edit_title"),
+					showEditor(new WndTextInput(Messages.get(CustomNoteWindow.class, "edit_title"),
 							"",
 							rec.title(),
 							50,
@@ -288,21 +334,21 @@ public class CustomNoteButton extends IconButton {
 							Messages.get(CustomNoteWindow.class, "cancel")){
 						@Override
 						public void onSelect(boolean positive, String text) {
-							if (positive && !text.isEmpty()){
+							if (positive && !text.isEmpty() && current()){
 								rec.editText(text, rec.desc());
-								CustomNoteWindow.this.hide();
 								if (parentWindow instanceof WndUseItem){
 									WndUseItem newParent = new WndUseItem(((WndUseItem) parentWindow).owner, ((WndUseItem) parentWindow).item);
 									GameScene.show(newParent);
-									GameScene.show(new CustomNoteWindow(rec, newParent));
+									reopen(newParent);
 								} else {
-									GameScene.show(new CustomNoteWindow(rec, parentWindow));
+									reopen(parentWindow);
 								}
 							}
 						}
-					});
+					}, "journal.notes.edit.title.text");
 				}
 			};
+			title.agentMinControlId("journal.notes.edit.title");
 			add(title);
 			title.setRect(0, Math.min(height+2, PixelScene.uiCamera.height-50), width/2-1, 16);
 
@@ -310,7 +356,7 @@ public class CustomNoteButton extends IconButton {
 			RedButton body = new RedButton(editBodyText){
 				@Override
 				protected void onClick() {
-					GameScene.show(new WndTextInput(editBodyText,
+					showEditor(new WndTextInput(editBodyText,
 							"",
 							rec.desc(),
 							500,
@@ -319,41 +365,46 @@ public class CustomNoteButton extends IconButton {
 							Messages.get(CustomNoteWindow.class, "cancel")){
 						@Override
 						public void onSelect(boolean positive, String text) {
-							if (positive){
+							if (positive && current()){
 								rec.editText(rec.title(), text);
-								CustomNoteWindow.this.hide();
-								GameScene.show(new CustomNoteWindow(rec, parentWindow));
+								reopen(parentWindow);
 							}
 						}
-					});
+					}, "journal.notes.edit.body.text");
 				}
 			};
+			body.agentMinControlId("journal.notes.edit.body");
 			add(body);
 			body.setRect(title.right()+2, title.top(), width/2-1, 16);
 
 			RedButton delete = new RedButton( Messages.get(CustomNoteWindow.class, "delete") ){
 				@Override
 				protected void onClick() {
-					GameScene.show(new WndOptions(Icons.WARNING.get(),
+					prompt = new WndOptions(Icons.WARNING.get(),
 							Messages.get(CustomNoteWindow.class, "delete"),
 							Messages.get(CustomNoteWindow.class, "delete_warn"),
 							Messages.get(CustomNoteWindow.class, "confirm"),
 							Messages.get(CustomNoteWindow.class, "cancel")){
+						{
+							optionControlId(0, "journal.notes.delete.confirm");
+							optionControlId(1, "journal.notes.delete.cancel");
+						}
 						@Override
 						protected void onSelect(int index) {
-							if (index == 0){
-								Notes.remove(rec);
+							if (index == 0 && current() && Notes.remove(rec)){
 								CustomNoteWindow.this.hide();
 								if (parentWindow instanceof WndJournal || parentWindow == null){
-									ShatteredPixelDungeon.scene().addToFront(new WndJournal());
+									GameScene.show(new WndJournal());
 								} else if (parentWindow instanceof WndUseItem){
 									GameScene.show(new WndUseItem(((WndUseItem) parentWindow).owner, ((WndUseItem) parentWindow).item));
 								}
 							}
 						}
-					});
+					};
+					GameScene.show(prompt);
 				}
 			};
+			delete.agentMinControlId("journal.notes.delete");
 			add(delete);
 			delete.setRect(0, title.bottom()+1, width, 16);
 
@@ -366,9 +417,15 @@ public class CustomNoteButton extends IconButton {
 		}
 	}
 
-	private static void addNote(Window parentWindow, Notes.CustomRecord note, String promptTitle, String prompttext){
-		GameScene.show(new WndTextInput(promptTitle,
-				prompttext,
+	private void addNote(Window picker, Notes.CustomRecord note, String promptTitle, String promptText){
+		addNote(picker, note, null, () -> true, promptTitle, promptText);
+	}
+
+	private void addNote(Window picker, Notes.CustomRecord note, Item boundItem, BooleanSupplier eligible,
+						 String promptTitle, String promptText){
+		Window bag = ownsBag(WndBag.INSTANCE) ? WndBag.INSTANCE : null;
+		draft = new WndTextInput(promptTitle,
+				promptText,
 				"",
 				50,
 				false,
@@ -376,25 +433,23 @@ public class CustomNoteButton extends IconButton {
 				Messages.get(CustomNoteWindow.class, "cancel")){
 			@Override
 			public void onSelect(boolean positive, String text) {
-				if (positive && !text.isEmpty()){
-					Notes.add(note);
+				if (positive && !text.isEmpty() && eligible.getAsBoolean()
+						&& Notes.getRecords(Notes.CustomRecord.class).size() < Notes.customRecordLimit()
+						&& Notes.add(note)){
 					note.editText(text, "");
-					if (parentWindow != null) {
-						parentWindow.hide();
-					}
-					if (WndBag.INSTANCE != null) {
-						WndBag.INSTANCE.hide();
-					}
-					if (NOTE_SELECT_INSTANCE != null){
-						NOTE_SELECT_INSTANCE.onBackPressed();
-					}
+					if (boundItem != null) boundItem.customNoteID = note.ID();
+					if (picker != null) picker.hide();
+					if (bag != null) bag.hide();
+					if (typePicker != null) typePicker.onBackPressed();
 					hide();
 					WndJournal wnd = new WndJournal();
-					ShatteredPixelDungeon.scene().addToFront(wnd);
-					ShatteredPixelDungeon.scene().addToFront(new CustomNoteWindow(note, wnd));
+					GameScene.show(wnd);
+					wnd.showCustomNote(note);
 				}
 			}
-		});
+		};
+		draft.agentMinCliExpose("journal.notes.create.title", "cancel");
+		GameScene.show(draft);
 	}
 
 }

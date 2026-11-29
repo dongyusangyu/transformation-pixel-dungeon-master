@@ -119,6 +119,10 @@ public class GooSprite extends MobSprite {
 		pumpUpEmitters.clear();
 	}
 
+	public boolean showsChargeWarning() {
+		return visible && !pumpUpEmitters.isEmpty();
+	}
+
 	public void triggerEmitters(){
 		for (Emitter e : pumpUpEmitters){
 			e.burst(ElmoParticle.FACTORY, 10);

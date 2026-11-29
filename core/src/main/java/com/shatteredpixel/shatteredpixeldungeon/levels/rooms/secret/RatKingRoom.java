@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.RatKing;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
@@ -37,8 +38,18 @@ import com.watabou.noosa.Image;
 import com.watabou.noosa.Tilemap;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.function.Supplier;
+import java.util.function.IntSupplier;
+import java.util.function.IntConsumer;
+import java.util.function.BiConsumer;
+import java.util.function.ToIntFunction;
+import java.util.function.IntBinaryOperator;
 
 public class RatKingRoom extends SecretRoom {
+
+	public static final int PLANNED_GOLD_PILES = 17;
 	
 	@Override
 	public boolean canConnect(Room r) {
@@ -57,7 +68,7 @@ public class RatKingRoom extends SecretRoom {
 	}
 
 	@Override
-	public boolean canPlaceTrap(Point p) {
+	public boolean canPlaceTrap(Point p, int depth) {
 		return false;
 	}
 
@@ -69,34 +80,85 @@ public class RatKingRoom extends SecretRoom {
 	public int maxHeight() { return 7; }
 	
 	public void paint(Level level ) {
+		paint(this, () -> level.map, level::width, level::pointToCell, level::distance, this::center,
+				level::itemGenerationRandom, () -> paintVisuals(level), center -> {
+			RatKing king = new RatKing();
+			king.pos = center;
+			level.mobs.add(king);
+		}, (amount, cell) -> level.drop(new Gold(amount), cell),
+				level.contentBuild == null ? null : level.contentBuild.take(this),
+				(item, cell) -> level.drop(item, cell));
+	}
 
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY );
-		Painter.fill( level, this, 2, Terrain.EMPTY_SP );
-		
-		Door entrance = entrance();
-		entrance.set( Door.Type.HIDDEN );
-		int door = level.pointToCell(entrance);
+	public static void paint(Room room, int[] map, int width, java.util.Random common,
+	                         java.util.Random item, Runnable visuals, IntConsumer ratKing,
+	                         BiConsumer<Integer, Integer> gold) {
+		paint(room, () -> map, () -> width, common, () -> item, visuals, ratKing, gold);
+	}
 
-		int center = level.pointToCell(center());
-		int w = level.width();
+	public static void paint(Room room, Supplier<int[]> map, IntSupplier width,
+	                         java.util.Random common, Supplier<java.util.Random> item,
+	                         Runnable visuals, IntConsumer ratKing, BiConsumer<Integer, Integer> gold) {
+		paint(room, map, width, p -> p.x + p.y * width.getAsInt(), (a, b) -> {
+			int stride = width.getAsInt();
+			return Math.max(Math.abs(a % stride - b % stride), Math.abs(a / stride - b / stride));
+		}, () -> room.center(common), item, visuals, ratKing, gold);
+	}
 
-		int[] statuePositions = new int[]{
-				center - 2 - 2*w,
-				center - 2*w,
-				center + 2 - 2*w,
-				center + 2,
-				center + 2 + 2*w,
-				center + 2*w,
-				center - 2 + 2*w,
-				center -2,
-		};
+	private static void paint(Room room, Supplier<int[]> map, IntSupplier width,
+	                          ToIntFunction<Point> pointToCell, IntBinaryOperator distance,
+	                          Supplier<Point> centerPoint, Supplier<java.util.Random> item,
+	                          Runnable visuals, IntConsumer ratKing, BiConsumer<Integer, Integer> gold) {
+		paint(room, map, width, pointToCell, distance, centerPoint, item, visuals, ratKing, gold, null, null);
+	}
 
-		for (int cell : statuePositions){
-			if (level.distance(door, cell) >= 2) {
-				Painter.set(level, cell, Terrain.CUSTOM_DECO);
+	private static void paint(Room room, Supplier<int[]> map, IntSupplier width,
+	                          ToIntFunction<Point> pointToCell, IntBinaryOperator distance,
+	                          Supplier<Point> centerPoint, Supplier<java.util.Random> item,
+	                          Runnable visuals, IntConsumer ratKing, BiConsumer<Integer, Integer> gold,
+	                          java.util.List<com.shatteredpixel.shatteredpixeldungeon.items.Item> content,
+	                          java.util.function.ObjIntConsumer<com.shatteredpixel.shatteredpixeldungeon.items.Item> drop) {
+		for (int margin = 0; margin < 3; margin++) {
+			Painter.fill(map, width.getAsInt(), room.left + margin, room.top + margin,
+					room.width() - 2*margin, room.height() - 2*margin,
+					margin == 0 ? Terrain.WALL : margin == 1 ? Terrain.EMPTY : Terrain.EMPTY_SP);
+		}
+		Door entrance = room instanceof RatKingRoom ? ((RatKingRoom) room).entrance()
+				: room.connected.values().iterator().next();
+		entrance.set(Door.Type.HIDDEN);
+		int door = pointToCell.applyAsInt(entrance);
+		Point pCenter = centerPoint.get();
+		int center = pointToCell.applyAsInt(pCenter);
+		int w = width.getAsInt();
+		int[] positions = {center-2-2*w, center-2*w, center+2-2*w, center+2,
+				center+2+2*w, center+2*w, center-2+2*w, center-2};
+		for (int cell : positions) {
+			if (distance.applyAsInt(door, cell) >= 2) map.get()[cell] = Terrain.CUSTOM_DECO;
+		}
+		if (visuals != null) visuals.run();
+		ratKing.accept(center);
+		java.util.List<Integer> contentCells = content == null ? null : new java.util.ArrayList<>();
+		for (Point p : room.getPoints()) {
+			int cell = pointToCell.applyAsInt(p);
+			if (cell != center && (map.get()[cell] == Terrain.EMPTY || map.get()[cell] == Terrain.EMPTY_SP)) {
+				if (contentCells != null) contentCells.add(cell);
+				else gold.accept(5 + Random.Int(16, item.get()), cell);
 			}
 		}
+		if (content != null) {
+			if (content.size() != PLANNED_GOLD_PILES
+					|| contentCells.size() < content.size() || contentCells.size() > content.size() + 1) {
+				throw new IllegalStateException("Unexpected rat king treasury capacity");
+			}
+			if (contentCells.size() > content.size()) {
+				Item largest = Collections.max(content, Comparator.comparingInt(Item::quantity));
+				drop.accept(largest.split(largest.quantity() / 2), contentCells.get(content.size()));
+			}
+			for (int i = 0; i < content.size(); i++) drop.accept(content.get(i), contentCells.get(i));
+		}
+	}
+
+	private void paintVisuals(Level level) {
 
 		Carpet c = new Carpet();
 		c.setRect(left+2, top+2, width()-4, height()-4);
@@ -114,16 +176,6 @@ public class RatKingRoom extends SecretRoom {
 		overhang.setRect(left+1, top, width()-2, height());
 		level.customWalls.add(overhang);
 
-		RatKing king = new RatKing();
-		king.pos = center;
-		level.mobs.add( king );
-
-		for (Point p : getPoints()){
-			int cell = level.pointToCell(p);
-			if (cell != center && (level.map[cell] == Terrain.EMPTY || level.map[cell] == Terrain.EMPTY_SP)){
-				level.drop( new Gold( Random.IntRange( 5, 20 ) ), cell );
-			}
-		}
 	}
 
 	public static class RatKingRoomDeco extends CustomTilemap {

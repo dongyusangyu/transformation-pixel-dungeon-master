@@ -36,16 +36,8 @@ import java.util.ArrayList;
 
 public class MineSmallRoom extends CaveRoom {
 
-	@Override
-	public int minWidth() { return Math.max(6, super.minWidth()); }
 
-	@Override
-	public int minHeight() { return Math.max(6, super.minHeight()); }
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{1, 0, 0};
-	}
 
 	@Override
 	protected float fill() {

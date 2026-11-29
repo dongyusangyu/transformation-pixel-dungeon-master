@@ -90,8 +90,73 @@ public class WndRanking extends WndTabbed {
 
 	private String gameID;
 	private Rankings.Record record;
+	private final double displayedScore;
 	private boolean fromHeroHall;
 	private StatsTab statsTab;
+	private WndStoredVaultItems storedWindow;
+	private Button storedOpenButton;
+	private EscapeCrystal storedOpenCrystal;
+	private com.watabou.utils.Bundle storedOpenPayload;
+
+	public boolean agentMinCliStoredOpenCurrent(Button button) {
+		return button != null && button == storedOpenButton && button.exists && INSTANCE == this
+				&& Dungeon.hero != null && Dungeon.hero.belongings.getItem(EscapeCrystal.class) == storedOpenCrystal
+				&& storedOpenCrystal != null && storedOpenCrystal.storedItems == storedOpenPayload
+				&& storedOpenPayload != null && storedOpenPayload.contains(EscapeCrystal.BELONGINGS);
+	}
+
+	public boolean agentMinCliOwnsStoredWindow(Window window) {
+		return window != null && window == storedWindow && INSTANCE == this;
+	}
+
+	public String agentMinCliRecordId() { return gameID; }
+	public int agentMinCliSelectedTab() { return tabs.indexOf(selected); }
+
+	public static final class RestartConfirmation extends WndOptions {
+		private final Rankings.Record record;
+		private final java.util.function.IntSupplier slot;
+		private final java.util.function.Supplier<String> guard;
+		private boolean started;
+		private String error;
+
+		public RestartConfirmation(Rankings.Record record, java.util.function.IntSupplier slot,
+				java.util.function.Supplier<String> guard) {
+			super(Icons.get(Icons.STAIRS), Messages.get(ChallengesTab.class, "restart_title"),
+					Messages.get(ChallengesTab.class, "restart_desc"), Messages.get(ChallengesTab.class, "restart_confirm"),
+					Messages.get(ChallengesTab.class, "restart_cancel"));
+			this.record = record;
+			this.slot = slot;
+			this.guard = guard;
+			if (guard != null) {
+				agentMinCliOptionButtons()[0].agentMinControlId("ranking.restart.confirm");
+				agentMinCliOptionButtons()[1].agentMinControlId("ranking.restart.cancel");
+			}
+		}
+
+		@Override protected void onSelect(int index) {
+			if (index != 0) return;
+			if (guard != null && (error = guard.get()) != null) return;
+			int chosen = slot.getAsInt();
+			if (chosen == -1) {
+				error = "SLOT_NOT_EMPTY";
+				if (guard == null) ShatteredPixelDungeon.scene().addToFront(
+						new WndMessage(Messages.get(ChallengesTab.class, "no_slots")));
+			} else if (RankingRestart.begin(record)) {
+				try {
+					GamesInProgress.curSlot = chosen;
+					InterlevelScene.mode = InterlevelScene.Mode.RESTART;
+					Game.switchScene(InterlevelScene.class);
+					started = true;
+				} catch (RuntimeException failure) {
+					RankingRestart.cancel();
+					throw failure;
+				}
+			} else error = "NEW_CYCLE_INELIGIBLE";
+		}
+
+		public boolean started() { return started; }
+		public String error() { return error; }
+	}
 
 	public WndRanking( final Rankings.Record rec ) {
 		this(rec, false);
@@ -111,7 +176,7 @@ public class WndRanking extends WndTabbed {
 		this.record = rec;
 		this.fromHeroHall = fromHeroHall;
 		Badges.loadGlobal();
-		Rankings.INSTANCE.loadGameData( rec );
+		displayedScore = Rankings.INSTANCE.loadGameData(rec, !rec.daily);
 		createControls();
 		/*
 		try {
@@ -163,6 +228,7 @@ public class WndRanking extends WndTabbed {
 				add(pages[i]);
 
 				Tab tab = new RankingTab(icons[i], pages[i]);
+				tab.agentMinControlId("ranking.tab." + new String[]{"stats", "talents", "items", "badges", "challenges"}[i]);
 				add(tab);
 			}
 
@@ -257,7 +323,7 @@ public class WndRanking extends WndTabbed {
 			NumberFormat num = NumberFormat.getInstance(Messages.locale());
 
 			if (Dungeon.hero == null){
-				pos = statSlot( content, Messages.get(this, "score"), num.format( record.score ), pos );
+				pos = statSlot( content, Messages.get(this, "score"), num.format( displayedScore ), pos );
 				pos += GAP;
 
 				Image errorIcon = Icons.WARNING.get();
@@ -383,27 +449,8 @@ public class WndRanking extends WndTabbed {
 					@Override
 					protected void onClick() {
 						super.onClick();
-						ShatteredPixelDungeon.scene().addToFront(new WndOptions(
-								Icons.get(Icons.STAIRS),
-								Messages.get(ChallengesTab.class, "restart_title"),
-								Messages.get(ChallengesTab.class, "restart_desc"),
-								Messages.get(ChallengesTab.class, "restart_confirm"),
-								Messages.get(ChallengesTab.class, "restart_cancel")) {
-							@Override
-							protected void onSelect(int index) {
-								super.onSelect(index);
-								if (index != 0) return;
-								int slot = GamesInProgress.firstEmpty();
-								if (slot == -1) {
-									ShatteredPixelDungeon.scene().addToFront(
-											new WndMessage(Messages.get(ChallengesTab.class, "no_slots")));
-								} else if (RankingRestart.begin(record)) {
-									GamesInProgress.curSlot = slot;
-									InterlevelScene.mode = InterlevelScene.Mode.RESTART;
-									Game.switchScene(InterlevelScene.class);
-								}
-							}
-						});
+						ShatteredPixelDungeon.scene().addToFront(new RestartConfirmation(
+								record, GamesInProgress::firstEmpty, null));
 					}
 				};
 				restart.icon(Icons.get(Icons.STAIRS));
@@ -573,9 +620,14 @@ public class WndRanking extends WndTabbed {
 			if (storedInventory) {
 				IconButton savedItems = new IconButton(new ItemSprite(crystal)) {
 					@Override protected void onClick() {
-						Game.scene().add(new WndStoredVaultItems(crystal));
+						storedWindow = new WndStoredVaultItems(crystal);
+						Game.scene().add(storedWindow);
 					}
 				};
+				savedItems.agentMinControlId("ranking.stored.open");
+				storedOpenButton = savedItems;
+				storedOpenCrystal = crystal;
+				storedOpenPayload = crystal.storedItems;
 				savedItems.setRect(WIDTH - 18, 2, 16, 16);
 				add(savedItems);
 			}
@@ -614,23 +666,75 @@ public class WndRanking extends WndTabbed {
 		}
 	}
 
-	private class WndStoredVaultItems extends Window {
+	public class WndStoredVaultItems extends Window {
+		private final ScrollingListPane list;
+		private final EscapeCrystal crystal;
+		private final com.watabou.utils.Bundle payload;
+		private final String snapshot;
+		private WndInfoItem info;
+		private final ArrayList<StoredRow> rows = new ArrayList<>();
+		public java.util.List<StoredRow> agentMinCliVisibleRows() {
+			ArrayList<StoredRow> visible = new ArrayList<>();
+			if (agentMinCliCurrent()) for (StoredRow row : rows) {
+				if (list.agentMinCliFullyShows(row)) visible.add(row);
+			}
+			return visible;
+		}
+		public WndRanking agentMinCliOwner() { return WndRanking.this; }
+		public ScrollPane agentMinCliScrollPane() { return list; }
+		public boolean agentMinCliOwnsInfo(Window window) { return window != null && window == info && info.exists; }
+		public boolean agentMinCliCurrent() {
+			return exists && INSTANCE == WndRanking.this && storedWindow == this && Dungeon.hero != null
+					&& Dungeon.hero.belongings.getItem(EscapeCrystal.class) == crystal
+					&& crystal.storedItems == payload && payload.contains(EscapeCrystal.BELONGINGS);
+		}
 		WndStoredVaultItems(EscapeCrystal crystal) {
+			this.crystal = crystal;
+			payload = crystal.storedItems;
+			snapshot = payload.toString();
 			RenderedTextBlock title = PixelScene.renderTextBlock(7);
 			title.text(Messages.get(WndRanking.class, "stored_items"));
 			title.maxWidth(128); title.hardlight(TITLE_COLOR); add(title);
-			ScrollingListPane list = new ScrollingListPane(); add(list);
+			list = new ScrollingListPane(); add(list);
 			list.setRect(0, title.bottom() + 4, 128, 120);
+			int index = 0;
 			for (Item item : Belongings.itemsFromBundle(crystal.storedItems.getBundle(EscapeCrystal.BELONGINGS))) {
-				list.addItem(new ScrollingListPane.ListItem(new ItemSprite(item), Messages.titleCase(item.title())) {
-					@Override public boolean onClick(float x, float y) {
-						if (!inside(x, y)) return false;
-						Game.scene().add(new WndInfoItem(item));
-						return true;
-					}
-				});
+				StoredRow row = new StoredRow(item, index++);
+				rows.add(row);
+				list.addItem(row);
 			}
 			resize(128, (int)list.bottom());
+		}
+
+		public class StoredRow extends ScrollingListPane.ListItem implements com.shatteredpixel.shatteredpixeldungeon.ui.AgentMinMenuRow {
+			private final Item item;
+			private final int index;
+			StoredRow(Item item, int index) {
+				super(new ItemSprite(item), Messages.titleCase(item.title()));
+				this.item = item;
+				this.index = index;
+			}
+			public String agentMinCliId() { return "ranking.stored.item." + index; }
+			public String agentMinCliText() { return Messages.titleCase(item.title()); }
+			public boolean agentMinCliAvailable() {
+				return agentMinCliCurrent() && exists && parent == list.content() && list.agentMinCliFullyShows(this);
+			}
+			public boolean agentMinCliInputCurrent() {
+				return agentMinCliAvailable() && snapshot.equals(payload.toString());
+			}
+			public void agentMinCliOpen() {
+				if (!agentMinCliInputCurrent()) throw new IllegalStateException("STALE_UI");
+				open();
+			}
+			private void open() {
+				info = new WndInfoItem(item);
+				Game.scene().add(info);
+			}
+			@Override public boolean onClick(float x, float y) {
+				if (!inside(x, y)) return false;
+				open();
+				return true;
+			}
 		}
 	}
 
@@ -744,6 +848,7 @@ public class WndRanking extends WndTabbed {
 				}
 			};
 			scoreInfo.setSize(16, 16);
+			scoreInfo.agentMinControlId("ranking.challenges.info");
 			scoreInfo.setPos(WIDTH - scoreInfo.width(), 10);
 			add(scoreInfo);
 
@@ -785,6 +890,7 @@ public class WndRanking extends WndTabbed {
 			}
 		};
 		heroHall.icon(new ItemSprite(EXItemSpriteSheet.HERO_HALL));
+		if (!fromHeroHall) heroHall.agentMinControlId("ranking.hall.copy");
 		if (!fromHeroHall && Rankings.INSTANCE.isInHeroHall(record)) {
 			heroHall.text(Messages.get(StatsTab.class, "in_hero_hall"));
 			heroHall.enable(false);

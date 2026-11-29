@@ -3,41 +3,31 @@ package com.shatteredpixel.shatteredpixeldungeon.items;
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
-import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
-import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
-import com.shatteredpixel.shatteredpixeldungeon.effects.Transmuting;
-import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration;
-import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.InventoryScroll;
-import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.journal.TalentCatalog;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
-import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StatusPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.TalentChoiceWindow;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentsPane;
-import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.windows.IconTitle;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndHero;
-import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -84,7 +74,6 @@ public class ScrollOfSublimation extends Item{
         return 30 * quantity;
     }
     public String type="Goo";
-    protected static boolean identifiedByUse = false;
     public String type() {
         return type;
     }
@@ -159,189 +148,56 @@ public class ScrollOfSublimation extends Item{
         if (Dungeon.hero != null && Dungeon.hero.randomMode) {
             applyRandomSublimation();
         } else {
-            GameScene.show(new ScrollOfSublimation.WndSublimation(this.type));
+            GameScene.show(new WndSublimation(this));
         }
     }
-    private void confirmCancelation( Window chooseWindow ) {
-        GameScene.show( new WndOptions(new ItemSprite(this),
-                Messages.titleCase(Messages.get(this, "name")),
-                Messages.get(this, "warning"),
-                Messages.get(InventoryScroll.class, "yes"),
-                Messages.get(InventoryScroll.class, "no") ) {
-            @Override
-            protected void onSelect( int index ) {
-                switch (index) {
-                    case 0:
-                        curUser.spendAndNext( TIME_TO_READ );
-                        identifiedByUse = false;
-                        quantity++;
-                        chooseWindow.hide();
-                        break;
-                    case 1:
-                        //do nothing
-                        break;
-                }
-            }
-            public void onBackPressed() {}
-        } );
-    }
+    public static class WndSublimation extends TalentChoiceWindow {
+        private final ScrollOfSublimation scroll;
+        private final String type;
+        private final int tier;
+        private final int index;
+        private final List<Talent> candidates;
 
-
-    public static class WndSublimation extends Window {
-
-        public static ScrollOfSublimation.WndSublimation INSTANCE;
-
-        public Talent replacing;
-        public String type;
-        public int index;
-        LinkedHashMap<Talent, Integer> replaceOptions;
-        public boolean use = false;
-
-        public WndSublimation(String type){
-            super();
-
-            identifiedByUse = false;
-
-            INSTANCE = this;
-
-            this.replacing = replacing;
-            this.type = type;
-            int tier=1;
-            this.index=1;
-
-
-
+        WndSublimation(ScrollOfSublimation scroll) {
+            this.scroll = scroll;
+            type = scroll.type;
+            int[] tierAndIndex = tierAndIndex(type);
+            tier = tierAndIndex[0];
+            index = tierAndIndex[1];
+            candidates = sublimationTalentPool(type);
             LinkedHashMap<Talent, Integer> options = new LinkedHashMap<>();
-            //Set<Talent> curTalentsAtTier = Dungeon.hero.talents.get(tier-1).keySet();
+            for (Talent talent : candidates) options.put(talent, 0);
 
-            List<Talent> availableTalents = new ArrayList<>();
-            switch(this.type){
-                case "GOO" : default:
-                    tier=1;
-                    this.index=1;
-                    Collections.addAll(availableTalents, Talent.AQUATIC_RECOVER, Talent.PUMP_ATTACK,Talent.OOZE_ATTACK);
-                    break;
-                case "WARRIOR":
-                    tier=1;
-                    this.index=1;
-                    Collections.addAll(availableTalents, Talent.STRONGEST_SHIELD, Talent.COMBO_PACKAGE,Talent.BREAK_ENEMY_RANKS);
-                    break;
-                case "TENGU" :
-                    tier=1;
-                    this.index=2;
-                    Collections.addAll(availableTalents, Talent.SURPRISE_THROW, Talent.SMOKE_MASK,Talent.RUSH);
-                    break;
-                case "ROGUE" :
-                    tier=1;
-                    this.index=2;
-                    Collections.addAll(availableTalents, Talent.SHADOW_KILLER, Talent.KILL_SPREE,Talent.SEAOFPEOPLE,Talent.PHANTOM_STEP);
-                    break;
-                case "DM300":
-                    tier=2;
-                    this.index=2;
-                    Collections.addAll(availableTalents, Talent.FASTING,Talent.THUNDER_STRIKE,Talent.DIRECTIONAL_COLLAPSE);
-                    break;
-			case "HUNTRESS":
-				tier=2;
-				this.index=2;
-				Collections.addAll(availableTalents, Talent.HUNTING_TECHNIQUE, Talent.NATURAL_CHILD, Talent.FALCON_EYE);
-                    break;
-                case "DWARFKING":
-                    tier=2;
-                    this.index=3;
-                    Collections.addAll(availableTalents, Talent.KING_PROTECT, Talent.SUMMON_FOLLOWER,Talent.WOLFISH_GAZE,Talent.ENERGY_CONVERSION);
-                    break;
-                case "YOG":
-                    tier=3;
-                    this.index=3;
-                    Collections.addAll(availableTalents, Talent.YOG_LARVA,Talent.YOG_FIST,Talent.YOG_RAY);
-                    break;
-            }
-            /*
-            ArrayList<String> S= new ArrayList<String>();
-            S.add("DM300");
-            S.add("YOG");
-            if(S.contains(this.type)){
-                Buff.affect(curUser,Sublimation1.class).setBoosted(index);
-                //Buff.affect(curUser, Haste.class,666);
-            }else{
-                Buff.affect(curUser,Sublimation.class).setBoosted(index);
-            }
-
-             */
-
-            /*
-            List<Talent> selectedTalents = new ArrayList<>();
-            while (selectedTalents.size() < 3 && !availableTalents.isEmpty()) {
-                Talent randomTalent = Random.element(availableTalents);
-                selectedTalents.add(randomTalent);
-                availableTalents.remove(randomTalent);
-            }
-
-             */
-            List<Talent> selectedTalents = availableTalents;
-            for (Talent talent : selectedTalents) {
-                options.put(talent, 0);
-            }
-            replaceOptions = options;
-            setup(tier, options);
-        }
-
-        private void setup(int tier, LinkedHashMap<Talent, Integer> replaceOptions){
-            float top = 0;
-
-            IconTitle title = new IconTitle( curItem );
-            title.color( TITLE_COLOR );
+            IconTitle title = new IconTitle(scroll);
+            title.color(TITLE_COLOR);
             title.setRect(0, 0, 120, 0);
             add(title);
 
-            top = title.bottom() + 2;
-
             RenderedTextBlock text = PixelScene.renderTextBlock(Messages.get(ScrollOfSublimation.class, "replace_desc"), 6);
             text.maxWidth(120);
-            text.setPos(0, top);
+            text.setPos(0, title.bottom() + 2);
             add(text);
 
-            top = text.bottom() + 2;
-
-            TalentsPane.TalentTierPane optionsPane = new TalentsPane.TalentTierPane(replaceOptions, tier, TalentButton.Mode.SUBLIMATION);
-
+            TalentsPane.TalentTierPane optionsPane = new TalentsPane.TalentTierPane(options, tier, TalentButton.Mode.SUBLIMATION);
+            optionsPane.agentMinCliTalentOptions("selection.sublimation.candidate", cliOptions);
             add(optionsPane);
             optionsPane.title.text(" ");
-            optionsPane.setPos(0, top);
+            optionsPane.setPos(0, text.bottom() + 2);
             optionsPane.setSize(120, optionsPane.height());
-            resize((int)optionsPane.width(), (int)optionsPane.bottom());
-
             resize(120, (int)optionsPane.bottom());
         }
 
         @Override
-        public void hide() {
-            super.hide();
-            if(this.use){
-                curItem.detach(curUser.belongings.backpack);
-                Catalog.countUse(curItem.getClass());
-            }
-
-
-            if (INSTANCE == this) {
-                INSTANCE = null;
-            }
+        public boolean agentMinCliCurrent() {
+            return super.agentMinCliCurrent() && curItem == scroll && curUser == talentOwner
+                    && type.equals(scroll.type) && scroll.quantity() > 0 && talentOwner.belongings.backpack.contains(scroll);
         }
 
-        @Override
-        public void onBackPressed() {
-            //curItem.quantity++;
-            super.onBackPressed();
-            /*
-            if (curItem instanceof ScrollOfSublimation) {
-                ((ScrollOfSublimation) curItem).confirmCancelation(this);
-
-            } else {
-                super.onBackPressed();
-            }
-
-             */
+        public void select(Talent talent) {
+            if (!agentMinCliCurrent() || !candidates.contains(talent)) return;
+            applySublimationTalent(talent, type, tier, index);
+            hide();
+            scroll.finishSublimation(talent);
         }
     }
 
@@ -350,6 +206,10 @@ public class ScrollOfSublimation extends Item{
         int[] tierAndIndex = tierAndIndex(type);
         Talent talent = Random.element(sublimationTalentPool(type));
         applySublimationTalent(talent, type, tierAndIndex[0], tierAndIndex[1]);
+        finishSublimation(talent);
+    }
+
+    private void finishSublimation(Talent talent) {
         detach(curUser.belongings.backpack);
         Catalog.countUse(getClass());
         onSublimation(talent);

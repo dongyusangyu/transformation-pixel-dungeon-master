@@ -77,7 +77,7 @@ public class HolyLance extends TargetedClericSpell {
 
 	@Override
 	public float chargeUse(Hero hero) {
-		return 4;
+		return 3;
 	}
 
 	@Override
@@ -123,7 +123,7 @@ public class HolyLance extends TargetedClericSpell {
 									if (Char.hasProp(enemy, Char.Property.UNDEAD) || Char.hasProp(enemy, Char.Property.DEMONIC)){
 										min = max;
 									}
-									enemy.damage(Hero.heroDamageIntRange(min, max), HolyLance.this, DamageTag.MAGICAL);
+									enemy.damageFromHeroCast(hero, Hero.heroDamageIntRange(min, max), HolyLance.this, DamageTag.MAGICAL);
 									Sample.INSTANCE.play( Assets.Sounds.HIT_MAGIC, 1, Random.Float(0.8f, 1f) );
 									Sample.INSTANCE.play( Assets.Sounds.HIT_STAB, 1, Random.Float(0.8f, 1f) );
 

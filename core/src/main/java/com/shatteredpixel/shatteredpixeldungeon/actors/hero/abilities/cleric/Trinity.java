@@ -41,6 +41,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.MindForm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.SpiritForm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Monk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Warlock;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinQuestOptions;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Enchanting;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
@@ -86,6 +87,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ItemButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
@@ -160,12 +162,20 @@ public class Trinity extends ArmorAbility {
 		return super.targetedPos(user, dst);
 	}
 
-	public class WndUseTrinity extends WndTitledMessage {
+	public class WndUseTrinity extends WndTitledMessage implements AgentMinQuestOptions {
+
+		private final ArrayList<Button> cliButtons = new ArrayList<>();
+		private final LinkedHashMap<Button, Bundlable> cliEffects = new LinkedHashMap<>();
+		private final Hero owner = hero;
+		private final Bundlable bodyAtOpen = bodyForm, mindAtOpen = mindForm, spiritAtOpen = spiritForm;
+		private final ClassArmor armor;
+		private boolean resolved;
 
 		public WndUseTrinity(ClassArmor armor) {
 			super(new HeroIcon(Trinity.this),
 					Messages.titleCase(Trinity.this.name()),
 					Messages.get(WndUseTrinity.class, "text"));
+			this.armor = armor;
 
 			int top = height;
 
@@ -180,6 +190,7 @@ public class Trinity extends ArmorAbility {
 							+ " " + trinityItemUseText(bodyForm.getClass()), 6){
 						@Override
 						protected void onClick() {
+							if (!agentMinCliQuestOptionCurrent(this)) return;
 							RingOfKing ringOfKing = hero.belongings.getItem(RingOfKing.class);
 							if (duplicatesBodyFormEffect((Weapon) hero.belongings.weapon(), hero.belongings.armor(),
 									kingsRingEnchantment(hero, ringOfKing), kingsRingGlyph(hero, ringOfKing), bodyForm)){
@@ -215,6 +226,7 @@ public class Trinity extends ArmorAbility {
 							+ " " + trinityItemUseText(bodyForm.getClass()), 6){
 						@Override
 						protected void onClick() {
+							if (!agentMinCliQuestOptionCurrent(this)) return;
 							RingOfKing ringOfKing = hero.belongings.getItem(RingOfKing.class);
 							if (duplicatesBodyFormEffect((Weapon) hero.belongings.weapon(), hero.belongings.armor(),
 									kingsRingEnchantment(hero, ringOfKing), kingsRingGlyph(hero, ringOfKing), bodyForm)){
@@ -246,6 +258,7 @@ public class Trinity extends ArmorAbility {
 					}
 				}
 				btnBody.multiline = true;
+				register(btnBody, "body", bodyForm);
 				btnBody.setSize(width, 100); //for text layout
 				btnBody.setRect(0, top + 2, width, btnBody.reqHeight());
 				toAdd.add(btnBody);
@@ -260,9 +273,10 @@ public class Trinity extends ArmorAbility {
 						+ " " + trinityItemUseText(mindForm.getClass()), 6){
 					@Override
 					protected void onClick() {
+						if (!agentMinCliQuestOptionCurrent(this)) return;
 						hide();
 						MindForm.targetSelector mindEffect = new MindForm.targetSelector();
-						mindEffect.setEffect(mindForm);
+						mindEffect.setEffect(mindForm, armor);
 						GameScene.selectCell(mindEffect);
 						Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
 						Enchanting.show(hero, (Item)mindForm);
@@ -274,6 +288,7 @@ public class Trinity extends ArmorAbility {
 					}
 				};
 				btnMind.icon(new ItemSprite((Item)mindForm));
+				register(btnMind, "mind", mindForm);
 				btnMind.multiline = true;
 				btnMind.setSize(width, 100); //for text layout
 				btnMind.setRect(0, top + 2, width, btnMind.reqHeight());
@@ -292,6 +307,7 @@ public class Trinity extends ArmorAbility {
 						+ " " + trinityItemUseText(spiritForm.getClass()), 6){
 					@Override
 					protected void onClick() {
+						if (!agentMinCliQuestOptionCurrent(this)) return;
 						if ((hero.belongings.ring() != null && hero.belongings.ring().getClass().equals(spiritForm.getClass()))
 								|| (hero.belongings.misc() != null && hero.belongings.misc().getClass().equals(spiritForm.getClass()))
 								|| (hero.belongings.artifact() != null && hero.belongings.artifact().getClass().equals(spiritForm.getClass()))){
@@ -336,6 +352,7 @@ public class Trinity extends ArmorAbility {
 				}
 
 				btnSpirit.icon(new ItemSprite((Item)spiritForm));
+				register(btnSpirit, "spirit", spiritForm);
 				btnSpirit.multiline = true;
 				btnSpirit.setSize(width, 100); //for text layout
 				btnSpirit.setRect(0, top + 2, width, btnSpirit.reqHeight());
@@ -347,6 +364,28 @@ public class Trinity extends ArmorAbility {
 			addToBottom(toAdd.toArray(new Component[0]));
 			resize(width, top);
 
+		}
+
+		private void register(Button button, String form, Bundlable effect) {
+			button.agentMinControlId("selection.trinity.use." + form);
+			cliButtons.add(button);
+			cliEffects.put(button, effect);
+		}
+
+		@Override public Button[] agentMinCliOptionButtons() { return cliButtons.toArray(new Button[0]); }
+
+		@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+			Bundlable effect = cliEffects.get(button);
+			return exists && !resolved && hero == owner && owner.isAlive() && owner.armorAbility == Trinity.this
+					&& owner.belongings.armor() == armor && effect != null
+					&& bodyForm == bodyAtOpen && mindForm == mindAtOpen && spiritForm == spiritAtOpen
+					&& armor.charge >= trinityChargeUsePerEffect(effect.getClass())
+					&& (effect == mindForm && !(effect instanceof Wand) || owner.buff(MagicImmune.class) == null);
+		}
+
+		@Override public void hide() {
+			resolved = true;
+			super.hide();
 		}
 
 	}
@@ -385,7 +424,12 @@ public class Trinity extends ArmorAbility {
 		return new Talent[]{Talent.BODY_FORM, Talent.MIND_FORM, Talent.SPIRIT_FORM, Talent.HEROIC_ENERGY};
 	}
 
-	public static class WndItemtypeSelect extends Window {
+	public static class WndItemtypeSelect extends Window implements AgentMinQuestOptions {
+		private final LinkedHashMap<Button, Item> cliCandidates = new LinkedHashMap<>();
+		private final Hero owner = hero;
+		private final ArmorAbility ability = hero.armorAbility;
+		private final HolyTome tome;
+		private final ClericSpell spell;
 		private static final int WIDTH		= 100;
 		private static final int TTL_HEIGHT = 16;
 		private static final int BUTTON_HEIGHT = 20;
@@ -397,6 +441,8 @@ public class Trinity extends ArmorAbility {
 		//probably want a callback here?
 		public WndItemtypeSelect(HolyTome tome, ClericSpell spell) {
 			super();
+			this.tome = tome;
+			this.spell = spell;
 			float pos = 0;
 
 			IconTitle tfTitle = new IconTitle(new HeroIcon(spell), Messages.titleCase(spell.name()));
@@ -508,12 +554,15 @@ public class Trinity extends ArmorAbility {
 				ItemButton btn = new ItemButton(){
 					@Override
 					protected void onClick() {
+                        if (!candidateCurrent(item)) return;
                         super.onClick();
 						GameScene.show(new WndItemConfirm(WndItemtypeSelect.this, item, tome, spell));
 					}
 				};
 
 				btn.item(item);
+				btn.slot().agentMinControlId("selection.trinity.configure." + effectClass(item).getSimpleName());
+				cliCandidates.put(btn.slot(), item);
 				btn.slot().textVisible(false);
 				//btn.setRect(left, top, 19, 19);
 				//add(btn);
@@ -537,6 +586,24 @@ public class Trinity extends ArmorAbility {
             pane.scrollTo(0, 0);
 
 		}
+
+		@Override public Button[] agentMinCliOptionButtons() { return cliCandidates.keySet().toArray(new Button[0]); }
+
+		@Override public ScrollPane agentMinCliQuestScrollPane() { return pane; }
+
+		@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+			Item item = cliCandidates.get(button);
+			if (item == null || !candidateCurrent(item) || pane.content().camera == null
+					|| !pane.content().camera.visible) return false;
+			float top = pane.content().camera.scroll.y;
+			return button.top() >= top && button.bottom() <= top + pane.height();
+		}
+
+		private boolean candidateCurrent(Item item) {
+			return exists && hero == owner && owner.isAlive() && owner.armorAbility == ability
+					&& ability instanceof Trinity && tome.canCast(owner, spell)
+					&& Statistics.itemTypesDiscovered.contains(effectClass(item));
+		}
         @Override
         public void offset(int xOffset, int yOffset) {
             super.offset(xOffset, yOffset);
@@ -547,10 +614,22 @@ public class Trinity extends ArmorAbility {
 
 	}
 
-	public static class WndItemConfirm extends WndTitledMessage {
+	public static class WndItemConfirm extends WndTitledMessage implements AgentMinQuestOptions {
+		private final Window parentWnd;
+		private final Item item;
+		private final HolyTome tome;
+		private final ClericSpell spell;
+		private final Hero owner = hero;
+		private final ArmorAbility ability = hero.armorAbility;
+		private final RedButton btnConfirm;
+		private boolean resolved;
 
 		public WndItemConfirm(Window parentWnd, Item item, HolyTome tome, ClericSpell spell){
 			super(new ItemSprite(item),  Messages.titleCase(getName(item)), getText(item));
+			this.parentWnd = parentWnd;
+			this.item = item;
+			this.tome = tome;
+			this.spell = spell;
 
 			String text;
 			if (spell == BodyForm.INSTANCE){
@@ -561,9 +640,11 @@ public class Trinity extends ArmorAbility {
 				text = Messages.get(this, "spirit");
 			}
 
-			RedButton btnConfirm = new RedButton(text){
+			btnConfirm = new RedButton(text){
 				@Override
 				protected void onClick() {
+					if (!agentMinCliQuestOptionCurrent(this)) return;
+					resolved = true;
 					parentWnd.hide();
 					WndItemConfirm.this.hide();
 
@@ -583,11 +664,23 @@ public class Trinity extends ArmorAbility {
 					Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
 				}
 			};
+			btnConfirm.agentMinControlId("selection.trinity.confirm");
 			btnConfirm.setRect(0, height+2, width, 16);
 			addToBottom(btnConfirm);
 
 			resize(width, (int)btnConfirm.bottom());
 
+		}
+
+		@Override public Button[] agentMinCliOptionButtons() { return new Button[]{btnConfirm}; }
+
+		@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+			return button == btnConfirm && exists && !resolved && parentWnd.exists
+					&& hero == owner && owner.isAlive() && owner.armorAbility == ability
+					&& ability instanceof Trinity && tome.canCast(owner, spell)
+					&& Statistics.itemTypesDiscovered.contains(effectClass(item))
+					&& (!(parentWnd instanceof WndItemtypeSelect)
+						|| ((WndItemtypeSelect) parentWnd).candidateCurrent(item));
 		}
 
 		private static String getName(Item item){
@@ -609,6 +702,12 @@ public class Trinity extends ArmorAbility {
 			}
 		}
 
+	}
+
+	private static Class<?> effectClass(Item item) {
+		if (item instanceof MeleeWeapon) return ((MeleeWeapon) item).enchantment.getClass();
+		if (item instanceof Armor) return ((Armor) item).glyph.getClass();
+		return item.getClass();
 	}
 
 	private enum EffectText {

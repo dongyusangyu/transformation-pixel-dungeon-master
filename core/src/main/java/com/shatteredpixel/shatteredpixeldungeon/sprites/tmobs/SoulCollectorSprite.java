@@ -27,21 +27,26 @@ public class SoulCollectorSprite extends MobSprite {
 	private final ConcurrentMap<Integer, Emitter> soulMarkers = new ConcurrentHashMap<>();
 
 	public SoulCollectorSprite() {
+		this(0);
+	}
+
+	protected SoulCollectorSprite(int firstFrame) {
 		texture(Assets.Sprites.SOUL_COLLECTOR);
 		TextureFilm frames = new TextureFilm(texture, 16, 16);
 
 		idle = new Animation(1, true);
-		idle.frames(frames, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+		idle.frames(frames, firstFrame, firstFrame, firstFrame, firstFrame + 1,
+				firstFrame, firstFrame, firstFrame, firstFrame, firstFrame + 1);
 
 		run = new Animation(8, true);
-		run.frames(frames, 0, 0, 0, 2, 3, 4);
+		run.frames(frames, firstFrame, firstFrame, firstFrame, firstFrame + 2, firstFrame + 3, firstFrame + 4);
 
 		zap = new Animation(10, false);
-		zap.frames(frames, 5, 6, 7, 8);
+		zap.frames(frames, firstFrame + 5, firstFrame + 6, firstFrame + 7, firstFrame + 8);
 		attack = zap.clone();
 
 		die = new Animation(10, false);
-		die.frames(frames, 9, 10, 11, 12);
+		die.frames(frames, firstFrame + 9, firstFrame + 10, firstFrame + 11, firstFrame + 12);
 
 		play(idle);
 	}

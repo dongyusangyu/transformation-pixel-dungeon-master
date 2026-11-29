@@ -60,17 +60,17 @@ public class GnollExile extends Gnoll {
 
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 1, 10 );
+		return templateDamageRoll(1, 10);
 	}
 
 	@Override
 	public int attackSkill( Char target ) {
-		return 15;
+		return templateAccuracy(15);
 	}
 
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 1);
+		return super.drRoll() + templateArmorRoll(0, 1);
 	}
 
 	@Override
@@ -135,12 +135,16 @@ public class GnollExile extends Gnoll {
 	@Override
 	public String description() {
 		String desc = super.description();
-		if (state == PASSIVE){
+		if (showsNoAttackIntent()){
 			desc += "\n\n" + Messages.get(this, "desc_passive");
 		} else {
 			desc += "\n\n" + Messages.get(this, "desc_aggro");
 		}
 		return desc;
+	}
+
+	public boolean showsNoAttackIntent() {
+		return state == PASSIVE;
 	}
 
 	//gnoll exiles wander around while passive

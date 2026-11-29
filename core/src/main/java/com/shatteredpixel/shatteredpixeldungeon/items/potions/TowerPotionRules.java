@@ -31,16 +31,41 @@ public final class TowerPotionRules {
 		return Math.max(0, HEALING_LIMIT - countHealing(bag));
 	}
 
+	private static boolean active() {
+		return Dungeon.branch == TowerLevel.BRANCH && Dungeon.depth >= 1;
+	}
+
+	private static boolean isHeroStorage(Bag container, Bag backpack) {
+		return backpack != null && (container == backpack || backpack.contains(container));
+	}
+
+	public static int bagPickupExcess(Hero hero, Bag incoming) {
+		if (!active() || hero == null || hero.belongings == null) return 0;
+		Bag backpack = hero.belongings.backpack;
+		if (backpack == null || isHeroStorage(incoming, backpack)) return 0;
+		int incomingCount = countHealing(incoming);
+		return incomingCount > 0 ? Math.max(0, countHealing(backpack) + incomingCount - HEALING_LIMIT) : 0;
+	}
+
+	public static boolean canCollectBag(Bag incoming, Bag container) {
+		if (!active() || container == null || container.isLoading()
+				|| Dungeon.hero == null || Dungeon.hero.belongings == null) {
+			return true;
+		}
+		return !isHeroStorage(container, Dungeon.hero.belongings.backpack)
+				|| bagPickupExcess(Dungeon.hero, incoming) == 0;
+	}
+
 	public static boolean canCollect(Item item, Bag container) {
 		if (item == null || container == null || item.getClass() != PotionOfHealing.class
-				|| Dungeon.branch != TowerLevel.BRANCH || Dungeon.depth < 1
+				|| !active()
 				|| Dungeon.hero == null || Dungeon.hero.belongings == null
 				|| container.isLoading()) {
 			return true;
 		}
 		Hero hero = Dungeon.hero;
 		Bag backpack = hero.belongings.backpack;
-		if (backpack == null || (container != backpack && !backpack.contains(container))
+		if (!isHeroStorage(container, backpack)
 				|| backpack.contains(item)) {
 			return true;
 		}
@@ -56,13 +81,19 @@ public final class TowerPotionRules {
 	}
 
 	public static int moveExcessToGround(Hero hero) {
+		return moveExcessToGround(hero, null);
+	}
+
+	public static int moveExcessToGround(Hero hero, Bag preferred) {
 		if (hero == null || hero.belongings == null || hero.belongings.backpack == null
-				|| Dungeon.level == null || Dungeon.branch != TowerLevel.BRANCH || Dungeon.depth < 1) {
+				|| Dungeon.level == null || !active()) {
 			return 0;
 		}
-		int extra = Math.max(0, countHealing(hero.belongings.backpack) - HEALING_LIMIT);
+		Bag backpack = hero.belongings.backpack;
+		int extra = Math.max(0, countHealing(backpack) - HEALING_LIMIT);
 		ArrayList<Item> excess = new ArrayList<>();
-		int moved = takeExcess(hero.belongings.backpack, extra, excess);
+		int moved = preferred != null && backpack.contains(preferred) ? takeExcess(preferred, extra, excess) : 0;
+		moved += takeExcess(backpack, extra - moved, excess);
 		for (Item item : excess) Dungeon.level.drop(item, hero.pos);
 		if (moved > 0) GLog.w(Messages.get(TowerPotionRules.class, "excess", moved));
 		return moved;

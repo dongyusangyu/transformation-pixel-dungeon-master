@@ -24,42 +24,42 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.Supplier;
+import java.util.function.IntSupplier;
 
 public class SkullsRoom extends StandardRoom {
 
-	@Override
-	public int minWidth() {
-		return Math.max(7, super.minWidth());
-	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(7, super.minHeight());
-	}
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 3, 1};
-	}
 
 	@Override
 	public void paint(Level level) {
 
 		Painter.fill( level, this, Terrain.WALL );
+		paintSkulls(this, () -> level.map, level::width);
+	}
 
-		Painter.fillEllipse(level, this, 2, Terrain.EMPTY);
+	public static void paint(Room room, int[] map, int width, java.util.Random generator) {
+		Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+		paintSkulls(room, () -> map, () -> width);
+	}
 
-		for (Door door : connected.values()) {
+	private static void paintSkulls(Room room, Supplier<int[]> map, IntSupplier width) {
+
+		Painter.fillEllipse(map, width, room.left+2, room.top+2, room.width()-4, room.height()-4, Terrain.EMPTY);
+
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.REGULAR );
-			if (door.x == left || door.x == right){
-				Painter.drawInside(level, this, door, width()/2, Terrain.EMPTY);
+			if (door.x == room.left || door.x == room.right){
+				Painter.drawInside(map, width, room, door, room.width()/2, Terrain.EMPTY);
 			} else {
-				Painter.drawInside(level, this, door, height()/2, Terrain.EMPTY);
+				Painter.drawInside(map, width, room, door, room.height()/2, Terrain.EMPTY);
 			}
 		}
 
-		Painter.fillEllipse(level, this, 4, Terrain.STATUE);
-		Painter.fillEllipse(level, this, 6, Terrain.WALL);
+		Painter.fillEllipse(map, width, room.left+4, room.top+4, room.width()-8, room.height()-8, Terrain.STATUE);
+		Painter.fillEllipse(map, width, room.left+6, room.top+6, room.width()-12, room.height()-12, Terrain.WALL);
 
 	}
 }

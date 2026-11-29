@@ -27,8 +27,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.WellWater;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
+
+import java.util.function.IntSupplier;
+import java.util.function.ObjIntConsumer;
+import java.util.function.Supplier;
 
 public class SecretWellRoom extends SecretRoom {
 	
@@ -42,30 +48,54 @@ public class SecretWellRoom extends SecretRoom {
 	}
 	
 	public void paint( Level level ) {
-		
-		Painter.fill( level, this, Terrain.WALL );
-		Point door = entrance();
-		Point well;
-		if (door.x == left){
-			well = new Point(right-2, door.y);
-		} else if (door.x == right){
-			well = new Point(left+2, door.y);
-		} else if (door.y == top){
-			well = new Point(door.x, bottom-2);
-		} else {
-			well = new Point(door.x, top+2);
+		paint(this, () -> level.map, level::width,
+				(type, cell) -> WellWater.seed(cell, 1, type, level), null);
+	}
+
+	public static void paint(Room room, int[] map, int width,
+			ObjIntConsumer<Class<? extends WellWater>> water, java.util.Random common) {
+		paint(room, () -> map, () -> width, water, common);
+	}
+
+	private static void paint(Room room, Supplier<int[]> map, IntSupplier width,
+			ObjIntConsumer<Class<? extends WellWater>> water, java.util.Random common) {
+		java.util.Random previous = common == null ? null : room.swapLayoutRandom(common);
+		try {
+			int left = room.left, top = room.top, w = room.width(), h = room.height();
+			Painter.fill(map, width.getAsInt(), left, top, w, h, Terrain.WALL);
+			Point door = entrance(room);
+			Point well;
+			if (door.x == room.left) {
+				well = new Point(room.right - 2, door.y);
+			} else if (door.x == room.right) {
+				well = new Point(room.left + 2, door.y);
+			} else if (door.y == room.top) {
+				well = new Point(door.x, room.bottom - 2);
+			} else {
+				well = new Point(door.x, room.top + 2);
+			}
+
+			int x = well.x - 1, y = well.y - 1;
+			Painter.fill(map, width.getAsInt(), x, y, 3, 3, Terrain.CHASM);
+			Painter.drawLine(map, width, door, well, Terrain.EMPTY);
+			x = well.x;
+			y = well.y;
+			int cell = x + y * width.getAsInt();
+			map.get()[cell] = Terrain.WELL;
+
+			@SuppressWarnings("unchecked")
+			Class<? extends WellWater> type = (Class<? extends WellWater>) WATERS[Random.Int(WATERS.length, common)];
+			x = well.x;
+			int mapWidth = width.getAsInt();
+			water.accept(type, x + mapWidth * well.y);
+			entrance(room).set(Door.Type.HIDDEN);
+		} finally {
+			if (common != null) room.swapLayoutRandom(previous);
 		}
-		
-		Painter.fill(level, well.x-1, well.y-1, 3, 3, Terrain.CHASM);
-		Painter.drawLine(level, door, well, Terrain.EMPTY);
-		
-		Painter.set( level, well, Terrain.WELL );
-		
-		@SuppressWarnings("unchecked")
-		Class<? extends WellWater> waterClass = (Class<? extends WellWater>) Random.element( WATERS );
-		
-		WellWater.seed(well.x + level.width() * well.y, 1, waterClass, level);
-		
-		entrance().set( Door.Type.HIDDEN );
+	}
+
+	private static Door entrance(Room room) {
+		return room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+				: room.connected.values().iterator().next();
 	}
 }

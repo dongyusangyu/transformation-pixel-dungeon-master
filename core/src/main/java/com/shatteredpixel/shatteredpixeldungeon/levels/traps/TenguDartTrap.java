@@ -27,9 +27,10 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu;
 
 public class TenguDartTrap extends PoisonDartTrap {
+	public static final boolean GENERATION_CAN_BE_HIDDEN = true;
 	
 	{
-		canBeHidden = true;
+		canBeHidden = GENERATION_CAN_BE_HIDDEN;
 		canBeSearched = false;
 	}
 	

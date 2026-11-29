@@ -43,9 +43,12 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportat
 import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithArena;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.ExtractionRaidRun;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.ExtractionRaidLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChallengeRun;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
@@ -58,6 +61,8 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndError;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndWhaleChallenge;
 import com.watabou.gltextures.TextureCache;
 import com.watabou.input.KeyEvent;
 import com.watabou.noosa.Camera;
@@ -87,7 +92,7 @@ public class InterlevelScene extends PixelScene {
 	private static float fadeTime;
 	
 	public enum Mode {
-		DESCEND, ASCEND, CONTINUE, RESURRECT, RETURN, TEST_ARENA, FALL, RESET, NONE,RESTART
+		DESCEND, ASCEND, CONTINUE, RESURRECT, RETURN, TEST_ARENA, WHALE, FALL, RESET, NONE,RESTART
 	}
 	public static Mode mode;
 
@@ -138,6 +143,7 @@ public class InterlevelScene extends PixelScene {
 			boolean upward = sourceBranch != TowerLevel.BRANCH || destinationDepth > sourceDepth;
 			return Messages.get(InterlevelScene.class, upward ? "tower_ascend" : "tower_descend");
 		}
+		if (mode == Mode.WHALE) return Messages.get(Mode.class, Mode.RETURN.name());
 		return Messages.get(Mode.class, mode.name());
 	}
 	
@@ -186,6 +192,7 @@ public class InterlevelScene extends PixelScene {
 				break;
 			case RETURN:
 			case TEST_ARENA:
+			case WHALE:
 				loadingDepth = returnDepth;
 				loadingBranch = returnBranch;
 				break;
@@ -337,6 +344,7 @@ public class InterlevelScene extends PixelScene {
 							Document.INTROS.readPage(region);
 						}
 					};
+					btnContinue.agentMinControlId("interlevel.continue");
 					btnContinue.icon(Icons.STAIRS.get());
 					btnContinue.setSize(btnContinue.reqWidth()+10, 22);
 					btnContinue.visible = false;
@@ -477,6 +485,9 @@ public class InterlevelScene extends PixelScene {
 							case TEST_ARENA:
 								testArenaTransition();
 								break;
+							case WHALE:
+								WhaleChallengeRun.transition();
+								break;
 							case FALL:
 								fall();
 								break;
@@ -509,6 +520,7 @@ public class InterlevelScene extends PixelScene {
 
 	private int dots = 0;
 	private boolean textFadingIn = true;
+	private boolean loadFailed;
 
 	@Override
 	public void update() {
@@ -609,12 +621,32 @@ public class InterlevelScene extends PixelScene {
 				else throw new RuntimeException("fatal error occurred while moving between floors. " +
 							"Seed:" + Dungeon.seed + " depth:" + Dungeon.depth, error);
 
-				add( new WndError( errorMsg ) {
-					public void onBackPressed() {
-						super.onBackPressed();
-						Game.switchScene( StartScene.class );
-					}
-				} );
+				loadFailed = true;
+				if (mode == Mode.WHALE && error instanceof IOException) {
+					ShatteredPixelDungeon.reportException(error);
+					add(new WndOptions(Messages.get(WndError.class, "title"), errorMsg,
+							Messages.get(this, "continue"), Messages.get(WndWhaleChallenge.class, "back")) {
+						@Override protected void onSelect(int index) {
+							if (index == 0) {
+								mode = Mode.CONTINUE;
+								Game.switchScene(InterlevelScene.class);
+							} else {
+								Game.switchScene(StartScene.class);
+							}
+						}
+						@Override public void onBackPressed() {
+							super.onBackPressed();
+							Game.switchScene(StartScene.class);
+						}
+					});
+				} else {
+					add( new WndError( errorMsg ) {
+						public void onBackPressed() {
+							super.onBackPressed();
+							Game.switchScene( StartScene.class );
+						}
+					} );
+				}
 				thread = null;
 				error = null;
 			} else if (thread != null && (int)waitingTime == 10){
@@ -645,6 +677,17 @@ public class InterlevelScene extends PixelScene {
 			);
 			align(loadingText);
 		}
+	}
+
+	public boolean agentMinLoadFailed() { return loadFailed; }
+
+	public boolean agentMinAwaitingContinue() {
+		return error == null && phase == Phase.STATIC && btnContinue != null
+				&& btnContinue.isActive() && btnContinue.isVisible() && thread != null && !thread.isAlive();
+	}
+
+	public String agentMinStoryText() {
+		return storyMessage == null ? "" : storyMessage.text();
 	}
 
 	private void afterLoading(){
@@ -682,6 +725,8 @@ public class InterlevelScene extends PixelScene {
 		} catch (IOException | RuntimeException e) {
 			if (rankingRestart) {
 				RankingRestart.cancel();
+				// A rejected historical record is a failed load, not a fatal floor transition.
+				if (e instanceof RuntimeException) throw new IOException("Ranking restart failed", e);
 			}
 			throw e;
 		}
@@ -754,7 +799,7 @@ public class InterlevelScene extends PixelScene {
 			level = Dungeon.newLevel();
 		}
 		if (level.shouldResetForSafeArrival()) {
-			level = Dungeon.newLevel();
+			level = rebuildPreservingTowerBoss(level);
 		}
 		Dungeon.switchLevel( level, level.fallCell( fallIntoPit ));
 	}
@@ -814,6 +859,7 @@ public class InterlevelScene extends PixelScene {
 			return;
 		}
 
+		Dungeon.level.onBeforeLevelLeave();
 		Mob.clearHeldAllies();
 		Dungeon.saveAll();
 		Dungeon.switchLevel(loadReturnLevel(), returnPos);
@@ -836,6 +882,7 @@ public class InterlevelScene extends PixelScene {
 		GameLog.wipe();
 
 		Dungeon.loadGame( GamesInProgress.curSlot );
+		if (WhaleChallengeRun.restoreLevel()) return;
 		if (Dungeon.depth == -1) {
 			Dungeon.depth = Statistics.deepestFloor;
 			Dungeon.switchLevel( Dungeon.loadLevel( GamesInProgress.curSlot ), -1 );
@@ -846,17 +893,18 @@ public class InterlevelScene extends PixelScene {
 	}
 	
 	private void resurrect() {
-		
+		boolean resetSealedLevel = shouldResetSealedBossOnUnblessedAnkh(Dungeon.level);
+		Dungeon.level.onBeforeHeroResurrection();
 		Mob.holdAllies( Dungeon.level );
 
 
 		Level level;
-		if (shouldResetSealedBossOnUnblessedAnkh(Dungeon.level)) {
+		if (resetSealedLevel) {
 			ArrayList<Item> preservedItems = Dungeon.level.getItemsToPreserveFromSealedResurrect();
 
 			Dungeon.level.onBeforeSealedResurrectionReset();
 			Dungeon.hero.resurrect();
-			level = Dungeon.newLevel();
+			level = rebuildPreservingTowerBoss(Dungeon.level);
 			level.onSealedResurrectionReset();
 			Dungeon.hero.pos = level.safeArrivalCell(Dungeon.hero);
 			if (Dungeon.hero.pos == -1) Dungeon.hero.pos = level.entrance();
@@ -906,8 +954,7 @@ public class InterlevelScene extends PixelScene {
 				level.map[Dungeon.hero.pos] = Terrain.GRASS;
 			}
 			Dungeon.hero.resurrect();
-			if(Dungeon.branch == 0 && Dungeon.bossLevel()
-					&& Statistics.subLimation[Dungeon.depth/5-1] && level.locked){
+			if (shouldReduceUnblessedResurrectionHealth(level)) {
 				Dungeon.hero.HP=1;
 			}
 			level.drop(new LostBackpack(), invPos);
@@ -920,9 +967,31 @@ public class InterlevelScene extends PixelScene {
 
 	static boolean shouldResetSealedBossOnUnblessedAnkh(Level level) {
 		if (level == null || !level.locked) return false;
+		if (isActiveBlacksmithBattle(level)) return false;
 		if (level.shouldResetForSafeArrival()) return true;
 		return Dungeon.branch == 0 && Dungeon.bossLevel()
 				&& !Statistics.subLimation[Dungeon.depth / 5 - 1];
+	}
+
+	static boolean shouldReduceUnblessedResurrectionHealth(Level level) {
+		return Dungeon.branch == 0 && Dungeon.bossLevel()
+				&& Statistics.subLimation[Dungeon.depth / 5 - 1] && level.locked
+				&& !isActiveBlacksmithBattle(level);
+	}
+
+	private static boolean isActiveBlacksmithBattle(Level level) {
+		if (!(level instanceof BlacksmithArena)) return false;
+		com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter encounter =
+				((BlacksmithArena) level).blacksmithEncounter();
+		return encounter != null && encounter.active();
+	}
+
+	private Level rebuildPreservingTowerBoss(Level previous) {
+		Level replacement = Dungeon.newLevel();
+		if (previous instanceof TowerBossLevel && replacement instanceof TowerBossLevel) {
+			((TowerBossLevel) replacement).retainBossSelection((TowerBossLevel) previous);
+		}
+		return replacement;
 	}
 
 	private void reset() throws IOException {

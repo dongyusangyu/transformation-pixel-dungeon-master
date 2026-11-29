@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.ui;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.QuickSlot;
 import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
@@ -28,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
 import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
@@ -59,6 +62,7 @@ public class QuickSlotButton extends Button {
 	public QuickSlotButton( int slotNum ) {
 		super();
 		this.slotNum = slotNum;
+		agentMinControlId("game.quickslot.assign." + (slotNum + 1));
 		item( select( slotNum ) );
 		
 		instance[slotNum] = this;
@@ -89,7 +93,7 @@ public class QuickSlotButton extends Button {
 		slot = new ItemSlot() {
 			@Override
 			protected void onClick() {
-				if (!Dungeon.hero.isAlive() || !Dungeon.hero.ready){
+				if (WarCommander.protects(Dungeon.hero) || !Dungeon.hero.isAlive() || !Dungeon.hero.ready){
 					return;
 				}
 				if (targetingSlot == slotNum && lastTarget != null) {
@@ -223,7 +227,9 @@ public class QuickSlotButton extends Button {
 	
 	@Override
 	protected void onClick() {
-		if (Dungeon.hero.ready && !GameScene.cancel()) {
+		if (Dungeon.hero != null && Dungeon.hero.isAlive() && Dungeon.hero.ready
+				&& !WarCommander.protects(Dungeon.hero) && !GameScene.cancel()) {
+			itemSelector = createItemSelector();
 			GameScene.selectItem(itemSelector);
 		}
 	}
@@ -244,25 +250,43 @@ public class QuickSlotButton extends Button {
 		return true;
 	}
 
-	private WndBag.ItemSelector itemSelector = new WndBag.ItemSelector() {
+	private WndBag.ItemSelector itemSelector;
 
-		@Override
-		public String textPrompt() {
-			return Messages.get(QuickSlotButton.class, "select_item");
-		}
+	private WndBag.ItemSelector createItemSelector() {
+		Hero owner = Dungeon.hero;
+		QuickSlot quickslot = Dungeon.quickslot;
+		Item previous = select(slotNum);
+		return new WndBag.ItemSelector() {
+			private boolean resolved;
 
-		@Override
-		public boolean itemSelectable(Item item) {
-			return item.defaultAction() != null;
-		}
-
-		@Override
-		public void onSelect(Item item) {
-			if (item != null) {
-				set( slotNum , item );
+			private boolean current() {
+				return !resolved && itemSelector == this
+						&& Dungeon.hero == owner && Dungeon.quickslot == quickslot
+						&& select(slotNum) == previous && owner.isAlive() && owner.ready
+						&& !WarCommander.protects(owner);
 			}
-		}
-	};
+
+			@Override
+			public String textPrompt() {
+				return Messages.get(QuickSlotButton.class, "select_item");
+			}
+
+			@Override
+			public boolean itemSelectable(Item item) {
+				return current() && item != null && owner.belongings.contains(item)
+						&& item.defaultAction() != null;
+			}
+
+			@Override
+			public void onSelect(Item item) {
+				boolean accepted = itemSelectable(item);
+				resolved = true;
+				if (accepted) {
+					set( slotNum , item );
+				}
+			}
+		};
+	}
 
 	public static int lastVisible = instance.length;
 

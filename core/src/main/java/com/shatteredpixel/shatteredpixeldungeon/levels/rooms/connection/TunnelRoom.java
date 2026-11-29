@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.connection;
 
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.GameMath;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Point;
@@ -30,26 +31,41 @@ import com.watabou.utils.PointF;
 import com.watabou.utils.Random;
 import com.watabou.utils.Rect;
 
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
+
 //tunnels along the rooms center, with straight lines
 public class TunnelRoom extends ConnectionRoom {
 
+	private java.util.Random explicitConnectionRandom;
+
 	public void paint(Level level) {
+		paintLive(this, TunnelRoom.class, level);
+	}
 
-		int floor = level.tunnelTile();
+	public static void paint(Room room, int[] map, int width, IntSupplier floor, java.util.Random source) {
+		paintArray(room, TunnelRoom.class, map, width, floor, source);
+	}
 
-		Rect c = getConnectionSpace();
+	static Rect paintPaths(Room room, Supplier<int[]> map, IntSupplier width, ToIntFunction<Point> cellAt,
+			IntSupplier tunnelTile, java.util.Random source, boolean live) {
 
-		for (Door door : connected.values()) {
+		int floor = tunnelTile.getAsInt();
+
+		Rect c = getConnectionSpace(room, source);
+
+		for (Door door : room.connected.values()) {
 
 			Point start;
 			Point mid;
 			Point end;
 
 			start = new Point(door);
-			if (start.x == left)        start.x++;
-			else if (start.y == top)    start.y++;
-			else if (start.x == right)  start.x--;
-			else if (start.y == bottom) start.y--;
+			if (start.x == room.left)        start.x++;
+			else if (start.y == room.top)    start.y++;
+			else if (start.x == room.right)  start.x--;
+			else if (start.y == room.bottom) start.y--;
 
 			int rightShift;
 			int downShift;
@@ -63,7 +79,7 @@ public class TunnelRoom extends ConnectionRoom {
 			else                            downShift = 0;
 
 			//always goes inward first
-			if (door.x == left || door.x == right){
+			if (door.x == room.left || door.x == room.right){
 				mid = new Point(start.x + rightShift, start.y);
 				end = new Point(mid.x, mid.y + downShift);
 
@@ -73,26 +89,46 @@ public class TunnelRoom extends ConnectionRoom {
 
 			}
 
-			Painter.drawLine( level, start, mid, floor );
-			Painter.drawLine( level, mid, end, floor );
+			Painter.drawLine(map, width, start, mid, floor);
+			Painter.drawLine(map, width, mid, end, floor);
 		}
 
 		//fill in an extra diagonal tile at center randomly if we're a larger room with many connections
 		//this makes the shape a bit more varied in these cases
-		if (width() >= 7 && height() >= 7 && connected.size() >= 4 && c.square() == 0){
-			int cell = level.pointToCell(new Point(c.left, c.top));
-			int ofs = 2*Random.Int(4);
+		if (room.width() >= 7 && room.height() >= 7 && room.connected.size() >= 4 && c.square() == 0){
+			int cell = cellAt.applyAsInt(new Point(c.left, c.top));
+			int ofs = 2*Random.Int(4, source);
+			int[] circle = null;
+			if (!live) {
+				int stride = width.getAsInt();
+				circle = new int[]{-stride-1, -stride, -stride+1, 1, stride+1, stride, stride-1, -1};
+			}
 
 			//check that it doesn't create and extra tile of tunnel before doing so
-			if (level.map[cell + PathFinder.CIRCLE8[(ofs+7)%8]] == floor
-				&& level.map[cell + PathFinder.CIRCLE8[(ofs+1)%8]] == floor){
-				Painter.set(level, cell + PathFinder.CIRCLE8[ofs], floor);
+			if (map.get()[cell + (live ? PathFinder.CIRCLE8 : circle)[(ofs+7)%8]] == floor
+				&& map.get()[cell + (live ? PathFinder.CIRCLE8 : circle)[(ofs+1)%8]] == floor){
+				int target = cell + (live ? PathFinder.CIRCLE8 : circle)[ofs];
+				map.get()[target] = floor;
 			}
 		}
 
-		for (Door door : connected.values()) {
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.TUNNEL );
 		}
+		return c;
+	}
+
+	static Rect getConnectionSpace(Room room, java.util.Random source) {
+		if (room instanceof TunnelRoom) {
+			TunnelRoom tunnel = (TunnelRoom) room;
+			java.util.Random previous = tunnel.explicitConnectionRandom;
+			tunnel.explicitConnectionRandom = source;
+			try { return tunnel.getConnectionSpace(); }
+			finally { tunnel.explicitConnectionRandom = previous; }
+		}
+		if (RingTunnelRoom.class.isAssignableFrom(room.layoutType())) return RingTunnelRoom.connectionSpace(room, source);
+		Point c = getDoorCenter(room, source);
+		return new Rect(c.x, c.y, c.x, c.y);
 	}
 
 	//returns the space which all doors must connect to (usually 1 cell, but can be more)
@@ -105,18 +141,26 @@ public class TunnelRoom extends ConnectionRoom {
 
 	//returns a point equidistant from all doors this room has
 	protected final Point getDoorCenter(){
+		return getDoorCenter(this, connectionRandom());
+	}
+
+	protected final java.util.Random connectionRandom() {
+		return explicitConnectionRandom;
+	}
+
+	static Point getDoorCenter(Room room, java.util.Random source) {
 		PointF doorCenter = new PointF(0, 0);
 
-		for (Door door : connected.values()) {
+		for (Door door : room.connected.values()) {
 			doorCenter.x += door.x;
 			doorCenter.y += door.y;
 		}
 
-		Point c = new Point((int)doorCenter.x / connected.size(), (int)doorCenter.y / connected.size());
-		if (Random.Float() < doorCenter.x % 1) c.x++;
-		if (Random.Float() < doorCenter.y % 1) c.y++;
-		c.x = (int)GameMath.gate(left+1, c.x, right-1);
-		c.y = (int)GameMath.gate(top+1, c.y, bottom-1);
+		Point c = new Point((int)doorCenter.x / room.connected.size(), (int)doorCenter.y / room.connected.size());
+		if (Random.Float(source) < doorCenter.x % 1) c.x++;
+		if (Random.Float(source) < doorCenter.y % 1) c.y++;
+		c.x = (int)GameMath.gate(room.left+1, c.x, room.right-1);
+		c.y = (int)GameMath.gate(room.top+1, c.y, room.bottom-1);
 
 		return c;
 	}

@@ -32,8 +32,11 @@ import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
+import com.shatteredpixel.shatteredpixeldungeon.items.ContentPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold;
@@ -41,6 +44,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ParchmentScrap;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.BlacksmithRoom;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -49,12 +53,12 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.BlacksmithSprite;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBlacksmith;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndQuest;
-import com.watabou.noosa.Game;
 import com.watabou.utils.Bundle;
-import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
+import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Collection;
 
 public class Blacksmith extends NPC {
@@ -101,6 +105,9 @@ public class Blacksmith extends NPC {
 		}
 		
 		if (!Quest.given) {
+			Hero visitor = Dungeon.hero;
+			Level level = Dungeon.level;
+			int questType = Quest.type;
 
 			String msg1 = "";
 			String msg2 = "";
@@ -141,30 +148,22 @@ public class Blacksmith extends NPC {
 
 			final String msg1Final = msg1;
 			final String msg2Final = msg2;
-			Game.runOnRenderThread(new Callback() {
+			showConversation(() -> Quest.given || Quest.type != questType ? null : new WndQuest(this, msg1Final) {
 				@Override
-				public void call() {
-					GameScene.show(new WndQuest(Blacksmith.this, msg1Final) {
-						@Override
-						public void hide() {
-							super.hide();
+				public void hide() {
+					super.hide();
+					if (!canContinueConversation(visitor, level) || Quest.given || Quest.type != questType) return;
 
-							Quest.given = true;
-							Quest.completed = false;
-							Item pick = Quest.pickaxe != null ? Quest.pickaxe : new Pickaxe();
-							if (pick.doPickUp( hero )) {
-								GLog.i( Messages.capitalize(Messages.get(hero, "you_now_have", pick.name()) ));
-							} else {
-								Dungeon.level.drop( pick, hero.pos ).sprite.drop();
-							}
-							Quest.pickaxe = null;
-
-							if (msg2Final != ""){
-								GameScene.show(new WndQuest(Blacksmith.this, msg2Final));
-							}
-
-						}
-					} );
+					Quest.given = true;
+					Quest.completed = false;
+					Item pick = Quest.pickaxe != null ? Quest.pickaxe : new Pickaxe();
+					if (pick.doPickUp(visitor)) {
+						GLog.i(Messages.capitalize(Messages.get(visitor, "you_now_have", pick.name())));
+					} else {
+						level.drop(pick, visitor.pos).sprite.drop();
+					}
+					Quest.pickaxe = null;
+					if (!msg2Final.isEmpty()) GameScene.show(new WndQuest(Blacksmith.this, msg2Final));
 				}
 			});
 			
@@ -229,25 +228,17 @@ public class Blacksmith extends NPC {
 			}
 		} else if (Quest.type == Quest.OLD && Quest.reforges == 0) {
 			
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					GameScene.show( new WndBlacksmith.WndReforge( Blacksmith.this, null ) );
-				}
-			});
+			showConversation(() -> Quest.completed && Quest.type == Quest.OLD && Quest.reforges == 0
+					? new WndBlacksmith.WndReforge(this, null) : null);
 
 		} else if (Quest.rewardsAvailable()) {
 
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					//in case game was closed during smith reward selection
-					if (Quest.smithRewards != null && Quest.smiths > 0){
-						GameScene.show( new WndBlacksmith.WndSmith( Blacksmith.this, hero ) );
-					} else {
-						GameScene.show(new WndBlacksmith(Blacksmith.this, hero));
-					}
-				}
+			Hero visitor = Dungeon.hero;
+			showConversation(() -> {
+				if (!Quest.completed || !Quest.rewardsAvailable()) return null;
+				// Resume a paid reward selection instead of charging for it again.
+				return Quest.smithRewards != null && Quest.smiths > 0
+						? new WndBlacksmith.WndSmith(this, visitor) : new WndBlacksmith(this, visitor);
 			});
 
 		} else {
@@ -260,12 +251,7 @@ public class Blacksmith extends NPC {
 	}
 	
 	private void tell( String text ) {
-		Game.runOnRenderThread(new Callback() {
-			@Override
-			public void call() {
-				GameScene.show( new WndQuest( Blacksmith.this, text ) );
-			}
-		});
+		showConversation(() -> new WndQuest(this, text));
 	}
 
 	@Override
@@ -352,6 +338,32 @@ public class Blacksmith extends NPC {
 			nextSmithGlyph = null;
 		}
 		public static int type(){return type;}
+
+		static Runnable preserveGenerationState() {
+			int oldType = type, oldFavor = favor, oldReforges = reforges,
+					oldHardens = hardens, oldUpgrades = upgrades, oldSmiths = smiths;
+			boolean oldAlternative = alternative, oldSpawned = spawned, oldGiven = given,
+					oldStarted = started, oldBossBeaten = bossBeaten, oldCompleted = completed,
+					oldFreePickaxe = freePickaxe;
+			Item oldPickaxe = pickaxe;
+			ArrayList<Item> oldRewards = smithRewards, oldNextRewards = nextSmithRewards;
+			ArrayList<Item> rewards = oldRewards == null ? null : new ArrayList<>(oldRewards);
+			ArrayList<Item> nextRewards = oldNextRewards == null ? null : new ArrayList<>(oldNextRewards);
+			Weapon.Enchantment oldEnchant = smithEnchant, oldNextEnchant = nextSmithEnchant;
+			Armor.Glyph oldGlyph = smithGlyph, oldNextGlyph = nextSmithGlyph;
+			return () -> {
+				type = oldType; favor = oldFavor; reforges = oldReforges;
+				hardens = oldHardens; upgrades = oldUpgrades; smiths = oldSmiths;
+				alternative = oldAlternative; spawned = oldSpawned; given = oldGiven;
+				started = oldStarted; bossBeaten = oldBossBeaten; completed = oldCompleted;
+				freePickaxe = oldFreePickaxe; pickaxe = oldPickaxe;
+				smithRewards = oldRewards; nextSmithRewards = oldNextRewards;
+				if (smithRewards != null) { smithRewards.clear(); smithRewards.addAll(rewards); }
+				if (nextSmithRewards != null) { nextSmithRewards.clear(); nextSmithRewards.addAll(nextRewards); }
+				smithEnchant = oldEnchant; nextSmithEnchant = oldNextEnchant;
+				smithGlyph = oldGlyph; nextSmithGlyph = oldNextGlyph;
+			};
+		}
 		
 		private static final String NODE	= "blacksmith";
 
@@ -480,34 +492,65 @@ public class Blacksmith extends NPC {
 		}
 		
 		public static ArrayList<Room> spawn( ArrayList<Room> rooms ) {
-			if (!spawned && Dungeon.depth > 11 && Random.Int( 15 - Dungeon.depth ) == 0) {
-				
-				rooms.add(new BlacksmithRoom());
-				spawned = true;
+			return spawn(rooms, null);
+		}
 
+		public static ArrayList<Room> spawn(ArrayList<Room> rooms, Level level) {
+			ContentPlan.Source planned = level == null || level.contentBuild == null ? null
+					: level.contentBuild.floor.sources.stream().filter(source -> source.kind == ContentPlan.Kind.QUEST
+					&& source.carrier == BlacksmithRoom.class).findFirst().orElse(null);
+			if (level != null && level.contentBuild != null && planned == null) return rooms;
+			if (planned != null) {
+				if (rooms.stream().noneMatch(room -> room.getClass() == BlacksmithRoom.class))
+					throw new IllegalStateException("Missing planned blacksmith room");
+				List<Item> rewards = level.contentBuild.take(planned);
+				if (rewards.size() != 8) throw new IllegalStateException("Invalid planned smith offers");
+				pickaxe = level.contentBuild.takeLevelObjective(Blacksmith.class, Pickaxe.class);
+				spawned = true;
+				type = planned.taskType;
+				given = false;
+				smithRewards = new ArrayList<>(rewards.subList(0, 4));
+				nextSmithRewards = new ArrayList<>(rewards.subList(4, 8));
+				Class<? extends Weapon.Enchantment> enchant = planned.rewards.get(0).attributes.enchantment;
+				Class<? extends Armor.Glyph> glyph = planned.rewards.get(3).attributes.glyph;
+				Class<? extends Weapon.Enchantment> nextEnchant = planned.rewards.get(4).attributes.enchantment;
+				Class<? extends Armor.Glyph> nextGlyph = planned.rewards.get(7).attributes.glyph;
+				smithEnchant = enchant == null ? null : Reflection.newInstance(enchant);
+				smithGlyph = glyph == null ? null : Reflection.newInstance(glyph);
+				nextSmithEnchant = nextEnchant == null ? null : Reflection.newInstance(nextEnchant);
+				nextSmithGlyph = nextGlyph == null ? null : Reflection.newInstance(nextGlyph);
+				return rooms;
+			}
+			QuestGenerationState activation = QuestGenerationState.select(BlacksmithRoom.class,
+					Dungeon.depth, Dungeon.branch, spawned, type, null, selected -> {
+						rooms.add(new BlacksmithRoom());
+						spawned = true;
+					});
+			if (activation.spawn) {
 				//Currently cannot roll the fungi quest, as it is not fully implemented
-				type = Random.IntRange(1, 2);
+				type = activation.type;
 				
 				given = false;
-				generateRewards( true );
-				generateNextRewards();
+				java.util.Random source = level == null ? null : level.itemGenerationRandom();
+				generateRewards(true, false, source);
+				generateNextRewards(source);
 				
 			}
 			return rooms;
 		}
 
-		private static void generateNextRewards() {
+		private static void generateNextRewards(java.util.Random source) {
 			ArrayList<Item> firstRewards = smithRewards;
 			Weapon.Enchantment firstEnchant = smithEnchant;
 			Armor.Glyph firstGlyph = smithGlyph;
-			Random.pushGenerator(Dungeon.seedForDepth(Dungeon.depth, Dungeon.branch) ^ 0x534D495448324CL);
+			if (source == null) Random.pushGenerator(Dungeon.seedForDepth(Dungeon.depth, Dungeon.branch) ^ 0x534D495448324CL);
 			try {
-				generateRewards(true, true);
+				generateRewards(true, true, source);
 				nextSmithRewards = smithRewards;
 				nextSmithEnchant = smithEnchant;
 				nextSmithGlyph = smithGlyph;
 			} finally {
-				Random.popGenerator();
+				if (source == null) Random.popGenerator();
 				smithRewards = firstRewards;
 				smithEnchant = firstEnchant;
 				smithGlyph = firstGlyph;
@@ -530,6 +573,24 @@ public class Blacksmith extends NPC {
 		}
 
 		private static void generateRewards(boolean useDecks, boolean keepDropDecks) {
+			generateRewards(useDecks, keepDropDecks, null);
+		}
+
+		private static void generateRewards(boolean useDecks, boolean keepDropDecks, java.util.Random source) {
+			if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+				Generator.State state = source == null ? null : Generator.snapshot();
+				List<GenerationPlan.Drop> rewards =
+						GenerationPlan.smithRewards(GenerationPlan.Context.capture(),
+								useDecks, keepDropDecks, state, source);
+				if (state != null) Generator.restore(state);
+				smithRewards = new ArrayList<>();
+				for (GenerationPlan.Drop drop : rewards) smithRewards.add(drop.create());
+				Class<? extends Weapon.Enchantment> enchant = rewards.get(0).attributes.enchantment;
+				Class<? extends Armor.Glyph> glyph = rewards.get(3).attributes.glyph;
+				smithEnchant = enchant == null ? null : Reflection.newInstance(enchant);
+				smithGlyph = glyph == null ? null : Reflection.newInstance(glyph);
+				return;
+			}
 			smithRewards = new ArrayList<>();
 			smithRewards.add(Generator.randomWeapon(3, useDecks));
 			smithRewards.add(Generator.randomWeapon(3, useDecks));

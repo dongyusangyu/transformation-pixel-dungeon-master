@@ -134,6 +134,7 @@ public class DarkMechanicalFist extends MechanicalFist {
 
 	protected void fireMiniLaser(Char target) {
 		showMiniLaser(target);
+		if (target.rejectsAttackDelivery(this)) return;
 		target.damage(miniLaserDamageRoll(), this, DamageTag.MAGICAL);
 		if (!target.isAlive() && target == Dungeon.hero) {
 			Badges.validateDeathFromEnemyMagic();

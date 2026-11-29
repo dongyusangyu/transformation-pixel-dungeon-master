@@ -102,7 +102,11 @@ public class Torch extends Item {
 	}
 	
 	@Override
-	public int value() {
+    public int value() {
+        return value(quantity);
+    }
+
+    public static int value(int quantity) {
 		return 8 * quantity;
 	}
 

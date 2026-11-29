@@ -23,7 +23,6 @@ package com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
-import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
@@ -46,7 +45,6 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.audio.Sample;
-import com.watabou.utils.Callback;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 
@@ -58,159 +56,145 @@ public class PotionOfDragonsBreath extends ExoticPotion {
 		icon = ItemSpriteSheet.Icons.POTION_DRGBREATH;
 	}
 
-	protected static boolean identifiedByUse = false;
-
 	@Override
 	//need to override drink so that time isn't spent right away
 	protected void drink(final Hero hero) {
-
-		if (!isKnown()) {
+		if (Dungeon.hero != hero || !hero.isAlive() || !hero.belongings.contains(this)) return;
+		boolean prepaid = !isKnown();
+		if (prepaid) {
 			identify();
-			curItem = detach( hero.belongings.backpack );
-			identifiedByUse = true;
-		} else {
-			identifiedByUse = false;
+			curItem = detach(hero.belongings.backpack);
+			if (curItem == null) return;
+		}
+		GameScene.selectCell(new BreathTargeter(hero, Dungeon.level, prepaid));
+	}
+
+	private final class BreathTargeter extends CellSelector.Listener {
+		private final Hero hero;
+		private final Level level;
+		private final boolean prepaid;
+		private boolean showingWindow;
+		private boolean resolved;
+
+		private BreathTargeter(Hero hero, Level level, boolean prepaid) {
+			this.hero = hero;
+			this.level = level;
+			this.prepaid = prepaid;
 		}
 
-		GameScene.selectCell(targeter);
-	}
-	
-	private CellSelector.Listener targeter = new CellSelector.Listener() {
-
-		private boolean showingWindow = false;
-		private boolean potionAlreadyUsed = false;
+		private boolean current() {
+			return Dungeon.hero == hero && Dungeon.level == level && hero.isAlive();
+		}
 
 		@Override
 		public void onSelect(final Integer cell) {
-
-			if (showingWindow){
-				return;
-			}
-			if (potionAlreadyUsed){
-				potionAlreadyUsed = false;
+			if (showingWindow || resolved || !current()) return;
+			if (cell == null) {
+				if (prepaid) confirmDiscard();
+				else resolved = true;
 				return;
 			}
 
-			if (cell == null && identifiedByUse){
-				showingWindow = true;
-				ShatteredPixelDungeon.runOnRenderThread(new Callback() {
-					@Override
-					public void call() {
-						GameScene.show( new WndOptions(new ItemSprite(PotionOfDragonsBreath.this),
-								Messages.titleCase(name()),
-								Messages.get(ExoticPotion.class, "warning"),
-								Messages.get(ExoticPotion.class, "yes"),
-								Messages.get(ExoticPotion.class, "no") ) {
-							@Override
-							protected void onSelect( int index ) {
-								showingWindow = false;
-								switch (index) {
-									case 0:
-										curUser.spendAndNext(1f);
-										identifiedByUse = false;
-										break;
-									case 1:
-										GameScene.selectCell( targeter );
-										break;
-								}
-							}
-							public void onBackPressed() {}
-						} );
-					}
-				});
-			} else if (cell != null) {
-				if (!identifiedByUse) {
-					curItem.detach(curUser.belongings.backpack);
+			resolved = true;
+			if (!prepaid && (!hero.belongings.contains(PotionOfDragonsBreath.this)
+					|| detach(hero.belongings.backpack) == null)) return;
+			breathe(cell);
+		}
+
+		private void confirmDiscard() {
+			showingWindow = true;
+			GameScene.showOnRenderThread(() -> current() ? new WndOptions(new ItemSprite(PotionOfDragonsBreath.this),
+					Messages.titleCase(name()), Messages.get(ExoticPotion.class, "warning"),
+					Messages.get(ExoticPotion.class, "yes"), Messages.get(ExoticPotion.class, "no")) {
+				{
+					optionControlId(0, "selection.dragon_breath.discard");
+					optionControlId(1, "selection.dragon_breath.aim");
 				}
-				potionAlreadyUsed = true;
-				identifiedByUse = false;
-				curUser.busy();
-				Sample.INSTANCE.play( Assets.Sounds.DRINK );
-				curUser.sprite.operate(curUser.pos, new Callback() {
-					@Override
-					public void call() {
 
-						curUser.sprite.idle();
-						curUser.sprite.zap(cell);
-						Sample.INSTANCE.play( Assets.Sounds.BURNING );
+				@Override
+				protected boolean optionCurrent(int index) {
+					return current();
+				}
 
-						final Ballistica bolt = new Ballistica(curUser.pos, cell, Ballistica.WONT_STOP);
-
-						int maxDist = 6;
-						int dist = Math.min(bolt.dist, maxDist);
-
-						final ConeAOE cone = new ConeAOE(bolt, 6, 60, Ballistica.STOP_SOLID | Ballistica.STOP_TARGET | Ballistica.IGNORE_SOFT_SOLID);
-
-						//cast to cells at the tip, rather than all cells, better performance.
-						for (Ballistica ray : cone.outerRays){
-							((MagicMissile)curUser.sprite.parent.recycle( MagicMissile.class )).reset(
-									MagicMissile.FIRE_CONE,
-									curUser.sprite,
-									ray.path.get(ray.dist),
-									null
-							);
-						}
-						
-						MagicMissile.boltFromChar(curUser.sprite.parent,
-								MagicMissile.FIRE_CONE,
-								curUser.sprite,
-								bolt.path.get(dist / 2),
-								new Callback() {
-									@Override
-									public void call() {
-										ArrayList<Integer> adjacentCells = new ArrayList<>();
-										for (int cell : cone.cells){
-											//ignore caster cell
-											if (cell == bolt.sourcePos){
-												continue;
-											}
-
-											//knock doors open
-											if (Dungeon.level.map[cell] == Terrain.DOOR){
-												Level.set(cell, Terrain.OPEN_DOOR);
-												GameScene.updateMap(cell);
-											}
-
-											//only ignite cells directly near caster if they are flammable
-											if (Dungeon.level.adjacent(bolt.sourcePos, cell) && !Dungeon.level.flamable[cell]){
-												adjacentCells.add(cell);
-											} else {
-												GameScene.add( Blob.seed( cell, 5, Fire.class ) );
-											}
-											
-											Char ch = Actor.findChar( cell );
-											if (ch != null) {
-												
-												Buff.affect( ch, Burning.class ).reignite( ch );
-												Buff.affect(ch, Cripple.class, 5f);
-											}
-										}
-
-										//ignite cells that share a side with an adjacent cell, are flammable, and are further from the source pos
-										//This prevents short-range casts not igniting barricades or bookshelves
-										for (int cell : adjacentCells){
-											for (int i : PathFinder.NEIGHBOURS4){
-												if (Dungeon.level.trueDistance(cell+i, bolt.sourcePos) > Dungeon.level.trueDistance(cell, bolt.sourcePos)
-														&& Dungeon.level.flamable[cell+i]
-														&& Fire.volumeAt(cell+i, Fire.class) == 0){
-													GameScene.add( Blob.seed( cell+i, 5, Fire.class ) );
-												}
-											}
-										}
-
-										curUser.spendAndNext(1f);
-
-										if (!anonymous) {
-											Catalog.countUse(PotionOfDragonsBreath.class);
-											if (Random.Float() < talentChance) {
-												Talent.onPotionUsed(curUser, curUser.pos, talentFactor);
-											}
-										}
-									}
-								});
-						
+				@Override
+				protected void onSelect(int index) {
+					showingWindow = false;
+					if (!current()) return;
+					if (index == 0) {
+						resolved = true;
+						hero.spendAndNext(1f);
+					} else {
+						GameScene.selectCell(BreathTargeter.this);
 					}
-				});
+				}
+
+				@Override
+				public void onBackPressed() {}
+			} : null);
+		}
+
+		private void breathe(int cell) {
+			hero.busy();
+			Sample.INSTANCE.play(Assets.Sounds.DRINK);
+			hero.sprite.operate(hero.pos, () -> {
+				if (!current()) return;
+				hero.sprite.idle();
+				hero.sprite.zap(cell);
+				Sample.INSTANCE.play(Assets.Sounds.BURNING);
+
+				Ballistica bolt = new Ballistica(hero.pos, cell, Ballistica.WONT_STOP);
+				int dist = Math.min(bolt.dist, 6);
+				ConeAOE cone = new ConeAOE(bolt, 6, 60,
+						Ballistica.STOP_SOLID | Ballistica.STOP_TARGET | Ballistica.IGNORE_SOFT_SOLID);
+
+				// Display only the outer rays rather than a missile for every cell.
+				for (Ballistica ray : cone.outerRays) {
+					((MagicMissile) hero.sprite.parent.recycle(MagicMissile.class)).reset(
+							MagicMissile.FIRE_CONE, hero.sprite, ray.path.get(ray.dist), null);
+				}
+				MagicMissile.boltFromChar(hero.sprite.parent, MagicMissile.FIRE_CONE, hero.sprite,
+						bolt.path.get(dist / 2), () -> ignite(bolt, cone));
+			});
+		}
+
+		private void ignite(Ballistica bolt, ConeAOE cone) {
+			if (!current()) return;
+			ArrayList<Integer> adjacentCells = new ArrayList<>();
+			for (int cell : cone.cells) {
+				if (cell == bolt.sourcePos) continue;
+				if (level.map[cell] == Terrain.DOOR) {
+					Level.set(cell, Terrain.OPEN_DOOR);
+					GameScene.updateMap(cell);
+				}
+
+				if (level.adjacent(bolt.sourcePos, cell) && !level.flamable[cell]) {
+					adjacentCells.add(cell);
+				} else {
+					GameScene.add(Blob.seed(cell, 5, Fire.class));
+				}
+
+				Char ch = Actor.findChar(cell);
+				if (ch != null) {
+					Buff.affect(ch, Burning.class).reignite(ch);
+					Buff.affect(ch, Cripple.class, 5f);
+				}
+			}
+
+			// Let a short-range cast reach flammable barricades and bookshelves beyond those cells.
+			for (int cell : adjacentCells) {
+				for (int offset : PathFinder.NEIGHBOURS4) {
+					int next = cell + offset;
+					if (level.trueDistance(next, bolt.sourcePos) > level.trueDistance(cell, bolt.sourcePos)
+							&& level.flamable[next] && Fire.volumeAt(next, Fire.class) == 0) {
+						GameScene.add(Blob.seed(next, 5, Fire.class));
+					}
+				}
+			}
+
+			hero.spendAndNext(1f);
+			if (!anonymous) {
+				Catalog.countUse(PotionOfDragonsBreath.class);
+				if (Random.Float() < talentChance) Talent.onPotionUsed(hero, hero.pos, talentFactor);
 			}
 		}
 		
@@ -218,5 +202,5 @@ public class PotionOfDragonsBreath extends ExoticPotion {
 		public String prompt() {
 			return Messages.get(PotionOfDragonsBreath.class, "prompt");
 		}
-	};
+	}
 }

@@ -48,7 +48,6 @@ public class Golem extends Mob {
 		EXP = 12;
 		maxLvl = 22;
 
-		loot = Random.oneOf(Generator.Category.WEAPON, Generator.Category.ARMOR);
 		lootChance = 0.2f; //initially, see lootChance()
 
 		properties.add(Property.INORGANIC);
@@ -58,19 +57,31 @@ public class Golem extends Mob {
 		HUNTING = new Hunting();
 	}
 
+	public Golem() {
+		this(null);
+	}
+
+	public Golem(java.util.Random source) {
+		loot = rollLootCategory(source);
+	}
+
+	public static Generator.Category rollLootCategory(java.util.Random source) {
+		return Random.Int(2, source) == 0 ? Generator.Category.WEAPON : Generator.Category.ARMOR;
+	}
+
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 25, 30 );
+		return templateDamageRoll(25, 30);
 	}
 	
 	@Override
 	public int attackSkill( Char target ) {
-		return 28;
+		return templateAccuracy(28);
 	}
 	
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 12);
+		return super.drRoll() + templateArmorRoll(0, 12);
 	}
 
 	@Override
@@ -152,11 +163,14 @@ public class Golem extends Mob {
 		spend(TICK);
 
 		int bestPos = enemy.pos;
+		boolean largeEnemy = Char.hasProp(enemy, Property.LARGE);
 		for (int i : PathFinder.NEIGHBOURS8){
-			if (Dungeon.level.passable[pos + i]
-				&& Actor.findChar(pos+i) == null
-				&& Dungeon.level.trueDistance(pos+i, enemy.pos) > Dungeon.level.trueDistance(bestPos, enemy.pos)){
-				bestPos = pos+i;
+			int candidate = pos + i;
+			if (Dungeon.level.insideMap(candidate) && Dungeon.level.passable[candidate]
+				&& (!largeEnemy || Dungeon.level.openSpace[candidate])
+				&& Actor.findChar(candidate) == null
+				&& Dungeon.level.trueDistance(candidate, enemy.pos) > Dungeon.level.trueDistance(bestPos, enemy.pos)){
+				bestPos = candidate;
 			}
 		}
 

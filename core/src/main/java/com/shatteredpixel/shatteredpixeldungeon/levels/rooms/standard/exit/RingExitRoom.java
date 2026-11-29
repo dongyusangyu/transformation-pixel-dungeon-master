@@ -30,15 +30,7 @@ import com.watabou.utils.Point;
 
 public class RingExitRoom extends RingRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 1, 0};
-	}
 
-	@Override
-	public boolean isExit() {
-		return true;
-	}
 
 	protected int centerDecoTiles(){
 		return Terrain.EMPTY_SP;

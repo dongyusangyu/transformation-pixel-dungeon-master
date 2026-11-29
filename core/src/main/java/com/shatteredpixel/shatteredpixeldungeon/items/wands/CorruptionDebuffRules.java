@@ -6,6 +6,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.K
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall;
 
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 
 /** The wand's single classification table for debuff rolls and resistance weakening. */
 public final class CorruptionDebuffRules {
@@ -45,6 +47,13 @@ public final class CorruptionDebuffRules {
 		MAJOR_DEBUFFS.put(KingBlade.Disarm.class, 0f);
 		MAJOR_DEBUFFS.put(Neurotoxin.class, 0f);
 		MAJOR_DEBUFFS.put(Doom.class, 0f);
+	}
+
+	/** All native debuff classes the wand recognizes, without its selection weights. */
+	public static Set<Class<? extends Buff>> knownDebuffs() {
+		Set<Class<? extends Buff>> effects = new HashSet<>(MINOR_DEBUFFS.keySet());
+		effects.addAll(MAJOR_DEBUFFS.keySet());
+		return effects;
 	}
 
 	public static float resistanceMultiplier(Char target) {

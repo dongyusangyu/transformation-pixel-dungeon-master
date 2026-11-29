@@ -69,6 +69,11 @@ public class Drunkenness extends Buff implements Char.DamageMultiplier {
 	@Override public float iconFadePercent() {
 		return permanent || duration <= 0 ? 0f : Math.max(0f, (duration - left) / (float) duration);
 	}
+	@Override
+	public void shortenDuration(int turns) {
+		if (!permanent) left = (int) shortenedDuration(left, turns);
+	}
+
 	@Override public String iconTextDisplay() { return permanent ? "" : Integer.toString(left); }
 	@Override public String desc() {
 		return permanent ? Messages.get(this, "desc") : Messages.get(this, "timed_desc", dispTurns(left));

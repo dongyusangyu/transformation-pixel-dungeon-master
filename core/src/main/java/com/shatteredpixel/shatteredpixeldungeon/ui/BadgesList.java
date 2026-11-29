@@ -36,6 +36,7 @@ import java.util.ArrayList;
 public class BadgesList extends ScrollPane {
 
 	private ArrayList<ListItem> items = new ArrayList<>();
+	private WndBadge openDetail;
 	
 	public BadgesList( boolean global ) {
 		super( new Component() );
@@ -78,7 +79,17 @@ public class BadgesList extends ScrollPane {
 		}
 	}
 
-	private class ListItem extends Component {
+	public ArrayList<ListItem> agentMinCliVisibleRows() {
+		ArrayList<ListItem> rows = new ArrayList<>();
+		for (ListItem item : items) {
+			if (item.agentMinCliAvailable()) rows.add(item);
+		}
+		return rows;
+	}
+
+	public boolean agentMinCliOwns(Window window) { return window != null && window == openDetail; }
+
+	public final class ListItem extends Component implements AgentMinMenuRow {
 		
 		private static final float HEIGHT	= 18;
 		
@@ -118,13 +129,25 @@ public class BadgesList extends ScrollPane {
 		}
 		
 		public boolean onClick( float x, float y ) {
-			if (inside( x, y )) {
-				Sample.INSTANCE.play( Assets.Sounds.CLICK, 0.7f, 0.7f, 1.2f );
-				Game.scene().addToFront( new WndBadge( badge, true ) );
-				return true;
-			} else {
-				return false;
-			}
+			if (!inside(x, y)) return false;
+			open();
+			return true;
+		}
+
+		private void open() {
+			Sample.INSTANCE.play( Assets.Sounds.CLICK, 0.7f, 0.7f, 1.2f );
+			openDetail = new WndBadge(badge, true);
+			Game.scene().addToFront(openDetail);
+		}
+
+		@Override public String agentMinCliId() { return "journal.badges.entry." + badge.name(); }
+		@Override public String agentMinCliText() { return label.text(); }
+		@Override public boolean agentMinCliAvailable() { return agentMinCliFullyShows(this); }
+
+		@Override
+		public void agentMinCliOpen() {
+			if (!agentMinCliAvailable()) throw new IllegalStateException("CONTROL_UNAVAILABLE");
+			open();
 		}
 	}
 }

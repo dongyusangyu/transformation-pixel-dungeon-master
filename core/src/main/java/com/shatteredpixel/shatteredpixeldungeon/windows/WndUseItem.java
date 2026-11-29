@@ -21,14 +21,21 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.InventoryPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ItemJournalButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 public class WndUseItem extends WndInfoItem {
 
@@ -38,6 +45,31 @@ public class WndUseItem extends WndInfoItem {
 
 	public Window owner;
 	public Item item;
+	private final Hero agentMinCliHero = Dungeon.hero;
+	private final Map<Button, String> agentMinCliActions = new IdentityHashMap<>();
+	private Bag agentMinCliSourceBag;
+	private boolean agentMinCliEquipped;
+	private int agentMinCliQuantity;
+
+	public boolean agentMinCliAvailable() {
+		Hero hero = Dungeon.hero;
+		return exists && parent != null && hero != null && hero == agentMinCliHero
+				&& hero.isAlive() && hero.belongings.contains(item) && item.quantity() == agentMinCliQuantity
+				&& (agentMinCliEquipped ? item.isEquipped(hero)
+				: agentMinCliSourceBag != null && hero.belongings.getBags().contains(agentMinCliSourceBag)
+						&& agentMinCliSourceBag.items.contains(item));
+	}
+
+	public boolean agentMinCliActionAvailable(Button button) {
+		String action = agentMinCliActions.get(button);
+		return agentMinCliAvailable() && action != null && button.parent == this
+				&& button.exists && button.isVisible() && button.isActive()
+				&& !WarCommander.protects(Dungeon.hero) && item.actions(Dungeon.hero).contains(action);
+	}
+
+	public String agentMinCliAction(Button button) {
+		return agentMinCliActions.get(button);
+	}
 
 	public WndUseItem( final Window owner, final Item item ) {
 		
@@ -45,6 +77,14 @@ public class WndUseItem extends WndInfoItem {
 
 		this.owner = owner;
 		this.item = item;
+		agentMinCliQuantity = item.quantity();
+		agentMinCliEquipped = item.isEquipped(Dungeon.hero);
+		for (Bag bag : Dungeon.hero.belongings.getBags()) {
+			if (bag.items.contains(item)) {
+				agentMinCliSourceBag = bag;
+				break;
+			}
+		}
 
 		float y = height;
 		
@@ -56,6 +96,9 @@ public class WndUseItem extends WndInfoItem {
 				RedButton btn = new RedButton(item.actionName(action, Dungeon.hero), 8) {
 					@Override
 					protected void onClick() {
+						if (WarCommander.protects(Dungeon.hero)) return;
+						if (com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleAiRuntime.worldInputBlocked()) return;
+						if (!agentMinCliActionAvailable(this)) return;
 						hide();
 						if (owner != null && owner.parent != null) owner.hide();
 						if (Dungeon.hero.isAlive() && Dungeon.hero.belongings.contains(item)) {
@@ -67,6 +110,8 @@ public class WndUseItem extends WndInfoItem {
 						}
 					}
 				};
+				btn.agentMinControlId("inventory.action." + action);
+				agentMinCliActions.put(btn, action);
 				btn.setSize(btn.reqWidth(), BUTTON_HEIGHT);
 				buttons.add(btn);
 				add(btn);
@@ -89,7 +134,7 @@ public class WndUseItem extends WndInfoItem {
 			add(btn);
 		}
 
-		resize( width, (int)(y) );
+		resize( width, (int)Math.ceil(y) );
 	}
 
 	private static float layoutButtonsEvenly(ArrayList<RedButton> buttons, float width, float y){
@@ -97,11 +142,10 @@ public class WndUseItem extends WndInfoItem {
 			return y;
 		}
 
-		float buttonWidth = (width - (buttons.size() - 1)) / buttons.size();
-		float x = 0;
-		for (RedButton b : buttons){
-			b.setRect(x, y, buttonWidth, BUTTON_HEIGHT);
-			x += buttonWidth + 1;
+		for (int i = 0; i < buttons.size(); i++){
+			float x = (float)Math.floor(i * (width + 1) / buttons.size());
+			float right = (float)Math.floor((i + 1) * (width + 1) / buttons.size()) - 1;
+			buttons.get(i).setRect(x, y, right - x, BUTTON_HEIGHT);
 		}
 		return y + BUTTON_HEIGHT;
 	}
@@ -179,7 +223,10 @@ public class WndUseItem extends WndInfoItem {
 				//finally set positions
 				float x = 0;
 				for (RedButton b : curRow){
-					b.setRect(x, y, b.width(), b.height());
+					// Keep pixel-aligned bounds exact; the last button absorbs rounding.
+					float buttonWidth = b == curRow.get(curRow.size() - 1)
+							? width - x : Math.min((float)Math.floor(b.width()), width - x);
+					b.setRect(x, y, buttonWidth, b.height());
 					x += b.width() + 1;
 				}
 				

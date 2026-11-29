@@ -25,11 +25,14 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroRandomizer;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinQuestOptions;
 import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
@@ -37,14 +40,43 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 
-public class WndChooseSubclass extends Window {
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public class WndChooseSubclass extends Window implements AgentMinQuestOptions {
 	
 	private static final int WIDTH		= 130;
 	private static final float GAP		= 2;
+
+	private final Map<Button, HeroSubClass> options = new LinkedHashMap<>();
+	private final TengusMask tome;
+	private final Hero hero;
+	private final Level level;
+	private final HeroSubClass previousSubclass;
+
+	private boolean choiceCurrent(HeroSubClass candidate) {
+		return exists && parent != null && Dungeon.hero == hero && Dungeon.level == level
+				&& hero.isAlive() && hero.subClass == previousSubclass && hero.belongings.contains(tome)
+				&& Arrays.asList(HeroRandomizer.subClasses(hero)).contains(candidate);
+	}
+
+	@Override public Button[] agentMinCliOptionButtons() {
+		return options.keySet().toArray(new Button[0]);
+	}
+
+	@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+		HeroSubClass candidate = options.get(button);
+		return candidate == null ? options.containsKey(button) : choiceCurrent(candidate);
+	}
 	
 	public WndChooseSubclass(final TengusMask tome, final Hero hero ) {
 		
 		super();
+		this.tome = tome;
+		this.hero = hero;
+		level = Dungeon.level;
+		previousSubclass = hero.subClass;
 
 		IconTitle titlebar = new IconTitle();
 		titlebar.icon( new ItemSprite( tome.image(), null ) );
@@ -63,22 +95,34 @@ public class WndChooseSubclass extends Window {
 			RedButton btnCls = new RedButton( subCls.shortDesc(), 6 ) {
 				@Override
 				protected void onClick() {
+					if (!choiceCurrent(subCls)) return;
 					GameScene.show(new WndOptions(new HeroIcon(subCls),
 							Messages.titleCase(subCls.title()),
 							Messages.get(WndChooseSubclass.this, "are_you_sure"),
 							Messages.get(WndChooseSubclass.this, "yes"),
 							Messages.get(WndChooseSubclass.this, "no")){
+						{
+							optionControlId(0, "selection.subclass.confirm");
+							optionControlId(1, "selection.subclass.decline");
+						}
+
+						@Override
+						protected boolean optionCurrent(int index) {
+							return index != 0 || choiceCurrent(subCls);
+						}
+
 						@Override
 						protected void onSelect(int index) {
-							hide();
-							if (index == 0 && WndChooseSubclass.this.parent != null){
+							if (index == 0 && choiceCurrent(subCls)){
 								WndChooseSubclass.this.hide();
-								tome.choose( subCls );
+								tome.choose(hero, subCls);
 							}
 						}
 					});
 				}
 			};
+			btnCls.agentMinControlId("selection.subclass.choose." + subCls.name());
+			options.put(btnCls, subCls);
 			btnCls.leftJustify = true;
 			btnCls.multiline = true;
 			btnCls.setSize(WIDTH-20, btnCls.reqHeight()+2);
@@ -87,10 +131,19 @@ public class WndChooseSubclass extends Window {
 
 			IconButton clsInfo = new IconButton(Icons.get(Icons.INFO)){
 				@Override
+				public String agentMinControlText() {
+					return Messages.titleCase(subCls.title());
+				}
+
+				@Override
 				protected void onClick() {
-					GameScene.show(new WndInfoSubclass(HeroRandomizer.talentClass(Dungeon.hero), subCls));
+					if (choiceCurrent(subCls)) {
+						GameScene.show(new WndInfoSubclass.MaskPreview(HeroRandomizer.talentClass(hero), subCls));
+					}
 				}
 			};
+			clsInfo.agentMinControlId("selection.subclass.info." + subCls.name());
+			options.put(clsInfo, subCls);
 			clsInfo.setRect(WIDTH-20, btnCls.top() + (btnCls.height()-20)/2, 20, 20);
 			add(clsInfo);
 
@@ -103,6 +156,8 @@ public class WndChooseSubclass extends Window {
 				hide();
 			}
 		};
+		btnCancel.agentMinControlId("selection.subclass.cancel");
+		options.put(btnCancel, null);
 		btnCancel.setRect( 0, pos, WIDTH, 18 );
 		add( btnCancel );
 		

@@ -21,7 +21,12 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarVictory;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned;
+
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.MeditationEncounter;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.Char.Property.BOSS;
@@ -70,6 +75,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Sleep;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulMark;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WellFed;
@@ -87,11 +93,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.Shad
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AuxiliaryDrone;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.ClericSpell;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.GuidingLight;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.KnightsLance;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Resurrection;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.DirectableAlly;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
 import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.AgentMinRewardTracker;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinVisibleObjects;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
@@ -100,6 +108,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Surprise;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Wound;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShadowParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.RedEnvelope;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
@@ -146,6 +155,7 @@ import com.watabou.noosa.tweeners.AlphaTweener;
 import com.watabou.utils.BArray;
 import com.watabou.utils.Bundlable;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.Callback;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.PointF;
 import com.watabou.utils.Random;
@@ -175,6 +185,7 @@ public abstract class Mob extends Char {
 	public Class<? extends CharSprite> spriteClass;
 	
 	protected int target = -1;
+	private boolean deferVertigoAnimation;
 	
 	public int defenseSkill = 0;
 	
@@ -193,6 +204,69 @@ public abstract class Mob extends Char {
 	protected static final float TIME_TO_WAKE_UP = 1f;
 
 	protected boolean firstAdded = true;
+
+	public final void initializeWarShadowSlot() {
+		if (!firstAdded || !hasWarShadowBaseStats())
+			throw new IllegalStateException("Only a new SHADOW slot can be initialized");
+		HP = HT = 200;
+		state = WANDERING;
+		firstAdded = false;
+	}
+
+	protected final boolean hasWarShadowBaseStats() {
+		WarOwned owned = buff(WarOwned.class);
+		return owned != null && owned.role() == WarOwned.Role.SHADOW;
+	}
+
+	/** Ownership persists and is inherited by native summons and split mobs. */
+	public boolean isWarBattleMinion() {
+		WarOwned owned = buff(WarOwned.class);
+		return owned != null && (owned.role() == WarOwned.Role.SHADOW
+				|| owned.role() == WarOwned.Role.REINFORCEMENT);
+	}
+
+	@Override
+	public HashSet<Property> properties() {
+		HashSet<Property> result = super.properties();
+		if (isWarBattleMinion()) result.add(BOSS_MINION);
+		return result;
+	}
+
+	protected final int templateDamageRoll(int nativeMin, int nativeMax) {
+		return templateDamageRoll(hasWarShadowBaseStats(), nativeMin, nativeMax);
+	}
+
+	protected static int templateDamageRoll(boolean shadow, int nativeMin, int nativeMax) {
+		return shadow ? Random.NormalIntRange(10, 40) : Random.NormalIntRange(nativeMin, nativeMax);
+	}
+
+	protected final int templateAccuracy(int nativeValue) {
+		return hasWarShadowBaseStats() ? 50 : nativeValue;
+	}
+
+	/** Template armor is replaced at this layer; Char's dynamic armor remains below it. */
+	protected final int templateArmorRoll(int nativeMin, int nativeMax) {
+		return hasWarShadowBaseStats() ? 0 : Random.NormalIntRange(nativeMin, nativeMax);
+	}
+
+	protected final int templateArmorBonus(int nativeValue) {
+		return hasWarShadowBaseStats() ? 0 : nativeValue;
+	}
+
+	@Override
+	public int damageRoll() {
+		return hasWarShadowBaseStats() ? templateDamageRoll(true, 0, 0) : super.damageRoll();
+	}
+
+	@Override
+	public int attackSkill(Char target) {
+		return hasWarShadowBaseStats() ? 50 : super.attackSkill(target);
+	}
+
+	@Override
+	public int drRoll() {
+		return super.drRoll() + (hasWarShadowBaseStats() ? Random.NormalIntRange(0, 20) : 0);
+	}
 
 	/**
 	 * Called after an AllyBuff permanently converts this mob to an ally.
@@ -216,6 +290,7 @@ public abstract class Mob extends Char {
 	private static final String SEEN	= "seen";
 	private static final String TARGET	= "target";
 	private static final String MAX_LVL	= "max_lvl";
+	private static final String LOOT_CATEGORY = "loot_category";
 
 	private static final String ENEMY_ID	= "enemy_id";
 	private static final String USING_STEALTH = "using_stealth";
@@ -245,6 +320,10 @@ public abstract class Mob extends Char {
 		bundle.put( SEEN, enemySeen );
 		bundle.put( TARGET, target );
 		bundle.put( MAX_LVL, maxLvl );
+		if (Dungeon.generationVersion >= GenerationPlan.SEPARATE_ITEM_RANDOM_VERSION
+				&& loot instanceof Generator.Category) {
+			bundle.put(LOOT_CATEGORY, (Generator.Category) loot);
+		}
 
 		if (enemy != null) {
 			bundle.put(ENEMY_ID, enemy.id() );
@@ -299,6 +378,7 @@ public abstract class Mob extends Char {
 		target = bundle.getInt( TARGET );
 
 		if (bundle.contains(MAX_LVL)) maxLvl = bundle.getInt(MAX_LVL);
+		if (bundle.contains(LOOT_CATEGORY)) loot = bundle.getEnum(LOOT_CATEGORY, Generator.Category.class);
 
 		if (bundle.contains(ENEMY_ID)) {
 			enemyID = bundle.getInt(ENEMY_ID);
@@ -357,9 +437,10 @@ public abstract class Mob extends Char {
 			Buff.affect(this,Routine.TerrorCd.class);
 		}
 		
-		enemy = chooseEnemy();
+		enemy = admittedEnemy();
 		
-		boolean enemyInFOV = enemy != null && enemy.isAlive() && canSeeTarget(enemy);
+		boolean enemyInFOV = enemy != null && enemy.isAlive() && (canSeeTarget(enemy)
+				|| (WarCommander.protects(enemy) && fleeingFrom(enemy) && visibleForTargeting(enemy)));
 
 		//prevents action, but still updates enemy seen status
 		if (buff(Feint.AfterImage.FeintConfusion.class) != null){
@@ -429,9 +510,24 @@ public abstract class Mob extends Char {
 	}
 
 	protected boolean canSeeTarget(Char target) {
+		return !WarCommander.protects(target) && visibleForTargeting(target);
+	}
+
+	private boolean visibleForTargeting(Char target) {
 		return target != null && fieldOfView != null && target.pos >= 0
 				&& target.pos < fieldOfView.length && fieldOfView[target.pos]
 				&& target.invisible <= 0;
+	}
+
+	private boolean fleeingFrom(Char candidate) {
+		if (candidate == null || state != FLEEING) return false;
+		Dread dread = buff(Dread.class); Terror terror = buff(Terror.class);
+		return dread != null && dread.object == candidate.id() || terror != null && terror.object == candidate.id();
+	}
+
+	private Char admittedEnemy() {
+		Char choice = chooseEnemy();
+		return WarCommander.protects(choice) && !fleeingFrom(choice) ? null : choice;
 	}
 
 	protected Char chooseEnemy() {
@@ -454,12 +550,12 @@ public abstract class Mob extends Char {
 		
 		//if we are an alert enemy, auto-hunt a target that is affected by aggression, even another enemy
 		if ((alignment == Alignment.ENEMY || buff(Amok.class) != null ) && state != PASSIVE && state != SLEEPING) {
-			if (enemy != null && enemy.buff(StoneOfAggression.Aggression.class) != null){
+			if (enemy != null && !WarCommander.protects(enemy) && enemy.buff(StoneOfAggression.Aggression.class) != null){
 				state = HUNTING;
 				return enemy;
 			}
 			for (Char ch : Actor.chars()) {
-				if (ch != this && fieldOfView[ch.pos] &&
+				if (ch != this && !WarCommander.protects(ch) && fieldOfView[ch.pos] &&
 						ch.buff(StoneOfAggression.Aggression.class) != null) {
 					state = HUNTING;
 					return ch;
@@ -470,7 +566,7 @@ public abstract class Mob extends Char {
 		//find a new enemy if..
 		boolean newEnemy = false;
 		//we have no enemy, or the current one is dead/missing
-		if ( enemy == null || !enemy.isAlive() || !Actor.chars().contains(enemy) || state == WANDERING) {
+		if ( enemy == null || WarCommander.protects(enemy) || !enemy.isAlive() || !Actor.chars().contains(enemy) || state == WANDERING) {
 			newEnemy = true;
 		//We are amoked and current enemy is the hero
 		} else if (buff( Amok.class ) != null && enemy == hero) {
@@ -661,19 +757,19 @@ public abstract class Mob extends Char {
 		if (Dungeon.level.adjacent( pos, enemy.pos )){
 			return true;
 		}
-		int phaseClawReach = phaseClawReachBonus();
+		int extraReach = phaseClawReachBonus() + KnightsLance.reachBonus(this);
 		for (ChampionEnemy buff : buffs(ChampionEnemy.class)){
-			if (buff.canAttackWithExtraReach( enemy, phaseClawReach )){
+			if (buff.canAttackWithExtraReach( enemy, extraReach )){
 				return true;
 			}
 		}
-		if (Dungeon.level.distance(enemy.pos, pos) <= 1 + phaseClawReach){
+		if (Dungeon.level.distance(enemy.pos, pos) <= 1 + extraReach){
 			boolean[] passable = BArray.not(Dungeon.level.solid, null);
 			for (Char ch : Actor.chars()) {
 				passable[ch.pos] = ch == this;
 			}
-			PathFinder.buildDistanceMap(enemy.pos, passable, 1 + phaseClawReach);
-			return PathFinder.distance[pos] <= 1 + phaseClawReach;
+			PathFinder.buildDistanceMap(enemy.pos, passable, 1 + extraReach);
+			return PathFinder.distance[pos] <= 1 + extraReach;
 		}
 		return false;
 	}
@@ -712,6 +808,22 @@ public abstract class Mob extends Char {
 		}
 
 		return true;
+	}
+
+	// These AI states call moveSprite after spending time on the resolved step.
+	private boolean moveWithSeparateAnimation(boolean fleeing) {
+		boolean previouslyDeferred = deferVertigoAnimation;
+		deferVertigoAnimation = true;
+		try {
+			return fleeing ? getFurther(target) : getCloser(target);
+		} finally {
+			deferVertigoAnimation = previouslyDeferred;
+		}
+	}
+
+	@Override
+	protected boolean animateVertigoStep() {
+		return !deferVertigoAnimation;
 	}
 
 	protected boolean getCloser( int target ) {
@@ -887,6 +999,14 @@ public abstract class Mob extends Char {
 				: DamageTag.MELEE;
 	}
 
+	protected void spendOrdinaryMovement(int from, boolean wasFlying) {
+		if (from == pos || !MeditationEncounter.consumeFreeMove(this)) spend(1 / speed());
+		float foam = com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleFoamTrap
+				.onLiveOrdinaryStep(this, from, wasFlying);
+		if (foam > 0f) spendConstant(foam);
+		if (from != pos) com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleLiveEncounter.observe();
+	}
+
 	protected boolean doAttack( Char enemy ) {
 		if (this instanceof RangedAttack) {
 			RangedAttack rangedAttack = (RangedAttack) this;
@@ -912,18 +1032,20 @@ public abstract class Mob extends Char {
 	private boolean doPhysicalAttack(Char enemy, RangedAttack.Type attackType,
 									 boolean zapAnimation) {
 		pendingAttackType = attackType;
-		if (sprite != null && (sprite.visible || enemy.sprite.visible)) {
+		if (sprite != null && (sprite.visible || enemy.sprite != null && enemy.sprite.visible)) {
 			if (zapAnimation) {
 				sprite.zap(enemy.pos);
 			} else {
-				sprite.attack(enemy.pos);
+				Callback completion = physicalAttackCompletionCallback(enemy);
+				if (completion == null) sprite.attack(enemy.pos);
+				else sprite.attack(enemy.pos, completion);
 			}
 			return false;
 			
 		} else {
 			boolean hit = attack( enemy );
 			completePhysicalAttack(enemy, hit);
-			Invisibility.dispel(this);
+			dispelAfterPhysicalAttack();
 			spend( attackDelay() );
 			return true;
 		}
@@ -941,12 +1063,26 @@ public abstract class Mob extends Char {
 			((RangedAttack) this).onRangedAttackHit(target);
 		}
 	}
+
+	/** Opt-in only: ordinary mobs retain their existing animation/completion entrance. */
+	protected Callback physicalAttackCompletionCallback(Char committedTarget) {
+		return null;
+	}
+
+	protected void dispelAfterPhysicalAttack() {
+		Invisibility.dispel(this);
+	}
 	
 	@Override
 	public void onAttackComplete() {
-		boolean hit = attack( enemy );
-		completePhysicalAttack(enemy, hit);
-		Invisibility.dispel(this);
+		onPhysicalAttackComplete(enemy);
+	}
+
+	/** Existing physical completion block, with the opt-in caller's captured target. */
+	protected void onPhysicalAttackComplete(Char committedTarget) {
+		boolean hit = attack( committedTarget );
+		completePhysicalAttack(committedTarget, hit);
+		dispelAfterPhysicalAttack();
 		spend( attackDelay() );
 		super.onAttackComplete();
 	}
@@ -969,7 +1105,7 @@ public abstract class Mob extends Char {
 		if ( !surprisedBy(enemy)
 				&& paralysed == 0
 				&& !(alignment == Alignment.ALLY && enemy == hero)) {
-			return this.defenseSkill;
+			return hasWarShadowBaseStats() ? 25 : this.defenseSkill;
 		} else {
 			return 0;
 		}
@@ -1000,12 +1136,14 @@ public abstract class Mob extends Char {
 			} else {
 				Surprise.hit(this);
 			}
+			AgentMinVisibleObjects.recordSurpriseHit(enemy, this);
 		}
 
 		//if attacked by something else than current target, and that thing is closer, switch targets
 		//or if attacked by target, simply update target position
-		if (state != FLEEING) {
+		if (state != FLEEING && !WarCommander.protects(enemy)) {
 			if (state != HUNTING) {
+				if (hasProp(this, Property.LARGE)) alerted = true;
 				aggro(enemy);
 				target = enemy.pos;
 			} else {
@@ -1067,6 +1205,7 @@ public abstract class Mob extends Char {
 	}
 
 	public void aggro( Char ch ) {
+		if (WarCommander.protects(ch)) return;
 		enemy = ch;
 		if (state != PASSIVE){
 			state = HUNTING;
@@ -1085,6 +1224,10 @@ public abstract class Mob extends Char {
 
 	@Override
 	public void damage(int dmg, Object src, DamageTag... damageTags) {
+		if (isResolvedDamageReplay(src)) {
+			super.damage(dmg, src, damageTags);
+			return;
+		}
 		Hero currentHero = hero;
 
 		if (!isInvulnerable(src.getClass())) {
@@ -1095,12 +1238,12 @@ public abstract class Mob extends Char {
 				if (state != HUNTING) {
 					alerted = true;
 					//assume the hero is hitting us in these common cases
-					if ((src instanceof Wand || src instanceof ClericSpell || src instanceof ArmorAbility) && currentHero != null) {
+					if ((src instanceof Wand || src instanceof ClericSpell || src instanceof ArmorAbility) && currentHero != null && !WarCommander.protects(currentHero)) {
 						aggro(currentHero);
 						target = currentHero.pos;
 					}
 				} else {
-					if ((src instanceof Wand || src instanceof ClericSpell || src instanceof ArmorAbility) && currentHero != null) {
+					if ((src instanceof Wand || src instanceof ClericSpell || src instanceof ArmorAbility) && currentHero != null && !WarCommander.protects(currentHero)) {
 						recentlyAttackedBy.add(currentHero);
 					}
 				}
@@ -1112,8 +1255,11 @@ public abstract class Mob extends Char {
 		if (currentHero != null && currentHero.hasTalent(Talent.QUICK_TOOL) && currentHero.heroClass!=HeroClass.DM400 && alignment==Alignment.ALLY){
 			dmg*=1-currentHero.pointsInTalent(Talent.QUICK_TOOL)*0.1f;
 		}
-		super.damage(dmg, src, damageTags);
+		super.damage(modifyDamageBeforeChar(WarVictory.outgoingDamage(this, dmg, src, damageTags)), src, damageTags);
 	}
+
+	/** Adjusts external input after Mob multipliers but before Char can split LifeLink damage. */
+	protected int modifyDamageBeforeChar(int damage) { return damage; }
 	
 	
 	@Override
@@ -1176,6 +1322,12 @@ public abstract class Mob extends Char {
 	
 	@Override
 	public void die( Object cause ) {
+		if (preventMeditationDeath(cause)) return;
+		if (MeditationEncounter.karmaExecution(this)) {
+			// Still use the normal combat death lifecycle, without mob-specific revival or loot.
+			super.die(cause);
+			return;
+		}
 		int mlvl=maxLvl;
 		if(hero!=null && hero.hasTalent(Talent.FAST_BREAK)){
 			mlvl+=hero.pointsInTalent(Talent.FAST_BREAK)+1;
@@ -1233,7 +1385,7 @@ public abstract class Mob extends Char {
 			}
 			AgentMinRewardTracker.onEnemyKilled(this, cause);
 			Talent.onEmenyDie(this,cause);
-			rollToDropLoot();
+			resolveLootDrops();
 		}
 		if(hero != null && hero.pointsInTalent(Talent.ZHUOJUN_BUTCHER)>Random.Int(10) && this.properties().isEmpty() && (!(this instanceof NPC) && hero.lvl <= mlvl + 2)){
 			Dungeon.level.drop(new MysteryMeat(),pos).sprite.drop(pos);
@@ -1339,6 +1491,7 @@ public abstract class Mob extends Char {
 
 	/** Removes a mob without applying normal death rewards or kill-side effects. */
 	public void destroyWithoutRewards() {
+		if (preventMeditationDeath(null)) return;
 		super.destroy();
 		if (Dungeon.level != null) {
 			Dungeon.level.mobs.remove(this);
@@ -1355,7 +1508,7 @@ public abstract class Mob extends Char {
 				|| (this instanceof AuxiliaryDrone && Dungeon.droneVison
 				&& currentHero.subClass.is(HeroSubClass.AU400)
 				&& currentHero.hasTalent(Talent.HELLO_WORLD));
-		if (currentHero.buff(MindVision.class) != null || droneVision) {
+		if (currentHero.hasBuffOfType(MindVision.class) || droneVision) {
 			Dungeon.observe();
 			if (droneVision) {
 				GameScene.updateFog();
@@ -1391,13 +1544,26 @@ public abstract class Mob extends Char {
 		return lootChance * dropBonus;
 	}
 
+	/** Gate loot before dispatching to template overrides, which can have guaranteed drops. */
+	public final void resolveLootDrops() {
+		if (isWarBattleMinion()) dropCarriedItem();
+		else rollToDropLoot();
+	}
+
+	/** Returns an actual stolen item rather than generating loot. */
+	protected void dropCarriedItem() { }
+
 	public void rollToDropLoot(){
-		if (MyriadEcho.isMarked(this)) return;
+		if (isWarBattleMinion() || MyriadEcho.isMarked(this)) return;
+		if (com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.BlacksmithOwned.encounterId(this) != 0) return;
 		int mlvl=maxLvl;
 		if(hero!=null && hero.hasTalent(Talent.FAST_BREAK)){
 			mlvl+=hero.pointsInTalent(Talent.FAST_BREAK)+1;
 		}
-		if (hero.lvl > mlvl+2 && !Dungeon.isChallenged(Challenges.RED_ENVELOPE)) return;
+		if (hero.lvl > mlvl+2 && !Dungeon.isChallenged(Challenges.RED_ENVELOPE)) {
+			if (RingOfWealth.usesSideAreaLootRules()) rollWealthBonus();
+			return;
+		}
 
 		MasterThievesArmband.StolenTracker stolen = buff(MasterThievesArmband.StolenTracker.class);
 		if (stolen == null || !stolen.itemWasStolen()) {
@@ -1437,17 +1603,7 @@ public abstract class Mob extends Char {
 			}
 		}
 
-		//ring of wealth logic
-		if (Ring.getBuffedBonus(hero, RingOfWealth.Wealth.class) > 0) {
-			int rolls = 1;
-			if (properties.contains(Property.BOSS)) rolls = 15;
-			else if (properties.contains(Property.MINIBOSS)) rolls = 5;
-			ArrayList<Item> bonus = RingOfWealth.tryForBonusDrop(hero, rolls);
-			if (bonus != null && !bonus.isEmpty()) {
-				for (Item b : bonus) Dungeon.level.drop(b, pos).sprite.drop();
-				RingOfWealth.showFlareForBonusDrop(sprite);
-			}
-		}
+		rollWealthBonus();
 
 
 		//lucky enchant logic
@@ -1463,6 +1619,17 @@ public abstract class Mob extends Char {
 			Talent.onFoodEaten(hero, 0, null);
 		}
 
+	}
+
+	private void rollWealthBonus() {
+		int rolls = 1;
+		if (properties.contains(Property.BOSS)) rolls = 15;
+		else if (properties.contains(Property.MINIBOSS)) rolls = 5;
+		ArrayList<Item> bonus = RingOfWealth.tryForBonusDrop(hero, rolls);
+		if (bonus != null && !bonus.isEmpty()) {
+			for (Item item : bonus) Dungeon.level.drop(item, pos).sprite.drop();
+			RingOfWealth.showFlareForBonusDrop(sprite);
+		}
 	}
 
 	protected boolean canDropRandomMiniBossLoot() {
@@ -1555,7 +1722,11 @@ public abstract class Mob extends Char {
 
 	public void yell( String str ) {
 		GLog.newLine();
-		GLog.n( "%s: \"%s\" ", Messages.titleCase(name()), str );
+		GLog.i( yellLogPrefix() + "%s: \"%s\" ", Messages.titleCase(name()), str );
+	}
+
+	protected String yellLogPrefix() {
+		return GLog.NEGATIVE;
 	}
 
 	//some mobs have an associated landmark entry, which is added when the hero sees them
@@ -1732,8 +1903,9 @@ public abstract class Mob extends Char {
 			enemySeen = false;
 
 			int oldPos = pos;
-			if (target != -1 && getCloser( target )) {
-				spend( 1 / speed() );
+			boolean wasFlying = flying;
+			if (target != -1 && moveWithSeparateAnimation(false)) {
+				spendOrdinaryMovement(oldPos, wasFlying);
 				return moveSprite( oldPos, pos );
 			} else {
 				target = randomDestination();
@@ -1785,9 +1957,10 @@ public abstract class Mob extends Char {
                 //GLog.i(enemy.name());
 
 				int oldPos = pos;
-				if (target != -1 && getCloser( target )) {
+				boolean wasFlying = flying;
+				if (target != -1 && moveWithSeparateAnimation(false)) {
 
-					spend( 1 / speed() );
+					spendOrdinaryMovement(oldPos, wasFlying);
 					return moveSprite( oldPos,  pos );
 
 				} else {
@@ -1820,10 +1993,26 @@ public abstract class Mob extends Char {
 		//Try to switch targets to another enemy that is closer or reachable
 		//unless we have already done that and still can't move toward them, then move on.
 		protected boolean handleUnreachableTarget(boolean enemyInFOV, boolean justAlerted){
+			if (enemy != null && justAlerted && !enemyInFOV && hasProp(Mob.this, Property.LARGE)
+					&& buff(Vertigo.class) == null && Dungeon.level.insideMap(enemy.pos)) {
+				Level level = Dungeon.level;
+				PathFinder.buildDistanceMap(enemy.pos, level.passable, 8);
+				int oldPos = pos;
+				boolean wasFlying = flying;
+				for (int offset : PathFinder.NEIGHBOURS8) {
+					int step = oldPos + offset;
+					if (level.insideMap(step) && level.openSpace[step] && PathFinder.distance[step] != Integer.MAX_VALUE
+							&& PathFinder.distance[step] <= PathFinder.distance[oldPos] && getCloser(step)) {
+						spendOrdinaryMovement(oldPos, wasFlying);
+						return moveSprite(oldPos, pos);
+					}
+				}
+			}
+
 			if (!recursing) {
 				Char oldEnemy = enemy;
 				enemy = null;
-				enemy = chooseEnemy();
+				enemy = admittedEnemy();
 				if (enemy != null && enemy != oldEnemy) {
 					recursing = true;
 					boolean result = act(enemyInFOV, justAlerted);
@@ -1890,9 +2079,10 @@ public abstract class Mob extends Char {
 			}
 
 			int oldPos = pos;
-			if (target != -1 && getFurther( target )) {
+			boolean wasFlying = flying;
+			if (target != -1 && moveWithSeparateAnimation(true)) {
 
-				spend( 1 / speed() );
+				spendOrdinaryMovement(oldPos, wasFlying);
 				return moveSprite( oldPos, pos );
 
 			} else {
@@ -2202,6 +2392,7 @@ public abstract class Mob extends Char {
 	}
 
 	public static void holdAlliesForTransition(Level level, int destinationBranch) {
+		level.onBeforeLevelLeave();
 		if (destinationBranch != Dungeon.branch && destinationBranch == VaultLevel.BRANCH) {
 			clearHeldAllies();
 			Stasis.releaseHeldAllyForVault(Dungeon.hero);
@@ -2211,7 +2402,7 @@ public abstract class Mob extends Char {
 			clearHeldAllies();
 			Stasis.releaseHeldAllyForVault(Dungeon.hero);
 			for (Mob mob : level.mobs.toArray(new Mob[0])) {
-				if (mob.alignment != Alignment.ALLY
+				if (mob.alignment != Alignment.ALLY || mob.buff(WarOwned.class) != null
 						|| !(mob instanceof DriedRose.GhostHero)) continue;
 				boolean preservedRose = false;
 				for (Item item : Dungeon.hero.belongings) {
@@ -2230,12 +2421,18 @@ public abstract class Mob extends Char {
 			}
 			return;
 		}
-		holdAllies(level);
+		holdAlliesAfterDeparture(level, Dungeon.hero.pos);
 	}
 
 	public static void holdAllies( Level level, int holdFromPos ){
+		level.onBeforeLevelLeave();
+		holdAlliesAfterDeparture(level, holdFromPos);
+	}
+
+	private static void holdAlliesAfterDeparture(Level level, int holdFromPos) {
 		heldAllies.clear();
 		for (Mob mob : level.mobs.toArray( new Mob[0] )) {
+			if (mob.buff(WarOwned.class) != null || MeditationEncounter.isGuard(mob)) continue;
 			//preserve directable allies or empowered intelligent allies no matter where they are
 			if (mob instanceof DirectableAlly
 				|| (mob.intelligentAlly && PowerOfMany.getPoweredAlly() == mob)) {

@@ -268,7 +268,7 @@ public class Berserk extends Buff implements ActionIndicator.Action {
 				hero.heal(Math.round(damage * ratio));
 			}
 		} else {
-			addRage(damage * points * 0.0005f);
+			addRage(damage * points / 600f);
 		}
 	}
 

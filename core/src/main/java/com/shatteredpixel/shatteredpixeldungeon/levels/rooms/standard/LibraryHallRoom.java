@@ -27,51 +27,59 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.*;
+
 public class LibraryHallRoom extends StandardRoom {
 
-	@Override
-	public int minWidth() {
-		return Math.max(7, super.minWidth());
-	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(7, super.minHeight());
-	}
 
-	@Override
-	public float[] sizeCatProbs(){
-		//TODO this room could probably have a giant variant?
-		// possible with three lines of bookcases instead of 2, and/or will holes in the middle
-		return new float[]{2, 1, 0};
-	}
+	//TODO this room could probably have a giant variant?
+	// possible with three lines of bookcases instead of 2, and/or will holes in the middle
 
-	@Override
-	public void paint(Level level) {
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1 , Terrain.EMPTY );
+
+    @Override
+    public void paint(Level level) {
+        paintHall(this, () -> level.map, level::width,
+                (p, tile) -> Painter.set(level, p, tile), null);
+    }
+
+    public static void paint(Room room, int[] map, int width, java.util.Random generator) {
+        java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+        try {
+            paintHall(room, () -> map, () -> width,
+                    (p, tile) -> map[p.x+p.y*width] = tile, generator);
+        } finally {
+            if (generator != null) room.swapLayoutRandom(previous);
+        }
+    }
+
+    private static void paintHall(Room room, Supplier<int[]> map, IntSupplier width,
+            ObjIntConsumer<Point> set, java.util.Random generator) {
+		StandardBridgeRoom.fill(map, width, room, 0, Terrain.WALL);
+		StandardBridgeRoom.fill(map, width, room, 1, Terrain.EMPTY);
 
 		//we decide which way to lay out the room based on a few factors:
 		float topBottomBooks = 0;
 		float leftRightBooks = 0;
 
 		//primarily we decide based on whether it is taller or wider
-		if (width() > height()){
-			topBottomBooks += (width() - height());
-		} else if (height() > width()){
-			leftRightBooks += (height() - width());
+		if (room.width() > room.height()){
+			topBottomBooks += (room.width() - room.height());
+		} else if (room.height() > room.width()){
+			leftRightBooks += (room.height() - room.width());
 		}
 
 		//but if one dimension is odd and the other's even, favor the odd one
-		if (width()%2 == 0 && height()%2 != 0){
+		if (room.width()%2 == 0 && room.height()%2 != 0){
 			topBottomBooks += 2;
-		} else if (width()%2 != 0 && height()%2 == 0){
+		} else if (room.width()%2 != 0 && room.height()%2 == 0){
 			leftRightBooks += 2;
 		}
 
 		//lastly, if all else is equal, prefer to leave the sides with the most doors open
-		for (Door door : connected.values()) {
-			if (door.x == left || door.x == right){
+		for (Door door : room.connected.values()) {
+			if (door.x == room.left || door.x == room.right){
 				topBottomBooks += 0.1f;
 			} else {
 				leftRightBooks += 0.1f;
@@ -79,24 +87,24 @@ public class LibraryHallRoom extends StandardRoom {
 		}
 
 		boolean layingOutLeftToRight = topBottomBooks > leftRightBooks
-				|| (topBottomBooks == leftRightBooks && Random.Int(2) == 0);
+				|| (topBottomBooks == leftRightBooks && Random.Int(2, generator) == 0);
 
-		int majorDim = layingOutLeftToRight ? height() : width();
-		int minorDim = layingOutLeftToRight ? width() : height();
+		int majorDim = layingOutLeftToRight ? room.height() : room.width();
+		int minorDim = layingOutLeftToRight ? room.width() : room.height();
 
 		//if room is sufficiently small/big, place row of bookcases along edges
 		if (majorDim >= 11 || majorDim < 9){
 			if (layingOutLeftToRight) {
-				Painter.drawLine(level, new Point(left + 1, top + 1), new Point(right - 1, top + 1), Terrain.BOOKSHELF);
-				Painter.drawLine(level, new Point(left + 1, bottom - 1), new Point(right - 1, bottom - 1), Terrain.BOOKSHELF);
+				Painter.drawLine(map, width, new Point(room.left + 1, room.top + 1), new Point(room.right - 1, room.top + 1), Terrain.BOOKSHELF);
+				Painter.drawLine(map, width, new Point(room.left + 1, room.bottom - 1), new Point(room.right - 1, room.bottom - 1), Terrain.BOOKSHELF);
 			} else {
-				Painter.drawLine(level, new Point(left+1, top+1), new Point(left+1, bottom-1), Terrain.BOOKSHELF);
-				Painter.drawLine(level, new Point(right-1, top+1), new Point(right-1, bottom-1), Terrain.BOOKSHELF);
+				Painter.drawLine(map, width, new Point(room.left+1, room.top+1), new Point(room.left+1, room.bottom-1), Terrain.BOOKSHELF);
+				Painter.drawLine(map, width, new Point(room.right-1, room.top+1), new Point(room.right-1, room.bottom-1), Terrain.BOOKSHELF);
 			}
 
 		}
 
-		Point center = center();
+		Point center = room.center();
 
 		//if room is sufficiently big, place rows inset as well
 		int lengthInset = 2;
@@ -106,16 +114,16 @@ public class LibraryHallRoom extends StandardRoom {
 			}
 
 			if (layingOutLeftToRight) {
-				Painter.drawLine(level, new Point(left + lengthInset, center.y - 2), new Point(right - lengthInset, center.y - 2), Terrain.BOOKSHELF);
-				Painter.drawLine(level, new Point(left + lengthInset, center.y + 2), new Point(right - lengthInset, center.y + 2), Terrain.BOOKSHELF);
+				Painter.drawLine(map, width, new Point(room.left + lengthInset, center.y - 2), new Point(room.right - lengthInset, center.y - 2), Terrain.BOOKSHELF);
+				Painter.drawLine(map, width, new Point(room.left + lengthInset, center.y + 2), new Point(room.right - lengthInset, center.y + 2), Terrain.BOOKSHELF);
 			} else {
-				Painter.drawLine(level, new Point(center.x-2, top+lengthInset), new Point(center.x-2, bottom-lengthInset), Terrain.BOOKSHELF);
-				Painter.drawLine(level, new Point(center.x+2, top+lengthInset), new Point(center.x+2, bottom-lengthInset), Terrain.BOOKSHELF);
+				Painter.drawLine(map, width, new Point(center.x-2, room.top+lengthInset), new Point(center.x-2, room.bottom-lengthInset), Terrain.BOOKSHELF);
+				Painter.drawLine(map, width, new Point(center.x+2, room.top+lengthInset), new Point(center.x+2, room.bottom-lengthInset), Terrain.BOOKSHELF);
 			}
 		}
 
 		if (minorDim % 2 == 1 && minorDim < 9){
-			Painter.set(level, center, Terrain.REGION_DECO);
+			set.accept(center, Terrain.REGION_DECO);
 		} else {
 			int pedestalInset = 2;
 			if (minorDim >= 10){
@@ -125,20 +133,19 @@ public class LibraryHallRoom extends StandardRoom {
 				}
 			}
 			if (layingOutLeftToRight) {
-				Painter.set(level, left+pedestalInset, center.y, Terrain.REGION_DECO);
-				Painter.set(level, right-pedestalInset, center.y, Terrain.REGION_DECO);
+				set.accept(new Point(room.left+pedestalInset, center.y), Terrain.REGION_DECO);
+				set.accept(new Point(room.right-pedestalInset, center.y), Terrain.REGION_DECO);
 			} else {
-				Painter.set(level, center.x, top+pedestalInset, Terrain.REGION_DECO);
-				Painter.set(level, center.x, bottom-pedestalInset, Terrain.REGION_DECO);
+				set.accept(new Point(center.x, room.top+pedestalInset), Terrain.REGION_DECO);
+				set.accept(new Point(center.x, room.bottom-pedestalInset), Terrain.REGION_DECO);
 			}
 		}
 
 		//ensure doors can still be accessed
-		for (Door door : connected.values()) {
-			Painter.drawInside(level, this, door, 1, Terrain.EMPTY);
+		for (Door door : room.connected.values()) {
+			Painter.drawInside(map, width, room, door, 1, Terrain.EMPTY);
 			door.set( Door.Type.REGULAR );
 		}
 
-	}
-
+    }
 }

@@ -30,8 +30,16 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.particles.WebParticle;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.watabou.utils.Bundle;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
 
 public class Web extends Blob {
+	private static final String MEDITATION_OWNERS = "meditation_owners";
+	// Only wholly owned cells are safe to remove early.
+	private final Map<Integer, Integer> meditationOwners = new HashMap<>();
 
 	{
 		//acts before the hero, to ensure terrain is adjusted correctly
@@ -48,24 +56,43 @@ public class Web extends Blob {
 			for (int j = area.top; j < area.bottom; j++){
 				cell = i + j*l.width();
 				off[cell] = cur[cell] > 0 ? cur[cell] - 1 : 0;
+				if (cur[cell] == 1) meditationOwners.remove(cell);
 
 				volume += off[cell];
 
 				l.solid[cell] = off[cell] > 0 || (Terrain.flags[l.map[cell]] & Terrain.SOLID) != 0;
-				l.flamable[cell] = off[cell] > 0 || (Terrain.flags[l.map[cell]] & Terrain.FLAMABLE) != 0;
+				l.flamable[cell] = off[cell] > 0 || BlacksmithWebAnchor.existsAt(cell)
+						|| (Terrain.flags[l.map[cell]] & Terrain.FLAMABLE) != 0;
 			}
 		}
 	}
 
 	@Override
 	public void seed(Level level, int cell, int amount) {
+		if (amount > 0) meditationOwners.remove(cell);
+		seedNative(level, cell, amount);
+	}
+
+	public void seedMeditation(Level level, int cell, int amount, int owner) {
+		if (amount <= 0) return;
+		if (cur == null || cur[cell] == 0) {
+			meditationOwners.put(cell, owner);
+		} else if (!Integer.valueOf(owner).equals(meditationOwners.get(cell))) {
+			meditationOwners.remove(cell);
+		}
+		seedNative(level, cell, amount);
+	}
+
+	private void seedNative(Level level, int cell, int amount) {
 		super.seed(level, cell, amount);
 		level.solid[cell] = cur[cell] > 0 || (Terrain.flags[level.map[cell]] & Terrain.SOLID) != 0;
-		level.flamable[cell] = cur[cell] > 0 || (Terrain.flags[level.map[cell]] & Terrain.FLAMABLE) != 0;
+		level.flamable[cell] = cur[cell] > 0 || BlacksmithWebAnchor.existsAt(cell)
+				|| (Terrain.flags[level.map[cell]] & Terrain.FLAMABLE) != 0;
 	}
 
 	//affects characters as they step on it. See Level.OccupyCell and Level.PressCell
 	public static void affectChar( Char ch ){
+		BlacksmithWebAnchor.trample(ch);
 		Buff.prolong( ch, Roots.class, Roots.DURATION );
 	}
 	
@@ -78,6 +105,8 @@ public class Web extends Blob {
 
 	@Override
 	public void clear(int cell) {
+		meditationOwners.remove(cell);
+		BlacksmithWebAnchor.clearAt(cell);
 		super.clear(cell);
 		if (cur == null) return;
 		Level l = Dungeon.level;
@@ -87,16 +116,61 @@ public class Web extends Blob {
 
 	@Override
 	public void fullyClear() {
+		meditationOwners.clear();
 		super.fullyClear();
 		Dungeon.level.buildFlagMaps();
 	}
 
+	public void clearMeditationWebs(int ownerId) {
+		Level level = Dungeon.level;
+		if (level == null || level.blobs.get(Web.class) != this) return;
+		Iterator<Map.Entry<Integer, Integer>> entries = meditationOwners.entrySet().iterator();
+		while (entries.hasNext()) {
+			Map.Entry<Integer, Integer> entry = entries.next();
+			if (entry.getValue() != ownerId) continue;
+			int cell = entry.getKey();
+			entries.remove();
+			super.clear(cell);
+			int flags = Terrain.flags[level.map[cell]];
+			level.solid[cell] = (flags & Terrain.SOLID) != 0;
+			level.flamable[cell] = BlacksmithWebAnchor.existsAt(cell) || (flags & Terrain.FLAMABLE) != 0;
+		}
+	}
+
+	@Override public void storeInBundle(Bundle bundle) {
+		super.storeInBundle(bundle);
+		int[] ownership = new int[meditationOwners.size() * 2];
+		int index = 0;
+		for (Map.Entry<Integer, Integer> entry : meditationOwners.entrySet()) {
+			ownership[index++] = entry.getKey();
+			ownership[index++] = entry.getValue();
+		}
+		bundle.put(MEDITATION_OWNERS, ownership);
+	}
+
+	@Override public void restoreFromBundle(Bundle bundle) {
+		super.restoreFromBundle(bundle);
+		meditationOwners.clear();
+		if (cur == null || !bundle.contains(MEDITATION_OWNERS)) return;
+		int[] ownership = bundle.getIntArray(MEDITATION_OWNERS);
+		for (int index = 0; index + 1 < ownership.length; index += 2) {
+			int cell = ownership[index];
+			if (cell >= 0 && cell < cur.length && cur[cell] > 0 && ownership[index + 1] >= 0) {
+				meditationOwners.put(cell, ownership[index + 1]);
+			}
+		}
+	}
+
 	@Override
 	public void onBuildFlagMaps(Level l) {
+		if (volume > 0) onBuildFlagMaps(volume, l.length(), cur, l.solid, l.flamable);
+	}
+
+	public static void onBuildFlagMaps(int volume, int length, int[] cur, boolean[] solid, boolean[] flamable) {
 		if (volume > 0){
-			for (int i=0; i < l.length(); i++) {
-				l.solid[i] = l.solid[i] || cur[i] > 0;
-				l.flamable[i] = l.flamable[i] || cur[i] > 0;
+			for (int i=0; i < length; i++) {
+				solid[i] = solid[i] || cur[i] > 0;
+				flamable[i] = flamable[i] || cur[i] > 0;
 			}
 		}
 	}

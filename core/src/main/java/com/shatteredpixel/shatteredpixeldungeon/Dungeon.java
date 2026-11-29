@@ -55,6 +55,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator1;
 import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.AgentMinBridgeConfig;
@@ -65,6 +66,8 @@ import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.levels.TestArena
 import com.shatteredpixel.shatteredpixeldungeon.custom.treasurehunt.TreasureHuntRecords;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
+import com.shatteredpixel.shatteredpixeldungeon.items.ContentPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool;
@@ -100,7 +103,10 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SurfaceTownLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.extraction.ExtractionRaidLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleArenaLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChallengeRun;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.BossDeathAttribution;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
@@ -108,6 +114,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerStyleSchedule
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.ShadowCaster;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
@@ -132,6 +139,8 @@ import java.io.IOException;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.Locale;
@@ -249,6 +258,8 @@ public class Dungeon {
 	//keeps track of what levels the game should try to load instead of creating fresh
 	public static ArrayList<Integer> generatedLevels = new ArrayList<>();
 	private static final TowerStyleSchedule towerStyleSchedule = new TowerStyleSchedule();
+	private static int towerBossOverrideDepth;
+	private static String towerBossOverrideId;
 
 	public static int gold;
 	public static int energy;
@@ -265,6 +276,10 @@ public class Dungeon {
 	public static final int LEGACY_RULES_VERSION = 0;
 	public static final int CURRENT_RULES_VERSION = 1;
 	public static int rulesVersion = LEGACY_RULES_VERSION;
+	public static int generationVersion;
+	public static ContentPlan.Profile contentProfile;
+	public static int generatedSupplyFloors;
+	public static List<Talent> negativeTalentOrder = Collections.emptyList();
 
 	public static boolean daily;
 	public static boolean dailyReplay;
@@ -297,6 +312,11 @@ public class Dungeon {
 
 		initialVersion = version = Game.versionCode;
 		rulesVersion = CURRENT_RULES_VERSION;
+		generationVersion = GenerationPlan.CURRENT_VERSION;
+		contentProfile = null;
+		generatedSupplyFloors = 0;
+		negativeTalentOrder = Collections.unmodifiableList(
+				Talent.getNegativeTalent(seed, Talent.currentNegativeTalentPool()));
 		newCycle = false;
 		newCycleSourceGameID = null;
 		challenges = SPDSettings.challenges();
@@ -306,23 +326,12 @@ public class Dungeon {
 		Actor.clear();
 		Actor.resetNextID();
 
-		//offset seed slightly to avoid output patterns
-		Random.pushGenerator( seed+1 );
-
-			Scroll.initLabels();
-			Potion.initColors();
-			Ring.initGems();
-			Wand.initKnownTypes();
-
-			SpecialRoom.initForRun();
-			SecretRoom.initForRun();
-
-			Generator.fullReset();
-
+		GenerationPlan.initialRun(seed, challenges, LimitedDrops.LAB_ROOM.count, generationVersion).apply();
 		Random.resetGenerators();
 		
 		Statistics.reset();
 		TreasureHuntRecords.reset();
+		WhaleChallengeRun.reset();
 		Notes.reset();
 
 		quickslot.reset();
@@ -333,6 +342,7 @@ public class Dungeon {
 		branch = 0;
 		generatedLevels.clear();
 		towerStyleSchedule.reset();
+		clearTowerBossOverride();
 
 		gold = 0;
 		energy = 0;
@@ -357,6 +367,9 @@ public class Dungeon {
 		Badges.reset();
 		skin=GamesInProgress.skin;
 		HeroRandomizer.setupNewRun( hero, GamesInProgress.selectedClass );
+		if (generationVersion >= ContentPlan.VERSION) {
+			contentProfile = new ContentPlan.Profile(seed, challenges, GamesInProgress.selectedClass, hero.randomMode);
+		}
 		GamesInProgress.selectedClass.initHero( hero );
 	}
 
@@ -364,6 +377,11 @@ public class Dungeon {
 
 		initialVersion = version = Game.versionCode;
 		rulesVersion = CURRENT_RULES_VERSION;
+		generationVersion = GenerationPlan.CURRENT_VERSION;
+		contentProfile = null;
+		generatedSupplyFloors = 0;
+		negativeTalentOrder = Collections.unmodifiableList(
+				Talent.getNegativeTalent(seed, Talent.currentNegativeTalentPool()));
 		newCycle = false;
 		newCycleSourceGameID = null;
 		challenges = SPDSettings.challenges();
@@ -374,23 +392,12 @@ public class Dungeon {
 		Actor.clear();
 		Actor.resetNextID();
 
-		//offset seed slightly to avoid output patterns
-		Random.pushGenerator( seed+1 );
-
-		Scroll.initLabels();
-		Potion.initColors();
-		Ring.initGems();
-		Wand.initKnownTypes();
-
-		SpecialRoom.initForRun();
-		SecretRoom.initForRun();
-
-		Generator.fullReset();
-
+		GenerationPlan.initialRun(seed, challenges, LimitedDrops.LAB_ROOM.count, generationVersion).apply();
 		Random.resetGenerators();
 
 		Statistics.reset();
 		TreasureHuntRecords.reset();
+		WhaleChallengeRun.reset();
 
 		Notes.reset();
 
@@ -402,6 +409,7 @@ public class Dungeon {
 		branch = 0;
 		generatedLevels.clear();
 		towerStyleSchedule.reset();
+		clearTowerBossOverride();
 
 		gold = 0;
 		energy = 0;
@@ -422,6 +430,9 @@ public class Dungeon {
 
 		hero = heroCopy;
 		hero.live();
+		if (generationVersion >= ContentPlan.VERSION) {
+			contentProfile = new ContentPlan.Profile(seed, challenges, hero.heroClass, hero.randomMode);
+		}
 
 		ArrayList<Item> allItems = (ArrayList<Item>) hero.belongings.backpack.items.clone();
 		hero.belongings.backpack.items.clear();
@@ -451,6 +462,47 @@ public class Dungeon {
 		return generatedLevels.contains(generatedLevelKey(depth, branch));
 	}
 
+	public static int scheduleTowerBossOverride(String id) {
+		if (branch != TowerLevel.BRANCH || depth < 1 || !isChallenged(Challenges.TEST_MODE)) return 0;
+		int target = TowerBossGenerator.nextBossDepthAfter(depth);
+		while (target > 0 && levelHasBeenGenerated(target, branch)) {
+			target = TowerBossGenerator.nextBossDepthAfter(target);
+		}
+		if (!TowerBossGenerator.canOverrideAt(id, target)) return 0;
+		towerBossOverrideDepth = target;
+		towerBossOverrideId = id;
+		return target;
+	}
+
+	public static String towerBossOverrideAt(int depth, int branch) {
+		return towerBossOverrideId != null && branch == TowerLevel.BRANCH
+				&& depth == towerBossOverrideDepth && isChallenged(Challenges.TEST_MODE)
+				? towerBossOverrideId : null;
+	}
+
+	private static void clearTowerBossOverride() {
+		towerBossOverrideDepth = 0;
+		towerBossOverrideId = null;
+	}
+
+	static void storeTowerBossOverride(Bundle bundle) {
+		if (towerBossOverrideId != null) {
+			bundle.put(TOWER_BOSS_OVERRIDE_DEPTH, towerBossOverrideDepth);
+			bundle.put(TOWER_BOSS_OVERRIDE_ID, towerBossOverrideId);
+		}
+	}
+
+	static void restoreTowerBossOverride(Bundle bundle) {
+		clearTowerBossOverride();
+		if (!bundle.contains(TOWER_BOSS_OVERRIDE_ID)) return;
+		String id = bundle.getString(TOWER_BOSS_OVERRIDE_ID);
+		int target = bundle.getInt(TOWER_BOSS_OVERRIDE_DEPTH);
+		if (TowerBossGenerator.canOverrideAt(id, target)) {
+			towerBossOverrideDepth = target;
+			towerBossOverrideId = id;
+		}
+	}
+
 	static int generatedLevelKey(int depth, int branch) {
 		if (branch == TowerLevel.BRANCH) {
 			return Integer.MIN_VALUE + depth;
@@ -459,7 +511,7 @@ public class Dungeon {
 	}
 	
 	public static Level newLevel() {
-		
+		if (Dungeon.level != null) Dungeon.level.onBeforeLevelLeave();
 		Dungeon.level = null;
 		Actor.clear();
 		
@@ -519,12 +571,11 @@ public class Dungeon {
 					level = new PrisonLevel();
 					break;
 				case 10:
-					Random random = new Random();
-					random.pushGenerator(seed+1000000L);
-					if(random.Int(2)==0){
-						level = new PrisonBossLevel();
-					}else {
-						level = new PrisonNewBossLevel();
+					Random.pushGenerator(seed+1000000L);
+					try {
+						level = Random.Int(2) == 0 ? new PrisonBossLevel() : new PrisonNewBossLevel();
+					} finally {
+						Random.popGenerator();
 					}
 					break;
 				case 11:
@@ -616,6 +667,9 @@ public class Dungeon {
 		Statistics.qualifiedForBossRemainsBadge = false;
 		
 		level.create();
+		if (level instanceof TowerBossLevel && depth == towerBossOverrideDepth) {
+			clearTowerBossOverride();
+		}
 
 		
 		if (branch == 0 || branch == TowerLevel.BRANCH) {
@@ -790,11 +844,8 @@ public class Dungeon {
 		return PathFinder.distance[source] < Integer.MAX_VALUE;
 	}
 
-	static boolean huntressBossForSeed(long runSeed) {
-		Random.pushGenerator(runSeed + 1500000L);
-		boolean huntress = Random.Int(2) == 1;
-		Random.popGenerator();
-		return huntress;
+	public static boolean huntressBossForSeed(long runSeed) {
+		return Random.seeded(runSeed + 1500000L).nextInt(2) == 1;
 	}
 	
 	public static void resetLevel() {
@@ -810,18 +861,15 @@ public class Dungeon {
 	}
 
 	public static long seedForDepth(int depth, int branch){
+		return seedForDepth(seed, depth, branch);
+	}
+
+	public static long seedForDepth(long runSeed, int depth, int branch){
 		int lookAhead = depth;
 		lookAhead += 30*branch; //Assumes depth is always 1-30, and branch is always 0 or higher
-
-		Random.pushGenerator( seed );
-
-			for (int i = 0; i < lookAhead; i ++) {
-				Random.Long(); //we don't care about these values, just need to go through them
-			}
-			long result = Random.Long();
-
-		Random.popGenerator();
-		return result;
+		java.util.Random rng = Random.seeded(runSeed);
+		for (int i = 0; i < lookAhead; i++) rng.nextLong();
+		return rng.nextLong();
 	}
 	
 	public static boolean shopOnLevel() {
@@ -900,6 +948,27 @@ public class Dungeon {
 	}
 	
 	public static void switchLevel( final Level level, int pos ) {
+		switchLevel(level, pos, true, true);
+	}
+
+	/** Installs a committed whale floor without ordinary ally transfer or an implicit save. */
+	public static void installWhaleLevel(final Level destination, int pos, int targetDepth, int targetBranch) {
+		if (destination == null || !((targetDepth == 0 && targetBranch == 0)
+				|| WhaleArenaLevel.isAddress(targetDepth, targetBranch)) || pos < 0 || pos >= destination.length()
+				|| destination.invalidHeroPos(pos)) {
+			throw new IllegalArgumentException("Invalid whale transition destination");
+		}
+		// Unlike ordinary transitions, the whale transaction loads both shards without
+		// clearing the registry. Retire the source actors before installing the target.
+		// Otherwise they keep taking turns and their IDs collide when the source is decoded.
+		Actor.clear();
+		depth = targetDepth;
+		branch = targetBranch;
+		switchLevel(destination, pos, false, false);
+	}
+
+	private static void switchLevel(final Level level, int pos, boolean restoreHeldAllies, boolean saveAfterInstall) {
+		if (Dungeon.level != null && Dungeon.level != level) Dungeon.level.onBeforeLevelLeave();
 
 		//Position of -2 specifically means trying to place the hero the exit
 		if (pos == -2){
@@ -916,16 +985,19 @@ public class Dungeon {
 		
 		Dungeon.level = level;
 		hero.pos = pos;
-		Wandmaker.Quest.checkBookQuestCompletion(depth, branch, hero.belongings);
-		Badges.validateTowerProgress(depth, branch);
+		if (restoreHeldAllies) {
+			Wandmaker.Quest.checkBookQuestCompletion(depth, branch, hero.belongings);
+			Badges.validateTowerProgress(depth, branch);
+		}
 		NewCycleHungerProtection.updateForCurrentFloor(hero);
 
-		if (hero.buff(AscensionChallenge.class) != null){
+		if (restoreHeldAllies && hero.buff(AscensionChallenge.class) != null){
 			hero.buff(AscensionChallenge.class).onLevelSwitch();
 		}
 
-		Mob.restoreAllies( level, pos );
+		if (restoreHeldAllies) Mob.restoreAllies( level, pos );
 
+		level.onBeforeActorInit();
 		Actor.init();
 		if (!(level instanceof VaultLevel)) {
 			for (Item item : hero.belongings) {
@@ -934,7 +1006,7 @@ public class Dungeon {
 				}
 			}
 		}
-		TowerPotionRules.moveExcessToGround(hero);
+		if (restoreHeldAllies) TowerPotionRules.moveExcessToGround(hero);
 		ActionIndicator.reconcileActionState();
 		ActionIndicator1.reconcileActionState();
 
@@ -965,12 +1037,14 @@ public class Dungeon {
 
 		observe();
 
-		try {
-			saveAll();
-		} catch (IOException e) {
-			ShatteredPixelDungeon.reportException(e);
-			/*This only catches IO errors. Yes, this means things can go wrong, and they can go wrong catastrophically.
-			But when they do the user will get a nice 'report this issue' dialogue, and I can fix the bug.*/
+		if (saveAfterInstall) {
+			try {
+				saveAll();
+			} catch (IOException e) {
+				ShatteredPixelDungeon.reportException(e);
+				/*This only catches IO errors. Yes, this means things can go wrong, and they can go wrong catastrophically.
+				But when they do the user will get a nice 'report this issue' dialogue, and I can fix the bug.*/
+			}
 		}
 	}
 
@@ -1036,6 +1110,7 @@ public class Dungeon {
 	}
 
 	public static boolean levelTransitionAllowed(int depth, int branch, LevelTransition.Type type) {
+		if (WhaleArenaLevel.isAddress(depth, branch)) return false;
 		if (type == LevelTransition.Type.REGULAR_EXIT) {
 			return branch == TowerLevel.BRANCH || (branch == 0 && depth < 26);
 		}
@@ -1122,13 +1197,15 @@ public class Dungeon {
 	}
 
 	public static boolean labRoomNeeded(){
-		//one laboratory each floor set, in floor 3 or 4, 1/2 chance each floor
+		return labRoomNeededAt(depth, LimitedDrops.LAB_ROOM.count, null);
+	}
+
+	public static boolean labRoomNeededAt(int depth, int laboratories, java.util.Random generator){
 		int region = 1+depth/5;
-		if (region > LimitedDrops.LAB_ROOM.count){
+		if (region > laboratories){
 			int floorThisRegion = depth%5;
-			if (floorThisRegion >= 4 || (floorThisRegion == 3 && Random.Int(2) == 0)){
-				return true;
-			}
+			if (floorThisRegion >= 4 || (floorThisRegion == 3
+					&& (generator == null ? Random.Int(2) : generator.nextInt(2)) == 0)) return true;
 		}
 		return false;
 	}
@@ -1147,6 +1224,8 @@ public class Dungeon {
 	private static final String BRANCH		= "branch";
 	private static final String GENERATED_LEVELS    = "generated_levels";
 	private static final String TOWER_STYLE_SCHEDULE = "tower_style_schedule";
+	private static final String TOWER_BOSS_OVERRIDE_DEPTH = "tower_boss_override_depth";
+	private static final String TOWER_BOSS_OVERRIDE_ID = "tower_boss_override_id";
 	private static final String GOLD		= "gold";
 	private static final String ENERGY		= "energy";
 	private static final String TALENT_ITEM = "talent_item";
@@ -1175,17 +1254,114 @@ public class Dungeon {
 		}
 	}
 
-	private static void saveGameOrThrow( int save ) throws IOException {
-		SaveManager.saveGame(save, gameBundle());
+	private static SaveManager.SaveCommit saveGameOrThrow( int save ) throws IOException {
+		return SaveManager.saveGame(save, gameBundle());
+	}
+
+	/** Commits the source and destination floor shards with the current global receipt. */
+	public static SaveManager.SaveCommit saveWhaleState(Level town, Level arena) throws IOException {
+		if (town == null || !(arena instanceof WhaleArenaLevel) || hero == null) {
+			throw new IllegalArgumentException("Incomplete whale save state");
+		}
+		Actor.fixTime();
+		updateLevelExplored();
+		int arenaKey = generatedLevelKey(WhaleArenaLevel.DEPTH, WhaleArenaLevel.BRANCH);
+		boolean addedArena = !generatedLevels.contains(arenaKey);
+		if (addedArena) generatedLevels.add(arenaKey);
+		boolean committed = false;
+		try {
+			Bundle game = gameBundle();
+			Bundle townShard = new Bundle();
+			townShard.put(LEVEL, town);
+			SaveManager.putLevel(game, 0, 0, townShard);
+			Bundle arenaShard = new Bundle();
+			arenaShard.put(LEVEL, arena);
+			SaveManager.putLevel(game, WhaleArenaLevel.DEPTH, WhaleArenaLevel.BRANCH, arenaShard);
+			SaveManager.SaveCommit receipt = SaveManager.saveGame(GamesInProgress.curSlot, game);
+			committed = true;
+			GamesInProgress.set(GamesInProgress.curSlot);
+			return receipt;
+		} finally {
+			if (!committed && addedArena) generatedLevels.remove((Integer) arenaKey);
+		}
+	}
+
+	/** Reads a named committed shard without changing the current floor or actor registry. */
+	public static Level loadWhaleLevel(int targetDepth, int targetBranch) throws IOException {
+		if (!((targetDepth == 0 && targetBranch == 0)
+				|| WhaleArenaLevel.isAddress(targetDepth, targetBranch))) {
+			throw new IllegalArgumentException("Invalid whale level address");
+		}
+		Bundle shard = SaveManager.loadLevel(GamesInProgress.curSlot, targetDepth, targetBranch);
+		Level restored = (Level) shard.get(LEVEL);
+		if (restored == null || WhaleArenaLevel.isAddress(targetDepth, targetBranch)
+				&& !(restored instanceof WhaleArenaLevel)) {
+			throw new IOException("Invalid whale level shard");
+		}
+		return restored;
 	}
 
 	static void storeRulesVersion(Bundle bundle) {
+		if (generationVersion >= ContentPlan.VERSION) {
+			if (contentProfile == null) throw new IllegalStateException("Missing initial content profile");
+			Bundle profile = new Bundle();
+			contentProfile.store(profile);
+			bundle.put("content_profile", profile);
+		}
 		bundle.put(RULES_VERSION, rulesVersion);
+		bundle.put("generation_version", generationVersion);
+		bundle.put("generated_supply_floors", generatedSupplyFloors);
+		if (generationVersion > 0 && !negativeTalentOrder.isEmpty()) {
+			String[] order = new String[negativeTalentOrder.size()];
+			for (int i = 0; i < order.length; i++) order[i] = negativeTalentOrder.get(i).name();
+			bundle.put("negative_talent_order", order);
+		}
+	}
+
+	/** Version zero includes legacy saves without a generation_version key. */
+	public static boolean isSupportedGenerationVersion(long version) {
+		return version >= 0 && version <= Math.max(GenerationPlan.CURRENT_VERSION, ContentPlan.VERSION);
 	}
 
 	static void restoreRulesVersion(Bundle bundle) {
+		restoreRulesVersion(bundle, false);
+	}
+
+	private static void restoreRulesVersion(Bundle bundle, boolean verifySavedSeed) {
+		Number generation = bundle.getTyped("generation_version", Number.class);
+		if (bundle.contains("generation_version") && !(generation instanceof Integer || generation instanceof Long)) {
+			throw new IllegalStateException("Invalid generation version");
+		}
+		long savedGeneration = generation == null ? 0 : generation.longValue();
+		if (!isSupportedGenerationVersion(savedGeneration)) {
+			throw new IllegalStateException("Unsupported generation version: " + savedGeneration);
+		}
+		ContentPlan.Profile savedProfile = null;
+		if (savedGeneration >= ContentPlan.VERSION) {
+			savedProfile = ContentPlan.Profile.restore(bundle.getBundle("content_profile"));
+			if (verifySavedSeed) {
+				Number savedSeed = bundle.getTyped(SEED, Number.class);
+				if (!(savedSeed instanceof Integer || savedSeed instanceof Long)
+						|| savedProfile.seed != savedSeed.longValue()) {
+					throw new IllegalArgumentException("Initial content profile seed does not match saved seed");
+				}
+			}
+		}
+		ArrayList<Talent> order = new ArrayList<>();
+		if (savedGeneration > 0 && bundle.contains("negative_talent_order")) {
+			String[] names = bundle.getStringArray("negative_talent_order");
+			if (names == null) throw new IllegalArgumentException("Invalid negative talent order");
+			for (String name : names) {
+				if (name == null) throw new IllegalArgumentException("Invalid negative talent name");
+				order.add(Talent.valueOf(name));
+			}
+		}
 		rulesVersion = bundle.contains(RULES_VERSION)
 				? bundle.getInt(RULES_VERSION) : LEGACY_RULES_VERSION;
+		generationVersion = (int) savedGeneration;
+		generatedSupplyFloors = bundle.getInt("generated_supply_floors");
+		contentProfile = savedProfile;
+		negativeTalentOrder = Collections.unmodifiableList(order);
 	}
 
 	private static Bundle gameBundle() {
@@ -1247,6 +1423,7 @@ public class Dungeon {
 			
 			Statistics.storeInBundle( bundle );
 			TreasureHuntRecords.storeInBundle( bundle );
+			WhaleChallengeRun.storeInBundle(bundle);
 			Notes.storeInBundle( bundle );
 			Generator.storeInBundle( bundle );
 
@@ -1258,6 +1435,7 @@ public class Dungeon {
 			Bundle towerStyles = new Bundle();
 			towerStyleSchedule.storeInBundle(towerStyles);
 			bundle.put(TOWER_STYLE_SCHEDULE, towerStyles);
+			storeTowerBossOverride(bundle);
 			
 			Scroll.save( bundle );
 			Potion.save( bundle );
@@ -1286,16 +1464,17 @@ public class Dungeon {
 		SaveManager.saveLevel(save, depth, branch, bundle);
 	}
 	
-	public static void saveAll() throws IOException {
+	public static SaveManager.SaveCommit saveAll() throws IOException {
 		if (hero != null && (hero.isAlive() || WndResurrect.instance != null)) {
 			
 			Actor.fixTime();
 			updateLevelExplored();
-			saveGameOrThrow( GamesInProgress.curSlot );
+			SaveManager.SaveCommit commit = saveGameOrThrow( GamesInProgress.curSlot );
 
 			GamesInProgress.set( GamesInProgress.curSlot );
-
+			return commit;
 		}
+		return null;
 	}
 
 	public static void saveCheckpoint() throws IOException {
@@ -1325,6 +1504,11 @@ public class Dungeon {
 	public static void loadGame( int save, boolean fullLoad ) throws IOException {
 
 		Bundle bundle = SaveManager.loadGame(save);
+		try {
+			restoreRulesVersion(bundle, true);
+		} catch (IllegalArgumentException | IllegalStateException invalid) {
+			throw new IOException("Invalid saved generation metadata", invalid);
+		}
 		deathReportSubmitted = false;
 
 		//pre-1.3.0 saves
@@ -1335,7 +1519,6 @@ public class Dungeon {
 		}
 
 		version = bundle.getInt( VERSION );
-		restoreRulesVersion(bundle);
 
 		seed = bundle.contains( SEED ) ? bundle.getLong( SEED ) : DungeonSeed.randomSeed();
 		boolean restoredTowerStyles = towerStyleSchedule.restoreFromBundle(
@@ -1367,6 +1550,7 @@ public class Dungeon {
 		Ring.restore( bundle );
 		Wand.restore( bundle );
 		ScrollOfDebug.restoreMacrosFromBundle( bundle );
+		restoreTowerBossOverride(bundle);
 
 		quickslot.restorePlaceholders( bundle );
 		
@@ -1428,8 +1612,7 @@ public class Dungeon {
 		}
 		Statistics.restoreFromBundle( bundle );
 		TreasureHuntRecords.restoreFromBundle( bundle );
-		Generator.restoreFromBundle( bundle );
-
+		WhaleChallengeRun.restoreFromBundle(bundle);
 		generatedLevels.clear();
 		if (bundle.contains(GENERATED_LEVELS)){
 			for (int i : bundle.getIntArray(GENERATED_LEVELS)){
@@ -1441,6 +1624,7 @@ public class Dungeon {
 				generatedLevels.add(i);
 			}
 		}
+		Generator.restoreFromBundle( bundle );
 		if (!restoredTowerStyles) {
 			for (int generatedLevel : generatedLevels) {
 				if (generatedLevel < -1000000000) {
@@ -1565,12 +1749,19 @@ public class Dungeon {
 	}
 	
 	public static void deleteGame( int save, boolean deleteLevels ) {
-		GamesInProgress.Info info = GamesInProgress.check(save);
+		deleteGameChecked(save, GamesInProgress.check(save), null, GamesInProgress::hasSaveBoundTo);
+	}
+
+	/** The caller may verify the physical deletion before releasing a source victory. */
+	public static boolean deleteGameChecked(int save, GamesInProgress.Info info,
+			java.util.function.BooleanSupplier verifyRemoved, java.util.function.Predicate<String> stillBound) {
 		boolean deleted = SaveManager.deleteGame(save);
-		GamesInProgress.delete( save );
-		if (deleted) {
-			RankingRestart.releaseRestartForDeletedSave(info);
+		if (verifyRemoved != null && !verifyRemoved.getAsBoolean()) {
+			GamesInProgress.setUnknown(save);
+			return false;
 		}
+		GamesInProgress.delete( save );
+		return (!deleted && verifyRemoved == null) || RankingRestart.releaseRestartForDeletedSave(info, stillBound);
 	}
 
 	public static void copyGame(int save) {
@@ -1609,14 +1800,17 @@ public class Dungeon {
 		if (WndResurrect.instance != null || hero == null || deathReportSubmitted) {
 			return false;
 		}
+		if (WhaleChallengeRun.protectsHero(hero)) return false;
 
 		deathReportSubmitted = true;
-		Class<?> rankingCause = BossDeathAttribution.activeBossCause();
+		Class<?> rankingCause = BossDeathAttribution.deathMessageCause(cause);
 		boolean bossDeath = rankingCause != null;
 		if (bossDeath) {
 			cause = rankingCause;
-			GLog.n(Messages.get(rankingCause,
-					Messages.canget(rankingCause, "hero_death") ? "hero_death" : "rankings_desc"));
+			String deathKey = Messages.canget(rankingCause, "hero_death") ? "hero_death" : "kill";
+			if (rankingCause == com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss.class
+					&& hero.heroClass == HeroClass.NINJA) deathKey = "executeninja";
+			GLog.n(Messages.get(rankingCause, deathKey, Messages.get(rankingCause, "name")));
 		}
 
 		updateLevelExplored();
@@ -1724,7 +1918,7 @@ public class Dungeon {
 	
 		GameScene.updateFog(l, t, width, height);
 
-		if (hero.buff(MindVision.class) != null){
+		if (hero.hasBuffOfType(MindVision.class)){
 			for (Mob m : level.mobs.toArray(new Mob[0])){
 				if (m instanceof Mimic && m.alignment == Char.Alignment.NEUTRAL && ((Mimic) m).stealthy()){
 					continue;
@@ -1742,7 +1936,7 @@ public class Dungeon {
 				GameScene.updateFog(h.pos, 2);
 			}
 		}
-		if (hero.buff(MindVision.class) != null || hero.buff(DivineSense.DivineSenseTracker.class) != null){
+		if (hero.hasBuffOfType(MindVision.class) || hero.buff(DivineSense.DivineSenseTracker.class) != null){
 			for (Mob m : level.mobs.toArray(new Mob[0])){
 				if (m instanceof Mimic && m.alignment == Char.Alignment.NEUTRAL && ((Mimic) m).stealthy()){
 					continue;
@@ -1812,6 +2006,18 @@ public class Dungeon {
 				}
 				GameScene.updateFog(ch.pos, dist);
 			}
+		}
+		for (Mob mob : level.mobs.toArray(new Mob[0])) {
+			if (mob instanceof PrimordialHero && mob.pos >= 0 && mob.pos < level.length()
+					&& ((PrimordialHero) mob).sharesPlayerVision()) {
+				int radius = Math.max(1, ShadowCaster.limitDistance(mob.viewDistance));
+				markVisitedNeighbourhood(mob.pos, radius);
+				GameScene.updateFog(mob.pos, radius + 1);
+			}
+		}
+		if (level instanceof TowerBossLevel) {
+			int objective = ((TowerBossLevel) level).warEyeObjectiveCell();
+			if (objective >= 0) GameScene.updateFog(objective, 1);
 		}
 
 		if (hero.subClass.is(HeroSubClass.AU400)

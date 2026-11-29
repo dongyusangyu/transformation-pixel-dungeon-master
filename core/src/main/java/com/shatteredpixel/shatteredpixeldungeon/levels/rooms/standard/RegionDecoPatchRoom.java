@@ -25,23 +25,21 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.Supplier;
+import java.util.function.IntSupplier;
 
 public class RegionDecoPatchRoom extends PatchRoom {
 
-	@Override
-	public int minHeight() {
-		return Math.max(5, super.minHeight());
-	}
 
-	@Override
-	public int minWidth() {
-		return Math.max(5, super.minWidth());
-	}
 
 	@Override
 	protected float fill() {
+		return fill(this);
+	}
+
+	private static float fill(Room room) {
 		//fill scales from ~20% at 4x4, to ~30% at 10x10
-		int scale = Math.min(width()*height(), 10*10);
+		int scale = Math.min(room.width()*room.height(), 10*10);
 		return 0.20f + scale/1024f;
 	}
 
@@ -62,14 +60,53 @@ public class RegionDecoPatchRoom extends PatchRoom {
 
 	@Override
 	public void paint(Level level) {
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1 , Terrain.EMPTY );
-		for (Room.Door door : connected.values()) {
-			door.set( Room.Door.Type.REGULAR );
-		}
-
-		setupPatch(level);
-		fillPatch(level, Terrain.REGION_DECO);
+		paintGeometry(this, () -> level.map, level::width, () -> {
+			setupPatch(level);
+			fillPatch(level, Terrain.REGION_DECO);
+		});
 	}
 
+	public void paint(int[] map, int width, java.util.Random source) {
+		java.util.Random previous = source == null ? null : swapLayoutRandom(source);
+		try {
+			paintGeometry(this, () -> map, () -> width, () -> {
+				setupPatch(width, map.length / width, source);
+				fillPatch(map, width, Terrain.REGION_DECO);
+			});
+		} finally {
+			if (source != null) swapLayoutRandom(previous);
+		}
+	}
+
+	public static void paint(Room room, int[] map, int width, java.util.Random source) {
+		if (room instanceof RegionDecoPatchRoom) {
+			((RegionDecoPatchRoom) room).paint(map, width, source);
+			return;
+		}
+		java.util.Random previous = source == null ? null : room.swapLayoutRandom(source);
+		try {
+			paintGeometry(room, () -> map, () -> width, () -> {
+				boolean[][] mask = new boolean[1][];
+				setupPatch(room, width, source, () -> fill(room), () -> 1,
+						() -> !room.connected.isEmpty(), value -> mask[0] = value,
+						() -> true, () -> cleanDiagonalEdges(mask[0], room.width()-2));
+				for (int y = room.top+1; y < room.bottom; y++) {
+					for (int x = room.left+1; x < room.right; x++) {
+						if (mask[0][x-room.left-1 + (y-room.top-1)*(room.width()-2)]) {
+							map[x+y*width] = Terrain.REGION_DECO;
+						}
+					}
+				}
+			});
+		} finally {
+			if (source != null) room.swapLayoutRandom(previous);
+		}
+	}
+
+	private static void paintGeometry(Room room, Supplier<int[]> map, IntSupplier width, Runnable patch) {
+		StandardBridgeRoom.fill(map, width, room, 0, Terrain.WALL);
+		StandardBridgeRoom.fill(map, width, room, 1, Terrain.EMPTY);
+		for (Room.Door door : room.connected.values()) door.set(Room.Door.Type.REGULAR);
+		patch.run();
+	}
 }

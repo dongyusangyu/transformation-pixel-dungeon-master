@@ -521,5 +521,10 @@ public class CellSelector extends ScrollArea {
 		public void onRightClick( Integer cell ){} //do nothing by default
 
 		public abstract String prompt();
+
+		public boolean agentMinCliCanSelect(int cell) { return true; }
+
+		/** Opt in only when the listener can safely outlive its original scene. */
+		public boolean canRestoreAfterSceneReset() { return false; }
 	}
 }

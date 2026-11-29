@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.BronzeWatch;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarVictory;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
@@ -479,6 +480,7 @@ public class Combo extends Buff implements ActionIndicator.Action {
 
 	private static ComboMove moveBeingUsed;
 	private static int furyHitsLeft = 0;
+	private static float furyTimeRefund;
 	private static int movePowerCount;
 	private static boolean movePrepared;
 
@@ -631,12 +633,21 @@ public class Combo extends Buff implements ActionIndicator.Action {
 				if (furyHitsLeft == 0 && effectiveCount > 0){
 					furyHitsLeft = effectiveCount;
 					if (consumesAllCombo(moveBeingUsed)) count = 0;
-					hero.spend(hero.attackDelay());
+					// Pay before starting the remaining animations in case the game is saved mid-chain.
+					float delay = hero.attackDelay();
+					float minimumDelay = WarVictory.attackDelay(hero, 0f);
+					float cooldownBefore = hero.cooldown();
+					hero.spend(delay);
+					furyTimeRefund = delay > minimumDelay
+							? Math.max(0f, hero.cooldown() - cooldownBefore) * (1f - minimumDelay / delay)
+							: 0f;
 				}
 				furyHitsLeft--;
 				//fury attacks as many times as you have combo count
 				if (furyHitsLeft > 0 && enemy.isAlive() && hero.canAttackWithAbility(enemy) &&
 						(wasAlly || enemy.alignment != target.alignment)){
+					// An expiring time freeze may have released the turn during the hit.
+					hero.cancelNext();
 					target.sprite.attack(enemy.pos, new Callback() {
 						@Override
 						public void call() {
@@ -649,6 +660,12 @@ public class Combo extends Buff implements ActionIndicator.Action {
 					if (!hasComboMastery() || count <= 0) detach();
 					else updateAfterMasteredMove();
 					Sample.INSTANCE.play(Assets.Sounds.HIT_STRONG);
+					Talent.LethalMomentumTracker momentum = hero.buff(Talent.LethalMomentumTracker.class);
+					if (momentum != null) {
+						momentum.detach();
+						if (furyTimeRefund > 0f) hero.refundScheduledTime(furyTimeRefund);
+					}
+					furyTimeRefund = 0f;
 					hero.next();
 				}
 				break;

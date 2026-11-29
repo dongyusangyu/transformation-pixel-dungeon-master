@@ -36,6 +36,7 @@ public class WndTitledMessage extends Window {
 	protected static final int WIDTH_MIN = 120;
 	protected static final int WIDTH_MAX = 220;
 	protected static final int GAP = 2;
+	private final Component titlebar;
 
 	public WndTitledMessage(Image icon, String title, String message) {
 
@@ -58,6 +59,7 @@ public class WndTitledMessage extends Window {
 	public WndTitledMessage(Component titlebar, String message, int maxWidth) {
 
 		super();
+		this.titlebar = titlebar;
 
 		int width = WIDTH_MIN;
 
@@ -92,6 +94,10 @@ public class WndTitledMessage extends Window {
 		sp.setRect(titlebar.left(), titlebar.bottom() + GAP, comp.width(), Math.min((int) comp.bottom() + 2, maxHeight() - titlebar.bottom() - GAP));
 
 		bringToFront(titlebar);
+	}
+
+	public final Component agentMinCliTitlebar() {
+		return titlebar;
 	}
 
 	// scroll bar precludes adding new blockers, this forwards to the scroll bar
@@ -163,6 +169,7 @@ public class WndTitledMessage extends Window {
         protected static final int WIDTH_MIN    = 120;
         protected static final int WIDTH_MAX    = 220;
         protected static final int GAP	= 2;
+        private final Component titlebar;
 
         public WndTitledMessage1( Image icon, String title, String message ) {
 
@@ -173,6 +180,7 @@ public class WndTitledMessage extends Window {
         public WndTitledMessage1( Component titlebar, String message ) {
 
             super();
+            this.titlebar = titlebar;
 
             int width = WIDTH_MIN;
 
@@ -197,6 +205,10 @@ public class WndTitledMessage extends Window {
             bringToFront(titlebar);
 
             resize( width, (int)text.bottom() + 2 );
+        }
+
+        public final Component agentMinCliTitlebar() {
+            return titlebar;
         }
 
         protected boolean useHighlighting(){

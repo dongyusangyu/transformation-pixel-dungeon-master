@@ -84,7 +84,7 @@ public class CloakOfShadows extends Artifact {
 	public ArrayList<String> actions( Hero hero ) {
 		ArrayList<String> actions = super.actions( hero );
 		if ((isEquipped( hero ) || hero.hasTalent(Talent.LIGHT_CLOAK))
-				&& !cursed
+				&& !visiblyCursed()
 				&& hero.buff(MagicImmune.class) == null
 				&& (charge > 0 || activeBuff != null)) {
 			actions.add(AC_STEALTH);
@@ -255,9 +255,13 @@ public class CloakOfShadows extends Artifact {
 	}
 
 	@Override
-	public int value() {
-		return 0;
-	}
+    public int value() {
+        return value(quantity);
+    }
+
+    public static int value(int quantity) {
+        return 0;
+    }
 
 	public class cloakRecharge extends ArtifactBuff{
 		@Override
@@ -267,7 +271,7 @@ public class CloakOfShadows extends Artifact {
 					float missing = (chargeCap - charge);
 					if (level() > 7) missing += 5*(level() - 7)/3f;
 					float turnsToCharge = (45 - missing);
-					turnsToCharge /= RingOfEnergy.artifactChargeMultiplier(target);
+					turnsToCharge /= RingOfEnergy.continuousArtifactChargeMultiplier(target);
 					float chargeToGain = (1f / turnsToCharge);
 					if(hero.pointsInTalent(Talent.STRENGTH_CLOAK)==3){
 						chargeToGain*=1.2f;

@@ -388,8 +388,10 @@ public class HDKSummon {
                 }
             }
             if(healingTarget != null){
-                healingTarget.HP = Math.min(healingTarget.HP + amount, healingTarget.HT);
-                healingTarget.sprite.showStatus(0x00FF00, String.valueOf(amount));
+                int healed = healingTarget.heal(amount, false);
+                if (healed > 0 && healingTarget.sprite != null) {
+                    healingTarget.sprite.showStatus(0x00FF00, String.valueOf(healed));
+                }
             }
         }
 

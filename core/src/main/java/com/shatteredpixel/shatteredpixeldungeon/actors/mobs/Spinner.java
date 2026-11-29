@@ -60,17 +60,17 @@ public class Spinner extends Mob {
 
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange(10, 20);
+		return templateDamageRoll(10, 20);
 	}
 
 	@Override
 	public int attackSkill(Char target) {
-		return 22;
+		return templateAccuracy(22);
 	}
 
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 6);
+		return super.drRoll() + templateArmorRoll(0, 6);
 	}
 
 	private int webCoolDown = 0;
@@ -121,6 +121,11 @@ public class Spinner extends Mob {
 	@Override
 	public int attackProc(Char enemy, int damage, DamageTag... damageTags) {
 		damage = super.attackProc(enemy, damage, damageTags);
+		applyPoisonOnHit(enemy);
+		return damage;
+	}
+
+	protected void applyPoisonOnHit(Char enemy) {
 		if (Random.Int(2) == 0) {
 			int duration = Random.IntRange(7, 8);
 			//we only use half the ascension modifier here as total poison dmg doesn't scale linearly
@@ -129,8 +134,6 @@ public class Spinner extends Mob {
 			webCoolDown = 0;
 			state = FLEEING;
 		}
-
-		return damage;
 	}
 	
 	private boolean shotWebVisually = false;

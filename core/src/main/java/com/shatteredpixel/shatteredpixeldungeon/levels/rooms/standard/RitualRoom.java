@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard;
 
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -31,20 +32,8 @@ import com.watabou.utils.Random;
 
 public class RitualRoom extends PatchRoom {
 
-	@Override
-	public int minWidth() {
-		return Math.max(super.minWidth(), 9);
-	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(super.minHeight(), 9);
-	}
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{6, 3, 1};
-	}
 
 	@Override
 	protected float fill() {
@@ -74,41 +63,104 @@ public class RitualRoom extends PatchRoom {
 
 	@Override
 	public void paint(Level level) {
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1 , Terrain.EMPTY );
+		paintGeometry(this, () -> level.map, level::width, () -> {
+			setupPatch(level);
+			fillPatch(level, Terrain.REGION_DECO);
+		}, p -> placeloot(level, p));
+	}
 
-		Point c = center();
+	public void paint(int[] map, int width, java.util.Random source, java.util.function.Consumer<Point> loot) {
+		java.util.Random previous = source == null ? null : swapLayoutRandom(source);
+		try {
+			paintGeometry(this, () -> map, () -> width, () -> {
+				setupPatch(width, map.length / width, source);
+				fillPatch(map, width, Terrain.REGION_DECO);
+			}, loot);
+		} finally {
+			if (source != null) swapLayoutRandom(previous);
+		}
+	}
 
-		setupPatch(level);
-		fillPatch(level, Terrain.REGION_DECO);
+	public static void paint(com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room room,
+			int[] map, int width, java.util.Random source, java.util.function.Consumer<Point> loot) {
+		if (room instanceof RitualRoom) {
+			((RitualRoom) room).paint(map, width, source, loot);
+			return;
+		}
+		java.util.Random previous = source == null ? null : room.swapLayoutRandom(source);
+		try {
+			paintGeometry(room, () -> map, () -> width, () -> {
+				boolean[][] mask = new boolean[1][];
+				setupPatch(room, width, source,
+						() -> .30f + Math.min(room.width()*room.height(), 18*18)/1024f,
+						() -> 0, () -> !room.connected.isEmpty(), value -> mask[0] = value,
+						() -> true, () -> cleanDiagonalEdges(mask[0], room.width()-2));
+				for (int y = room.top+1; y < room.bottom; y++)
+					for (int x = room.left+1; x < room.right; x++)
+						if (mask[0][x-room.left-1+(y-room.top-1)*(room.width()-2)])
+							map[x+y*width] = Terrain.REGION_DECO;
+			}, loot);
+		} finally {
+			if (source != null) room.swapLayoutRandom(previous);
+		}
+	}
 
-		Painter.fill(level, c.x - 3, c.y - 3, 7, 7, Terrain.EMPTY);
+	private static void paintGeometry(com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room room,
+			java.util.function.Supplier<int[]> map, java.util.function.IntSupplier width,
+			Runnable patch, java.util.function.Consumer<Point> loot) {
+		StandardBridgeRoom.fill(map, width, room, 0, Terrain.WALL);
+		StandardBridgeRoom.fill(map, width, room, 1, Terrain.EMPTY);
 
-		Painter.set(level, c.x-2, c.y-1, Terrain.STATUE);
-		Painter.set(level, c.x-1, c.y-2, Terrain.STATUE);
-		Painter.set(level, c.x+2, c.y-1, Terrain.STATUE);
-		Painter.set(level, c.x+1, c.y-2, Terrain.STATUE);
-		Painter.set(level, c.x-2, c.y+1, Terrain.STATUE);
-		Painter.set(level, c.x-1, c.y+2, Terrain.STATUE);
-		Painter.set(level, c.x+2, c.y+1, Terrain.STATUE);
-		Painter.set(level, c.x+1, c.y+2, Terrain.STATUE);
-		Painter.fill(level, c.x-1, c.y-1, 3, 3, Terrain.EMBERS);
-		Painter.set(level, c, Terrain.PEDESTAL);
+		Point c = room.center();
 
-		placeloot(level, c);
+		patch.run();
 
-		for (Door door : connected.values()) {
+		StandardBridgeRoom.fill(map, width, c.x - 3, c.y - 3, 7, 7, Terrain.EMPTY);
+
+		map.get()[(c.x-2)+(c.y-1)*width.getAsInt()] = Terrain.STATUE;
+		map.get()[(c.x-1)+(c.y-2)*width.getAsInt()] = Terrain.STATUE;
+		map.get()[(c.x+2)+(c.y-1)*width.getAsInt()] = Terrain.STATUE;
+		map.get()[(c.x+1)+(c.y-2)*width.getAsInt()] = Terrain.STATUE;
+		map.get()[(c.x-2)+(c.y+1)*width.getAsInt()] = Terrain.STATUE;
+		map.get()[(c.x-1)+(c.y+2)*width.getAsInt()] = Terrain.STATUE;
+		map.get()[(c.x+2)+(c.y+1)*width.getAsInt()] = Terrain.STATUE;
+		map.get()[(c.x+1)+(c.y+2)*width.getAsInt()] = Terrain.STATUE;
+		StandardBridgeRoom.fill(map, width, c.x-1, c.y-1, 3, 3, Terrain.EMBERS);
+		map.get()[c.x+c.y*width.getAsInt()] = Terrain.PEDESTAL;
+
+		loot.accept(c);
+
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.REGULAR );
 		}
 	}
 
 	protected void placeloot(Level level, Point p){
-		Item prize = Random.Int(2) == 0 ? level.findPrizeItem() : null;
+		if (level.contentBuild != null) {
+			for (Item item : level.contentBuild.take(this)) {
+				level.drop(item, level.pointToCell(p));
+			}
+			return;
+		}
+		Item prize;
+		if (com.shatteredpixel.shatteredpixeldungeon.Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			prize = plannedPrize(level, GenerationPlan.Context.capture(), level::findPrizeItem);
+		} else {
+			prize = Random.Int(2) == 0 ? level.findPrizeItem() : null;
+		}
 
 		if (prize == null){
 			prize = Generator.random( Random.oneOf(Generator.Category.POTION, Generator.Category.SCROLL));
 		}
 
 		level.drop(prize, level.pointToCell(p));
+	}
+
+	private static com.shatteredpixel.shatteredpixeldungeon.items.Item plannedPrize(Level level, GenerationPlan.Context context, java.util.function.Function<Class<? extends com.shatteredpixel.shatteredpixeldungeon.items.Item>, com.shatteredpixel.shatteredpixeldungeon.items.Item> claim) {
+		java.util.Random source = level.itemGenerationRandom();
+		Generator.State state = source == null ? null : Generator.snapshot();
+		com.shatteredpixel.shatteredpixeldungeon.items.Item result = GenerationPlan.roomPrize(RitualRoom.class, context, claim, GenerationPlan.Drop::create, state, source);
+		if (state != null) Generator.restore(state);
+		return result;
 	}
 }

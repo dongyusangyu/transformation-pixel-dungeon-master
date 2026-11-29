@@ -40,6 +40,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.TransformMimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
@@ -54,6 +55,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.Key;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.CrackedSpyglass;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ExoticCrystals;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.MimicTooth;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.LakeSword;
@@ -65,6 +67,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.builders.LoopBuilder;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.CryptRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.PitRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SacrificeRoom;
@@ -91,12 +94,28 @@ import com.watabou.utils.Bundle;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
+import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
+import java.util.function.IntSupplier;
+import java.util.function.IntUnaryOperator;
+import java.util.function.ObjIntConsumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 
 public abstract class RegularLevel extends Level {
 	
@@ -106,6 +125,24 @@ public abstract class RegularLevel extends Level {
 	
 	protected Room roomEntrance;
 	protected Room roomExit;
+
+	ArrayList<Item> plannedNaturalItems;
+
+	void prepareNaturalItems() {
+		plannedNaturalItems = null;
+		if (Dungeon.generationVersion < 4 || Dungeon.branch != 0
+				|| Dungeon.depth < 1 || Dungeon.depth > 24 || Dungeon.bossLevel()) return;
+		GenerationPlan.Context context = GenerationPlan.Context.capture();
+		Generator.State state = Generator.snapshot();
+		plannedNaturalItems = new ArrayList<>();
+		java.util.List<GenerationPlan.Drop> natural = itemGenerationRandom() == null
+				? GenerationPlan.naturalItems(levelSeed(), feeling == Feeling.LARGE, state, context)
+				: GenerationPlan.naturalItems(itemGenerationRandom(), feeling == Feeling.LARGE, state, context);
+		for (GenerationPlan.Drop drop : natural) {
+			plannedNaturalItems.add(drop.create());
+		}
+		Generator.restore(state);
+	}
 	
 	@Override
 	protected boolean build() {
@@ -113,21 +150,78 @@ public abstract class RegularLevel extends Level {
 		builder = builder();
 		
 		ArrayList<Room> initRooms = initRooms();
-		Random.shuffle(initRooms);
-		
-		do {
-			for (Room r : initRooms){
-				r.neigbours.clear();
-				r.connected.clear();
-			}
-			rooms = builder.build((ArrayList<Room>)initRooms.clone());
-		} while (rooms == null);
-		
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION && generationRandom != null) {
+			rooms = build(builder, initRooms, Dungeon.depth, generationRandom);
+		} else {
+			Random.shuffle(initRooms);
+			do {
+				for (Room r : initRooms){
+					r.neigbours.clear();
+					r.connected.clear();
+				}
+				rooms = builder.build(new ArrayList<>(initRooms));
+			} while (rooms == null);
+		}
 		return painter().paint(this, rooms);
 		
 	}
+
+	/** Retries geometry only, retaining the prepared rooms and their contents. */
+	public static ArrayList<Room> build(Builder builder, ArrayList<Room> initRooms,
+			int depth, java.util.Random generator) {
+		java.util.Objects.requireNonNull(builder, "builder");
+		java.util.Objects.requireNonNull(initRooms, "rooms");
+		java.util.Objects.requireNonNull(generator, "generator");
+		Random.shuffle(initRooms, generator);
+		final int maxAttempts = 1000;
+		for (int attempt = 0; attempt < maxAttempts; attempt++) {
+			for (Room room : initRooms) {
+				room.neigbours.clear();
+				room.connected.clear();
+			}
+			ArrayList<Room> rooms = builder.build(new ArrayList<>(initRooms), depth, generator);
+			if (rooms != null) return rooms;
+		}
+		StringBuilder details = new StringBuilder();
+		for (Room room : initRooms) {
+			details.append(' ').append(room.layoutType().getName()).append('[')
+					.append(room.left).append(',').append(room.top).append(',')
+					.append(room.right).append(',').append(room.bottom).append(']');
+		}
+		throw new IllegalStateException("Layout build exhausted " + maxAttempts
+				+ " attempts: seed=" + Dungeon.seed + ", depth=" + depth
+				+ ", builder=" + builder.getClass().getName() + ", rooms=" + initRooms.size() + details);
+	}
 	
 	protected ArrayList<Room> initRooms() {
+		if (contentBuild != null) {
+			java.util.Objects.requireNonNull(generationRandom, "Content geometry source");
+			ArrayList<Room> result = new ArrayList<>();
+			Random.pushGenerator(generationRandom);
+			try {
+				roomEntrance = Reflection.newInstance(EntranceRoom.selectEntrance(Dungeon.depth, generationRandom));
+				roomExit = Reflection.newInstance(ExitRoom.selectExit(Dungeon.depth, generationRandom));
+				roomEntrance.swapLayoutRandom(generationRandom);
+				roomExit.swapLayoutRandom(generationRandom);
+				result.add(roomEntrance);
+				result.add(roomExit);
+				result.addAll(contentBuild.createRooms(generationRandom));
+			} finally { Random.popGenerator(); }
+			return result;
+		}
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION && generationRandom != null) {
+			SpecialRoom.State specials = SpecialRoom.snapshot();
+			SecretRoom.State secrets = SecretRoom.snapshotSecrets();
+			ArrayList<Room> result = selectBaseRooms(Dungeon.depth, feeling, Dungeon.shopOnLevel(),
+					specials, secrets, generationRandom, type -> type == ShopRoom.class
+							? new ShopRoom(itemGenerationRandom()) : Reflection.newInstance(type),
+					() -> standardRooms(feeling == Feeling.LARGE), () -> specialRooms(feeling == Feeling.LARGE));
+			roomEntrance = result.get(0);
+			roomExit = result.get(1);
+			SpecialRoom.restore(specials);
+			SecretRoom.restoreSecrets(secrets);
+			return result;
+		}
 		ArrayList<Room> initRooms = new ArrayList<>();
 		initRooms.add ( roomEntrance = EntranceRoom.createEntrance());
 		initRooms.add( roomExit = ExitRoom.createExit());
@@ -170,6 +264,67 @@ public abstract class RegularLevel extends Level {
 		
 		return initRooms;
 	}
+
+	/** Base regional roster only; caller supplies prepared shop capacity and owns pool/RNG advancement. */
+	public static ArrayList<Room> planBaseRooms(int depth, Feeling feeling, Integer shopCapacity,
+			SpecialRoom.State specials, SecretRoom.State secrets, java.util.Random generator) {
+		return planBaseRooms(depth, feeling, shopCapacity, specials, secrets, generator, null);
+	}
+
+	/** Unprepared stock is requested lazily by the shop's first geometry read, not roster selection. */
+	public static ArrayList<Room> planBaseRooms(int depth, Feeling feeling, Integer shopCapacity,
+			SpecialRoom.State specials, SecretRoom.State secrets, java.util.Random generator, IntSupplier prepareShop) {
+		boolean shop = depth == 6 || depth == 11 || depth == 16;
+		if (depth < 1 || depth > 24 || Dungeon.bossLevel(depth) || feeling == null
+				|| specials == null || secrets == null || generator == null
+				|| (shop && shopCapacity == null && prepareShop == null)
+				|| (shopCapacity != null && shopCapacity < 0)
+				|| (prepareShop != null && (!shop || shopCapacity != null))) {
+			throw new IllegalArgumentException("A regional floor and complete planning inputs are required");
+		}
+		int region = (depth - 1) / 5;
+		boolean large = feeling == Feeling.LARGE;
+		return selectBaseRooms(depth, feeling, shop, specials, secrets, generator, type -> {
+			if (StandardRoom.class.isAssignableFrom(type)) {
+				Class<? extends StandardRoom> standard = type.asSubclass(StandardRoom.class);
+				return StandardRoom.forLayout(standard, StandardRoom.selectSize(standard, 0, 2, generator), false);
+			}
+			return SpecialRoom.forLayout(type, shopCapacity, type == ShopRoom.class ? prepareShop : null);
+		}, () -> StandardRoom.roomCount(region, large, generator),
+				() -> SpecialRoom.roomCount(region, large, generator));
+	}
+
+	private static ArrayList<Room> selectBaseRooms(int depth, Feeling feeling, boolean shop,
+			SpecialRoom.State specials, SecretRoom.State secrets, java.util.Random generator,
+			Function<Class<? extends Room>, Room> construct, IntSupplier standardCount, IntSupplier specialCount) {
+		ArrayList<Room> result = new ArrayList<>();
+		result.add(construct.apply(EntranceRoom.selectEntrance(depth, generator)));
+		result.add(construct.apply(ExitRoom.selectExit(depth, generator)));
+		int standards = standardCount.getAsInt();
+		if (feeling == Feeling.LARGE) standards = (int) Math.ceil(standards * 1.5f);
+		for (int i = 0; i < standards; i++) {
+			StandardRoom room;
+			StandardRoom.SizeCategory size;
+			do {
+				room = (StandardRoom) construct.apply(StandardRoom.selectRoom(depth, generator));
+				size = StandardRoom.selectSize(room.layoutType(), 0, standards - i - 1, generator);
+			} while (size == null);
+			room.sizeCat = size;
+			i += room.sizeFactor() - 1;
+			result.add(room);
+		}
+		if (shop) result.add(construct.apply(ShopRoom.class));
+		int specialRooms = specialCount.getAsInt() + (feeling == Feeling.LARGE ? 1 : 0);
+		specials.initForFloor(depth, generator);
+		for (int i = 0; i < specialRooms; i++) {
+			Class<? extends Room> type = specials.nextRoom(depth, Dungeon.bossLevel(depth + 1), generator);
+			if (type == PitRoom.class) specialRooms++;
+			result.add(construct.apply(type));
+		}
+		int secretRooms = secrets.secretsForFloor(depth, generator) + (feeling == Feeling.SECRETS ? 1 : 0);
+		for (int i = 0; i < secretRooms; i++) result.add(construct.apply(secrets.nextRoom(generator)));
+		return result;
+	}
 	
 	protected int standardRooms(boolean forceMax){
 		return 0;
@@ -180,15 +335,19 @@ public abstract class RegularLevel extends Level {
 	}
 	
 	protected Builder builder(){
-		if (Random.Int(2) == 0){
+		return builder(Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION ? generationRandom : null);
+	}
+
+	public static Builder builder(java.util.Random generator) {
+		if (Random.Int(2, generator) == 0){
 			return new LoopBuilder()
 					.setLoopShape( 2 ,
-							Random.Float(0f, 0.65f),
-							Random.Float(0f, 0.50f));
+							Random.Float(0f, 0.65f, generator),
+							Random.Float(0f, 0.50f, generator));
 		} else {
 			return new FigureEightBuilder()
 					.setLoopShape( 2 ,
-							Random.Float(0.3f, 0.8f),
+							Random.Float(0.3f, 0.8f, generator),
 							0f);
 		}
 
@@ -210,12 +369,16 @@ public abstract class RegularLevel extends Level {
 	
 	@Override
 	public int mobLimit() {
-		if (Dungeon.depth <= 1){
-			if (!Statistics.amuletObtained) return 0;
+		return mobLimit(Dungeon.depth, Statistics.amuletObtained, feeling, null);
+	}
+
+	public static int mobLimit(int depth, boolean amuletObtained, Feeling feeling, java.util.Random generator) {
+		if (depth <= 1){
+			if (!amuletObtained) return 0;
 			else                            return 10;
 		}
 
-		int mobs = 3 + Dungeon.depth % 5 + Random.Int(3);
+		int mobs = 3 + depth % 5 + Random.Int(3, generator);
 		if (feeling == Feeling.LARGE){
 			mobs = (int)Math.ceil(mobs * 1.33f);
 		}
@@ -227,91 +390,28 @@ public abstract class RegularLevel extends Level {
 		//on floor 1, 8 pre-set mobs are created so the player can get level 2.
 		int mobsToSpawn = Dungeon.depth == 1 ? 8 : mobLimit();
 
-		ArrayList<Room> stdRooms = new ArrayList<>();
-		for (Room room : rooms) {
-			if (room instanceof StandardRoom) {
-				for (int i = 0; i < ((StandardRoom) room).mobSpawnWeight(); i++) {
-					stdRooms.add(room);
-				}
-			}
-		}
-		Random.shuffle(stdRooms);
-		Iterator<Room> stdRoomIter = stdRooms.iterator();
+		ArrayList<Room> stdRooms = mobSpawnRooms(rooms, null);
 
 		//enemies cannot be within a 8-tile FOV or 8-tile open space walk from the entrance
 		boolean[] entranceFOV = new boolean[length()];
 		Point c = cellToPoint(entrance());
 		ShadowCaster.castShadow(c.x, c.y, width(), entranceFOV, losBlocking, 8);
 
-		boolean[] entranceWalkable = BArray.not(solid, null);
-
-		//doors within the entrance room are ignored for this walk, but doors on the edge are not
-		for (int y = roomEntrance.top+1; y < roomEntrance.bottom; y++){
-			for (int x = roomEntrance.left+1; x < roomEntrance.right; x++){
-				int cell = x + y*width();
-				if (passable[cell]){
-					entranceWalkable[cell] = true;
-				}
-			}
-		}
+		boolean[] entranceWalkable = entranceWalkable(() -> roomEntrance, () -> width(), () -> passable, solid);
 
 		PathFinder.buildDistanceMap(entrance(), entranceWalkable, 8);
 
-		Mob mob = null;
-		while (mobsToSpawn > 0) {
-			if (mob == null) mob = createMob();
-			Room roomToSpawn;
-			
-			if (!stdRoomIter.hasNext()) {
-				stdRoomIter = stdRooms.iterator();
-			}
-			roomToSpawn = stdRoomIter.next();
-
-			int tries = 30;
-			do {
-				mob.pos = pointToCell(roomToSpawn.random());
-				tries--;
-			} while (tries >= 0 && (findMob(mob.pos) != null
+		createMobs(width(), Dungeon.depth, mobsToSpawn, stdRooms, this::createMob,
+				(mob, cell) -> mob.pos = cell, (mob, room) -> !(findMob(mob.pos) != null
 					|| entranceFOV[mob.pos] || PathFinder.distance[mob.pos] != Integer.MAX_VALUE
 					|| !passable[mob.pos]
 					|| !canSpawnCharacterAt(mob, mob.pos)
 					|| solid[mob.pos]
-					|| !roomToSpawn.canPlaceCharacter(cellToPoint(mob.pos), this)
+					|| !room.canPlaceCharacter(cellToPoint(mob.pos), this)
 					|| mob.pos == exit()
 					|| traps.get(mob.pos) != null || plants.get(mob.pos) != null
-					|| (!openSpace[mob.pos] && mob.properties().contains(Char.Property.LARGE))));
-
-			if (tries >= 0) {
-				mobsToSpawn--;
-				mobs.add(mob);
-				mob = null;
-
-				//chance to add a second mob to this room, except on floor 1
-				if (Dungeon.depth > 1 && mobsToSpawn > 0 && Random.Int(4) == 0){
-					mob = createMob();
-
-					tries = 30;
-					do {
-						mob.pos = pointToCell(roomToSpawn.random());
-						tries--;
-					} while (tries >= 0 && (findMob(mob.pos) != null
-							|| entranceFOV[mob.pos] || PathFinder.distance[mob.pos] != Integer.MAX_VALUE
-							|| !passable[mob.pos]
-							|| !canSpawnCharacterAt(mob, mob.pos)
-							|| solid[mob.pos]
-							|| !roomToSpawn.canPlaceCharacter(cellToPoint(mob.pos), this)
-							|| mob.pos == exit()
-							|| traps.get(mob.pos) != null || plants.get(mob.pos) != null
-							|| (!openSpace[mob.pos] && mob.properties().contains(Char.Property.LARGE))));
-
-					if (tries >= 0) {
-						mobsToSpawn--;
-						mobs.add(mob);
-						mob = null;
-					}
-				}
-			}
-		}
+					|| (!openSpace[mob.pos] && mob.properties().contains(Char.Property.LARGE))),
+				mobs::add, null);
 
 		for (Mob m : mobs){
 			if (map[m.pos] == Terrain.HIGH_GRASS || map[m.pos] == Terrain.FURROWED_GRASS) {
@@ -325,18 +425,98 @@ public abstract class RegularLevel extends Level {
 
 	}
 
+	public static ArrayList<Room> mobSpawnRooms(Iterable<Room> rooms, java.util.Random generator) {
+		ArrayList<Room> weighted = new ArrayList<>();
+		for (Room room : rooms) {
+			if (room instanceof StandardRoom) {
+				for (int i = 0; i < ((StandardRoom) room).mobSpawnWeight(); i++) weighted.add(room);
+			}
+		}
+		Random.shuffle(weighted, generator);
+		return weighted;
+	}
+
+	/** Interior passable doors do not block the entrance exclusion walk; boundary doors still do. */
+	public static boolean[] entranceWalkable(Room entrance, IntSupplier width,
+			Supplier<boolean[]> passable, boolean[] solid) {
+		return entranceWalkable(() -> entrance, width, passable, solid);
+	}
+
+	private static boolean[] entranceWalkable(Supplier<Room> entrance, IntSupplier width,
+			Supplier<boolean[]> passable, boolean[] solid) {
+		boolean[] walkable = BArray.not(solid, null);
+		for (int y = entrance.get().top + 1; y < entrance.get().bottom; y++) {
+			for (int x = entrance.get().left + 1; x < entrance.get().right; x++) {
+				int cell = x + y * width.getAsInt();
+				if (passable.get()[cell]) walkable[cell] = true;
+			}
+		}
+		return walkable;
+	}
+
+	/** Uses the already weighted/shuffled room list; failed placement retains the same candidate. */
+	public static <T> void createMobs(int width, int depth, int mobsToSpawn, ArrayList<Room> spawnRooms,
+			Supplier<T> create, ObjIntConsumer<T> position, BiPredicate<T, Room> canPlace,
+			Consumer<T> accept, java.util.Random generator) {
+		Iterator<Room> iterator = spawnRooms.iterator();
+		T mob = null;
+		while (mobsToSpawn > 0) {
+			if (mob == null) mob = create.get();
+			if (!iterator.hasNext()) iterator = spawnRooms.iterator();
+			Room room = iterator.next();
+			java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+			try {
+				for (int inRoom = 0; inRoom < 2; inRoom++) {
+					if (inRoom == 1) mob = create.get();
+					int tries = 30;
+					do {
+						Point point = room.random();
+						position.accept(mob, point.x + point.y * width);
+						tries--;
+					} while (tries >= 0 && !canPlace.test(mob, room));
+					if (tries < 0) break;
+					mobsToSpawn--;
+					accept.accept(mob);
+					mob = null;
+					if (inRoom == 1 || depth <= 1 || mobsToSpawn == 0 || Random.Int(4, generator) != 0) break;
+				}
+			} finally {
+				if (generator != null) room.swapLayoutRandom(previous);
+			}
+		}
+	}
+
 	private void rollRandomModeMiniBoss() {
-		if (Dungeon.hero == null || !Dungeon.hero.randomMode || Dungeon.depth <= 1) {
+		rollRandomModeMiniBoss(Dungeon.hero != null && Dungeon.hero.randomMode, Dungeon.depth,
+				Dungeon.generationVersion, mobs,
+				m -> ChampionEnemy.RandomMiniBoss.validTarget(m, this instanceof MiningLevel), m -> m.pos, null,
+				m -> Buff.affect(m, ChampionEnemy.RandomMiniBoss.class));
+	}
+
+	/** Preserves input iteration order; null common uses the live RNG stack. */
+	public static <T> void rollRandomModeMiniBoss(boolean randomMode, int depth, Iterable<T> mobs,
+			Predicate<T> valid, java.util.Random common, Consumer<T> apply) {
+		rollRandomModeMiniBoss(randomMode, depth, 4, mobs, valid, null, common, apply);
+	}
+
+	/** Version 5+ orders eligible, uniquely occupied generation cells without using actor identity. */
+	public static <T> void rollRandomModeMiniBoss(boolean randomMode, int depth, int generationVersion,
+			Iterable<T> mobs, Predicate<T> valid, ToIntFunction<T> position,
+			java.util.Random common, Consumer<T> apply) {
+		if (!randomMode || depth <= 1) {
 			return;
 		}
-		ArrayList<Mob> candidates = new ArrayList<>();
-		for (Mob m : mobs) {
-			if (ChampionEnemy.RandomMiniBoss.validTarget(m, this instanceof MiningLevel)) {
+		ArrayList<T> candidates = new ArrayList<>();
+		for (T m : mobs) {
+			if (valid.test(m)) {
 				candidates.add(m);
 			}
 		}
 		if (!candidates.isEmpty()) {
-			Buff.affect(Random.element(candidates), ChampionEnemy.RandomMiniBoss.class);
+			if (generationVersion >= GenerationPlan.SEPARATE_ITEM_RANDOM_VERSION) {
+				candidates.sort(Comparator.comparingInt(position));
+			}
+			apply.accept(Random.element(candidates, common));
 		}
 	}
 
@@ -346,8 +526,18 @@ public abstract class RegularLevel extends Level {
 
 	@Override
 	public int randomRespawnCell( Char ch ) {
+		return randomRespawnCell(width(), heroFOV, passable, solid, openSpace, this::exit,
+				rooms, roomEntrance, property -> Char.hasProp(ch, property),
+				cell -> Actor.findChar(cell) != null, cell -> canSpawnCharacterAt(ch, cell),
+				room -> point -> room.canPlaceCharacter(point, this), null);
+	}
+
+	/** Grid state and lazy character rules; null RNG retains live room bindings/stack. */
+	public static int randomRespawnCell(int width, boolean[] heroFOV, boolean[] passable,
+			boolean[] solid, boolean[] openSpace, IntSupplier exit, ArrayList<Room> rooms, Room entrance,
+			Predicate<Char.Property> hasProperty, Predicate<Integer> occupied, Predicate<Integer> canSpawn,
+			Function<Room, Predicate<Point>> canPlaceCharacter, java.util.Random generator) {
 		int count = 0;
-		int cell = -1;
 
 		while (true) {
 
@@ -355,21 +545,27 @@ public abstract class RegularLevel extends Level {
 				return -1;
 			}
 
-			Room room = randomRoom( StandardRoom.class );
-			if (room == null || room == roomEntrance) {
+			Room room = randomRoom(rooms, StandardRoom.class, generator);
+			if (room == null || room == entrance) {
 				continue;
 			}
 
-			cell = pointToCell(room.random(1));
-			if (!heroFOV[cell]
-					&& Actor.findChar( cell ) == null
-					&& passable[cell]
-					&& canSpawnCharacterAt(ch, cell)
-					&& !solid[cell]
-					&& (!Char.hasProp(ch, Char.Property.LARGE) || openSpace[cell])
-					&& room.canPlaceCharacter(cellToPoint(cell), this)
-					&& cell != exit()) {
-				return cell;
+			java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+			try {
+				Point point = room.random(1);
+				int cell = point.x + point.y * width;
+				if (!heroFOV[cell]
+						&& !occupied.test(cell)
+						&& passable[cell]
+						&& canSpawn.test(cell)
+						&& !solid[cell]
+						&& (!hasProperty.test(Char.Property.LARGE) || openSpace[cell])
+						&& canPlaceCharacter.apply(room).test(new Point(cell % width, cell / width))
+						&& cell != exit.getAsInt()) {
+					return cell;
+				}
+			} finally {
+				if (generator != null) room.swapLayoutRandom(previous);
 			}
 
 		}
@@ -377,16 +573,8 @@ public abstract class RegularLevel extends Level {
 	
 	@Override
 	public int randomDestination( Char ch ) {
-		
-		int count = 0;
-		int cell = -1;
-		
-		while (true) {
-			
-			if (++count > 30) {
-				return super.randomDestination(ch);
-			}
-			
+		boolean large = Char.hasProp(ch, Char.Property.LARGE);
+		for (int attempt = 0; attempt < 30; attempt++) {
 			Room room = Random.element( rooms );
 			if (room == null) {
 				continue;
@@ -394,90 +582,66 @@ public abstract class RegularLevel extends Level {
 
 			ArrayList<Point> points = room.charPlaceablePoints(this);
 			if (!points.isEmpty()){
-				cell = pointToCell(Random.element(points));
-				if (passable[cell] && (!Char.hasProp(ch, Char.Property.LARGE) || openSpace[cell])) {
+				int cell = pointToCell(Random.element(points));
+				if (passable[cell] && (!large || openSpace[cell])) {
 					return cell;
 				}
 			}
-			
 		}
+
+		ArrayList<Integer> fallback = new ArrayList<>();
+		for (int i = 0; i < length(); i++) {
+			if (passable[i] && (!large || openSpace[i]) && !(room(i) instanceof ShopRoom)) {
+				fallback.add(i);
+			}
+		}
+		return fallback.isEmpty() ? (ch == null ? -1 : ch.pos) : Random.element(fallback);
 	}
 	
-	@Override
-	protected void createItems() {
+	protected void createNaturalItems() {
+		if (contentBuild != null) {
+			for (com.shatteredpixel.shatteredpixeldungeon.items.ContentPlan.Source source : contentBuild.floor.sources) {
+				if (source.kind != com.shatteredpixel.shatteredpixeldungeon.items.ContentPlan.Kind.NATURAL) continue;
+				for (int i = 0; i < source.containers.size(); i++) {
+					int cell = randomDropCell();
+					if (cell < 0) throw new IllegalStateException("No landing cell for planned natural item");
+					clearDropCellGrass(cell);
+					contentBuild.placeContainer(this, source, i, cell);
+				}
+			}
+			return;
+		}
 		
 		// drops 3/4/5 items 60%/30%/10% of the time
-		int nItems = 3 + Random.chances(new float[]{6, 3, 1});
-
-		if (feeling == Feeling.LARGE){
-			nItems += 2;
+		int nItems;
+		if (Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION) {
+			nItems = 3 + Random.chances(new float[]{6, 3, 1});
+			if (feeling == Feeling.LARGE) nItems += 2;
+		} else {
+			nItems = plannedNaturalItems == null
+					? GenerationPlan.naturalItemCount(feeling == Feeling.LARGE, itemGenerationRandom())
+					: plannedNaturalItems.size();
 		}
 		
 		for (int i=0; i < nItems; i++) {
 
-			Item toDrop = Generator.random();
+			Item toDrop = Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION || plannedNaturalItems == null
+					? generateItem(null, false) : plannedNaturalItems.get(i);
 			if (toDrop == null) continue;
 
 			int cell = randomDropCell();
-			if (map[cell] == Terrain.HIGH_GRASS || map[cell] == Terrain.FURROWED_GRASS) {
-				map[cell] = Terrain.GRASS;
-				losBlocking[cell] = false;
-			}
+			clearDropCellGrass(cell);
 
-			NaturalItemMimicDecision naturalItemDecision =
-					naturalItemMimicDecision(toDrop, cell);
-			if (naturalItemDecision == NaturalItemMimicDecision.MIMIC
-					&& findMob(cell) == null) {
-				mobs.add(Mimic.spawnAt(cell, toDrop));
-				continue;
-			}
-			boolean allowBaseMimic = naturalItemDecision == NaturalItemMimicDecision.DEFAULT;
-
-			Heap.Type type = null;
-			switch (Random.Int( 20 )) {
-			case 0:
-				type = Heap.Type.SKELETON;
-				break;
-			case 1:
-			case 2:
-			case 3:
-			case 4:
-				//base mimic chance is 1/20, regular chest is 4/20
-				// so each +1x mimic spawn rate converts to a 25% chance here
-				if (allowBaseMimic
-						&& Random.Float() < (MimicTooth.mimicChanceMultiplier() - 1f)/4f
-						&& findMob(cell) == null){
-					mobs.add(Mimic.spawnAt(cell, toDrop));
-					continue;
-				}
-
-				type = Heap.Type.CHEST;
-				break;
-			case 5:
-				if (allowBaseMimic && Dungeon.depth > 1 && findMob(cell) == null){
-					mobs.add(Mimic.spawnAt(cell, toDrop));
-					continue;
-				}
-				type = Heap.Type.CHEST;
-				break;
-			default:
-				type = Heap.Type.HEAP;
-				break;
-			}
-
-			if ((toDrop instanceof Artifact && Random.Int(2) == 0) ||
-					(toDrop.isUpgradable() && Random.Int(4 - toDrop.level()) == 0)){
-
-				float mimicChance = 1/10f * MimicTooth.mimicChanceMultiplier();
-				if (allowBaseMimic && Dungeon.depth > 1
-						&& Random.Float() < mimicChance && findMob(cell) == null){
-					mobs.add(Mimic.spawnAt(cell, GoldenMimic.class, toDrop));
-				} else {
-					Heap dropped = drop(toDrop, cell);
-					if (heaps.get(cell) == dropped) {
-						dropped.type = Heap.Type.LOCKED_CHEST;
-						addItemToSpawn(new GoldenKey(Dungeon.depth));
-					}
+			Heap.Type type = naturalItemHeap(naturalItemMimicDecision(toDrop, cell),
+					() -> findMob(cell) != null, () -> Dungeon.depth, toDrop instanceof Artifact,
+					toDrop::isUpgradable, toDrop::level, MimicTooth::mimicChanceMultiplier,
+					mimic -> mobs.add(Mimic.spawnAt(cell, mimic, true, this, toDrop)), null);
+			if (type == null) continue;
+			if (type == Heap.Type.LOCKED_CHEST) {
+				Heap dropped = drop(toDrop, cell);
+				if (heaps.get(cell) == dropped) {
+					dropped.type = Heap.Type.LOCKED_CHEST;
+					addItemToSpawn(new GoldenKey(Dungeon.depth));
 				}
 			} else {
 				Heap dropped = drop( toDrop, cell );
@@ -489,63 +653,48 @@ public abstract class RegularLevel extends Level {
 			
 		}
 
-		for (Item item : itemsToSpawn) {
-			int cell = randomDropCell();
-			if (item instanceof TrinketCatalyst){
-				drop( item, cell ).type = Heap.Type.LOCKED_CHEST;
-				int keyCell = randomDropCell();
-				drop( new GoldenKey(Dungeon.depth), keyCell ).type = Heap.Type.HEAP;
-				if (map[keyCell] == Terrain.HIGH_GRASS || map[keyCell] == Terrain.FURROWED_GRASS) {
-					map[keyCell] = Terrain.GRASS;
-					losBlocking[keyCell] = false;
-				}
-			}else if(Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT) && Dungeon.isChallenged(Challenges.MAX_WHEAT)
-					&& item instanceof ScrollOfMetamorphosis){
-				mobs.add(TransformMimic.spawnAt(cell, TransformMimic.class, item));
-			} else {
-				drop( item, cell ).type = Heap.Type.HEAP;
-			}
-			if (map[cell] == Terrain.HIGH_GRASS || map[cell] == Terrain.FURROWED_GRASS) {
-				map[cell] = Terrain.GRASS;
-				losBlocking[cell] = false;
-			}
+	}
 
-		}
+	@Override
+	protected void createItems() {
+		createNaturalItems();
+		createItems(itemsToSpawn, this::randomDropCell, item -> item instanceof TrinketCatalyst,
+				item -> Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT)
+						&& Dungeon.isChallenged(Challenges.MAX_WHEAT) && item instanceof ScrollOfMetamorphosis,
+				this::drop, (heap, type) -> heap.type = type,
+				cell -> drop(contentBuild == null ? new GoldenKey(Dungeon.depth)
+						: contentBuild.takeLevelObjective(TrinketCatalyst.class, GoldenKey.class), cell).type = Heap.Type.HEAP,
+				(item, cell) -> mobs.add(TransformMimic.spawnAt(cell, TransformMimic.class, item)),
+				this::clearDropCellGrass);
 
 		//use separate generator(s) for this to prevent held items, meta progress, and talents from affecting levelgen
 		//we can use a random long for these as they will be the same longs every time
 
 		Random.pushGenerator( Random.Long() );
-			if (Dungeon.isChallenged(Challenges.DARKNESS)){
-				int cell = randomDropCell();
-				if (map[cell] == Terrain.HIGH_GRASS || map[cell] == Terrain.FURROWED_GRASS) {
-					map[cell] = Terrain.GRASS;
-					losBlocking[cell] = false;
-				}
-				drop( new Torch(), cell );
-				//add a second torch to help with the larger floor
-				if (feeling == Feeling.LARGE){
-					cell = randomDropCell();
-					if (map[cell] == Terrain.HIGH_GRASS || map[cell] == Terrain.FURROWED_GRASS) {
-						map[cell] = Terrain.GRASS;
-						losBlocking[cell] = false;
+		try {
+			if (contentBuild == null) {
+				createTorches(() -> Dungeon.isChallenged(Challenges.DARKNESS), () -> feeling == Feeling.LARGE,
+						this::randomDropCell, this::clearDropCellGrass, cell -> drop(new Torch(), cell));
+			} else {
+				for (com.shatteredpixel.shatteredpixeldungeon.items.ContentPlan.Source source : contentBuild.floor.sources) {
+					if (!source.isDarknessTorchSupply()) continue;
+					for (Item torch : contentBuild.take(source)) {
+						int cell = randomDropCell();
+						clearDropCellGrass(cell);
+						drop(torch, cell);
 					}
-					drop( new Torch(), cell );
 				}
 			}
-		Random.popGenerator();
+		} finally {
+			Random.popGenerator();
+		}
 
 		Random.pushGenerator( Random.Long() );
-			ArrayList<Item> bonesItems = Bones.get();
-			if (bonesItems != null) {
+			ArrayList<Item> bones = Bones.get();
+			if (bones != null) {
 				int cell = randomDropCell();
-				if (map[cell] == Terrain.HIGH_GRASS || map[cell] == Terrain.FURROWED_GRASS) {
-					map[cell] = Terrain.GRASS;
-					losBlocking[cell] = false;
-				}
-				for (Item i : bonesItems) {
-					drop(i, cell).setHauntedIfCursed().type = Heap.Type.REMAINS;
-				}
+				clearDropCellGrass(cell);
+				for (Item item : bones) drop(item, cell).setHauntedIfCursed().type = Heap.Type.REMAINS;
 			}
 		Random.popGenerator();
 
@@ -563,10 +712,7 @@ public abstract class RegularLevel extends Level {
 						Item item = new DriedRose.Petal();
 						int cell = randomDropCell();
 						drop( item, cell ).type = Heap.Type.HEAP;
-						if (map[cell] == Terrain.HIGH_GRASS || map[cell] == Terrain.FURROWED_GRASS) {
-							map[cell] = Terrain.GRASS;
-							losBlocking[cell] = false;
-						}
+						clearDropCellGrass(cell);
 						rose.droppedPetals++;
 					}
 				}
@@ -585,22 +731,9 @@ public abstract class RegularLevel extends Level {
 				int targetFloor = (int)(2 + dropped.count());
 				if (dropped.count() > 4) targetFloor++;
 				if (Dungeon.depth >= targetFloor && dropped.count() < 2 + 2*Dungeon.hero.pointsInTalent(Talent.CACHED_RATIONS)){
-					int cell;
-					int tries = 100;
-					boolean valid;
-					do {
-						cell = randomDropCell(SpecialRoom.class);
-						valid = cell != -1 && !(room(cell) instanceof SecretRoom)
-								&& !(room(cell) instanceof ShopRoom)
-								&& map[cell] != Terrain.EMPTY_SP
-								&& map[cell] != Terrain.WATER
-								&& map[cell] != Terrain.PEDESTAL;
-					} while (tries-- > 0 && !valid);
-					if (valid) {
-						if (map[cell] == Terrain.HIGH_GRASS || map[cell] == Terrain.FURROWED_GRASS) {
-							map[cell] = Terrain.GRASS;
-							losBlocking[cell] = false;
-						}
+					int cell = cachedRationCell();
+					if (cell >= 0) {
+						clearDropCellGrass(cell);
 						drop(new SupplyRation(), cell).type = Heap.Type.CHEST;
 						dropped.countUp(2);
 					}
@@ -629,10 +762,7 @@ public abstract class RegularLevel extends Level {
 				GuidePage p = new GuidePage();
 				p.page(missingPages.get(0));
 				int cell = randomDropCell();
-				if (map[cell] == Terrain.HIGH_GRASS || map[cell] == Terrain.FURROWED_GRASS) {
-					map[cell] = Terrain.GRASS;
-					losBlocking[cell] = false;
-				}
+				clearDropCellGrass(cell);
 				drop( p, cell );
 			}
 		Random.popGenerator();
@@ -684,10 +814,7 @@ public abstract class RegularLevel extends Level {
 							DocumentPage page = RegionLorePage.pageForDoc(regionDoc);
 							page.page(pageToDrop);
 							int cell = randomDropCell();
-							if (map[cell] == Terrain.HIGH_GRASS || map[cell] == Terrain.FURROWED_GRASS) {
-								map[cell] = Terrain.GRASS;
-								losBlocking[cell] = false;
-							}
+							clearDropCellGrass(cell);
 							drop(page, cell);
 							if (limit != null) limit.drop();
 						}
@@ -701,47 +828,121 @@ public abstract class RegularLevel extends Level {
 
 		//ebony mimics >:)
 		Random.pushGenerator(Random.Long());
-			if (Random.Float() < MimicTooth.ebonyMimicChance()){
-				ArrayList<Integer> candidateCells = new ArrayList<>();
-				if (Random.Int(2) == 0){
-					for (Heap h : heaps.valueList()){
-						if (h.type == Heap.Type.HEAP
-								&& !(room(h.pos) instanceof SpecialRoom)
-								&& findMob(h.pos) == null){
-							candidateCells.add(h.pos);
-						}
-					}
-				}
-
-				if (candidateCells.isEmpty()) {
-					if (Random.Int(5) == 0 && findMob(exit()) == null) {
-						candidateCells.add(exit());
-					} else {
-						for (int i = 0; i < length(); i++) {
-							if (map[i] == Terrain.DOOR && findMob(i) == null) {
-								candidateCells.add(i);
+			createEbonyMimic(MimicTooth::ebonyMimicChance, () -> heaps.valueList(),
+					heap -> heap.type == Heap.Type.HEAP && !(room(heap.pos) instanceof SpecialRoom)
+							&& findMob(heap.pos) == null, heap -> heap.pos,
+					this::exit, cell -> findMob(cell) != null, this::length, cell -> map[cell],
+					cell -> {
+						if (itemGenerationRandom() == null) {
+							mobs.add(Mimic.spawnAt(cell, EbonyMimic.class, false, this));
+						} else {
+							Generator.State base = Generator.snapshot();
+							Mimic mimic = Mimic.spawnAt(cell, EbonyMimic.class, false,
+									GenerationPlan.Context.capture(), MimicTooth.stealthyMimics(),
+									Dungeon.challenges, base.copy(), Random.seeded(Random.Long()));
+							for (Item item : mimic.items) if (item instanceof Artifact) {
+								Generator.claimArtifact(item.getClass().asSubclass(Artifact.class), base);
 							}
+							Generator.restore(base);
+							mobs.add(mimic);
 						}
-					}
-				}
-
-				int pos = Random.element(candidateCells);
-				mobs.add(Mimic.spawnAt(pos, EbonyMimic.class, false));
-			}
+					}, null);
 		Random.popGenerator();
 		//extra spyglass loot
-		Random.pushGenerator(Random.Long());
-		int items = (int)(Random.Float() + CrackedSpyglass.extraLootChance());
-		for (int i = 0; i < items; i++){
-			int cell = randomDropCell();
-			if (map[cell] == Terrain.HIGH_GRASS || map[cell] == Terrain.FURROWED_GRASS) {
-				map[cell] = Terrain.GRASS;
-				losBlocking[cell] = false;
-			}
-			drop( Generator.randomUsingDefaults(), cell).hidden = true;
+		java.util.Random source = Dungeon.generationVersion >= GenerationPlan.SEPARATE_ITEM_RANDOM_VERSION
+				? itemGenerationRandom() : null;
+		Generator.State base = source == null ? null : Generator.snapshot();
+		Generator.State extra = base == null ? null : base.copy();
+		java.util.Random extraSource = source == null ? null : Random.seeded(source.nextLong());
+		GenerationPlan.Context context = source == null ? null : GenerationPlan.Context.capture();
+		try {
+			createItems(source == null ? this::itemGenerationRandom : () -> extraSource,
+					CrackedSpyglass::extraLootChance, this::randomDropCell,
+					this::clearDropCellGrass, () -> {
+						if (extra == null) return generateItem(null, true);
+						Item item = extra.nextItem(null, context, true, extraSource).create();
+						if (item instanceof Artifact) {
+							Generator.claimArtifact(item.getClass().asSubclass(Artifact.class), base);
+						}
+						return item;
+					}, this::drop, heap -> heap.hidden = true, null);
+		} finally {
+			if (base != null) Generator.restore(base);
 		}
-		Random.popGenerator();
 
+	}
+
+	void createExoticCrystalsLoot() {
+		float chance = ExoticCrystals.extraConsumableChance();
+		if (chance <= 0f) return;
+
+		// This optional drop must neither advance a floor's streams nor draw from the shared decks.
+		java.util.Random bonusRandom = Random.seeded(levelSeed() ^ 0x45584F544943L);
+		if (bonusRandom.nextFloat() >= chance) return;
+
+		int cell = randomDropCell(StandardRoom.class,
+				(room, point) -> traps.get(pointToCell(point)) == null && !pit[pointToCell(point)], bonusRandom);
+		if (cell < 0) return;
+		Generator.Category category = bonusRandom.nextBoolean() ? Generator.Category.POTION : Generator.Category.SCROLL;
+		Item item = Generator.snapshot().nextItem(category, GenerationPlan.Context.capture(), bonusRandom).create();
+		clearDropCellGrass(cell);
+		drop(item, cell);
+	}
+
+	/** Child-stream ownership remains with the caller, including empty and failing stages. */
+	public static void createTorches(BooleanSupplier darkness, BooleanSupplier large,
+			IntSupplier randomCell, IntConsumer trim, IntConsumer drop) {
+		if (darkness.getAsBoolean()) {
+			int cell = randomCell.getAsInt();
+			trim.accept(cell);
+			drop.accept(cell);
+			if (large.getAsBoolean()) {
+				cell = randomCell.getAsInt();
+				trim.accept(cell);
+				drop.accept(cell);
+			}
+		}
+	}
+
+	/** Heap traversal order and dynamic exit/map reads match the live selection. */
+	public static <H> void createEbonyMimic(Supplier<Float> chance, Supplier<? extends Iterable<H>> heaps,
+			Predicate<H> eligible, ToIntFunction<H> position, IntSupplier exit, IntPredicate occupied,
+			IntSupplier length, IntUnaryOperator terrain, IntConsumer spawn, java.util.Random generator) {
+		if (Random.Float(generator) < chance.get()) {
+			ArrayList<Integer> candidates = new ArrayList<>();
+			if (Random.Int(2, generator) == 0) {
+				for (H heap : heaps.get()) if (eligible.test(heap)) candidates.add(position.applyAsInt(heap));
+			}
+			if (candidates.isEmpty()) {
+				if (Random.Int(5, generator) == 0 && !occupied.test(exit.getAsInt())) candidates.add(exit.getAsInt());
+				else for (int i = 0; i < length.getAsInt(); i++) {
+					if (terrain.applyAsInt(i) == Terrain.DOOR && !occupied.test(i)) candidates.add(i);
+				}
+			}
+			int cell = Random.element(candidates, generator);
+			spawn.accept(cell);
+		}
+	}
+
+	/** Final spyglass loot only; retain the original child-stream and failure prefix. */
+	public static <T, H> void createItems(Supplier<java.util.Random> itemRandom, Supplier<Float> extraLootChance,
+			IntSupplier randomCell, IntConsumer trim, Supplier<T> generateItem,
+			BiFunction<T, Integer, H> drop, Consumer<H> hide, java.util.Random common) {
+		Random.pushGenerator(common == null ? Random.Long() : common.nextLong());
+		createItems(itemRandom, extraLootChance, randomCell, trim, generateItem, drop, hide);
+		Random.popGenerator();
+	}
+
+	/** Unbound final-loot core; pure callers own the child stream and bind it through their callbacks. */
+	public static <T, H> void createItems(Supplier<java.util.Random> itemRandom, Supplier<Float> extraLootChance,
+			IntSupplier randomCell, IntConsumer trim, Supplier<T> generateItem,
+			BiFunction<T, Integer, H> drop, Consumer<H> hide) {
+		int items = (int)(Random.Float(itemRandom.get()) + extraLootChance.get());
+		for (int i = 0; i < items; i++){
+			int cell = randomCell.getAsInt();
+			trim.accept(cell);
+			hide.accept(drop.apply(generateItem.get(), cell));
+		}
 	}
 
 	protected int driedRosePetalProgressDepth() {
@@ -766,20 +967,89 @@ public abstract class RegularLevel extends Level {
 		int cell = lakeSwordScabbardDropCell();
 		if (cell < 0) return;
 		drop(new LakeSword.Scabbard(), cell).type = Heap.Type.HEAP;
+		clearDropCellGrass(cell);
+	}
+
+	private void clearDropCellGrass(int cell) {
 		if (map[cell] == Terrain.HIGH_GRASS || map[cell] == Terrain.FURROWED_GRASS) {
 			map[cell] = Terrain.GRASS;
 			losBlocking[cell] = false;
 		}
 	}
 
-	protected enum NaturalItemMimicDecision {
+	public enum NaturalItemMimicDecision {
 		DEFAULT,
 		MIMIC,
 		NORMAL
 	}
 
+	/** Uses the original pending iterator; catalysts publish their key before either grass trim. */
+	public static <T, H> void createItems(Iterable<T> pending, IntSupplier randomCell,
+			Predicate<T> catalyst, Predicate<T> transform, BiFunction<T, Integer, H> drop,
+			BiConsumer<H, Heap.Type> setType, IntConsumer key, ObjIntConsumer<T> spawn, IntConsumer trim) {
+		for (T item : pending) {
+			int cell = randomCell.getAsInt();
+			if (catalyst.test(item)) {
+				setType.accept(drop.apply(item, cell), Heap.Type.LOCKED_CHEST);
+				int keyCell = randomCell.getAsInt();
+				key.accept(keyCell);
+				trim.accept(keyCell);
+			} else if (transform.test(item)) {
+				spawn.accept(item, cell);
+			} else {
+				setType.accept(drop.apply(item, cell), Heap.Type.HEAP);
+			}
+			trim.accept(cell);
+		}
+	}
+
 	protected NaturalItemMimicDecision naturalItemMimicDecision(Item item, int cell) {
 		return NaturalItemMimicDecision.DEFAULT;
+	}
+
+	/** Null denotes an already published mimic; item and heap construction stay at the caller boundary. */
+	public static Heap.Type naturalItemHeap(NaturalItemMimicDecision decision, BooleanSupplier occupied,
+			IntSupplier depth, boolean artifact, BooleanSupplier upgradable, IntSupplier level,
+			Supplier<Float> mimicMultiplier, Consumer<Class<? extends Mimic>> spawn, java.util.Random common) {
+		if (decision == NaturalItemMimicDecision.MIMIC && !occupied.getAsBoolean()) {
+			spawn.accept(Mimic.class);
+			return null;
+		}
+		boolean allowBase = decision == NaturalItemMimicDecision.DEFAULT;
+		Heap.Type type;
+		switch (Random.Int(20, common)) {
+		case 0:
+			type = Heap.Type.SKELETON;
+			break;
+		case 1: case 2: case 3: case 4:
+			if (allowBase && Random.Float(common) < (mimicMultiplier.get() - 1f) / 4f
+					&& !occupied.getAsBoolean()) {
+				spawn.accept(Mimic.class);
+				return null;
+			}
+			type = Heap.Type.CHEST;
+			break;
+		case 5:
+			if (allowBase && depth.getAsInt() > 1 && !occupied.getAsBoolean()) {
+				spawn.accept(Mimic.class);
+				return null;
+			}
+			type = Heap.Type.CHEST;
+			break;
+		default:
+			type = Heap.Type.HEAP;
+		}
+		if ((artifact && Random.Int(2, common) == 0)
+				|| (upgradable.getAsBoolean() && Random.Int(4 - level.getAsInt(), common) == 0)) {
+			float mimicChance = 1 / 10f * mimicMultiplier.get();
+			if (allowBase && depth.getAsInt() > 1 && Random.Float(common) < mimicChance
+					&& !occupied.getAsBoolean()) {
+				spawn.accept(GoldenMimic.class);
+				return null;
+			}
+			return Heap.Type.LOCKED_CHEST;
+		}
+		return type;
 	}
 
 	protected int lakeSwordScabbardDropCell() {
@@ -804,10 +1074,32 @@ public abstract class RegularLevel extends Level {
 	public ArrayList<Room> rooms() {
 		return new ArrayList<>(rooms);
 	}
+
+	void clearLockedRoomCarrierTraps() {
+		for (Trap trap : traps.valueList()) {
+			int cell = trap.pos;
+			if (map[cell] != Terrain.TRAP && map[cell] != Terrain.SECRET_TRAP) continue;
+			Room room = room(cell);
+			Heap heap = room instanceof CryptRoom ? heaps.get(cell) : null;
+			if ((room instanceof StatueRoom && findMob(cell) instanceof Statue)
+					|| (heap != null && heap.type == Heap.Type.TOMB)) {
+				Level.set(cell, Terrain.EMPTY, this);
+			}
+		}
+	}
 	
 	protected Room randomRoom( Class<?extends Room> type ) {
-		Random.shuffle( rooms );
-		return room( type );
+		return randomRoom(rooms, type, null);
+	}
+
+	/** Mutates the supplied roster just like the live shuffle, including unsuccessful searches. */
+	public static Room randomRoom(ArrayList<Room> rooms, Class<? extends Room> type,
+			java.util.Random generator) {
+		Random.shuffle(rooms, generator);
+		for (Room room : rooms) {
+			if (type.isAssignableFrom(room.layoutType())) return room;
+		}
+		return null;
 	}
 
 	public Room room (Class<?extends Room> type){
@@ -835,32 +1127,96 @@ public abstract class RegularLevel extends Level {
 	}
 	
 	protected int randomDropCell( Class<?extends Room> roomType ) {
+		return randomDropCell(roomType, null);
+	}
+
+	private int cachedRationCell() {
+		IntPredicate validTerrain = cell -> map[cell] != Terrain.EMPTY_SP
+				&& map[cell] != Terrain.WATER && map[cell] != Terrain.PEDESTAL;
+		if (contentBuild != null) {
+			int cell = randomDropCell(SpecialRoom.class, (room, point) -> !(room instanceof SecretRoom)
+					&& !(room instanceof ShopRoom) && validTerrain.test(pointToCell(point)));
+			if (cell >= 0) return cell;
+			return randomDropCell(StandardRoom.class, (room, point) -> validTerrain.test(pointToCell(point)));
+		}
+
+		int tries = 100;
+		do {
+			int cell = randomDropCell(SpecialRoom.class);
+			if (cell >= 0 && !(room(cell) instanceof SecretRoom)
+					&& !(room(cell) instanceof ShopRoom) && validTerrain.test(cell)) return cell;
+		} while (tries-- > 0);
+		return -1;
+	}
+
+	private int randomDropCell(Class<? extends Room> roomType, BiPredicate<Room, Point> extraFilter) {
+		return randomDropCell(roomType, extraFilter, null);
+	}
+
+	private int randomDropCell(Class<? extends Room> roomType, BiPredicate<Room, Point> extraFilter,
+			java.util.Random generator) {
+		return randomDropCell(width(), passable, solid, this::exit, rooms, roomEntrance, roomType,
+				cell -> heaps.get(cell) != null, cell -> findMob(cell) != null,
+				room -> point -> room.canPlaceItem(point, this)
+						&& (extraFilter == null || extraFilter.test(room, point)), cell -> {
+					Trap t = traps.get(cell);
+					return t instanceof BurningTrap || t instanceof BlazingTrap
+							|| t instanceof ChillingTrap || t instanceof FrostTrap
+							|| t instanceof ExplosiveTrap || t instanceof DisintegrationTrap
+							|| t instanceof PitfallTrap;
+				}, generator);
+	}
+
+	/** Item-destroying traps are rejected only after all other placement checks succeed. */
+	public static int randomDropCell(int width, boolean[] passable, boolean[] solid, IntSupplier exit,
+			ArrayList<Room> rooms, Room entrance, Class<? extends Room> roomType,
+			Predicate<Integer> hasHeap, Predicate<Integer> occupied,
+			Function<Room, Predicate<Point>> canPlaceItem, Predicate<Integer> destructiveTrap,
+			java.util.Random generator) {
 		int tries = 100;
 		while (tries-- > 0) {
-			Room room = randomRoom( roomType );
+			Room room = randomRoom(rooms, roomType, generator);
 			if (room == null){
 				return -1;
 			}
-			if (room != roomEntrance) {
-				int pos = pointToCell(room.random());
-				if (passable[pos] && !solid[pos]
-						&& pos != exit()
-						&& heaps.get(pos) == null
-						&& room.canPlaceItem(cellToPoint(pos), this)
-						&& findMob(pos) == null) {
-					
-					Trap t = traps.get(pos);
-					
-					//items cannot spawn on traps which destroy items
-					if (t == null ||
-							! (t instanceof BurningTrap || t instanceof BlazingTrap
-							|| t instanceof ChillingTrap || t instanceof FrostTrap
-							|| t instanceof ExplosiveTrap || t instanceof DisintegrationTrap
-							|| t instanceof PitfallTrap)) {
-						
+			if (room != entrance) {
+				java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+				try {
+					Point point = room.random();
+					int pos = point.x + point.y * width;
+					if (passable[pos] && !solid[pos]
+							&& pos != exit.getAsInt()
+							&& !hasHeap.test(pos)
+							&& canPlaceItem.apply(room).test(new Point(pos % width, pos / width))
+							&& !occupied.test(pos)
+							&& !destructiveTrap.test(pos)) {
 						return pos;
 					}
+				} finally {
+					if (generator != null) room.swapLayoutRandom(previous);
 				}
+			}
+		}
+		// Keep the sampling stream unchanged; only exhaustively search after it fails.
+		for (Room room : rooms) {
+			if (room == entrance || !roomType.isAssignableFrom(room.layoutType())) continue;
+			java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+			try {
+				for (int y = Math.max(1, room.top + 1); y < Math.min(room.bottom, passable.length / width - 1); y++) {
+					for (int x = Math.max(1, room.left + 1); x < Math.min(room.right, width - 1); x++) {
+						int pos = x + y * width;
+						if (passable[pos] && !solid[pos]
+								&& pos != exit.getAsInt()
+								&& !hasHeap.test(pos)
+								&& canPlaceItem.apply(room).test(new Point(x, y))
+								&& !occupied.test(pos)
+								&& !destructiveTrap.test(pos)) {
+							return pos;
+						}
+					}
+				}
+			} finally {
+				if (generator != null) room.swapLayoutRandom(previous);
 			}
 		}
 		return -1;

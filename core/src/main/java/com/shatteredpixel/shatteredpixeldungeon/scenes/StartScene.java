@@ -77,6 +77,7 @@ public class StartScene extends PixelScene {
 		h -= insets.top + insets.bottom;
 
 		ExitButton btnExit = new ExitButton();
+		btnExit.agentMinControlId("menu.back");
 		btnExit.setPos( insets.left + w - btnExit.width(), insets.top );
 		add( btnExit );
 
@@ -103,12 +104,12 @@ public class StartScene extends PixelScene {
 		int slotsHeight = layoutSlotCount*SLOT_HEIGHT + (layoutSlotCount-1)*slotGap;
 		slotsHeight += 14;
 
-		while (slotGap >= 2 && slotsHeight > (h-title.bottom()-2)){
+		while (slotGap >= 2 && slotsHeight > (insets.top+h-title.bottom()-2)){
 			slotGap--;
 			slotsHeight -= slotCount-1;
 		}
 
-		float yPos = insets.top + (h - slotsHeight + title.bottom() + 2)/2f - 4;
+		float yPos = (insets.top + h - slotsHeight + title.bottom() + 2)/2f - 4;
 		yPos = Math.max(yPos, title.bottom()+2);
 		float slotLeft = insets.left + (w - SLOT_WIDTH) / 2f;
 
@@ -125,6 +126,7 @@ public class StartScene extends PixelScene {
 		if (showNewGame){
 			SaveSlotButton newGame = new SaveSlotButton();
 			newGame.set(emptySlot);
+			if (getClass() == StartScene.class) newGame.agentMinControlId("menu.new_game");
 			newGame.setRect(slotLeft, yPos, SLOT_WIDTH, SLOT_HEIGHT);
 			yPos += SLOT_HEIGHT + slotGap;
 			align(newGame);
@@ -170,8 +172,8 @@ public class StartScene extends PixelScene {
 		};
 		btnSort.textColor(0xCCCCCC);
 
-		if (yPos + 10 > Camera.main.height) {
-			btnSort.setRect(slotLeft - btnSort.reqWidth() - 6, Camera.main.height - 14, btnSort.reqWidth() + 4, 12);
+		if (yPos + 12 > insets.top + h) {
+			btnSort.setRect(slotLeft - btnSort.reqWidth() - 6, insets.top + h - 14, btnSort.reqWidth() + 4, 12);
 		} else {
 			btnSort.setRect(slotLeft, yPos, btnSort.reqWidth() + 4, 12);
 		}
@@ -438,6 +440,9 @@ public class StartScene extends PixelScene {
 
 
 		}
+
+		@Override
+		public String agentMinControlText() { return Messages.get(StartScene.class, "new"); }
 
 		@Override
 		protected void onClick() {

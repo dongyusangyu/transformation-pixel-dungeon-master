@@ -185,6 +185,41 @@ public class Statistics {
 		}
 	}
 
+	/** A generation transaction preserves runtime markers and existing collection owners. */
+	public static Runnable preserveGenerationState() {
+		Bundle saved = new Bundle();
+		storeInBundle(saved);
+		int oldMetamorphosis = metamorphosis;
+		boolean oldCompleted = completedWithNoKilling;
+		boolean oldTowerCompleted = completedWithTowerNoKilling;
+		HashSet<Class> oldDiscovered = itemTypesDiscovered;
+		SparseArray<Float> oldExplored = floorsExplored;
+		double[] oldBossScores = bossScores, oldQuestScores = questScores;
+		boolean[] oldSublimation = subLimation, oldNegatives = negativetalents;
+		return () -> {
+			restoreFromBundle(saved);
+			metamorphosis = oldMetamorphosis;
+			completedWithNoKilling = oldCompleted;
+			completedWithTowerNoKilling = oldTowerCompleted;
+			oldDiscovered.clear();
+			oldDiscovered.addAll(itemTypesDiscovered);
+			itemTypesDiscovered = oldDiscovered;
+			if (oldExplored != floorsExplored) {
+				oldExplored.clear();
+				for (int key : floorsExplored.keyArray()) oldExplored.put(key, floorsExplored.get(key));
+				floorsExplored = oldExplored;
+			}
+			System.arraycopy(bossScores, 0, oldBossScores, 0, oldBossScores.length);
+			System.arraycopy(questScores, 0, oldQuestScores, 0, oldQuestScores.length);
+			System.arraycopy(subLimation, 0, oldSublimation, 0, oldSublimation.length);
+			System.arraycopy(negativetalents, 0, oldNegatives, 0, oldNegatives.length);
+			bossScores = oldBossScores;
+			questScores = oldQuestScores;
+			subLimation = oldSublimation;
+			negativetalents = oldNegatives;
+		};
+	}
+
 	public static void completeNoKillingFloor(int branch) {
 		if (branch == 0) {
 			completedWithNoKilling = qualifiedForNoKilling;

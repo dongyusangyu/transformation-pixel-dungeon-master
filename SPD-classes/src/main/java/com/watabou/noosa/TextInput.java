@@ -23,6 +23,7 @@ package com.watabou.noosa;
 
 import com.badlogic.gdx.Files;
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Mesh;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
@@ -53,11 +54,21 @@ public class TextInput extends Component {
 	private TextField textField;
 
 	private Skin skin;
+	private final int fontSize;
+	private final boolean secret;
 
 	private NinePatch bg;
 
 	public TextInput( NinePatch bg, boolean multiline, int size ){
+		this(bg, multiline, size, false);
+	}
+
+	/** Private single-line input for credentials. Never renders or copies the unmasked contents. */
+	public TextInput( NinePatch bg, boolean multiline, int size, boolean secret ){
 		super();
+		if (secret && multiline) throw new IllegalArgumentException("Secret input is single-line only");
+		this.secret = secret;
+		fontSize = size;
 		this.bg = bg;
 		add(bg);
 
@@ -76,7 +87,7 @@ public class TextInput extends Component {
 		skin = new Skin(FileUtils.getFileHandle(Files.FileType.Internal, "gdx/textfield.json"));
 
 		TextField.TextFieldStyle style = skin.get(TextField.TextFieldStyle.class);
-		style.font = Game.platform.getFont(size, "", false, false);
+		style.font = Game.platform.getFont(size, secret ? "*" : "", false, false);
 		style.background = null;
 		if (multiline){
 			textField = new TextArea("", style){
@@ -96,16 +107,24 @@ public class TextInput extends Component {
 			textField = new TextField("", style){
 				@Override
 				public void cut() {
+					if (secret) return;
 					super.cut();
 					onClipBoardUpdate();
 				}
 
 				@Override
 				public void copy() {
+					if (secret) return;
 					super.copy();
 					onClipBoardUpdate();
 				}
 			};
+		}
+		if (secret) {
+			textField.setPasswordCharacter('*');
+			textField.setPasswordMode(true);
+			textField.setOnlyFontChars(false);
+			textField.setTextFieldFilter((field, c) -> c >= 0x21 && c <= 0x7E);
 		}
 		textField.setProgrammaticChangeEvents(true);
 
@@ -114,7 +133,7 @@ public class TextInput extends Component {
 		textField.addListener(new ChangeListener() {
 			@Override
 			public void changed(ChangeEvent event, Actor actor) {
-				BitmapFont f = Game.platform.getFont(size, textField.getText(), false, false);
+				BitmapFont f = Game.platform.getFont(size, secret ? "*" : textField.getText(), false, false);
 				TextField.TextFieldStyle style = textField.getStyle();
 				if (f != style.font){
 					style.font = f;
@@ -138,13 +157,15 @@ public class TextInput extends Component {
 		textField.setOnscreenKeyboard(new TextField.OnscreenKeyboard() {
 			@Override
 			public void show(boolean visible) {
-				Game.platform.setOnscreenKeyboardVisible(visible, multiline);
+				if (secret) Gdx.input.setOnscreenKeyboardVisible(visible, Input.OnscreenKeyboardType.Password);
+				else Game.platform.setOnscreenKeyboardVisible(visible, multiline);
 			}
 		});
 
 		container.setActor(textField);
 		stage.setKeyboardFocus(textField);
-		Game.platform.setOnscreenKeyboardVisible(true, multiline);
+		if (secret) Gdx.input.setOnscreenKeyboardVisible(true, Input.OnscreenKeyboardType.Password);
+		else Game.platform.setOnscreenKeyboardVisible(true, multiline);
 	}
 
 	public void enterPressed(){
@@ -164,6 +185,35 @@ public class TextInput extends Component {
 		textField.setCursorPosition(textField.getText().length());
 	}
 
+	public final boolean canDisplayText(String text) {
+		if (secret) {
+			for (int i = 0; i < text.length(); i++) {
+				char c = text.charAt(i);
+				if (c < 0x21 || c > 0x7E) return false;
+			}
+			return true;
+		}
+		BitmapFont font = Game.platform.getFont(fontSize, text, false, false);
+		for (int i = 0; i < text.length(); i++) {
+			char c = text.charAt(i);
+			if (c == '\n') continue;
+			if (Character.isSurrogate(c) || font == null) return false;
+			BitmapFont.Glyph glyph = font.getData().getGlyph(c);
+			if (glyph == null || glyph.id != c) return false;
+		}
+		return true;
+	}
+
+	public final void setTextWithMatchingFont(String text) {
+		BitmapFont font = Game.platform.getFont(fontSize, secret ? "*" : text, false, false);
+		TextField.TextFieldStyle style = textField.getStyle();
+		if (font != null && font != style.font) {
+			style.font = font;
+			textField.setStyle(style);
+		}
+		setText(text);
+	}
+
 	public void setMaxLength(int maxLength){
 		textField.setMaxLength(maxLength);
 	}
@@ -173,6 +223,7 @@ public class TextInput extends Component {
 	}
 
 	public void copyToClipboard(){
+		if (secret) return;
 		if (textField.getSelection().isEmpty()) {
 			textField.selectAll();
 		}
@@ -183,6 +234,11 @@ public class TextInput extends Component {
 	public void pasteFromClipboard(){
 		String contents = Gdx.app.getClipboard().getContents();
 		if (contents == null) return;
+		if (secret) {
+			// Explicit user paste. Do not call cut/copy or write anything back to the clipboard.
+			if (contents.length() <= textField.getMaxLength() && canDisplayText(contents)) setText(contents);
+			return;
+		}
 
 		if (!textField.getSelection().isEmpty()){
 			//just use cut, but override clipboard
@@ -252,6 +308,7 @@ public class TextInput extends Component {
 	public synchronized void destroy() {
 		super.destroy();
 		if (stage != null) {
+			if (secret) textField.setText("");
 			stage.dispose();
 			skin.dispose();
 			Game.inputHandler.removeInputProcessor(stage);

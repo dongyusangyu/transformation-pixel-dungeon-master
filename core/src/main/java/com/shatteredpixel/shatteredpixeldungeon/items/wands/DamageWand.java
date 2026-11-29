@@ -58,14 +58,17 @@ public abstract class DamageWand extends Wand{
 	public abstract int max(int lvl);
 
 	public int damageRoll(){
-		return Talent.onWandDamage(this, null, damageRoll(buffedLvl()));
+		int damage = damageRoll(buffedLvl());
+		return nonHeroCast() ? damage : Talent.onWandDamage(this, null, damage);
 	}
 
 	public int damageRoll(Char target){
-		return Talent.onWandDamage(this, target, damageRoll(buffedLvl()));
+		int damage = damageRoll(buffedLvl());
+		return nonHeroCast() ? damage : Talent.onWandDamage(this, target, damage);
 	}
 
 	public int damageRoll(int lvl){
+		if (nonHeroCast()) return Random.NormalIntRange(min(lvl), max(lvl));
 		int dmg = Hero.heroDamageIntRange(min(lvl), max(lvl));
 		WandEmpower emp = hero.buff(WandEmpower.class);
 		if (emp != null){

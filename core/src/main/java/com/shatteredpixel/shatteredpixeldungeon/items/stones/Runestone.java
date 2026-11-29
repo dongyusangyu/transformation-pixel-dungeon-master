@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -37,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
@@ -44,10 +46,8 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
-import com.watabou.noosa.Game;
 import com.watabou.noosa.audio.Music;
 import com.watabou.noosa.audio.Sample;
-import com.watabou.utils.Callback;
 
 import java.util.ArrayList;
 
@@ -78,52 +78,55 @@ public abstract class Runestone extends Item {
     public void execute(Hero hero, String action) {
         super.execute(hero, action);
 
-        if (action.equals(AC_TRANS) && hero.buff(MagicImmune.class) == null){
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					GameScene.show(new WndOptions(new ItemSprite(Runestone.this),
-							Messages.titleCase(Runestone.this.name()),
-							Messages.get(Runestone.this, "transform_warm"),
-							Messages.get(Runestone.this, "yes"),
-							Messages.get(Runestone.this, "no") ) {
-						@Override
-						protected void onSelect( int index ) {
-							int cost = 8;
-							if(hero.hasTalent(Talent.RUNE_EXPERT)){
-								cost -= 2*hero.pointsInTalent(Talent.RUNE_EXPERT);
-							}
-							switch (index) {
-								case 0:
-									if(Dungeon.energy>=cost){
-										curItem.detach(curUser.belongings.backpack);
+		Level level = Dungeon.level;
+		if (!AC_TRANS.equals(action) || !canTransform(hero, level)) return;
+		GameScene.showOnRenderThread(() -> canTransform(hero, level) ? new WndOptions(new ItemSprite(Runestone.this),
+				Messages.titleCase(name()), Messages.get(this, "transform_warm"),
+				Messages.get(this, "yes"), Messages.get(this, "no")) {
+			{
+				optionControlId(0, "selection.runestone.transform");
+				optionControlId(1, "selection.runestone.cancel");
+			}
 
-										Dungeon.energy-=cost;
-										Dungeon.hero.spendAndNext(1f);
-										Dungeon.hero.sprite.operate(Dungeon.hero.pos);
-										Item result = new StoneOfEnchantment();
-										if (!result.collect()) {
-											Dungeon.level.drop(result, curUser.pos).sprite.drop();
-										}
-										Sample.INSTANCE.play( Assets.Sounds.READ );
-										curUser.sprite.showStatus(CharSprite.POSITIVE, Messages.get(Runestone.this, "ac_trans"));
-										GLog.p(Messages.get(Runestone.this, "transform"));
-										curUser.sprite.emitter().start( Speck.factory( Speck.TRANSLIGHT ), 0.1f, 5 );
-									}else{
-										GLog.w(Messages.get(Runestone.this, "not_enough_energy"));
-									}
-								case 1:
-									//do nothing
-									break;
-							}
-						}
-						public void onBackPressed() {}
-					} );
+			@Override
+			protected boolean optionCurrent(int index) {
+				return index != 0 || canTransform(hero, level);
+			}
+
+			@Override
+			protected void onSelect(int index) {
+				if (index != 0 || !canTransform(hero, level)) return;
+				int cost = 8 - 2 * hero.pointsInTalent(Talent.RUNE_EXPERT);
+				if (Dungeon.energy < cost) {
+					GLog.w(Messages.get(Runestone.this, "not_enough_energy"));
+					return;
 				}
-			});
+				if (Runestone.this.detach(hero.belongings.backpack) == null) return;
 
-        }
-    }
+				Dungeon.energy -= cost;
+				hero.spendAndNext(1f);
+				hero.sprite.operate(hero.pos);
+				Item result = new StoneOfEnchantment();
+				if (!result.collect()) {
+					level.drop(result, hero.pos).sprite.drop();
+				}
+				Sample.INSTANCE.play(Assets.Sounds.READ);
+				hero.sprite.showStatus(CharSprite.POSITIVE, Messages.get(Runestone.this, "ac_trans"));
+				GLog.p(Messages.get(Runestone.this, "transform"));
+				hero.sprite.emitter().start(Speck.factory(Speck.TRANSLIGHT), 0.1f, 5);
+			}
+
+			@Override
+			public void onBackPressed() {}
+		} : null);
+	}
+
+	private boolean canTransform(Hero hero, Level level) {
+		return level != null && Dungeon.level == level && Dungeon.hero == hero && hero.isAlive()
+				&& hero.heroClass == HeroClass.PRINCESS && !(this instanceof StoneOfEnchantment)
+				&& hero.buff(MagicImmune.class) == null && !WarCommander.protects(hero)
+				&& quantity() > 0 && hero.belongings.contains(this);
+	}
 
 
 	@Override

@@ -30,6 +30,7 @@ import com.watabou.input.KeyEvent;
 import com.watabou.input.PointerEvent;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.Game;
+import com.watabou.noosa.Gizmo;
 import com.watabou.noosa.Group;
 import com.watabou.noosa.NinePatch;
 import com.watabou.noosa.PointerArea;
@@ -38,7 +39,39 @@ import com.watabou.utils.Point;
 import com.watabou.utils.RectF;
 import com.watabou.utils.Signal;
 
+import java.util.ArrayDeque;
+import java.util.concurrent.Callable;
+
 public class Window extends Group implements Signal.Listener<KeyEvent> {
+
+	private Object sceneRestoreIdentity;
+
+	public final Object sceneRestoreIdentity() {
+		if (sceneRestoreIdentity == null) sceneRestoreIdentity = new Object();
+		return sceneRestoreIdentity;
+	}
+
+	/** Modal layers in the same pending interaction may share one identity. */
+	protected final void shareSceneRestoreIdentity(Object identity) {
+		sceneRestoreIdentity = identity;
+	}
+
+	/** Retain logical identity without retaining the old window or its controls. */
+	public final Callable<? extends Window> preserveForSceneRestore() {
+		Callable<? extends Window> factory = sceneRestoreFactory();
+		if (factory == null) return null;
+		Object identity = sceneRestoreIdentity();
+		return () -> {
+			Window restored = factory.call();
+			if (restored != null) restored.sceneRestoreIdentity = identity;
+			return restored;
+		};
+	}
+
+	/** Optional factory for an in-process scene rebuild. Capture data, not the old window. */
+	protected Callable<? extends Window> sceneRestoreFactory() {
+		return null;
+	}
 
 	protected int width;
 	protected int height;
@@ -168,6 +201,20 @@ public class Window extends Group implements Signal.Listener<KeyEvent> {
 		positionedSafeInsets.set(insets.left, insets.top, insets.right, insets.bottom);
 		shadow.boxRect(camera.x / camera.zoom, camera.y / camera.zoom,
 				chrome.width(), chrome.height());
+		// Scroll content owns a separate camera, including panes nested inside tabs.
+		ArrayDeque<Group> groups = new ArrayDeque<>();
+		groups.add(this);
+		while (!groups.isEmpty()) {
+			Group group = groups.removeFirst();
+			if (group.members == null) continue;
+			for (Gizmo child : group.members.toArray(new Gizmo[0])) {
+				if (child instanceof ScrollPane) {
+					ScrollPane pane = (ScrollPane) child;
+					pane.setPos(pane.left(), pane.top());
+				}
+				if (child instanceof Group) groups.add((Group) child);
+			}
+		}
 	}
 
 	static int safeCenteredX(int screenWidth, float windowWidth, RectF insets) {
@@ -256,6 +303,8 @@ public class Window extends Group implements Signal.Listener<KeyEvent> {
 	}
 	public final void setWidth(int width)   { resize(width, height); }
 	public final void setHeight(int height) { resize(width, height); }
+	public final int contentWidth() { return width; }
+	public final int contentHeight() { return height; }
 
 	public void onBackPressed() {
 		hide();

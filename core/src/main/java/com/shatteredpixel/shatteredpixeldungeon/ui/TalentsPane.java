@@ -38,6 +38,7 @@ import com.watabou.noosa.ui.Component;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 
 public class TalentsPane extends ScrollPane {
 
@@ -65,9 +66,7 @@ public class TalentsPane extends ScrollPane {
 			tiersAvailable = talents.size();
 		} else if (mode == TalentButton.Mode.INFO){
 
-			if (!Badges.isUnlocked(Badges.Badge.LEVEL_REACHED_1)){
-				tiersAvailable = 1;
-			} else if (!Badges.isUnlocked(Badges.Badge.LEVEL_REACHED_2) || !Badges.isUnlocked(Badges.Badge.BOSS_SLAIN_2)){
+			if (!Badges.isUnlocked(Badges.Badge.LEVEL_REACHED_2) || !Badges.isUnlocked(Badges.Badge.BOSS_SLAIN_2)){
 				tiersAvailable = 2;
 			} else if (!Badges.isUnlocked(Badges.Badge.BOSS_SLAIN_4)){
 				tiersAvailable = 3;
@@ -172,6 +171,10 @@ public class TalentsPane extends ScrollPane {
 		content.setSize(width, bottom);
 	}
 
+	public void agentMinCliTalentOptions(String prefix, List<Button> options) {
+		for (TalentTierPane pane : panes) pane.agentMinCliTalentOptions(prefix, options);
+	}
+
 	public static class TalentTierPane extends Component {
 
 		private int tier;
@@ -213,6 +216,13 @@ public class TalentsPane extends ScrollPane {
 				add(btn);
 			}
 
+		}
+
+		public void agentMinCliTalentOptions(String prefix, List<Button> options) {
+			for (TalentButton button : buttons) {
+				button.agentMinCliTagTalentOption(prefix);
+				if (options != null) options.add(button);
+			}
 		}
 
 		private void setupStars(){

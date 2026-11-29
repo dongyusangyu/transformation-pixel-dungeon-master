@@ -78,10 +78,10 @@ public class LoopBuilder extends RegularBuilder {
 			return null;
 		}
 		
-		entrance.setSize();
+		entrance.setSize(generator);
 		entrance.setPos(0, 0);
 		
-		float startAngle = Random.Float(0, 360);
+		float startAngle = Random.Float(0, 360, generator);
 
 		mainPathRooms.add(0, entrance);
 		if (exit != null) mainPathRooms.add((mainPathRooms.size()+1)/2, exit);
@@ -91,15 +91,15 @@ public class LoopBuilder extends RegularBuilder {
 		for (Room r : mainPathRooms){
 			loop.add(r);
 			
-			int tunnels = Random.chances(pathTunnels);
+			int tunnels = Random.chances(pathTunnels, generator);
 			if (tunnels == -1){
 				pathTunnels = pathTunnelChances.clone();
-				tunnels = Random.chances(pathTunnels);
+				tunnels = Random.chances(pathTunnels, generator);
 			}
 			pathTunnels[tunnels]--;
 			
 			for (int j = 0; j < tunnels; j++){
-				loop.add(ConnectionRoom.createRoom());
+				loop.add(createConnectionRoom());
 			}
 		}
 		
@@ -108,7 +108,7 @@ public class LoopBuilder extends RegularBuilder {
 		for (int i = 1; i < loop.size(); i++){
 			Room r = loop.get(i);
 			targetAngle = startAngle + targetAngle( i / (float)loop.size());
-			if (placeRoom(rooms, prev, r, targetAngle) != -1) {
+			if (placeRoom(rooms, prev, r, targetAngle, generator) != -1) {
 				prev = r;
 				if (!rooms.contains(prev))
 					rooms.add(prev);
@@ -122,8 +122,8 @@ public class LoopBuilder extends RegularBuilder {
 		// should just write a general function for stitching two rooms together in builder
 		while (!prev.connect(entrance)){
 			
-			ConnectionRoom c = ConnectionRoom.createRoom();
-			if (placeRoom(loop, prev, c, angleBetweenRooms(prev, entrance)) == -1){
+			ConnectionRoom c = createConnectionRoom();
+			if (placeRoom(loop, prev, c, angleBetweenRooms(prev, entrance), generator) == -1){
 				return null;
 			}
 			loop.add(c);
@@ -135,7 +135,7 @@ public class LoopBuilder extends RegularBuilder {
 			float angle;
 			int tries = 10;
 			do {
-				angle = placeRoom(loop, entrance, shop, Random.Float(360f));
+				angle = placeRoom(loop, entrance, shop, Random.Float(360f, generator), generator);
 				tries--;
 			} while (angle == -1 && tries >= 0);
 			if (angle == -1) return null;
@@ -164,7 +164,7 @@ public class LoopBuilder extends RegularBuilder {
 		for (Room r : rooms){
 			for (Room n : r.neigbours){
 				if (!n.connected.containsKey(r)
-						&& Random.Float() < extraConnectionChance){
+						&& Random.Float(generator) < extraConnectionChance){
 					r.connect(n);
 				}
 			}
@@ -182,9 +182,9 @@ public class LoopBuilder extends RegularBuilder {
 			float toCenter = angleBetweenPoints( new PointF((r.left + r.right)/2f, (r.top + r.bottom)/2f), loopCenter);
 			if (toCenter < 0) toCenter += 360f;
 			
-			float currAngle = Random.Float(360f);
+			float currAngle = Random.Float(360f, generator);
 			for( int i = 0; i < 4; i ++){
-				float newAngle = Random.Float(360f);
+				float newAngle = Random.Float(360f, generator);
 				if (Math.abs(toCenter - newAngle) < Math.abs(toCenter - currAngle)){
 					currAngle = newAngle;
 				}

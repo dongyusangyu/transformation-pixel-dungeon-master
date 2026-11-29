@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
@@ -74,7 +75,8 @@ public class Sheep extends NPC {
 
 	@Override
 	public boolean add( Buff buff ) {
-		return false;
+		// Allow encounter ownership bookkeeping, not gameplay status effects.
+		return buff != null && buff.getClass() == WarOwned.class && super.add(buff);
 	}
 
 	@Override

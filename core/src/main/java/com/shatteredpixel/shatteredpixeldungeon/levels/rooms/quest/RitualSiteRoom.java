@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.quest.CeremonialCandle;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap;
@@ -36,103 +37,116 @@ import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 
 import java.util.Arrays;
+import java.util.function.Consumer;
+import java.util.function.ToIntFunction;
 
 public class RitualSiteRoom extends StandardRoom {
 	
-	@Override
-	public int minWidth() {
-		return Math.max(super.minWidth(), 10);
-	}
 	
-	@Override
-	public int minHeight() {
-		return Math.max(super.minHeight(), 10);
-	}
 
 	public void paint( Level level ) {
+		java.util.Iterator<com.shatteredpixel.shatteredpixeldungeon.items.Item> planned = level.contentBuild == null
+				? null : level.contentBuild.take(this).iterator();
+		CeremonialCandle.ritualPos = paint(this, level.map, level.width(), null, p -> {
+			Table table = new Table();
+			table.pos(p.x, p.y);
+			level.customTerrain.add(table);
+		}, p -> {
+			RitualMarker marker = new RitualMarker();
+			marker.pos(p.x, p.y);
+			level.customTiles.add(marker);
+		}, () -> level.addItemToSpawn(planned == null ? new CeremonialCandle() : planned.next()));
+		if (planned != null && planned.hasNext()) throw new IllegalStateException("Unexpected planned ritual supply");
+	}
 
-		for (Door door : connected.values()) {
+	public static int paint(Room room, int[] map, int width, java.util.Random generator,
+			Consumer<Point> table, Consumer<Point> marker, Runnable candle) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			return paintContent(room, map, width, generator, table, marker, candle);
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
+		}
+	}
+
+	private static int paintContent(Room room, int[] map, int width, java.util.Random generator,
+			Consumer<Point> table, Consumer<Point> marker, Runnable candle) {
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.REGULAR );
 		}
 
-		Painter.fill(level, this, Terrain.WALL);
-		Painter.fill(level, this, 1, Terrain.EMPTY);
+		Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+		Painter.fill(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY);
 
-		boolean[] validTopRowCells = new boolean[width()];
+		boolean[] validTopRowCells = new boolean[room.width()];
 		Arrays.fill(validTopRowCells, true);
 		for (int i = 0; i < validTopRowCells.length; i++) {
 			if (i % 3 == 0 || i == validTopRowCells.length-1) validTopRowCells[i] = false;
 		}
-		for (Door d : connected.values()) {
-			if (d.y == top) {
-				validTopRowCells[d.x-left] = false;
-			} else if (d.y <= top+2) {
-				validTopRowCells[d.x == left ? 1 : width()-2] = false;
+		for (Door d : room.connected.values()) {
+			if (d.y == room.top) {
+				validTopRowCells[d.x-room.left] = false;
+			} else if (d.y <= room.top+2) {
+				validTopRowCells[d.x == room.left ? 1 : room.width()-2] = false;
 			}
 		}
 
-		Point topRow = new Point(left, top);
-		int cageRow = Random.Int(2);
-		for (int i = left; i + 2 < right; i += 3) {
+		Point topRow = new Point(room.left, room.top);
+		int cageRow = Random.Int(2, generator);
+		for (int i = room.left; i + 2 < room.right; i += 3) {
 			topRow.x = i;
-			Painter.drawInside(level, this, topRow, 2, Terrain.WALL);
-			if (!validTopRowCells[i+1-left] && !validTopRowCells[i+2-left]) continue;
-			if (!validTopRowCells[i+2-left]) topRow.x += 1;
-			else if (!validTopRowCells[i+1-left]) topRow.x += 2;
-			else topRow.x += Random.IntRange(1, 2);
-			validTopRowCells[topRow.x-left] = false;
+			Painter.drawInside(map, width, room, topRow, 2, Terrain.WALL);
+			if (!validTopRowCells[i+1-room.left] && !validTopRowCells[i+2-room.left]) continue;
+			if (!validTopRowCells[i+2-room.left]) topRow.x += 1;
+			else if (!validTopRowCells[i+1-room.left]) topRow.x += 2;
+			else topRow.x += Random.Int(1, 3, generator);
+			validTopRowCells[topRow.x-room.left] = false;
 			if (cageRow == 0) {
-				Painter.drawInside(level, this, topRow, 2, Terrain.REGION_DECO);
+				Painter.drawInside(map, width, room, topRow, 2, Terrain.REGION_DECO);
 			} else {
-				Table table = new Table();
-				Painter.drawInside(level, this, topRow, 2, Terrain.CUSTOM_DECO);
-				table.pos(topRow.x, topRow.y+1);
-				level.customTerrain.add(table);
+				Painter.drawInside(map, width, room, topRow, 2, Terrain.CUSTOM_DECO);
+				table.accept(new Point(topRow.x, topRow.y+1));
 			}
 			cageRow--;
 		}
 		int tries = 100;
 		do {
-			int i = Random.IntRange(1, width()-1);
+			int i = Random.Int(1, room.width(), generator);
 			if (validTopRowCells[i]) {
-				topRow.x = left+i;
-				Painter.drawInside(level, this, topRow, 1, Terrain.REGION_DECO);
+				topRow.x = room.left+i;
+				Painter.drawInside(map, width, room, topRow, 1, Terrain.REGION_DECO);
 				tries = 0;
 			}
 		} while (tries-- > 0);
 
-		RitualMarker vis = new RitualMarker();
-		Point c = center();
+		Point c = room.center();
 		c.y++;
-		vis.pos(c.x - 2, c.y - 2);
-
-		level.customTiles.add(vis);
+		marker.accept(new Point(c.x-2, c.y-2));
 		
-		Painter.fill(level, c.x-1, c.y-1, 3, 3, Terrain.CUSTOM_DECO_EMPTY);
+		Painter.fill(map, width, c.x-1, c.y-1, 3, 3, Terrain.CUSTOM_DECO_EMPTY);
 
-		level.addItemToSpawn(new CeremonialCandle());
-		level.addItemToSpawn(new CeremonialCandle());
-		level.addItemToSpawn(new CeremonialCandle());
-		level.addItemToSpawn(new CeremonialCandle());
-
-		CeremonialCandle.ritualPos = c.x + (level.width() * c.y);
+		for (int i = 0; i < 4; i++) candle.run();
+		return c.x + width * c.y;
 	}
 
 	@Override
 	public boolean canPlaceItem(Point p, Level l) {
-		return super.canPlaceItem(p, l) && l.distance(CeremonialCandle.ritualPos, l.pointToCell(p)) >= 2;
+		return canPlaceItem(this, p, point -> l.distance(CeremonialCandle.ritualPos, l.pointToCell(point)));
+	}
+
+	public static boolean canPlaceItem(Room room, Point p, ToIntFunction<Point> distance) {
+		return room.inside(p) && distance.applyAsInt(p) >= 2;
 	}
 
 	@Override
 	public boolean canPlaceCharacter(Point p, Level l) {
-		return super.canPlaceCharacter(p, l) && l.distance(CeremonialCandle.ritualPos, l.pointToCell(p)) >= 2;
+		return canPlaceCharacter(this, p, point -> l.distance(CeremonialCandle.ritualPos, l.pointToCell(point)));
 	}
 
-	@Override
-	public boolean canConnect(Point p) {
-		if (p.y == top && (p.x-left) % 3 == 0) return false;
-		return super.canConnect(p);
+	public static boolean canPlaceCharacter(Room room, Point p, ToIntFunction<Point> distance) {
+		return room.inside(p) && distance.applyAsInt(p) >= 2;
 	}
+
 
 	public static class RitualMarker extends CustomTilemap {
 		

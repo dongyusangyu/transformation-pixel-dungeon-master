@@ -81,7 +81,7 @@ public class WandOfLightning extends DamageWand {
 	public void onZap(Ballistica bolt) {
 
 		for (Char ch : affected.toArray(new Char[0])){
-			if (ch != curUser && ch.alignment == curUser.alignment && ch.pos != bolt.collisionPos){
+			if (ch != caster() && ch.alignment == caster().alignment && ch.pos != bolt.collisionPos){
 				affected.remove(ch);
 			} else if (ch.buff(LightningCharge.class) != null){
 				affected.remove(ch);
@@ -90,40 +90,43 @@ public class WandOfLightning extends DamageWand {
 
 		//lightning deals less damage per-target, the more targets that are hit.
 		float multiplier = 0.4f + (0.6f/affected.size());
-		if(hero.pointsInTalent(Talent.WULEI_ZHENGFA)==2){
+		if(heroCaster() != null && heroCaster().pointsInTalent(Talent.WULEI_ZHENGFA)==2){
 			multiplier*=1.3;
 		}
 		//if the main target is in water, all affected take full damage
 		if (Dungeon.level.water[bolt.collisionPos]) multiplier = 1f;
-		if(hero!=null && hero.pointsInTalent(Talent.LIGHT_CROP)>1){
+		if(heroCaster()!=null && heroCaster().pointsInTalent(Talent.LIGHT_CROP)>1){
 			int c= Dungeon.level.map[bolt.collisionPos];
 			if(c== Terrain.GRASS){
 				Level.set( bolt.collisionPos, Terrain.HIGH_GRASS);
 				GameScene.updateMap( bolt.collisionPos );
-				CellEmitter.get(bolt.collisionPos).burst(LeafParticle.LEVEL_SPECIFIC, 2);
+				if (hasCastVisuals()) CellEmitter.get(bolt.collisionPos).burst(LeafParticle.LEVEL_SPECIFIC, 2);
 			}
 			if (c == Terrain.EMPTY || c == Terrain.EMBERS || c == Terrain.EMPTY_DECO) {
 				Level.set( bolt.collisionPos, Terrain.GRASS);
 				GameScene.updateMap( bolt.collisionPos );
-				CellEmitter.get(bolt.collisionPos).burst(LeafParticle.LEVEL_SPECIFIC, 2);
+				if (hasCastVisuals()) CellEmitter.get(bolt.collisionPos).burst(LeafParticle.LEVEL_SPECIFIC, 2);
 			}
 		}
 
 		for (Char ch : affected){
-			if (ch == Dungeon.hero) PixelScene.shake( 2, 0.3f );
-			ch.sprite.centerEmitter().burst( SparkParticle.FACTORY, 3 );
-			ch.sprite.flash();
+			if (hasCastVisuals() && ch.sprite != null) {
+				if (ch == Dungeon.hero) PixelScene.shake( 2, 0.3f );
+				ch.sprite.centerEmitter().burst( SparkParticle.FACTORY, 3 );
+				ch.sprite.flash();
+			}
 
-			if (ch != curUser && ch.alignment == curUser.alignment && ch.pos != bolt.collisionPos){
+			if (ch != caster() && ch.alignment == caster().alignment && ch.pos != bolt.collisionPos){
 				continue;
 			}
+			if (ch != caster() && ch.rejectsAttackDelivery(caster())) continue;
 			wandProc(ch, chargesPerCast());
-			if (ch == curUser && ch.isAlive()) {
-				if(hero.hasTalent(Talent.WULEI_ZHENGFA)){
+			if (ch == caster() && ch.isAlive()) {
+				if(heroCaster() != null && heroCaster().hasTalent(Talent.WULEI_ZHENGFA)){
                     ch.heal((int)(damageRoll(ch) * multiplier*0.2));
 				}else{
 					ch.damage(Math.round(damageRoll(ch) * multiplier * 0.5f), this, DamageTag.MAGICAL);
-					if (!curUser.isAlive()) {
+					if (caster() == Dungeon.hero && !caster().isAlive()) {
 						Badges.validateDeathFromFriendlyMagic();
 						Dungeon.fail( this );
 						GLog.n(Messages.get(this, "ondeath"));
@@ -184,7 +187,7 @@ public class WandOfLightning extends DamageWand {
 
 		int dist = Dungeon.level.water[ch.pos] ? 2 : 1;
 
-		if (curUser.buff(LightningCharge.class) != null){
+		if (caster().buff(LightningCharge.class) != null){
 			dist++;
 		}
 
@@ -193,7 +196,7 @@ public class WandOfLightning extends DamageWand {
 		for (int i = 0; i < PathFinder.distance.length; i++) {
 			if (PathFinder.distance[i] < Integer.MAX_VALUE){
 				Char n = Actor.findChar( i );
-				if (n == hero && PathFinder.distance[i] > 1)
+					if (n == caster() && PathFinder.distance[i] > 1)
 					//the hero is only zapped if they are adjacent
 					continue;
 				else if (n != null && !affected.contains( n )) {
@@ -204,7 +207,8 @@ public class WandOfLightning extends DamageWand {
 		
 		affected.addAll(hitThisArc);
 		for (Char hit : hitThisArc){
-			arcs.add(new Lightning.Arc(ch.sprite.center(), hit.sprite.center()));
+			if (hasCastVisuals() && ch.sprite != null && hit.sprite != null)
+				arcs.add(new Lightning.Arc(ch.sprite.center(), hit.sprite.center()));
 			arc(hit);
 		}
 	}
@@ -224,15 +228,16 @@ public class WandOfLightning extends DamageWand {
 			}
 
 			affected.add( ch );
-			arcs.add( new Lightning.Arc(curUser.sprite.center(), ch.sprite.center()));
+			if (hasCastVisuals() && ch.sprite != null)
+				arcs.add( new Lightning.Arc(caster().sprite.center(), ch.sprite.center()));
 			arc(ch);
-		} else {
-			arcs.add( new Lightning.Arc(curUser.sprite.center(), DungeonTilemap.raisedTileCenterToWorld(bolt.collisionPos)));
+		} else if (hasCastVisuals()) {
+			arcs.add( new Lightning.Arc(caster().sprite.center(), DungeonTilemap.raisedTileCenterToWorld(bolt.collisionPos)));
 			CellEmitter.center( cell ).burst( SparkParticle.FACTORY, 3 );
 		}
 
 		//don't want to wait for the effect before processing damage.
-		curUser.sprite.parent.addToFront( new Lightning( arcs, null ) );
+		if (hasCastVisuals()) caster().sprite.parent.addToFront( new Lightning( arcs, null ) );
 		Sample.INSTANCE.play( Assets.Sounds.LIGHTNING );
 		callback.call();
 	}

@@ -442,6 +442,7 @@ public class MenuPane extends Component {
 
 		public MenuButton() {
 			super();
+			agentMinControlId("game.menu");
 
 			width = image.width + 4;
 			height = image.height + 10;

@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -35,8 +36,16 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.EmptyRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.IntPredicate;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 
 public class CrystalChoiceRoom extends SpecialRoom {
 
@@ -46,99 +55,153 @@ public class CrystalChoiceRoom extends SpecialRoom {
 
 	@Override
 	public void paint(Level level) {
-
-		Painter.fill( level, this, Terrain.WALL );
-
-		Door entrance = entrance();
-
-		Room entry = new EmptyRoom();
-
-		Room room1 = new EmptyRoom();
-		Room room2 = new EmptyRoom();
-
-		if (entrance.x == left){
-			entry.set(left+1, top+1, left+2, bottom-1);
-
-			room1.set(entry.right+2, top+1, right-1, center().y-1);
-			room2.set(entry.right+2, room1.bottom+2, right-1, bottom-1);
-
-			Painter.set(level, new Point(entry.right+1, (room1.top + room1.bottom + 1)/2), Terrain.CRYSTAL_DOOR);
-			Painter.set(level, new Point(entry.right+1, (room2.top + room2.bottom)/2), Terrain.CRYSTAL_DOOR);
-
-		} else if (entrance.y == top){
-			entry.set(left+1, top+1, right-1, top+2);
-
-			room1.set(left+1, entry.bottom+2, center().x-1, bottom-1);
-			room2.set(room1.right+2, entry.bottom+2, right-1, bottom-1);
-
-			Painter.set(level, new Point((room1.left + room1.right + 1)/2, entry.bottom+1), Terrain.CRYSTAL_DOOR);
-			Painter.set(level, new Point((room2.left + room2.right)/2, entry.bottom+1), Terrain.CRYSTAL_DOOR);
-
-		} else if (entrance.x == right){
-			entry.set(right-2, top+1, right-1, bottom-1);
-			Painter.drawLine(level, new Point(right-1, top+1), new Point(right-1, bottom-1), Terrain.EMPTY);
-
-			room1.set(left+1, top+1, entry.left-2, center().y-1);
-			room2.set(left+1, room1.bottom+2, entry.left-2, bottom-1);
-
-			Painter.set(level, new Point(entry.left-1, (room1.top + room1.bottom + 1)/2), Terrain.CRYSTAL_DOOR);
-			Painter.set(level, new Point(entry.left-1, (room2.top + room2.bottom)/2), Terrain.CRYSTAL_DOOR);
-
-		} else if (entrance.y == bottom){
-			entry.set(left+1, bottom-2, right-1, bottom-1);
-
-			room1.set(left+1, top+1, center().x-1, entry.top-2);
-			room2.set(room1.right+2, top+1, right-1, entry.top-2);
-
-			Painter.set(level, new Point((room1.left + room1.right + 1)/2, entry.top-1), Terrain.CRYSTAL_DOOR);
-			Painter.set(level, new Point((room2.left + room2.right)/2, entry.top-1), Terrain.CRYSTAL_DOOR);
-
+		if (level.contentBuild != null) {
+			List<GenerationPlan.Drop> planned = level.contentBuild.source(this).rewards;
+			int firstKey = 0;
+			while (firstKey < planned.size()
+					&& !com.shatteredpixel.shatteredpixeldungeon.items.keys.Key.class.isAssignableFrom(planned.get(firstKey).type)) firstKey++;
+			final int candidates = firstKey;
+			paint(this, level.map, level.width(), null, () -> {
+				List<Supplier<Item>> rewards = new ArrayList<>();
+				for (Item item : level.contentBuild.take(this, 0, candidates)) rewards.add(() -> item);
+				return rewards;
+			}, pos -> level.heaps.get(pos) != null, level::drop, (item, pos) -> {
+				Heap chest = level.drop(item, pos);
+				chest.type = Heap.Type.CHEST;
+				chest.autoExplored = true;
+			}, () -> {
+				for (Item key : level.contentBuild.take(this, candidates, planned.size() - 1)) level.addItemToSpawn(key);
+			}, () -> level.addItemToSpawn(level.contentBuild.takeOne(this, planned.size() - 1)),
+					EmptyRoom::new, level::pointToCell);
+			return;
 		}
-
-		Painter.fill(level, entry, Terrain.EMPTY);
-		Painter.fill(level, room1, Terrain.EMPTY_SP);
-		Painter.fill(level, room2, Terrain.EMPTY_SP);
-
-		if (Random.Int(2) == 0){
-			Room tmp = room1;
-			room1 = room2;
-			room2 = tmp;
-		}
-
-		int n = Random.NormalIntRange(3, 4);
-		for (int i = 0; i < n; i++){
-			Item reward = Generator.random(Random.oneOf(
-					Generator.Category.POTION,
-					Generator.Category.SCROLL
-			));
-			int pos;
-			do {
-				if (room1.square() >= 16){
-					pos = level.pointToCell(room1.random(1));
+		paint(this, level.map, level.width(), null, () -> {
+			GenerationPlan.Context context = null;
+			List<GenerationPlan.Drop> planned = null;
+			java.util.Random source = level.itemGenerationRandom();
+			int count;
+			if (source != null) {
+				Generator.State state = Generator.snapshot();
+				planned = GenerationPlan.crystalChoice(GenerationPlan.Context.capture(), state, source);
+				Generator.restore(state);
+				count = planned.size() - 1;
+			} else if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+				context = GenerationPlan.Context.capture();
+				count = GenerationPlan.crystalChoiceCount(level.itemGenerationRandom());
+			} else {
+				count = Random.NormalIntRange(3, 4);
+			}
+			List<Supplier<Item>> rewards = new ArrayList<>();
+			for (int i = 0; i <= count; i++) {
+				if (planned != null) {
+					GenerationPlan.Drop reward = planned.get(i);
+					rewards.add(reward::create);
 				} else {
-					pos = level.pointToCell(room1.random(0));
+					GenerationPlan.Context captured = context;
+					boolean hidden = i == count;
+					rewards.add(() -> prize(level, captured, hidden));
 				}
-			} while (level.heaps.get(pos) != null);
-			level.drop(reward, pos);
+			}
+			return rewards;
+		}, pos -> level.heaps.get(pos) != null, level::drop, (item, pos) -> {
+			Heap chest = level.drop(item, pos);
+			chest.type = Heap.Type.CHEST;
+			chest.autoExplored = true;
+		}, () -> {
+			level.addItemToSpawn(new CrystalKey(Dungeon.depth));
+			if (hero != null && hero.pointsInTalent(Talent.WANT_ALL) == 2) {
+				level.addItemToSpawn(new CrystalKey(Dungeon.depth));
+			}
+		}, () -> level.addItemToSpawn(new IronKey(Dungeon.depth)), EmptyRoom::new, level::pointToCell);
+	}
+
+	/** Rewards remain lazy so shared-stream construction precedes each landing search. */
+	public static <T> void paint(Room room, int[] map, int width, java.util.Random common,
+			Supplier<List<Supplier<T>>> rewards, IntPredicate occupied, BiConsumer<T, Integer> drop,
+			BiConsumer<T, Integer> chest, Runnable crystalKeys, Runnable ironKey) {
+		paint(room, map, width, common, rewards, occupied, drop, chest, crystalKeys, ironKey,
+				() -> StandardRoom.forLayout(EmptyRoom.class,
+						StandardRoom.selectSize(EmptyRoom.class, 0, 2, common), false),
+				point -> point.x + point.y * width);
+	}
+
+	private static <T> void paint(Room room, int[] map, int width, java.util.Random common,
+			Supplier<List<Supplier<T>>> rewards, IntPredicate occupied, BiConsumer<T, Integer> drop,
+			BiConsumer<T, Integer> chest, Runnable crystalKeys, Runnable ironKey,
+			Supplier<Room> rooms, ToIntFunction<Point> cell) {
+		java.util.Random previous = common == null ? null : room.swapLayoutRandom(common);
+		try {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Door entrance = room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next();
+			Room entry = rooms.get(), room1 = rooms.get(), room2 = rooms.get();
+			entry.swapLayoutRandom(common);
+			room1.swapLayoutRandom(common);
+			room2.swapLayoutRandom(common);
+
+			if (entrance.x == room.left) {
+				entry.set(room.left+1, room.top+1, room.left+2, room.bottom-1);
+				room1.set(entry.right+2, room.top+1, room.right-1, room.center().y-1);
+				room2.set(entry.right+2, room1.bottom+2, room.right-1, room.bottom-1);
+				map[entry.right+1 + (room1.top+room1.bottom+1)/2 * width] = Terrain.CRYSTAL_DOOR;
+				map[entry.right+1 + (room2.top+room2.bottom)/2 * width] = Terrain.CRYSTAL_DOOR;
+			} else if (entrance.y == room.top) {
+				entry.set(room.left+1, room.top+1, room.right-1, room.top+2);
+				room1.set(room.left+1, entry.bottom+2, room.center().x-1, room.bottom-1);
+				room2.set(room1.right+2, entry.bottom+2, room.right-1, room.bottom-1);
+				map[(room1.left+room1.right+1)/2 + (entry.bottom+1) * width] = Terrain.CRYSTAL_DOOR;
+				map[(room2.left+room2.right)/2 + (entry.bottom+1) * width] = Terrain.CRYSTAL_DOOR;
+			} else if (entrance.x == room.right) {
+				entry.set(room.right-2, room.top+1, room.right-1, room.bottom-1);
+				Painter.drawLine(map, width, new Point(room.right-1, room.top+1), new Point(room.right-1, room.bottom-1), Terrain.EMPTY);
+				room1.set(room.left+1, room.top+1, entry.left-2, room.center().y-1);
+				room2.set(room.left+1, room1.bottom+2, entry.left-2, room.bottom-1);
+				map[entry.left-1 + (room1.top+room1.bottom+1)/2 * width] = Terrain.CRYSTAL_DOOR;
+				map[entry.left-1 + (room2.top+room2.bottom)/2 * width] = Terrain.CRYSTAL_DOOR;
+			} else if (entrance.y == room.bottom) {
+				entry.set(room.left+1, room.bottom-2, room.right-1, room.bottom-1);
+				room1.set(room.left+1, room.top+1, room.center().x-1, entry.top-2);
+				room2.set(room1.right+2, room.top+1, room.right-1, entry.top-2);
+				map[(room1.left+room1.right+1)/2 + (entry.top-1) * width] = Terrain.CRYSTAL_DOOR;
+				map[(room2.left+room2.right)/2 + (entry.top-1) * width] = Terrain.CRYSTAL_DOOR;
+			}
+			Painter.fill(map, width, entry.left, entry.top, entry.width(), entry.height(), Terrain.EMPTY);
+			Painter.fill(map, width, room1.left, room1.top, room1.width(), room1.height(), Terrain.EMPTY_SP);
+			Painter.fill(map, width, room2.left, room2.top, room2.width(), room2.height(), Terrain.EMPTY_SP);
+			if (Random.Int(2, common) == 0) {
+				Room swap = room1; room1 = room2; room2 = swap;
+			}
+
+			List<Supplier<T>> prepared = rewards.get();
+			int count = prepared.size()-1;
+			for (int i = 0; i < count; i++) {
+				T reward = prepared.get(i).get();
+				int pos;
+				do { pos = cell.applyAsInt(room1.random(room1.square() >= 16 ? 1 : 0)); }
+				while (occupied.test(pos));
+				drop.accept(reward, pos);
+			}
+			T hidden = prepared.get(count).get();
+			chest.accept(hidden, cell.applyAsInt(room2.center()));
+			crystalKeys.run();
+			(room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next()).set(Door.Type.LOCKED);
+			ironKey.run();
+		} finally {
+			if (common != null) room.swapLayoutRandom(previous);
 		}
+	}
 
-		Item hidden = Generator.random(Random.oneOf(
-				Generator.Category.WAND,
-				Generator.Category.RING,
-				Generator.Category.ARTIFACT
-		));
-		Heap chest = level.drop(hidden, level.pointToCell(room2.center()));
-		chest.type = Heap.Type.CHEST;
-		//opening the chest is optional, so it doesn't count for exploration bonus
-		chest.autoExplored = true;
-
-		level.addItemToSpawn( new CrystalKey( Dungeon.depth ) );
-		if(hero != null && hero.pointsInTalent(Talent.WANT_ALL)==2){
-			level.addItemToSpawn( new CrystalKey( Dungeon.depth ) );
+	private static Item prize(Level level, GenerationPlan.Context context, boolean hidden) {
+		if (context == null) {
+			return Generator.random(hidden
+					? Random.oneOf(Generator.Category.WAND, Generator.Category.RING, Generator.Category.ARTIFACT)
+					: Random.oneOf(Generator.Category.POTION, Generator.Category.SCROLL));
 		}
-
-		entrance().set( Door.Type.LOCKED );
-		level.addItemToSpawn( new IronKey( Dungeon.depth ) );
-
+		java.util.Random source = level.itemGenerationRandom();
+		Generator.State state = source == null ? null : Generator.snapshot();
+		GenerationPlan.Drop reward = GenerationPlan.crystalChoiceReward(context, hidden, state, source);
+		if (state != null) Generator.restore(state);
+		return reward.create();
 	}
 }

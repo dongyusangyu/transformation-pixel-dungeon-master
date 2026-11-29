@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Point;
@@ -36,69 +37,98 @@ import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.function.BiConsumer;
+import java.util.function.IntPredicate;
 
 public class RotGardenRoom extends SpecialRoom {
 	
-	@Override
-	public int minWidth() { return 10; }
-	
-	@Override
-	public int minHeight() { return 10; }
-
 	public void paint( Level level ) {
+		paint(this, level.map, level.width(), null,
+				() -> level.addItemToSpawn(level.contentBuild == null ? new IronKey(Dungeon.depth)
+						: level.contentBuild.takeOne(this, 0)),
+				pos -> level.findMob(pos) != null, (type, pos) -> {
+			Mob plant = type == RotHeart.class ? new RotHeart() : new RotLasher();
+			plant.pos = pos;
+			level.mobs.add(plant);
+		});
+	}
 
-		Door entrance = entrance();
+	public static void paint(Room room, int[] map, int width, java.util.Random generator,
+			Runnable addIronKey, IntPredicate mobOccupied,
+			BiConsumer<Class<? extends Mob>, Integer> spawnPlant) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			paintContent(room, map, width, generator, addIronKey, mobOccupied, spawnPlant);
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
+		}
+	}
+
+	private static void paintContent(Room room, int[] map, int width, java.util.Random generator,
+			Runnable addIronKey, IntPredicate mobOccupied,
+			BiConsumer<Class<? extends Mob>, Integer> spawnPlant) {
+
+		Door entrance = room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+				: room.connected.values().iterator().next();
 		entrance.set(Door.Type.LOCKED);
-		level.addItemToSpawn(new IronKey(Dungeon.depth));
+		addIronKey.run();
 
 		//define basic terrain, mostly high grass with some chaotically placed wall tiles
-		Painter.fill(level, this, Terrain.WALL);
-		Painter.set(level, entrance, Terrain.LOCKED_DOOR);
+		Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+		map[entrance.x + entrance.y * width] = Terrain.LOCKED_DOOR;
 
 		ArrayList<Integer> candidates = new ArrayList<>();
-		boolean[] passable = new boolean[level.length()];
-		int entryPos = level.pointToCell(entrance());
+		boolean[] passable = new boolean[map.length];
+		int[] distance = new int[map.length], queue = new int[map.length];
+		int[] neighbours4 = {-width, -1, 1, width};
+		int[] neighbours8 = {-width-1, -width, -width+1, -1, 1, width-1, width, width+1};
+		int[] neighbours9 = {-width-1, -width, -width+1, -1, 0, 1, width-1, width, width+1};
+		int entryPos = entrance.x + entrance.y * width;
 		int openCells;
 		do {
-			Painter.fill(level, this, 1, Terrain.HIGH_GRASS);
+			Painter.fill(map, width, room.left+1, room.top+1,
+					room.width()-2, room.height()-2, Terrain.HIGH_GRASS);
 			for (int i = 0; i < 12; i++) {
-				Painter.set(level, random(1), Terrain.WALL);
+				Point p = room.random(1);
+				map[p.x + p.y * width] = Terrain.WALL;
 			}
 			for (int i = 0; i < 8; i++) {
-				Painter.set(level, random(2), Terrain.WALL);
+				Point p = room.random(2);
+				map[p.x + p.y * width] = Terrain.WALL;
 			}
 			for (int i = 0; i < 4; i++) {
-				Painter.set(level, random(3), Terrain.WALL);
+				Point p = room.random(3);
+				map[p.x + p.y * width] = Terrain.WALL;
 			}
-			Painter.drawInside(level, this, entrance, 3, Terrain.HIGH_GRASS);
+			Painter.drawInside(map, width, room, entrance, 3, Terrain.HIGH_GRASS);
 
 			for (int i = 0; i < passable.length; i++) {
-				passable[i] = level.map[i] != Terrain.WALL;
+				passable[i] = map[i] != Terrain.WALL;
 			}
 
 			//place the heart in a slightly random location sufficiently far from the entrance
-			PathFinder.buildDistanceMap(entryPos, passable);
+			PathFinder.buildDistanceMap(entryPos, passable, width, distance, queue);
 			candidates.clear();
 			openCells = 0;
-			for (Point p : getPoints()) {
-				int i = level.pointToCell(p);
-				if (PathFinder.distance[i] != Integer.MAX_VALUE) {
+			for (Point p : room.getPoints()) {
+				int i = p.x + p.y * width;
+				if (distance[i] != Integer.MAX_VALUE) {
 					openCells++;
-					if (PathFinder.distance[i] >= 7) {
+					if (distance[i] >= 7) {
 						candidates.add(i);
 					}
 				} else {
 					//fill in grass tiles that are enclosed
-					if (level.map[i] == Terrain.HIGH_GRASS) {
-						level.map[i] = Terrain.WALL;
+					if (map[i] == Terrain.HIGH_GRASS) {
+						map[i] = Terrain.WALL;
 					}
 				}
 			}
-			Random.shuffle(candidates);
+			Random.shuffle(candidates, generator);
 			int closestPos = 7;
 			while (candidates.size() > 5) {
 				for (Integer i : candidates.toArray(new Integer[0])) {
-					if (candidates.size() > 5 && PathFinder.distance[i] == closestPos) {
+					if (candidates.size() > 5 && distance[i] == closestPos) {
 						candidates.remove(i);
 					}
 				}
@@ -107,8 +137,9 @@ public class RotGardenRoom extends SpecialRoom {
 
 		//retry if there are no distanc candidates, or more than ~half the room is closed off
 		} while (candidates.isEmpty() || openCells < 35);
-		int heartPos = Random.element(candidates);
-		placePlant(level, heartPos, new RotHeart());
+		int heartPos = Random.element(candidates, generator);
+		spawnPlant.accept(RotHeart.class, heartPos);
+		map[heartPos] = Terrain.GRASS;
 
 		//place up to 6 lashers in such a way that there is always a safe path to the heart
 		boolean[] newPassable = Arrays.copyOf(passable, passable.length);
@@ -117,32 +148,38 @@ public class RotGardenRoom extends SpecialRoom {
 			int pos;
 			int tries = 50;
 			do {
-				pos = level.pointToCell(random());
+				Point p = room.random();
+				pos = p.x + p.y * width;
 				tries--;
-			} while (tries > 0 && !validPlantPos(passable, newPassable, level, pos, heartPos, entryPos));
+			} while (tries > 0 && !validPlantPos(passable, newPassable, map, width,
+					pos, heartPos, entryPos, mobOccupied, neighbours4, neighbours8, neighbours9, distance, queue));
 			if (tries <= 0){
 				break;
 			}
-			placePlant(level, pos, new RotLasher());
+			spawnPlant.accept(RotLasher.class, pos);
+			map[pos] = Terrain.GRASS;
 		}
 
 		//look for open diagonals near the hard and create open cardinals near them.
 		//This is important so that the heart can spread gas
-		for (int i = 0; i < PathFinder.CIRCLE8.length; i+=2){
-			if (level.map[heartPos + PathFinder.CIRCLE8[i]] != Terrain.WALL){
-				Painter.set(level, heartPos + PathFinder.CIRCLE8[i+1], Terrain.HIGH_GRASS);
+		int[] circle8 = {-width-1, -width, -width+1, 1, width+1, width, width-1, -1};
+		for (int i = 0; i < circle8.length; i+=2){
+			if (map[heartPos + circle8[i]] != Terrain.WALL){
+				map[heartPos + circle8[i+1]] = Terrain.HIGH_GRASS;
 			}
 		}
 
 	}
 
-	private static boolean validPlantPos(boolean[] passable, boolean[] newPassable, Level level, int pos, int heartPos, int entryPos){
-		if (level.map[pos] != Terrain.HIGH_GRASS){
+	private static boolean validPlantPos(boolean[] passable, boolean[] newPassable, int[] map, int width,
+			int pos, int heartPos, int entryPos, IntPredicate mobOccupied,
+			int[] neighbours4, int[] neighbours8, int[] neighbours9, int[] distance, int[] queue) {
+		if (map[pos] != Terrain.HIGH_GRASS){
 			return false;
 		}
 
-		for (int i : PathFinder.NEIGHBOURS9){
-			if (level.findMob(pos+i) != null){
+		for (int i : neighbours9){
+			if (mobOccupied.test(pos+i)){
 				return false;
 			}
 		}
@@ -150,21 +187,21 @@ public class RotGardenRoom extends SpecialRoom {
 		newPassable[pos] = false;
 
 		//if lasher isn't near heart, we can just use cardinal directions
-		if (level.distance(pos, heartPos) > 2){
-			for (int i : PathFinder.NEIGHBOURS4){
+		if (Math.max(Math.abs(pos % width - heartPos % width), Math.abs(pos / width - heartPos / width)) > 2){
+			for (int i : neighbours4){
 				newPassable[pos+i] = false;
 			}
 		//if it is near, has to count as blocking all adjacent
 		// so that we can guarantee a safe tile to stay still in next to the heart
 		} else {
-			for (int i : PathFinder.NEIGHBOURS8){
+			for (int i : neighbours8){
 				newPassable[pos+i] = false;
 			}
 		}
 
-		PathFinder.buildDistanceMap(heartPos, newPassable);
+		PathFinder.buildDistanceMap(heartPos, newPassable, width, distance, queue);
 
-		if (PathFinder.distance[entryPos] == Integer.MAX_VALUE){
+		if (distance[entryPos] == Integer.MAX_VALUE){
 			System.arraycopy(passable, 0, newPassable, 0, passable.length);
 			return false;
 		} else {
@@ -173,10 +210,4 @@ public class RotGardenRoom extends SpecialRoom {
 		}
 	}
 
-	private static void placePlant(Level level, int pos, Mob plant){
-		plant.pos = pos;
-		level.mobs.add( plant );
-
-		Painter.set(level, pos, Terrain.GRASS);
-	}
 }

@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify
 import com.watabou.utils.Bundle;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -42,35 +43,60 @@ public class HeroRandomizer {
 	private static final long RANDOMIZER_SEED = 0x51A7E17D0L;
 
 	public static void setupNewRun(Hero hero, HeroClass selectedClass) {
+		Options options = optionsForRun(Dungeon.seed, selectedClass, SPDSettings.randomMode(), Dungeon.daily);
+		hero.randomMode = options.randomMode;
+		hero.randomTalentClass = null;
+		hero.randomClassTalents = options.randomMode ? options.classTalents.toArray(new String[0]) : null;
+		hero.randomSubClasses = options.randomMode ? options.subClasses.toArray(new HeroSubClass[0]) : null;
+		hero.randomArmorAbilities = options.randomMode ? options.armorAbilities.toArray(new String[0]) : null;
+	}
+
+	public static final class Options {
+		public final boolean randomMode;
+		public final List<String> classTalents;
+		public final List<HeroSubClass> subClasses;
+		public final List<String> armorAbilities;
+
+		private Options(boolean randomMode, List<String> classTalents,
+				List<HeroSubClass> subClasses, List<String> armorAbilities) {
+			this.randomMode = randomMode;
+			this.classTalents = Collections.unmodifiableList(new ArrayList<>(classTalents));
+			this.subClasses = Collections.unmodifiableList(new ArrayList<>(subClasses));
+			this.armorAbilities = Collections.unmodifiableList(new ArrayList<>(armorAbilities));
+		}
+
+		public ArrayList<Talent> classTalents(int tier) {
+			return tier < 1 || tier > classTalents.size() ? new ArrayList<>()
+					: parseClassTalents(classTalents.get(tier - 1), tier);
+		}
+	}
+
+	public static Options optionsForRun(long seed, HeroClass selectedClass,
+			boolean randomModeSetting, boolean daily) {
 		if (selectedClass == null) {
 			selectedClass = HeroClass.WARRIOR;
 		}
-		hero.randomMode = randomModeForRun(SPDSettings.randomMode(), Dungeon.daily, selectedClass);
-		hero.randomTalentClass = null;
-		hero.randomClassTalents = null;
-		hero.randomSubClasses = null;
-		hero.randomArmorAbilities = null;
-
-		if (!hero.randomMode) {
-			return;
+		if (!randomModeForRun(randomModeSetting, daily, selectedClass)) {
+			return new Options(false, Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
 		}
 
-		java.util.Random rng = new java.util.Random(Dungeon.seed ^ RANDOMIZER_SEED ^ ((long)selectedClass.ordinal() << 32));
+		java.util.Random rng = new java.util.Random(seed ^ RANDOMIZER_SEED ^ ((long)selectedClass.ordinal() << 32));
 
-		hero.randomClassTalents = randomClassTalents(selectedClass, rng);
+		// Talent shuffles must precede both option shuffles to preserve existing seeds.
+		String[] talents = randomClassTalents(selectedClass, rng);
 
 		ArrayList<HeroSubClass> subClasses = randomSubClassPool();
 		Collections.shuffle(subClasses, rng);
-		hero.randomSubClasses = subClasses.subList(0, Math.min(subClassChoiceCount(selectedClass), subClasses.size()))
-				.toArray(new HeroSubClass[0]);
 
 		ArrayList<ArmorAbility> abilities = randomArmorAbilityPool();
 		Collections.shuffle(abilities, rng);
 		int count = Math.min(armorAbilityChoiceCount(selectedClass), abilities.size());
-		hero.randomArmorAbilities = new String[count];
+		ArrayList<String> armorAbilities = new ArrayList<>();
 		for (int i = 0; i < count; i++) {
-			hero.randomArmorAbilities[i] = abilities.get(i).getClass().getName();
+			armorAbilities.add(abilities.get(i).getClass().getName());
 		}
+		return new Options(true, Arrays.asList(talents),
+				subClasses.subList(0, Math.min(subClassChoiceCount(selectedClass), subClasses.size())), armorAbilities);
 	}
 
 	static boolean randomModeForRun(boolean randomModeSetting, boolean daily, HeroClass selectedClass) {
@@ -115,11 +141,14 @@ public class HeroRandomizer {
 	}
 
 	public static ArrayList<Talent> classTalents(Hero hero, int tier) {
-		ArrayList<Talent> talents = new ArrayList<>();
 		if (!hasRandomClassTalents(hero) || tier < 1 || tier > hero.randomClassTalents.length) {
-			return talents;
+			return new ArrayList<>();
 		}
-		String values = hero.randomClassTalents[tier - 1];
+		return parseClassTalents(hero.randomClassTalents[tier - 1], tier);
+	}
+
+	private static ArrayList<Talent> parseClassTalents(String values, int tier) {
+		ArrayList<Talent> talents = new ArrayList<>();
 		if (values == null || values.isEmpty()) {
 			return talents;
 		}

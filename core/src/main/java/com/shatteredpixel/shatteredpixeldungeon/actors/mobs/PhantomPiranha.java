@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PinCushion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.ClericSpell;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.PhantomMeat;
@@ -79,6 +80,10 @@ public class PhantomPiranha extends Piranha {
 					if (!candidates.isEmpty()) {
 						if (hero.pointsInTalent(Talent.FISHING_TIME)==2){
 							return;
+						}
+						PinCushion pin = buff(PinCushion.class);
+						if (pin != null) {
+							pin.detach();
 						}
 						ScrollOfTeleportation.appear(this, Random.element(candidates));
 						aggro(dmgSource);

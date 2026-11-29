@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.BloodParticle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -37,6 +38,9 @@ import com.watabou.noosa.Image;
 import com.watabou.noosa.particles.Emitter;
 import com.watabou.noosa.ui.Component;
 import com.watabou.utils.Callback;
+
+import java.util.Collections;
+import java.util.List;
 
 public class BossHealthBar extends Component {
 
@@ -265,6 +269,16 @@ public class BossHealthBar extends Component {
 	
 	public static boolean isAssigned(){
 		return boss != null && boss.isAlive() && Dungeon.level.mobs.contains(boss);
+	}
+
+	public static Mob visibleBoss() {
+		return instance != null && instance.isVisible() && Dungeon.level != null && isAssigned() ? boss : null;
+	}
+
+	public static List<Buff> displayedBuffs(Mob hudBoss) {
+		if (hudBoss == null || hudBoss != boss || instance == null || !instance.isVisible()
+				|| instance.buffs == null) return Collections.emptyList();
+		return instance.buffs.displayedBuffs(hudBoss);
 	}
 
 	public static void bleed(boolean value){

@@ -43,26 +43,48 @@ public class Explosive extends Weapon.Enchantment {
 	private static ItemSprite.Glowing WARM = new ItemSprite.Glowing( 0x000000, 0.5f );
 	private static ItemSprite.Glowing HOT = new ItemSprite.Glowing( 0x000000, 0.25f );
 	private int durability = 100;
+	private transient Weapon.EffectState effectState;
+
+	@Override
+	public void exportEffectState(Weapon.EffectState state) {
+		state.explosiveFuse(currentDurability());
+	}
+
+	@Override
+	public void bindEffectState(Weapon.EffectState state) {
+		if (!state.hasExplosiveFuse()) exportEffectState(state);
+		effectState = state;
+	}
+
+	private int currentDurability() {
+		return effectState == null ? durability : effectState.explosiveFuse();
+	}
+
+	private void currentDurability(int value) {
+		if (effectState == null) durability = value;
+		else effectState.explosiveFuse(value);
+	}
 
 	@Override
 	public int proc( Weapon weapon, Char attacker, Char defender, int damage ) {
 
 		//average value of 5, or 20 hits to an explosion
 		int durToReduce = Math.round(Random.IntRange(0, 10) * procChanceMultiplier(attacker));
-		int currentDurability = durability;
-		durability -= durToReduce;
+		int currentDurability = currentDurability();
+		// Publish before native callbacks; nested fresh views share this same scalar.
+		currentDurability(currentDurability - durToReduce);
 
-		if (currentDurability > 50 && durability <= 50){
+		if (currentDurability > 50 && currentDurability() <= 50){
 			attacker.sprite.showStatus(CharSprite.WARNING, Messages.get(this, "warm"));
 			GLog.w(Messages.get(this, "desc_warm"));
 			attacker.sprite.emitter().burst(SmokeParticle.FACTORY, 4);
 			Item.updateQuickslot();
-		} else if (currentDurability > 10 && durability <= 10){
+		} else if (currentDurability > 10 && currentDurability() <= 10){
 			attacker.sprite.showStatus(CharSprite.WARNING, Messages.get(this, "hot"));
 			GLog.n(Messages.get(this, "desc_hot"));
 			attacker.sprite.emitter().burst(BlastParticle.FACTORY, 5);
 			Item.updateQuickslot();
-		} else if (durability <= 0) {
+		} else if (currentDurability() <= 0) {
 			//explosion position is the closest adjacent cell to the defender
 			// this will be the attacker's position if they are adjacent
 			int explosionPos = -1;
@@ -79,20 +101,20 @@ public class Explosive extends Weapon.Enchantment {
 
 			new ExplosiveCurseBomb().explode(explosionPos);
 
-			durability = 100;
+			currentDurability(100);
 			Item.updateQuickslot();
 		}
 		if (weapon instanceof MissileWeapon
 				&& ((MissileWeapon)weapon).parent != null && ((MissileWeapon) weapon).parent.enchantment instanceof Explosive){
-			((Explosive) ((MissileWeapon) weapon).parent.enchantment).durability = durability;
+			((Explosive) ((MissileWeapon) weapon).parent.enchantment).currentDurability(currentDurability());
 		}
 
 		return damage;
 	}
 
 	public void merge(Explosive other){
-		if (other.durability < durability){
-			durability = other.durability;
+		if (other.currentDurability() < currentDurability()){
+			currentDurability(other.currentDurability());
 		}
 	}
 
@@ -103,9 +125,9 @@ public class Explosive extends Weapon.Enchantment {
 
 	@Override
 	public ItemSprite.Glowing glowing() {
-		if (durability > 50){
+		if (currentDurability() > 50){
 			return BLACK;
-		} else if (durability > 10){
+		} else if (currentDurability() > 10){
 			return WARM;
 		} else {
 			return HOT;
@@ -115,9 +137,9 @@ public class Explosive extends Weapon.Enchantment {
 	@Override
 	public String desc() {
 		String desc = super.desc();
-		if (durability > 50){
+		if (currentDurability() > 50){
 			desc += " " + Messages.get(this, "desc_cool");
-		} else if (durability > 10){
+		} else if (currentDurability() > 10){
 			desc += " " + Messages.get(this, "desc_warm");
 		} else {
 			desc += " _" + Messages.get(this, "desc_hot") + "_";
@@ -129,6 +151,7 @@ public class Explosive extends Weapon.Enchantment {
 
 	@Override
 	public void restoreFromBundle( Bundle bundle ) {
+		effectState = null;
 		durability = bundle.getInt(DURABILITY);
 		//pre-1.3 saves
 		if (durability <= 0){
@@ -138,7 +161,7 @@ public class Explosive extends Weapon.Enchantment {
 
 	@Override
 	public void storeInBundle( Bundle bundle ) {
-		bundle.put(DURABILITY, durability);
+		bundle.put(DURABILITY, currentDurability());
 	}
 	public static class ExplosiveCurseBomb extends Bomb.ConjuredBomb {}
 

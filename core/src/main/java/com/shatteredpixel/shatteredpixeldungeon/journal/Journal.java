@@ -32,6 +32,7 @@ public class Journal {
 	public static final String JOURNAL_FILE = "journal.dat";
 	
 	private static boolean loaded = false;
+	static long reloadVersion;
 	private static final SpecialPackageStats specialPackageStats = new SpecialPackageStats();
 
 	public static SpecialPackageStats specialPackageStats(){
@@ -63,6 +64,7 @@ public class Journal {
 	public static void reloadGlobal(){
 		loaded = false;
 		loadGlobal();
+		reloadVersion++;
 	}
 	
 	//package-private

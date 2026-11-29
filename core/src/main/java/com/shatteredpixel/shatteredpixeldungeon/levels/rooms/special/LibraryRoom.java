@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
@@ -33,46 +34,85 @@ import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.watabou.utils.Point;
 import com.watabou.utils.Random;
+
+import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 public class LibraryRoom extends SpecialRoom {
 
 	public void paint( Level level ) {
-		
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY_SP );
-		
-		Door entrance = entrance();
-		
-		Painter.fill( level, left + 1, top+1, width() - 2, 1 , Terrain.BOOKSHELF );
-		Painter.drawInside(level, this, entrance, 1, Terrain.EMPTY_SP );
-		
-		int n = Random.NormalIntRange( 1, 3 );
-		for (int i=0; i < n; i++) {
+		LibraryRoom.<Item>paint(this, level.map, level.width(), null, () -> {
+			if (level.contentBuild != null) return level.contentBuild.take(this, 0,
+					level.contentBuild.source(this).rewards.size() - 2);
+			java.util.Random source = level.itemGenerationRandom();
+			if (source == null) return null;
+			Generator.State state = Generator.snapshot();
+			List<Item> rewards = GenerationPlan.roomRewards(LibraryRoom.class, GenerationPlan.Context.capture(),
+					level::findPrizeItem, GenerationPlan.Drop::create, state, source);
+			Generator.restore(state);
+			return rewards;
+		}, () -> Random.NormalIntRange(1, 3, level.itemGenerationRandom()),
+				i -> i == 0 ? Random.Int(2, level.itemGenerationRandom()) == 0
+						? new ScrollOfIdentify() : new ScrollOfRemoveCurse() : prize(level),
+				pos -> level.heaps.get(pos) != null, (item, pos) -> level.drop(item, pos),
+				() -> level.contentBuild == null ? new RubbingsTome()
+						: level.contentBuild.takeOne(this, level.contentBuild.source(this).rewards.size() - 2),
+				() -> level.addItemToSpawn(level.contentBuild == null ? new IronKey(Dungeon.depth)
+						: level.contentBuild.takeOne(this, level.contentBuild.source(this).rewards.size() - 1)));
+	}
+
+	/** Prepare after geometry; a missing/null batch retains position-interleaved legacy rewards. */
+	public static <T> void paint(Room room, int[] map, int width, java.util.Random common,
+			Supplier<List<T>> preparedRewards, IntSupplier legacyCount, IntFunction<T> legacyReward,
+			IntPredicate occupied, BiConsumer<T, Integer> drop, Supplier<T> tome, Runnable supply) {
+		java.util.Random previous = common == null ? null : room.swapLayoutRandom(common);
+		try {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left + 1, room.top + 1, room.width() - 2, room.height() - 2, Terrain.EMPTY_SP);
+			Door entrance = room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next();
+			Painter.fill(map, width, room.left + 1, room.top + 1, room.width() - 2, 1, Terrain.BOOKSHELF);
+			Painter.drawInside(map, width, room, entrance, 1, Terrain.EMPTY_SP);
+
+			List<T> rewards = preparedRewards == null ? null : preparedRewards.get();
+			int n = rewards == null ? legacyCount.getAsInt() : rewards.size();
+			for (int i = 0; i < n; i++) {
+				int pos;
+				do {
+					Point point = room.random();
+					pos = point.x + point.y * width;
+				} while (map[pos] != Terrain.EMPTY_SP || occupied.test(pos));
+				drop.accept(rewards == null ? legacyReward.apply(i) : rewards.get(i), pos);
+			}
 			int pos;
 			do {
-				pos = level.pointToCell(random());
-			} while (level.map[pos] != Terrain.EMPTY_SP || level.heaps.get( pos ) != null);
-			Item item;
-			if (i == 0)
-				item = Random.Int(2) == 0 ? new ScrollOfIdentify() : new ScrollOfRemoveCurse();
-			else
-				item = prize( level );
-			level.drop( item, pos );
+				Point point = room.random();
+				pos = point.x + point.y * width;
+			} while (map[pos] != Terrain.EMPTY_SP || occupied.test(pos));
+			drop.accept(tome.get(), pos);
+			entrance.set(Door.Type.LOCKED);
+			supply.run();
+		} finally {
+			if (common != null) room.swapLayoutRandom(previous);
 		}
-		int pos;
-		do {
-			pos = level.pointToCell(random());
-		} while (level.map[pos] != Terrain.EMPTY_SP || level.heaps.get( pos ) != null);
-		level.drop( new RubbingsTome(), pos );
-
-		
-		entrance.set( Door.Type.LOCKED );
-		
-		level.addItemToSpawn( new IronKey( Dungeon.depth ) );
 	}
 	
 	private static Item prize( Level level ) {
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			java.util.Random source = level.itemGenerationRandom();
+			Generator.State state = source == null ? null : Generator.snapshot();
+			Item reward = GenerationPlan.roomPrize(LibraryRoom.class, GenerationPlan.Context.capture(),
+					level::findPrizeItem, GenerationPlan.Drop::create, state, source);
+			if (state != null) Generator.restore(state);
+			return reward;
+		}
 		
 		Item prize = level.findPrizeItem( TrinketCatalyst.class );
 		if (prize == null){

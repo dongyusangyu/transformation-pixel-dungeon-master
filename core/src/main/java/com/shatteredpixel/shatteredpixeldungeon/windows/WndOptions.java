@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
@@ -30,6 +31,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.watabou.noosa.Image;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 
 public class WndOptions extends Window {
 
@@ -40,6 +42,8 @@ public class WndOptions extends Window {
 	protected static final int BUTTON_HEIGHT	= 18;
 
 	private int agentMinOptionCount;
+	private final ArrayList<RedButton> agentMinCliButtons = new ArrayList<>();
+	private LinkedHashMap<IconButton, Integer> agentMinCliInfoButtons;
 
 	public WndOptions(Image icon, String title, String message, String... options) {
 		super();
@@ -94,11 +98,14 @@ public class WndOptions extends Window {
 			RedButton btn = new RedButton( options[i] ) {
 				@Override
 				protected void onClick() {
+					if (!optionCurrent(index)) return;
 					hide();
 					onSelect( index );
 				}
 			};
 			if (hasIcon(i)) btn.icon(getIcon(i));
+			btn.agentMinControlId("selection.option." + i);
+			agentMinCliButtons.add(btn);
 			btn.enable(enabled(i));
 			add( btn );
 
@@ -106,14 +113,7 @@ public class WndOptions extends Window {
 				btn.setRect(0, pos, width, BUTTON_HEIGHT);
 			} else {
 				btn.setRect(0, pos, width - BUTTON_HEIGHT, BUTTON_HEIGHT);
-				IconButton info = new IconButton(Icons.get(Icons.INFO)){
-					@Override
-					protected void onClick() {
-						onInfo( index );
-					}
-				};
-				info.setRect(width-BUTTON_HEIGHT, pos, BUTTON_HEIGHT, BUTTON_HEIGHT);
-				add(info);
+				addInfoButton(index, options[i], width, pos);
 			}
 
 			pos += BUTTON_HEIGHT + MARGIN;
@@ -158,11 +158,14 @@ public class WndOptions extends Window {
 			RedButton btn = new RedButton( options.get(i) ) {
 				@Override
 				protected void onClick() {
+					if (!optionCurrent(index)) return;
 					hide();
 					onSelect( index );
 				}
 			};
 			if (hasIcon(i)) btn.icon(getIcon(i));
+			btn.agentMinControlId("selection.option." + i);
+			agentMinCliButtons.add(btn);
 			btn.enable(enabled(i));
 			add( btn );
 
@@ -170,14 +173,7 @@ public class WndOptions extends Window {
 				btn.setRect(0, pos, width, BUTTON_HEIGHT);
 			} else {
 				btn.setRect(0, pos, width - BUTTON_HEIGHT, BUTTON_HEIGHT);
-				IconButton info = new IconButton(Icons.get(Icons.INFO)){
-					@Override
-					protected void onClick() {
-						onInfo( index );
-					}
-				};
-				info.setRect(width-BUTTON_HEIGHT, pos, BUTTON_HEIGHT, BUTTON_HEIGHT);
-				add(info);
+				addInfoButton(index, options.get(i), width, pos);
 			}
 
 			pos += BUTTON_HEIGHT + MARGIN;
@@ -186,7 +182,50 @@ public class WndOptions extends Window {
 		resize( width, (int)(pos - MARGIN) );
 	}
 
+	private void addInfoButton(int index, String label, int width, float pos) {
+		IconButton info = new IconButton(Icons.get(Icons.INFO)) {
+			@Override
+			protected void onClick() {
+				if (infoCurrent(index)) onInfo(index);
+			}
+
+			@Override
+			public String agentMinControlText() {
+				return label;
+			}
+		};
+		String id = optionInfoControlId(index);
+		if (id != null) {
+			info.agentMinControlId(id);
+			if (agentMinCliInfoButtons == null) agentMinCliInfoButtons = new LinkedHashMap<>();
+			agentMinCliInfoButtons.put(info, index);
+		}
+		info.setRect(width - BUTTON_HEIGHT, pos, BUTTON_HEIGHT, BUTTON_HEIGHT);
+		add(info);
+	}
+
 	protected boolean enabled( int index ){
+		return true;
+	}
+
+	/** Live check for options whose target can change while the window is open. */
+	protected boolean optionCurrent(int index) {
+		return true;
+	}
+
+	protected void optionControlId(int index, String id) {
+		agentMinCliButtons.get(index).agentMinControlId(id);
+	}
+
+	protected void setOptionEnabled(int index, boolean enabled) {
+		agentMinCliButtons.get(index).enable(enabled);
+	}
+
+	protected String optionInfoControlId(int index) {
+		return null;
+	}
+
+	protected boolean infoCurrent(int index) {
 		return true;
 	}
 	
@@ -210,8 +249,33 @@ public class WndOptions extends Window {
 		return agentMinOptionCount;
 	}
 
+	/** Actual controls, including their current enabled state; training helpers remain separate. */
+	public Button[] agentMinCliOptionButtons() {
+		if (agentMinCliInfoButtons == null) return agentMinCliButtons.toArray(new Button[0]);
+		ArrayList<Button> buttons = new ArrayList<>(agentMinCliButtons);
+		buttons.addAll(agentMinCliInfoButtons.keySet());
+		return buttons.toArray(new Button[0]);
+	}
+
+	public boolean agentMinCliOptionCurrent(Button button) {
+		int index = agentMinCliButtons.indexOf(button);
+		if (index >= 0) return optionCurrent(index);
+		if (agentMinCliInfoButtons == null) return false;
+		Integer info = agentMinCliInfoButtons.get(button);
+		return info != null && infoCurrent(info);
+	}
+
+	public boolean agentMinCliCanCancel() {
+		// Custom Back handlers must opt in; some are mandatory or perform a different action.
+		try {
+			return getClass().getMethod("onBackPressed").getDeclaringClass() == Window.class;
+		} catch (ReflectiveOperationException failure) {
+			return false;
+		}
+	}
+
 	public boolean agentMinSelectOption(int index) {
-		if (index < 0 || index >= agentMinOptionCount || !enabled(index)) {
+		if (index < 0 || index >= agentMinOptionCount || !enabled(index) || !optionCurrent(index)) {
 			return false;
 		}
 		hide();

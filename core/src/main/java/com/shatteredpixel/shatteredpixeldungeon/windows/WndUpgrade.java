@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -463,6 +465,7 @@ public class WndUpgrade extends Window {
 		btnUpgrade = new RedButton(Messages.get(this, "upgrade")){
 			@Override
 			protected void onClick() {
+				if (WarCommander.protects(Dungeon.hero)) return;
 				super.onClick();
 
 				ScrollOfUpgrade.upgrade(Dungeon.hero);
@@ -488,11 +491,13 @@ public class WndUpgrade extends Window {
 			}
 		};
 		btnUpgrade.setRect(0, bottom+2*GAP, WIDTH/3f, 16);
+		btnUpgrade.agentMinControlId("selection.upgrade");
 		add(btnUpgrade);
 
 		btnUpgrades = new RedButton(Messages.get(this, "upgrades")){
 			@Override
 			protected void onClick() {
+				if (WarCommander.protects(Dungeon.hero)) return;
 				super.onClick();
 
 				ScrollOfUpgrade.upgrade(Dungeon.hero);
@@ -530,6 +535,7 @@ public class WndUpgrade extends Window {
 			}
 		};
 		btnUpgrades.setRect(btnUpgrade.right()+1, bottom+2*GAP, WIDTH/3f, 16);
+		btnUpgrades.agentMinControlId("selection.upgrades");
 		if(!force) add(btnUpgrades);
 
 		btnCancel = new RedButton(Messages.get(this, "back")){
@@ -546,6 +552,7 @@ public class WndUpgrade extends Window {
 
 		};
 		btnCancel.setRect(WIDTH-WIDTH/3f, bottom+2*GAP, WIDTH/3f, 16);
+		btnCancel.agentMinControlId("selection.upgrade.back");
 		add(btnCancel);
 
 
@@ -589,6 +596,12 @@ public class WndUpgrade extends Window {
 			return ((MagicalInfusion)upgrader).getSelector();
 		}
 		return null;
+	}
+
+	public com.shatteredpixel.shatteredpixeldungeon.ui.Button[] agentMinCliOptionButtons() {
+		return force
+				? new com.shatteredpixel.shatteredpixeldungeon.ui.Button[]{btnUpgrade, btnCancel}
+				: new com.shatteredpixel.shatteredpixeldungeon.ui.Button[]{btnUpgrade, btnUpgrades, btnCancel};
 	}
 
 	private float fillFields(String title, String msg1, String msg2, float bottom){

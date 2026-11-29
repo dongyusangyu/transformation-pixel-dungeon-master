@@ -12,10 +12,6 @@ import com.watabou.utils.Point;
 
 public class VaultEntranceRoom extends StandardRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 1, 0};
-	}
 
 	@Override
 	public void paint(Level level) {
@@ -39,20 +35,6 @@ public class VaultEntranceRoom extends StandardRoom {
 				LevelTransition.Type.BRANCH_EXIT));
 	}
 
-	@Override
-	public boolean isEntrance() {
-		return true;
-	}
 
-	@Override
-	public int maxConnections(int direction) {
-		//only up and right right now
-		if (direction == LEFT || direction == BOTTOM) return 0;
-		return super.maxConnections(direction);
-	}
 
-	@Override
-	public boolean canMerge(Level l, Room other, Point p, int mergeTerrain) {
-		return false;
-	}
 }

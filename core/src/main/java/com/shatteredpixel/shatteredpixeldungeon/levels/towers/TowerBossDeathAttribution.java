@@ -6,6 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.GentlemanElf;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.HungerKnight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.PestilenceKnight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.TowerBoss;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight;
 
 /** Resolves the ranking cause for a death during an active tower boss encounter. */
 public final class TowerBossDeathAttribution {
@@ -43,6 +44,9 @@ public final class TowerBossDeathAttribution {
         }
         if (TowerBossGenerator.HUNGER_KNIGHT_ID.equals(bossId)) {
             return HungerKnight.class;
+        }
+        if (TowerBossGenerator.WAR_KNIGHT_ID.equals(bossId)) {
+            return WarKnight.class;
         }
         return null;
     }

@@ -35,47 +35,76 @@ public class WalledGooRoom extends GooBossRoom {
 	
 	@Override
 	public void paint(Level level) {
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1 , Terrain.EMPTY_SP );
-		Painter.fill( level, this, 2 , Terrain.EMPTY );
+		paintCore(this, () -> level.map, level::width, null,
+				() -> Dungeon.seed, () -> Dungeon.generationVersion,
+				() -> Painter.fillDiamond(level, this, 1, Terrain.EMPTY),
+				() -> com.shatteredpixel.shatteredpixeldungeon.levels.rooms.connection.PerimeterRoom.fillPerimiterPaths(level, this, Terrain.EMPTY_SP),
+				level::pointToCell,
+				() -> setupGooNest(level), (type, pos) -> {
+			Mob mob = com.watabou.utils.Reflection.newInstance(type);
+			mob.pos = pos;
+			level.mobs.add(mob);
+		});
+	}
 
-		int pillarW = (width()-6)/2;
-		int pillarH = (height()-6)/2;
+	public static void paint(com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room room,
+			int[] map, int width, java.util.Random generator, long seed, int generation,
+			Runnable nest, java.util.function.BiConsumer<Class<? extends Mob>, Integer> boss) {
+		paintCore(room, () -> map, () -> width, generator, () -> seed, () -> generation,
+				() -> Painter.fillDiamond(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY),
+				() -> com.shatteredpixel.shatteredpixeldungeon.levels.rooms.connection.PerimeterRoom.fillPerimiterPaths(map, width, room, Terrain.EMPTY_SP),
+				p -> p.x + p.y * width, nest, boss);
+	}
+
+	private static void paintCore(com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room room,
+			java.util.function.Supplier<int[]> map, java.util.function.IntSupplier width,
+			java.util.Random generator, java.util.function.LongSupplier seed,
+			java.util.function.IntSupplier generation, Runnable diamond, Runnable perimeter,
+			java.util.function.ToIntFunction<com.watabou.utils.Point> cell, Runnable nest,
+			java.util.function.BiConsumer<Class<? extends Mob>, Integer> boss) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+		java.util.function.Consumer<int[]> fill = a -> Painter.fill(map, width.getAsInt(), a[0], a[1], a[2], a[3], a[4]);
+		java.util.function.BiConsumer<com.watabou.utils.Point, Integer> set = (p, tile) -> map.get()[cell.applyAsInt(p)] = tile;
+
+		fill.accept(new int[]{room.left, room.top, room.width(), room.height(), Terrain.WALL});
+		fill.accept(new int[]{room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY_SP});
+		fill.accept(new int[]{room.left+2, room.top+2, room.width()-4, room.height()-4, Terrain.EMPTY});
+
+		int pillarW = (room.width()-6)/2;
+		int pillarH = (room.height()-6)/2;
 		
-		Painter.fill(level, left+2, top+2, pillarW, 1, Terrain.WALL);
-		Painter.fill(level, left+2, top+2, 1, pillarH, Terrain.WALL);
+		fill.accept(new int[]{room.left+2, room.top+2, pillarW, 1, Terrain.WALL});
+		fill.accept(new int[]{room.left+2, room.top+2, 1, pillarH, Terrain.WALL});
 		
-		Painter.fill(level, left+2, bottom-2, pillarW, 1, Terrain.WALL);
-		Painter.fill(level, left+2, bottom-1-pillarH, 1, pillarH, Terrain.WALL);
+		fill.accept(new int[]{room.left+2, room.bottom-2, pillarW, 1, Terrain.WALL});
+		fill.accept(new int[]{room.left+2, room.bottom-1-pillarH, 1, pillarH, Terrain.WALL});
 		
-		Painter.fill(level, right-1-pillarW, top+2, pillarW, 1, Terrain.WALL);
-		Painter.fill(level, right-2, top+2, 1, pillarH, Terrain.WALL);
+		fill.accept(new int[]{room.right-1-pillarW, room.top+2, pillarW, 1, Terrain.WALL});
+		fill.accept(new int[]{room.right-2, room.top+2, 1, pillarH, Terrain.WALL});
 		
-		Painter.fill(level, right-1-pillarW, bottom-2, pillarW, 1, Terrain.WALL);
-		Painter.fill(level, right-2, bottom-1-pillarH, 1, pillarH, Terrain.WALL);
+		fill.accept(new int[]{room.right-1-pillarW, room.bottom-2, pillarW, 1, Terrain.WALL});
+		fill.accept(new int[]{room.right-2, room.bottom-1-pillarH, 1, pillarH, Terrain.WALL});
 		
-		for (Door door : connected.values()) {
+		for (Door door : room.connected.values()) {
 			door.set(Door.Type.REGULAR);
 		}
 		
-		Painter.fill( level, left + width()/2 - 1, top + height()/2 - 2, 2 + width()%2, 4 + height()%2, Terrain.WATER);
-		Painter.fill( level, left + width()/2 - 2, top + height()/2 - 1, 4 + width()%2, 2 + height()%2, Terrain.WATER);
+		fill.accept(new int[]{room.left + room.width()/2 - 1, room.top + room.height()/2 - 2, 2 + room.width()%2, 4 + room.height()%2, Terrain.WATER});
+		fill.accept(new int[]{room.left + room.width()/2 - 2, room.top + room.height()/2 - 1, 4 + room.width()%2, 2 + room.height()%2, Terrain.WATER});
 		
-		setupGooNest(level);
 
-		Mob boss = null;
-		long seed= Dungeon.seed;
-		Random random = new Random();
-		random.pushGenerator(seed);
-		if(random.Int(2) == 0){
-			boss = new Goo();
-		}else{
-			boss = new WarriorBoss();
+		nest.run();
+		int choice;
+		if (generation.getAsInt() >= 5) choice = Random.seeded(seed.getAsLong()).nextInt(2);
+		else {
+			Random.pushGenerator(seed.getAsLong());
+			choice = Random.Int(2);
 		}
-		//Goo boss = new Goo();
-		//WarriorBoss boss = new WarriorBoss();
-		boss.pos = level.pointToCell(center());
-		level.mobs.add( boss );
+		boss.accept(choice == 0 ? Goo.class : WarriorBoss.class, cell.applyAsInt(room.center()));
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
+		}
 	}
 	
 	@Override

@@ -1,5 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
@@ -43,7 +45,7 @@ public class PlagueGuard extends Statue {
 
     public PlagueGuard() {
         createWeapon(false);
-        if (Dungeon.hero != null) {
+        if (Dungeon.hero != null && !WarCommander.protects(Dungeon.hero)) {
             enemy = Dungeon.hero;
             target = Dungeon.hero.pos;
         }
@@ -176,7 +178,9 @@ public class PlagueGuard extends Statue {
         HP = HT;
         recovering = false;
         state = HUNTING;
-        if (Dungeon.hero != null) {
+        if (WarCommander.protects(Dungeon.hero)) {
+            enemy = null; target = -1;
+        } else if (Dungeon.hero != null) {
             enemy = Dungeon.hero;
             target = Dungeon.hero.pos;
         }

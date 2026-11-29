@@ -44,6 +44,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.PhantomMeat;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
@@ -124,7 +125,8 @@ public class HornOfPlenty extends Artifact {
 
 		} else if (action.equals(AC_STORE)){
 
-			GameScene.selectItem(itemSelector);
+			if (!canStore(hero)) return;
+			GameScene.selectItem(new FeedSelector(hero, Dungeon.level, ++feedRevision));
 
 		}
 	}
@@ -329,7 +331,25 @@ public class HornOfPlenty extends Artifact {
 
 	}
 
-	protected static WndBag.ItemSelector itemSelector = new WndBag.ItemSelector() {
+	private int feedRevision;
+
+	private boolean canStore(Hero owner) {
+		return owner != null && owner == Dungeon.hero && owner.isAlive()
+				&& isEquipped(owner) && owner.belongings.contains(this)
+				&& !cursed && level() < levelCap && owner.buff(MagicImmune.class) == null;
+	}
+
+	private final class FeedSelector extends WndBag.ItemSelector {
+		private final Hero owner;
+		private final Level floor;
+		private final int revision;
+		private boolean finished;
+
+		private FeedSelector(Hero owner, Level floor, int revision) {
+			this.owner = owner;
+			this.floor = floor;
+			this.revision = revision;
+		}
 
 		@Override
 		public String textPrompt() {
@@ -343,25 +363,26 @@ public class HornOfPlenty extends Artifact {
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return item instanceof Food;
+			return !finished && feedRevision == revision && Dungeon.level == floor && canStore(owner)
+					&& item instanceof Food && item.quantity() > 0
+					&& owner.belongings.contains(item) && owner.belongings.backpack.contains(item);
 		}
 
 		@Override
 		public void onSelect( Item item ) {
-			if (item != null && item instanceof Food) {
-				if (item instanceof Blandfruit && ((Blandfruit) item).potionAttrib == null){
-					GLog.w( Messages.get(HornOfPlenty.class, "reject") );
-				} else {
-					Hero hero = Dungeon.hero;
-					hero.sprite.operate( hero.pos );
-					hero.busy();
-					hero.spend( Food.TIME_TO_EAT );
-
-					((HornOfPlenty)curItem).gainFoodValue(((Food)item));
-					item.detach(hero.belongings.backpack);
-				}
-
+			boolean valid = itemSelectable(item);
+			finished = true;
+			if (!valid) return;
+			if (item instanceof Blandfruit && ((Blandfruit) item).potionAttrib == null) {
+				GLog.w(Messages.get(HornOfPlenty.class, "reject"));
+				return;
 			}
+			Item detached = item.detach(owner.belongings.backpack);
+			if (!(detached instanceof Food)) return;
+			gainFoodValue((Food) detached);
+			owner.sprite.operate(owner.pos);
+			owner.busy();
+			owner.spend(Food.TIME_TO_EAT);
 		}
-	};
+	}
 }

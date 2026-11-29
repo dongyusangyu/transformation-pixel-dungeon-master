@@ -237,7 +237,11 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 		}
 		
 		if (Dungeon.hero.subClass.is(HeroSubClass.NONE)) {
-			Dungeon.level.drop( new TengusMask(), pos ).sprite.drop();
+			if (!Dungeon.level.dropContentRewards(Tengu.class, pos)) {
+				Dungeon.level.drop( new TengusMask(), pos ).sprite.drop();
+			}
+		} else {
+			Dungeon.level.takeContentRewards(Tengu.class);
 		}
 
 		

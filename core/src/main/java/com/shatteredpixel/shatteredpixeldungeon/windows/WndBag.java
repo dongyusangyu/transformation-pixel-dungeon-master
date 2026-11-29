@@ -54,6 +54,10 @@ import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
 import com.watabou.utils.PointF;
 
+import java.util.LinkedHashMap;
+import java.util.IdentityHashMap;
+import java.util.Map;
+
 public class WndBag extends WndTabbed {
 	
 	//only one bag window can appear at a time
@@ -147,6 +151,63 @@ public class WndBag extends WndTabbed {
 
 	public ItemSelector getSelector() {
 		return selector;
+	}
+
+	private final Map<InventorySlot, Item> agentMinCliItems = new IdentityHashMap<>();
+	private final Map<InventorySlot, Integer> agentMinCliQuantities = new IdentityHashMap<>();
+	private final Hero agentMinCliHero = Dungeon.hero;
+
+	public boolean agentMinCliAvailable() {
+		return exists && parent != null && Dungeon.hero == agentMinCliHero && Dungeon.hero != null
+				&& Dungeon.hero.belongings.getBags().contains(agentMinCliActiveBag());
+	}
+
+	public boolean agentMinCliItemAvailable(InventorySlot slot) {
+		Item item = agentMinCliItems.get(slot);
+		Bag active = agentMinCliActiveBag();
+		Hero hero = Dungeon.hero;
+		return agentMinCliAvailable() && item != null && slot.item() == item && slot.parent == this
+				&& agentMinCliQuantities.get(slot) == item.quantity()
+				&& slot.exists && slot.isVisible() && slot.isActive()
+				&& (item == active || active.items.contains(item) || item.isEquipped(hero))
+				&& hero.belongings.contains(item) && (selector == null || selector.itemSelectable(item));
+	}
+
+	public Bag agentMinCliActiveBag() {
+		return selected instanceof BagTab ? ((BagTab) selected).bag : null;
+	}
+
+	public Map<Bag, Boolean> agentMinCliBagTabs() {
+		Map<Bag, Boolean> result = new LinkedHashMap<>();
+		for (Tab tab : tabs) {
+			Bag bag = ((BagTab) tab).bag;
+			if (tab.exists && tab.isVisible() && Dungeon.hero.belongings.getBags().contains(bag))
+				result.put(bag, agentMinCliAvailable() && tab.isActive() && tab != selected);
+		}
+		return result;
+	}
+
+	public void agentMinCliSwitchBag(Bag bag) {
+		if (!agentMinCliAvailable() || !Dungeon.hero.belongings.getBags().contains(bag)) {
+			throw new IllegalStateException("CONTROL_UNAVAILABLE");
+		}
+		for (Tab tab : tabs) {
+			if (((BagTab) tab).bag == bag && tab != selected && tab.exists && tab.isVisible() && tab.isActive()) {
+				((BagTab) tab).clickBagTab();
+				return;
+			}
+		}
+		throw new IllegalStateException("CONTROL_UNAVAILABLE");
+	}
+
+	/** The CLI has already checked top-window identity, ownership and itemSelectable. */
+	public void agentMinCliSelectItem(Item item) {
+		ItemSelector selecting = selector;
+		if (selecting == null || item == null || !selecting.itemSelectable(item)) {
+			throw new IllegalStateException("INVALID_SELECTION");
+		}
+		if (selecting.hideAfterSelecting()) hide();
+		selecting.onSelect(item);
 	}
 
 	public static WndBag lastBag(ItemSelector selector ) {
@@ -355,6 +416,13 @@ public class WndBag extends WndTabbed {
 		slot.setRect( x, y, slotWidth, slotHeight );
 		add(slot);
 
+		String prefix = selector == null ? "inventory.item." : selector.agentMinCliItemPrefix();
+		if (prefix != null && item != null && !(item instanceof Placeholder)) {
+			slot.agentMinControlId(prefix + (row * nCols + col));
+			agentMinCliItems.put(slot, item);
+			agentMinCliQuantities.put(slot, item.quantity());
+		}
+
 		if (item == null || (selector != null && !selector.itemSelectable(item))){
 			slot.enable(false);
 		}
@@ -432,6 +500,18 @@ public class WndBag extends WndTabbed {
 		}
 	}
 	
+	/** Returns the shortcut for a one-based bag slot. */
+	public static GameAction bagKeyAction(int index) {
+		switch (index) {
+			case 1: return SPDAction.BAG_1;
+			case 2: return SPDAction.BAG_2;
+			case 3: return SPDAction.BAG_3;
+			case 4: return SPDAction.BAG_4;
+			case 5: return SPDAction.BAG_5;
+			default: return null;
+		}
+	}
+
 	private class BagTab extends IconTab {
 
 		private Bag bag;
@@ -444,20 +524,13 @@ public class WndBag extends WndTabbed {
 			this.index = index;
 		}
 
+		private void clickBagTab() {
+			onClick();
+		}
+
 		@Override
 		public GameAction keyAction() {
-			switch (index){
-				case 1: default:
-					return SPDAction.BAG_1;
-				case 2:
-					return SPDAction.BAG_2;
-				case 3:
-					return SPDAction.BAG_3;
-				case 4:
-					return SPDAction.BAG_4;
-				case 5:
-					return SPDAction.BAG_5;
-			}
+			return bagKeyAction(index);
 		}
 
 		@Override
@@ -490,6 +563,9 @@ public class WndBag extends WndTabbed {
 
 	public abstract static class ItemSelector {
 		public abstract String textPrompt();
+		public String agentMinCliItemPrefix() {
+			return null;
+		}
 		public Class<?extends Bag> preferredBag(){
 			return null; //defaults to last bag opened
 		}

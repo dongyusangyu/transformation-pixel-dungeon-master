@@ -165,6 +165,10 @@ public class WndTabbed extends Window {
 	protected void onClick( Tab tab ) {
 		select( tab );
 	}
+
+	public final String agentMinCliSelectedTabId() {
+		return selected == null ? null : selected.agentMinControlId();
+	}
 	
 	protected class Tab extends Button {
 		

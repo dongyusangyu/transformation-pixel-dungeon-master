@@ -175,6 +175,12 @@ public class HeroIcon extends Image {
 
 	public static final int HOTLIGHT = 168;
 	public static final int CREDULOUS = 170;
+	public static final int DIVINE_BODY = 172;
+	public static final int MADE_IN_HEAVEN = 174;
+	public static final int EVERLASTING_RADIANCE = 176;
+	public static final int KNIGHTS_LANCE = 178;
+	public static final int SACRED_RUNES = 180;
+	public static final int PURGE_EVIL = 182;
 
 	public static final int AT400 = 192;
 	public static final int AU400 = 193;

@@ -49,10 +49,10 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.Game;
 import com.watabou.utils.Bundle;
-import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
 
 import java.util.ArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Owns the lifecycle and settlement rules for one extraction-raid run.
@@ -67,7 +67,7 @@ public final class ExtractionRaidRun {
 	private static int pendingReturnDepth;
 	private static int pendingReturnBranch;
 	private static int pendingReturnPos;
-	private static boolean extractionPromptQueued;
+	private static final AtomicReference<ExtractionRaidLevel> extractionPromptLevel = new AtomicReference<>();
 
 	private ExtractionRaidRun() {
 	}
@@ -179,21 +179,24 @@ public final class ExtractionRaidRun {
 		return true;
 	}
 
+	public static boolean isExtractionPromptPending(Level level) {
+		return level != null && extractionPromptLevel.get() == level;
+	}
+
 	public static void showExtractionPrompt(ExtractionRaidLevel level) {
-		if (level == null || !hasActiveSession(Dungeon.hero) || !level.isHeroAtExtraction()) {
+		if (level == null || Dungeon.level != level || !hasActiveSession(Dungeon.hero) || !level.isHeroAtExtraction()) {
 			return;
 		}
 		if (!level.canExtract()) {
 			GLog.w(Messages.get(ExtractionRaidRun.class, "missing_key"));
 			return;
 		}
-		if (extractionPromptQueued) return;
-		extractionPromptQueued = true;
-		Game.runOnRenderThread(new Callback() {
-			@Override
-			public void call() {
-				extractionPromptQueued = false;
-				showExtractionPromptOnRenderThread(level);
+		if (extractionPromptLevel.getAndSet(level) == level) return;
+		Game.runOnRenderThread(() -> {
+			try {
+				if (Dungeon.level == level) showExtractionPromptOnRenderThread(level);
+			} finally {
+				extractionPromptLevel.compareAndSet(level, null);
 			}
 		});
 	}
@@ -211,6 +214,11 @@ public final class ExtractionRaidRun {
 				Messages.get(ExtractionRaidRun.class, "extract_body", level.accessCardCount()),
 				Messages.get(ExtractionRaidRun.class, "extract"),
 				Messages.get(ExtractionRaidRun.class, "continue_raid")) {
+			{
+				optionControlId(0, "raid.extract.confirm");
+				optionControlId(1, "raid.extract.continue");
+			}
+
 			@Override
 			protected void onSelect(int index) {
 				super.onSelect(index);
@@ -226,6 +234,11 @@ public final class ExtractionRaidRun {
 				Messages.get(ExtractionRaidRun.class, "abandon_body"),
 				Messages.get(ExtractionRaidRun.class, "abandon"),
 				Messages.get(ExtractionRaidRun.class, "continue_raid")) {
+			{
+				optionControlId(0, "raid.abandon.confirm");
+				optionControlId(1, "raid.abandon.continue");
+			}
+
 			@Override
 			protected void onSelect(int index) {
 				super.onSelect(index);

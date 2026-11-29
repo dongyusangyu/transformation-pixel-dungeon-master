@@ -59,12 +59,23 @@ public class Smite extends TargetedClericSpell {
 	public String desc() {
 		int min = 5 + Dungeon.hero.lvl/2;
 		int max = 10 + Dungeon.hero.lvl;
-		return Messages.get(this, "desc", min, max) + "\n\n" + Messages.get(this, "charge_cost", (int)chargeUse(Dungeon.hero));
+		String desc = Messages.get(this, "desc", min, max);
+		HolyCharge.SmiteCharge charge = Dungeon.hero.buff(HolyCharge.SmiteCharge.class);
+		if (charge != null) {
+			desc += "\n\n" + Messages.get(this, "desc_empowered", charge.freeCasts());
+		}
+		return desc + "\n\n" + Messages.get(this, "charge_cost", (int)chargeUse(Dungeon.hero));
 	}
 
 	@Override
 	public float chargeUse(Hero hero) {
-		return 2f;
+		HolyCharge.SmiteCharge charge = hero.buff(HolyCharge.SmiteCharge.class);
+		return charge != null && charge.freeCasts() > 0 ? 0 : 2;
+	}
+
+	@Override
+	public boolean highlightFreeCast(Hero hero) {
+		return chargeUse(hero) == 0;
 	}
 
 	@Override
@@ -96,13 +107,16 @@ public class Smite extends TargetedClericSpell {
 			@Override
 			public void call() {
 				AttackIndicator.target(enemy);
+				float chargesSpent = chargeUse(hero);
+				boolean wasHostile = enemy.isAlive() && enemy.alignment == Char.Alignment.ENEMY;
 
 				float accMult = 1;
 				if (!(hero.belongings.attackingWeapon() instanceof Weapon)
 						|| ((Weapon) hero.belongings.attackingWeapon()).STRReq() <= hero.STR()){
 					accMult = Char.INFINITE_ACCURACY;
 				}
-				if (hero.attack(enemy, 1, 0, accMult)){
+				boolean hit = hero.attack(enemy, 1, 0, accMult);
+				if (hit){
 					Sample.INSTANCE.play(Assets.Sounds.HIT_STRONG);
 					enemy.sprite.burst(0xFFFFFFFF, 10);
 				}
@@ -110,8 +124,13 @@ public class Smite extends TargetedClericSpell {
 
 				Invisibility.dispel();
 
-				hero.spendAndNext(hero.attackDelay());
-				onSpellCast(tome, hero);
+				HolyCharge.SmiteCharge charge = hero.buff(HolyCharge.SmiteCharge.class);
+				if (charge != null) {
+					charge.finishStrike(chargesSpent == 0, hit && wasHostile && !enemy.isAlive());
+				}
+				float delay = hero.attackDelay();
+				onSpellCast(tome, hero, chargesSpent);
+				hero.spendAndNext(delay);
 			}
 		});
 

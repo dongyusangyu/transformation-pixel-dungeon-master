@@ -55,7 +55,7 @@ public class HermitCrab extends Crab {
 
 	@Override
 	public int drRoll() {
-		return super.drRoll() + 2; //2-6 DR total, up from 0-4
+		return super.drRoll() + templateArmorBonus(2); //native: 2-6 DR total, up from 0-4
 	}
 
 }

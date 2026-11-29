@@ -13,6 +13,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
 
+import com.watabou.utils.Bundle;
 import com.watabou.utils.PathFinder;
 
 import java.util.ArrayDeque;
@@ -31,6 +32,73 @@ import java.util.Set;
 public class PortableBlackHole extends MissileWeapon {
 
 	public static final int TIER = 6;
+
+	public static final class ContextualMark extends Buff {
+		private static final String SOURCE_SCOPE = "source_scope";
+		private SourceScope source;
+
+		public ContextualMark() { }
+
+		public SourceScope sourceScope() {
+			return source != null && source.isWellFormed() ? source.snapshot() : null;
+		}
+
+		@Override public boolean attachTo(Char target) {
+			return source != null && source.isWellFormed() && super.attachTo(target);
+		}
+
+		@Override public void storeInBundle(Bundle bundle) {
+			super.storeInBundle(bundle);
+			if (source != null && source.isWellFormed()) bundle.put(SOURCE_SCOPE, source);
+		}
+
+		@Override public void restoreFromBundle(Bundle bundle) {
+			super.restoreFromBundle(bundle);
+			source = null;
+			Object restored = bundle.contains(SOURCE_SCOPE) ? bundle.get(SOURCE_SCOPE) : null;
+			if (restored instanceof SourceScope && ((SourceScope) restored).isWellFormed()) {
+				source = ((SourceScope) restored).snapshot();
+			}
+		}
+	}
+
+	public static boolean hasPortableBlackHoleMarker(Char ch, SourceScope source, Char caster,
+			Level level, SourceValidity validity) {
+		if (ch == null || !isCurrentSource(source, caster, level) || validity == null) return false;
+		SourceScope identity = source.snapshot();
+		return validity.isValid(identity.snapshot(), caster, level) && isCurrentSource(identity, caster, level)
+				&& (hasPortableBlackHoleMarker(ch) || hasContextualMark(ch, identity));
+	}
+
+	private static boolean isCurrentSource(SourceScope source, Char caster, Level level) {
+		return source != null && source.isWellFormed() && caster != null && source.casterId() == caster.id()
+				&& caster.isAlive() && Actor.findById(caster.id()) == caster
+				&& level != null && Dungeon.level == level;
+	}
+
+	private static boolean hasContextualMark(Char ch, SourceScope source) {
+		if (ch == null || source == null) return false;
+		for (ContextualMark mark : ch.buffs(ContextualMark.class)) {
+			if (source.equals(mark.source)) return true;
+		}
+		return false;
+	}
+
+	public static int retireContextualMarks(SourceScope source, Iterable<? extends Char> characters) {
+		if (source == null || !source.isWellFormed() || characters == null) return 0;
+		SourceScope identity = source.snapshot();
+		int removed = 0;
+		for (Char ch : characters) {
+			if (ch == null) continue;
+			for (ContextualMark mark : ch.buffs(ContextualMark.class)) {
+				if (identity.equals(mark.source)) {
+					mark.detach();
+					if (!ch.buffs().contains(mark)) removed++;
+				}
+			}
+		}
+		return removed;
+	}
 
 	{
 		image = EXItemSpriteSheet.PORTABLE_BLACK_HOLE;
@@ -83,6 +151,27 @@ public class PortableBlackHole extends MissileWeapon {
 	}
 
 	@Override
+	protected boolean requiresSourceScope() { return true; }
+
+	@Override
+	protected void rangedHit(Char enemy, int cell) {
+		super.rangedHit(enemy, cell);
+		if (!isContextualExecution() || !canReceiveContextualMark(enemy) || !isExecutionSourceValid()) return;
+		SourceScope source = executionSourceScope();
+		// Authorization can re-enter native code; inspect the current target and marks afterward.
+		if (source == null || !source.isWellFormed() || !canReceiveContextualMark(enemy)
+				|| hasContextualMark(enemy, source)) return;
+		ContextualMark mark = new ContextualMark();
+		mark.source = source.snapshot();
+		mark.attachTo(enemy);
+	}
+
+	private boolean canReceiveContextualMark(Char enemy) {
+		return durabilityLeft() > 0 && sticky && enemy != null && enemy.isActive()
+				&& Actor.findById(enemy.id()) == enemy && enemy.alignment != Char.Alignment.ALLY;
+	}
+
+	@Override
 	protected void onThrow(int cell) {
 		Char occupant = Actor.findChar(cell);
 		if (occupant != null) {
@@ -130,10 +219,12 @@ public class PortableBlackHole extends MissileWeapon {
 
 	private void teleportMarkedUnits(int landingCell) {
 		if (Dungeon.level == null) return;
+		SourceScope source = isContextualExecution() ? executionSourceScope() : null;
+		if (isContextualExecution() && (source == null || !isExecutionSourceValid())) return;
 
 		ArrayList<Char> marked = new ArrayList<>();
 		for (Char ch : Actor.chars()) {
-			if (hasPortableBlackHoleMarker(ch) && canBeTransported(ch)) {
+			if ((hasPortableBlackHoleMarker(ch) || hasContextualMark(ch, source)) && canBeTransported(ch)) {
 				marked.add(ch);
 			}
 		}

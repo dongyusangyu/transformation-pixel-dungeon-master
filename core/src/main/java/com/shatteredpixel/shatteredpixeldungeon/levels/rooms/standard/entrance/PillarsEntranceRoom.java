@@ -23,43 +23,57 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.entrance;
 
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.BiConsumer;
+import java.util.function.IntPredicate;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
-import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.PillarsRoom;
-import com.watabou.utils.PathFinder;
+
+import com.watabou.utils.Point;
 
 public class PillarsEntranceRoom extends PillarsRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{3, 1, 0};
-	}
 
-	@Override
-	public boolean isEntrance() {
-		return true;
-	}
 
-	@Override
-	public void paint(Level level) {
-		super.paint(level);
+    @Override public void paint(Level level) {
+        paint(this, level.map, level.width(), null, cell -> level.findMob(cell) != null, (cell, type) -> level.transitions.add(new LevelTransition(level, cell, type)));
+    }
+
+    public static void paint(Room room, int[] map, int width, java.util.Random generator,
+            BiConsumer<Integer, LevelTransition.Type> transition) {
+        paint(room, map, width, generator, ignored -> false, transition);
+    }
+
+    public static void paint(Room room, int[] map, int width, java.util.Random generator,
+            IntPredicate occupied, BiConsumer<Integer, LevelTransition.Type> transition) {
+        java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+        try {
+            PillarsRoom.paint(room, map, width, generator);
 
 		int entrance;
 		boolean valid;
 		do {
-			entrance = level.pointToCell(random(2));
+			entrance = cell(room.random(2), width);
 			valid = true;
 
-			for (int i : PathFinder.NEIGHBOURS4){
-				if (i == -level.width()) continue;
-				if (level.map[entrance+i] == Terrain.WALL){
+			for (int i : new int[]{-width, -1, 1, width}){
+				if (i == -width) continue;
+				if (map[entrance+i] == Terrain.WALL){
 					valid = false;
 				}
 			}
 
-		} while (level.findMob(entrance) != null || level.map[entrance] == Terrain.WALL || !valid);
-		Painter.set( level, entrance, Terrain.ENTRANCE );
+		} while (occupied.test(entrance) || map[entrance] == Terrain.WALL || !valid);
+		map[entrance] = Terrain.ENTRANCE ;
 
-		level.transitions.add(new LevelTransition(level, entrance, LevelTransition.Type.REGULAR_ENTRANCE));
-	}
+		transition.accept(entrance, LevelTransition.Type.REGULAR_ENTRANCE);
+        } finally {
+            if (generator != null) room.swapLayoutRandom(previous);
+        }
+    }
+
+    private static int cell(Point point, int width) {
+        return point.x + point.y * width;
+    }
+
 }

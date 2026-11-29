@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
+import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity;
@@ -32,11 +34,16 @@ import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.watabou.utils.Point;
 
 import java.util.ArrayList;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
+import java.util.function.ObjIntConsumer;
+import java.util.function.Supplier;
 
 public class ToxicGasRoom extends SpecialRoom {
 
@@ -47,66 +54,123 @@ public class ToxicGasRoom extends SpecialRoom {
 	@Override
 	public void paint(Level level) {
 
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY );
+		int[] prizeIndex = {1};
+		paint(this, level.map, level.width(), null,
+				cell -> Blob.seed(cell, 30, ToxicGas.class, level),
+				cell -> level.setTrap(new ToxicVent().reveal(), cell),
+				cell -> Blob.seed(cell, 12, ToxicGasSeed.class, level),
+				() -> level.contentBuild == null ? mainGold(level) : level.contentBuild.takeOne(this, 0),
+				(item, cell) -> level.drop(item, cell).type = Heap.Type.SKELETON,
+				() -> level.contentBuild == null ? prize(level) : level.contentBuild.takeOne(this, prizeIndex[0]++),
+				(item, cell) -> level.drop(item, cell).type = Heap.Type.CHEST,
+				() -> level.addItemToSpawn(level.contentBuild == null ? new PotionOfPurity()
+						: level.contentBuild.takeOne(this, level.contentBuild.source(this).rewards.size() - 1)));
+	}
 
-		Painter.set( level, center(), Terrain.STATUE );
-
-		for (Point p : getPoints()){
-			int cell = level.pointToCell(p);
-			if (level.map[cell] == Terrain.EMPTY) {
-				//as if gas has been spreading in the room for a while
-				Blob.seed(cell, 30, ToxicGas.class, level);
+	/** Full array-only scheduling; gold supplies the doubled reward, without requiring live entities. */
+	public static <T> void paint(Room room, int[] map, int width, java.util.Random generator,
+			IntConsumer gas, IntConsumer vent, IntConsumer seedGas, Supplier<T> gold,
+			ObjIntConsumer<T> skeleton, Supplier<T> prize, ObjIntConsumer<T> chest, Runnable purity) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			ArrayList<Integer> goldPositions = paint(room, map, width, generator, gas, vent, seedGas);
+			int furthestPos = goldPositions.remove(0);
+			skeleton.accept(gold.get(), furthestPos);
+			for (int i = 0; i < 2; i++) {
+				T item = prize.get();
+				chest.accept(item, goldPositions.remove(0));
 			}
+			purity.run();
+			Door door = room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next();
+			door.set(Door.Type.REGULAR);
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
 		}
+	}
 
-		int traps = Math.min(width()-2, height()-2);
-
-		for (int i = 0; i < traps; i++){
-			int cell;
-			do {
-				cell = level.pointToCell(random(2));
-			} while (level.map[cell] != Terrain.EMPTY);
-			level.setTrap(new ToxicVent().reveal(), cell);
-			Blob.seed(cell, 12, ToxicGasSeed.class, level);
-			Painter.set(level, cell, Terrain.INACTIVE_TRAP);
-		}
-
-		//skeleton with 2x gold, somewhat far from entry
-		//then 2 chests with regular gold (no mimics, chance for trinket catalyst)
-		//we generate excess positions to ensure skull is far from entrance
-		ArrayList<Integer> goldPositions = new ArrayList<>();
-		for (int i = 0; i < 8; i++){
-			int posToAdd;
-			do {
-				posToAdd = level.pointToCell(random(2));
-			} while (level.map[posToAdd] == Terrain.STATUE || goldPositions.contains(posToAdd));
-			goldPositions.add(posToAdd);
-		}
-
-		int furthestPos = -1;
-		int entryPos = level.pointToCell(entrance());
-		for (int i : goldPositions){
-			if (furthestPos == -1 || level.trueDistance(entryPos, i) > level.trueDistance(entryPos, furthestPos)){
-				furthestPos = i;
-			}
-		}
-
-		goldPositions.remove((Integer) furthestPos);
-		Item mainGold = new Gold().random();
+	private static Item mainGold(Level level) {
+		java.util.Random goldSource = level.itemGenerationRandom();
+		Generator.State goldState = goldSource == null ? null : Generator.snapshot();
+		Item mainGold = goldSource == null ? new Gold().random()
+				: GenerationPlan.randomItem(Gold.class, GenerationPlan.Context.capture(), goldState, goldSource).create();
+		if (goldState != null) Generator.restore(goldState);
 		mainGold.quantity(mainGold.quantity()*2);
-		level.drop(mainGold, furthestPos).type = Heap.Type.SKELETON;
+		return mainGold;
+	}
 
-		for (int i = 0; i < 2; i++){
-			Item item = level.findPrizeItem(TrinketCatalyst.class);
+	private static Item prize(Level level) {
+		Item item;
+		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+			java.util.Random source = level.itemGenerationRandom();
+			Generator.State state = source == null ? null : Generator.snapshot();
+			item = GenerationPlan.roomPrize(ToxicGasRoom.class, GenerationPlan.Context.capture(),
+					level::findPrizeItem, GenerationPlan.Drop::create, state, source);
+			if (state != null) Generator.restore(state);
+		} else {
+			item = level.findPrizeItem(TrinketCatalyst.class);
 			if (item == null) item = new Gold().random();
-			level.drop(item, goldPositions.remove(0)).type = Heap.Type.CHEST;
 		}
+		return item;
+	}
 
-		level.addItemToSpawn(new PotionOfPurity());
+	public static ArrayList<Integer> paint(Room room, int[] map, int width, java.util.Random generator,
+			IntConsumer gas, IntConsumer vent, IntConsumer seedGas) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY);
+			Point center = room.center();
+			map[center.x + center.y * width] = Terrain.STATUE;
 
-		entrance().set( Door.Type.REGULAR );
+			for (Point p : room.getPoints()) {
+				int cell = p.x + p.y * width;
+				//as if gas has been spreading in the room for a while
+				if (map[cell] == Terrain.EMPTY) gas.accept(cell);
+			}
 
+			int traps = Math.min(room.width()-2, room.height()-2);
+			for (int i = 0; i < traps; i++) {
+				int cell;
+				do {
+					Point p = room.random(2);
+					cell = p.x + p.y * width;
+				} while (map[cell] != Terrain.EMPTY);
+				vent.accept(cell);
+				seedGas.accept(cell);
+				map[cell] = Terrain.INACTIVE_TRAP;
+			}
+
+			//skeleton with 2x gold, somewhat far from entry
+			//then 2 chests with regular gold (no mimics, chance for trinket catalyst)
+			//we generate excess positions to ensure skull is far from entrance
+			ArrayList<Integer> goldPositions = new ArrayList<>();
+			for (int i = 0; i < 8; i++) {
+				int posToAdd;
+				do {
+					Point p = room.random(2);
+					posToAdd = p.x + p.y * width;
+				} while (map[posToAdd] == Terrain.STATUE || goldPositions.contains(posToAdd));
+				goldPositions.add(posToAdd);
+			}
+
+			int furthestPos = -1;
+			Point furthest = null;
+			Point entry = room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next();
+			for (int cell : goldPositions) {
+				Point p = new Point(cell % width, cell / width);
+				if (furthestPos == -1 || Point.distance(entry, p) > Point.distance(entry, furthest)) {
+					furthestPos = cell;
+					furthest = p;
+				}
+			}
+			goldPositions.remove((Integer) furthestPos);
+			goldPositions.add(0, furthestPos);
+			return goldPositions;
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
+		}
 	}
 
 	@Override
@@ -115,12 +179,12 @@ public class ToxicGasRoom extends SpecialRoom {
 			return false;
 		}
 		Blob gas = l.blobs.get(ToxicGas.class);
-		return gas == null || gas.volume == 0 || gas.cur[l.pointToCell(p)] == 0;
+		return canPlaceCharacter(gas == null ? null : gas.cur, gas == null ? 0 : gas.volume,
+				() -> l.pointToCell(p));
 	}
 
-	@Override
-	public boolean canPlaceTrap(Point p) {
-		return false; //room is already filled with trap-hazards, no need to add more
+	public static boolean canPlaceCharacter(int[] gas, int volume, IntSupplier cell) {
+		return volume == 0 || gas[cell.getAsInt()] == 0;
 	}
 
 	public static class ToxicGasSeed extends Blob {

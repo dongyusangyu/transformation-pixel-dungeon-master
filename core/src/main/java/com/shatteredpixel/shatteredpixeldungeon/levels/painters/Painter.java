@@ -28,6 +28,8 @@ import com.watabou.utils.Rect;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 public abstract class Painter {
 	
@@ -52,12 +54,17 @@ public abstract class Painter {
 	}
 	
 	public static void fill( Level level, int x, int y, int w, int h, int value ) {
-		
-		int width = level.width();
-		
+		fill(() -> level.map, level.width(), x, y, w, h, value);
+	}
+
+	public static void fill(int[] map, int width, int x, int y, int w, int h, int value) {
+		fill(() -> map, width, x, y, w, h, value);
+	}
+
+	public static void fill(Supplier<int[]> map, int width, int x, int y, int w, int h, int value) {
 		int pos = y * width + x;
 		for (int i=y; i < y + h; i++, pos += width) {
-			Arrays.fill( level.map, pos, pos + w, value );
+			Arrays.fill( map.get(), pos, pos + w, value );
 		}
 	}
 	
@@ -74,6 +81,14 @@ public abstract class Painter {
 	}
 	
 	public static void drawLine( Level level, Point from, Point to, int value){
+		drawLine(() -> level.map, () -> level.width(), from, to, value);
+	}
+
+	public static void drawLine(int[] map, int width, Point from, Point to, int value) {
+		drawLine(() -> map, () -> width, from, to, value);
+	}
+
+	public static void drawLine(Supplier<int[]> map, IntSupplier width, Point from, Point to, int value) {
 		float x = from.x;
 		float y = from.y;
 		float dx = to.x - from.x;
@@ -89,11 +104,11 @@ public abstract class Painter {
 			dy /= Math.abs(dy);
 		}
 		
-		set(level, Math.round(x), Math.round(y), value);
+		set(map, width, Math.round(x), Math.round(y), value);
 		while((movingbyX && to.x != x) || (!movingbyX && to.y != y)){
 			x += dx;
 			y += dy;
-			set(level, Math.round(x), Math.round(y), value);
+			set(map, width, Math.round(x), Math.round(y), value);
 		}
 	}
 
@@ -106,6 +121,14 @@ public abstract class Painter {
 	}
 	
 	public static void fillEllipse(Level level, int x, int y, int w, int h, int value){
+		fillEllipse(() -> level.map, () -> level.width(), x, y, w, h, value);
+	}
+
+	public static void fillEllipse(int[] map, int width, int x, int y, int w, int h, int value) {
+		fillEllipse(() -> map, () -> width, x, y, w, h, value);
+	}
+
+	public static void fillEllipse(Supplier<int[]> map, IntSupplier width, int x, int y, int w, int h, int value) {
 
 		//radii
 		double radH = h/2f;
@@ -131,8 +154,8 @@ public abstract class Painter {
 				rowW++;
 			}
 
-			int cell = x + (w - (int)rowW)/2 + ((y + i) * level.width());
-			Arrays.fill( level.map, cell, cell + (int)rowW, value );
+			int cell = x + (w - (int)rowW)/2 + ((y + i) * width.getAsInt());
+			Arrays.fill( map.get(), cell, cell + (int)rowW, value );
 
 		}
 
@@ -147,6 +170,14 @@ public abstract class Painter {
 	}
 
 	public static void fillDiamond(Level level, int x, int y, int w, int h, int value){
+		fillDiamond(() -> level.map, () -> level.width(), x, y, w, h, value);
+	}
+
+	public static void fillDiamond(int[] map, int width, int x, int y, int w, int h, int value) {
+		fillDiamond(() -> map, () -> width, x, y, w, h, value);
+	}
+
+	private static void fillDiamond(Supplier<int[]> map, IntSupplier width, int x, int y, int w, int h, int value) {
 
 		//we want the end width to be w, and the width will grow by a total of (h-2 - h%2)
 		int diamondWidth = w - (h-2 - h%2);
@@ -154,7 +185,8 @@ public abstract class Painter {
 		diamondWidth = Math.max(diamondWidth, w%2 == 0 ? 2 : 3);
 
 		for (int i = 0; i <= h; i++){
-			Painter.fill( level, x + (w - diamondWidth)/2, y+i, diamondWidth, h-2*i, value);
+			int left = x + (w - diamondWidth)/2;
+			Painter.fill( map, width.getAsInt(), left, y+i, diamondWidth, h-2*i, value);
 			diamondWidth += 2;
 			if (diamondWidth > w) break;
 		}
@@ -162,7 +194,14 @@ public abstract class Painter {
 	}
 	
 	public static Point drawInside( Level level, Room room, Point from, int n, int value ) {
-		
+		return drawInside(() -> level.map, () -> level.width(), room, from, n, value);
+	}
+
+	public static Point drawInside(int[] map, int width, Room room, Point from, int n, int value) {
+		return drawInside(() -> map, () -> width, room, from, n, value);
+	}
+
+	public static Point drawInside(Supplier<int[]> map, IntSupplier width, Room room, Point from, int n, int value) {
 		Point step = new Point();
 		if (from.x == room.left) {
 			step.set( +1, 0 );
@@ -177,11 +216,16 @@ public abstract class Painter {
 		Point p = new Point( from ).offset( step );
 		for (int i=0; i < n; i++) {
 			if (value != -1) {
-				set( level, p, value );
+				set(map, width, p.x, p.y, value);
 			}
 			p.offset( step );
 		}
 		
 		return p;
+	}
+
+	private static void set(Supplier<int[]> map, IntSupplier width, int x, int y, int value) {
+		int cell = x + y * width.getAsInt();
+		map.get()[cell] = value;
 	}
 }

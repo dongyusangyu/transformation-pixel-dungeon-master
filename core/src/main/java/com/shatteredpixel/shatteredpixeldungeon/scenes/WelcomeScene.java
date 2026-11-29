@@ -45,6 +45,7 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndHardNotification;
 import com.watabou.glwrap.Blending;
 import com.watabou.input.ControllerHandler;
 import com.watabou.noosa.Camera;
+import com.watabou.utils.RectF;
 import com.watabou.noosa.ColorBlock;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
@@ -107,14 +108,17 @@ public class WelcomeScene extends PixelScene {
 
 		//darkens the arches
 		add(new ColorBlock(w, h, 0x88000000));
+		RectF insets = getCommonInsets();
+		w -= (int) (insets.left + insets.right);
+		h -= (int) (insets.top + insets.bottom);
 
 		Image title = BannerSprites.get( landscape() ? BannerSprites.Type.TITLE_LAND : BannerSprites.Type.TITLE_PORT);
 		add( title );
 
 		float topRegion = Math.max(title.height - 6, h*0.45f);
 
-		title.x = (w - title.width()) / 2f;
-		title.y = 2 + (topRegion - title.height()) / 2f;
+		title.x = insets.left + (w - title.width()) / 2f;
+		title.y = insets.top + 2 + (topRegion - title.height()) / 2f;
 
 		align(title);
 
@@ -171,7 +175,8 @@ public class WelcomeScene extends PixelScene {
 			}
 		};
 
-		float buttonY = Math.min(topRegion + (PixelScene.landscape() ? 60 : 120), h - 24);
+		okay.agentMinControlId("welcome.continue");
+		float buttonY = insets.top + Math.min(topRegion + (PixelScene.landscape() ? 60 : 120), h - 24);
 
 		if (previousVersion != 0 && !SPDSettings.intro()){
 			StyledButton changes = new StyledButton(Chrome.Type.GREY_BUTTON_TR, Messages.get(TitleScene.class, "changes")){
@@ -219,8 +224,9 @@ public class WelcomeScene extends PixelScene {
 		}
 
 		text.text(message, Math.min(w-20, 300));
-		float textSpace = okay.top() - topRegion - 4;
-		text.setPos((w - text.width()) / 2f, (topRegion + 2) + (textSpace - text.height())/2);
+		float textSpace = okay.top() - insets.top - topRegion - 4;
+		text.setPos(insets.left + (w - text.width()) / 2f,
+				insets.top + (topRegion + 2) + (textSpace - text.height())/2);
 		add(text);
 
 		if (SPDSettings.intro() && ControllerHandler.isControllerConnected()){

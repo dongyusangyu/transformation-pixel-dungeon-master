@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
+import com.shatteredpixel.shatteredpixeldungeon.ui.AgentMinMenuRow;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
@@ -54,6 +55,7 @@ import java.util.ArrayList;
 import java.util.Locale;
 
 public class WndHero extends WndTabbed {
+	public static final String CLI_OPEN = "game.hero";
 	
 	private static final int WIDTH		= 120;
 	private static final int HEIGHT		= 120;
@@ -61,6 +63,8 @@ public class WndHero extends WndTabbed {
 	private StatsTab stats;
 	private TalentsTab talents;
 	private BuffsTab buffs;
+	private final Hero hero = Dungeon.hero;
+	private Window openDetail;
 
 	public static int lastIdx = 0;
 
@@ -93,7 +97,7 @@ public class WndHero extends WndTabbed {
 				}
 				stats.visible = stats.active = selected;
 			}
-		} );
+		} ).agentMinControlId("hero.tab.stats");
 		add( new IconTab( Icons.get(Icons.TALENT) ) {
 			protected void select( boolean value ) {
 				super.select( value );
@@ -101,14 +105,14 @@ public class WndHero extends WndTabbed {
 				if (selected) StatusPane.talentBlink = 0;
 				talents.visible = talents.active = selected;
 			}
-		} );
+		} ).agentMinControlId("hero.tab.talents");
 		add( new IconTab( Icons.get(Icons.BUFFS) ) {
 			protected void select( boolean value ) {
 				super.select( value );
 				if (selected) lastIdx = 2;
 				buffs.visible = buffs.active = selected;
 			}
-		} );
+		} ).agentMinControlId("hero.tab.buffs");
 
 		layoutTabs();
 
@@ -117,6 +121,14 @@ public class WndHero extends WndTabbed {
 		talents.layout();
 
 		select( lastIdx );
+	}
+
+	public boolean agentMinCliOwns(Window window) {
+		return window == openDetail;
+	}
+
+	public ScrollPane agentMinCliScrollPane() {
+		return talents.visible ? talents.pane : buffs.visible ? buffs.buffList : null;
 	}
 
 	@Override
@@ -169,10 +181,11 @@ public class WndHero extends WndTabbed {
 				@Override
 				protected void onClick() {
 					super.onClick();
+					openDetail = new WndHeroInfo(hero.heroClass);
 					if (ShatteredPixelDungeon.scene() instanceof GameScene){
-						GameScene.show(new WndHeroInfo(hero.heroClass));
+						GameScene.show(openDetail);
 					} else {
-						ShatteredPixelDungeon.scene().addToFront(new WndHeroInfo(hero.heroClass));
+						ShatteredPixelDungeon.scene().addToFront(openDetail);
 					}
 				}
 
@@ -182,6 +195,7 @@ public class WndHero extends WndTabbed {
 				}
 
 			};
+			infoButton.agentMinControlId("hero.stats.info");
 			infoButton.setRect(title.right(), 0, 16, 16);
 			add(infoButton);
 
@@ -251,6 +265,7 @@ public class WndHero extends WndTabbed {
 		protected void createChildren() {
 			super.createChildren();
 			pane = new TalentsPane(TalentButton.Mode.UPGRADE);
+			pane.agentMinCliTalentOptions("hero.talent", null);
 			add(pane);
 		}
 
@@ -299,7 +314,7 @@ public class WndHero extends WndTabbed {
 			Component content = buffList.content();
 			for (Buff buff : Dungeon.hero.buffs()) {
 				if (buff.icon() != BuffIndicator.NONE) {
-					BuffSlot slot = new BuffSlot(buff);
+					BuffSlot slot = new BuffSlot(buff, slots.size());
 					slot.setRect(0, pos, WIDTH, slot.icon.height());
 					content.add(slot);
 					slots.add(slot);
@@ -310,16 +325,20 @@ public class WndHero extends WndTabbed {
 			buffList.setSize(buffList.width(), buffList.height());
 		}
 
-		private class BuffSlot extends Component {
+	}
 
-			private Buff buff;
+	public class BuffSlot extends Component implements AgentMinMenuRow {
+
+			private final Buff buff;
+			private final String cliId;
 
 			Image icon;
 			RenderedTextBlock txt;
 
-			public BuffSlot( Buff buff ){
+			private BuffSlot( Buff buff, int index ){
 				super();
 				this.buff = buff;
+				cliId = "hero.buff." + index;
 
 				icon = new BuffIcon(buff, true);
 				icon.y = this.y;
@@ -327,7 +346,7 @@ public class WndHero extends WndTabbed {
 
 				txt = PixelScene.renderTextBlock( Messages.titleCase(buff.name()), 8 );
 				txt.setPos(
-						icon.width + GAP,
+						icon.width + BuffsTab.GAP,
 						this.y + (icon.height - txt.height()) / 2
 				);
 				PixelScene.align(txt);
@@ -341,7 +360,7 @@ public class WndHero extends WndTabbed {
 				icon.y = this.y;
 				txt.maxWidth((int)(width - icon.width()));
 				txt.setPos(
-						icon.width + GAP,
+						icon.width + BuffsTab.GAP,
 						this.y + (icon.height - txt.height()) / 2
 				);
 				PixelScene.align(txt);
@@ -349,12 +368,24 @@ public class WndHero extends WndTabbed {
 			
 			protected boolean onClick ( float x, float y ) {
 				if (inside( x, y )) {
-					GameScene.show(new WndInfoBuff(buff));
+					open();
 					return true;
 				} else {
 					return false;
 				}
 			}
-		}
+			private void open() {
+				openDetail = new WndInfoBuff(buff);
+				GameScene.show(openDetail);
+			}
+
+			@Override public String agentMinCliId() { return cliId; }
+			@Override public String agentMinCliText() { return txt.text(); }
+			@Override public boolean agentMinCliAvailable() {
+				return Dungeon.hero == hero && hero.isAlive() && buff.target == hero && hero.buffs().contains(buff);
+			}
+			@Override public void agentMinCliOpen() {
+				if (agentMinCliAvailable()) open();
+			}
 	}
 }

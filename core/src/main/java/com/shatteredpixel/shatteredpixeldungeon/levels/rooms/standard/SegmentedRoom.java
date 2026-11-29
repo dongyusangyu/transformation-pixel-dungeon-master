@@ -26,91 +26,94 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.Rect;
 
 public class SegmentedRoom extends StandardRoom {
 
-	@Override
-	public int minWidth() {
-		return Math.max(super.minWidth(), 7);
-	}
-	
-	@Override
-	public int minHeight() {
-		return Math.max(super.minHeight(), 7);
-	}
-	
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{9, 3, 1};
-	}
+
+
 
 	@Override
 	public void paint( Level level ) {
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1 , Terrain.EMPTY );
-		
-		for (Door door : connected.values()) {
+		paint(level.map, level.width(), null);
+	}
+
+	public void paint(int[] map, int width, java.util.Random generator) {
+        paint(this, map, width, generator);
+    }
+
+    public static void paint(Room room, int[] map, int width, java.util.Random generator) {
+        java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+        try {
+		Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+		Painter.fill(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY);
+
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.REGULAR );
 			//set door areas to be empty to help with create walls logic
-			Painter.set(level, door, Terrain.EMPTY);
+			map[door.x + door.y*width] = Terrain.EMPTY;
 		}
-		
-		createWalls( level, new Rect(left+1, top+1, right-1, bottom-1));
-	}
-	
-	private void createWalls( Level level, Rect area ){
+
+		createWalls(map, width, new Rect(room.left+1, room.top+1, room.right-1, room.bottom-1), generator);
+
+        } finally {
+            if (generator != null) room.swapLayoutRandom(previous);
+        }
+    }
+
+	private static void createWalls(int[] map, int width, Rect area, java.util.Random generator) {
 		if (Math.max(area.width()+1, area.height()+1) < 5
 				|| Math.min(area.width()+1, area.height()+1) < 3){
 			return;
 		}
-		
+
 		int tries = 10;
-		
+
 		//splitting top/bottom
-		if (area.width() > area.height() || (area.width() == area.height() && Random.Int(2) == 0)){
-			
+		if (area.width() > area.height() || (area.width() == area.height() && Random.Int(2, generator) == 0)){
+
 			do{
-				int splitX = Random.IntRange(area.left+2, area.right-2);
-				
-				if (level.map[splitX + level.width()*(area.top-1)] == Terrain.WALL
-						&& level.map[splitX + level.width()*(area.bottom+1)] == Terrain.WALL){
+				int splitX = Random.Int(area.left+2, area.right-1, generator);
+
+				if (map[splitX + width*(area.top-1)] == Terrain.WALL
+						&& map[splitX + width*(area.bottom+1)] == Terrain.WALL){
 					tries = 0;
-					
-					Painter.drawLine(level, new Point(splitX, area.top), new Point(splitX, area.bottom), Terrain.WALL);
-					
-					int spaceTop = Random.IntRange(area.top, area.bottom-1);
-					Painter.set(level, splitX, spaceTop, Terrain.EMPTY);
-					Painter.set(level, splitX, spaceTop+1, Terrain.EMPTY);
-					
-					createWalls(level, new Rect(area.left, area.top, splitX-1, area.bottom));
-					createWalls(level, new Rect(splitX+1, area.top, area.right, area.bottom));
+
+					Painter.drawLine(map, width, new Point(splitX, area.top), new Point(splitX, area.bottom), Terrain.WALL);
+
+					int spaceTop = Random.Int(area.top, area.bottom, generator);
+					map[splitX + spaceTop*width] = Terrain.EMPTY;
+					map[splitX + (spaceTop+1)*width] = Terrain.EMPTY;
+
+					createWalls(map, width, new Rect(area.left, area.top, splitX-1, area.bottom), generator);
+					createWalls(map, width, new Rect(splitX+1, area.top, area.right, area.bottom), generator);
 				}
-				
+
 			} while (--tries > 0);
-			
+
 		//splitting left/right
 		} else {
-			
+
 			do{
-				int splitY = Random.IntRange(area.top+2, area.bottom-2);
-				
-				if (level.map[area.left-1 + level.width()*splitY] == Terrain.WALL
-						&& level.map[area.right+1 + level.width()*splitY] == Terrain.WALL){
+				int splitY = Random.Int(area.top+2, area.bottom-1, generator);
+
+				if (map[area.left-1 + width*splitY] == Terrain.WALL
+						&& map[area.right+1 + width*splitY] == Terrain.WALL){
 					tries = 0;
-					
-					Painter.drawLine(level, new Point(area.left, splitY), new Point(area.right, splitY), Terrain.WALL);
-					
-					int spaceLeft = Random.IntRange(area.left, area.right-1);
-					Painter.set(level, spaceLeft, splitY, Terrain.EMPTY);
-					Painter.set(level, spaceLeft+1, splitY, Terrain.EMPTY);
-					
-					createWalls(level, new Rect(area.left, area.top, area.right, splitY-1));
-					createWalls(level, new Rect(area.left, splitY+1, area.right, area.bottom));
+
+					Painter.drawLine(map, width, new Point(area.left, splitY), new Point(area.right, splitY), Terrain.WALL);
+
+					int spaceLeft = Random.Int(area.left, area.right, generator);
+					map[spaceLeft + splitY*width] = Terrain.EMPTY;
+					map[spaceLeft+1 + splitY*width] = Terrain.EMPTY;
+
+					createWalls(map, width, new Rect(area.left, area.top, area.right, splitY-1), generator);
+					createWalls(map, width, new Rect(area.left, splitY+1, area.right, area.bottom), generator);
 				}
-				
+
 			} while (--tries > 0);
-		
+
 		}
 	}
 }

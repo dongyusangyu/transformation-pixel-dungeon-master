@@ -288,6 +288,11 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 		acted = false;
 	}
 
+	@Override
+	public void shortenDuration(int turns) {
+		left = shortenedDuration(left, turns);
+	}
+
 	public void extend( float duration ) {
 		left += BronzeWatch.adjustDuration(target, duration);
 	}

@@ -214,23 +214,31 @@ public class FileUtils {
 		boolean existed = file.exists()
 				|| getFileHandle(name + ".tmp").exists()
 				|| getFileHandle(name + ".bak").exists();
-		try {
-			marker.writeString("deleted", false);
-		} catch (Exception e) {
-			Game.reportException(e);
-			return false;
-		}
+		if (!markBundleForDeletion(name)) return false;
 		boolean deleted = deleteBundleArtifacts(file);
 		if (deleted) marker.delete();
 		return existed && deleted;
 	}
 
+	public static synchronized boolean markBundleForDeletion(String name) {
+		FileHandle marker = getFileHandle(name + ".del");
+		try {
+			if (!marker.exists()) marker.writeString("deleted", false);
+			else if (marker.isDirectory()) return false;
+			return true;
+		} catch (Exception e) {
+			Game.reportException(e);
+			return false;
+		}
+	}
+
 	private static boolean deleteBundleArtifacts(FileHandle file) {
 		FileHandle temp = siblingWithSuffix(file, ".tmp");
 		FileHandle backup = siblingWithSuffix(file, ".bak");
-		if (file.exists()) file.delete();
 		if (temp.exists()) temp.delete();
 		if (backup.exists()) backup.delete();
+		// Keep the marked primary (including its source-run ID) while deletion is incomplete.
+		if (!temp.exists() && !backup.exists() && file.exists()) file.delete();
 		return !file.exists() && !temp.exists() && !backup.exists();
 	}
 

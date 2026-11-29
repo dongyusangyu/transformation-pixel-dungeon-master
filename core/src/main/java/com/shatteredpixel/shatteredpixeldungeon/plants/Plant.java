@@ -53,6 +53,8 @@ import com.watabou.utils.Random;
 import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 public abstract class Plant implements Bundlable {
 	
@@ -60,6 +62,11 @@ public abstract class Plant implements Bundlable {
 	public int pos;
 
 	protected Class<? extends Plant.Seed> seedClass;
+	private Item generationSeed;
+
+	public final List<Item.GenerationSource> generationSources() {
+		return generationSeed == null ? Collections.emptyList() : generationSeed.generationSources();
+	}
 
 	public void trigger(){
 
@@ -113,15 +120,18 @@ public abstract class Plant implements Bundlable {
 	}
 	
 	private static final String POS	= "pos";
+	private static final String GENERATION_SEED = "generation_seed";
 
 	@Override
 	public void restoreFromBundle( Bundle bundle ) {
 		pos = bundle.getInt( POS );
+		generationSeed = bundle.contains(GENERATION_SEED) ? (Item) bundle.get(GENERATION_SEED) : null;
 	}
 
 	@Override
 	public void storeInBundle( Bundle bundle ) {
 		bundle.put( POS, pos );
+		if (generationSeed != null) bundle.put(GENERATION_SEED, generationSeed);
 	}
 
 	public String name(){
@@ -259,6 +269,18 @@ public abstract class Plant implements Bundlable {
 			}
 			Plant plant = Reflection.newInstance(plantClass);
 			plant.pos = pos;
+			if (!generationSources().isEmpty()) {
+				// Reuse Item's source codec without copying gameplay state or quickslot assignments.
+				Bundle stored = new Bundle();
+				super.storeInBundle(stored);
+				Bundle sources = new Bundle();
+				sources.put("quantity", stored.getInt("quantity"));
+				sources.put("generation_sources", stored.getStringArray("generation_sources"));
+				sources.put("generation_source_first", stored.getIntArray("generation_source_first"));
+				sources.put("generation_source_quantity", stored.getIntArray("generation_source_quantity"));
+				plant.generationSeed = Reflection.newInstance(getClass());
+				plant.generationSeed.restoreFromBundle(sources);
+			}
 			return plant;
 		}
 		

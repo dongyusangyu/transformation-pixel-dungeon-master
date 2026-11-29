@@ -62,17 +62,17 @@ public abstract class Shaman extends Mob implements MagicalRangedAttack {
 	
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 5, 10 );
+		return templateDamageRoll(5, 10);
 	}
 	
 	@Override
 	public int attackSkill( Char target ) {
-		return 18;
+		return templateAccuracy(18);
 	}
 	
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 6);
+		return super.drRoll() + templateArmorRoll(0, 6);
 	}
 
 	@Override
@@ -113,7 +113,7 @@ public abstract class Shaman extends Mob implements MagicalRangedAttack {
 				if (enemy == Dungeon.hero) Sample.INSTANCE.play( Assets.Sounds.DEBUFF );
 			}
 			
-			int dmg = Random.NormalIntRange( 6, 15 );
+			int dmg = templateDamageRoll(6, 15);
 			dmg = Math.round(dmg * AscensionChallenge.statModifier(this));
 			enemy.damage( dmg, new EarthenBolt() , DamageTag.MAGICAL);
 			if (!enemy.isAlive() && enemy == Dungeon.hero) {
@@ -172,7 +172,11 @@ public abstract class Shaman extends Mob implements MagicalRangedAttack {
 	}
 	
 	public static Class<? extends Shaman> random(){
-		float roll = Random.Float();
+		return random(null);
+	}
+
+	public static Class<? extends Shaman> random(java.util.Random common){
+		float roll = Random.Float(common);
 		if (roll < 0.4f){
 			return RedShaman.class;
 		} else if (roll < 0.8f){

@@ -90,19 +90,15 @@ public class GooHard extends Boss{
         }
 
         if (Dungeon.level.water[pos] && HP < HT) {
-
-            if (HP*2 == HT) {
-                BossHealthBar.bleed(false);
-                ((GooSprite)sprite).spray(false);
+            boolean wasHalfHealth = HP*2 == HT;
+            int healed = heal(surroundingWater() > 7 ? 4 : 1, false);
+            if (healed > 0) {
+                if (wasHalfHealth) {
+                    BossHealthBar.bleed(false);
+                    if (sprite instanceof GooSprite) ((GooSprite)sprite).spray(false);
+                }
+                if (sprite != null) sprite.emitter().burst(Speck.factory(Speck.HEALING), healed);
             }
-            HP++;
-            if(surroundingWater() > 7){
-                HP += 3;
-            }
-
-            HP = Math.min(HP, HT);
-
-            sprite.emitter().burst( Speck.factory( Speck.HEALING ), surroundingWater() > 7 ? 4:1 );
         }
 
         Dungeon.level.setCellToWater(true, pos);

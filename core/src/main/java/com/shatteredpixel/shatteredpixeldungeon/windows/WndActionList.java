@@ -4,9 +4,12 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
@@ -24,6 +27,24 @@ public class WndActionList extends Window {
     private static int HEIGHT;
     private static final int GAP  = 2;
     private static final int BUTTON_SIZE  = 21;
+    private final ArrayList<Button> agentMinCliButtons = new ArrayList<>();
+    private final Hero agentMinCliHero = Dungeon.hero;
+    private final Level agentMinCliLevel = Dungeon.level;
+    private final long agentMinCliBinding = ActionIndicator.agentMinBindingRevision();
+
+    public Button[] agentMinCliOptionButtons() {
+        return agentMinCliButtons == null ? new Button[0] : agentMinCliButtons.toArray(new Button[0]);
+    }
+
+    public boolean agentMinCliOptionEnabled(Button button) {
+        if (Dungeon.hero == null || Dungeon.hero != agentMinCliHero || Dungeon.level != agentMinCliLevel
+                || ActionIndicator.agentMinBindingRevision() != agentMinCliBinding
+                || agentMinCliButtons == null || !agentMinCliButtons.contains(button)
+                || !(button instanceof ActionButton)) return false;
+        ActionIndicator.Action action = ((ActionButton) button).action;
+        return action instanceof Buff && ((Buff) action).target == agentMinCliHero
+                && agentMinCliHero.buffs().contains(action) && ActionIndicator.canShowAction(action);
+    }
 
     public WndActionList(){
         super();
@@ -54,6 +75,8 @@ public class WndActionList extends Window {
 
         for (ActionIndicator.Action possibleAction : possibleActions) {
             ActionButton actionBtn = new ActionButton(possibleAction);
+            actionBtn.agentMinControlId("selection.ability." + index);
+            agentMinCliButtons.add(actionBtn);
             actionBtn.hardlight(possibleAction.indicatorColor());
             float x = GAP + index%5 * (BUTTON_SIZE+GAP);
             float y = (pos + index/5 * (BUTTON_SIZE+GAP));
@@ -85,6 +108,10 @@ public class WndActionList extends Window {
             add(primaryVis);
             if (secondVis != null)
                 add(secondVis);
+        }
+
+        @Override public String agentMinControlText() {
+            return agentMinCliOptionEnabled(this) ? action.actionName() : "";
         }
 
         @Override

@@ -268,7 +268,7 @@ public class AndroidMissingNativesHandler extends Activity {
     private void updateInfoText() {
         StringBuilder message = new StringBuilder();
         message.append("很抱歉，蜕变地牢崩溃了！\n\n");
-        message.append("如果你不能确保自己的游戏版本为最新，请在QQ群 1015634881 或 940628873 重新下载游戏。\n" +
+        message.append("如果你不能确保自己的游戏版本为最新，请在QQ群 1015634881、940628873或1107032719 重新下载游戏。\n" +
                 "若为最新版本，请复制报错信息并在QQ群发送，我们会尝试在下次更新中修复这一问题。\n\n");
         message.append("▸ 版本信息: ").append(versionName).append(" (").append(versionCode).append(")\n");
         message.append("▸ 设备信息: ").append(Build.MODEL).append(" (Android ").append(Build.VERSION.RELEASE).append(")\n");

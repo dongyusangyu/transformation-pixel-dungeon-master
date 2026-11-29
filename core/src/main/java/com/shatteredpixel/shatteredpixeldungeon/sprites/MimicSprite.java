@@ -22,7 +22,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.sprites;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
-import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.watabou.noosa.TextureFilm;
@@ -34,7 +33,7 @@ public class MimicSprite extends MobSprite {
 	protected Animation hiding;
 	protected Animation noAnimationHiding;
 
-	private boolean hidingMimic;
+	private Animation hidingStill;
 
 	{
 		//adjust shadow slightly to account for 1 empty bottom pixel (used for border while hiding)
@@ -89,32 +88,24 @@ public class MimicSprite extends MobSprite {
 	}
 
 	public void hideMimic(Char ch){
-		hidingMimic = true;
-		if (ch instanceof Mimic && ((Mimic) ch).stealthy()){
-			if (SPDSettings.charAnimations()) {
-				play(advancedHiding);
-			} else {
-				super.play(noAnimationHiding);
-			}
-		} else {
-			if (SPDSettings.charAnimations()) {
-				play(hiding);
-			} else {
-				super.play(noAnimationHiding);
-			}
-		}
+		boolean stealthy = ch instanceof Mimic && ((Mimic) ch).stealthy();
+		hidingStill = stealthy ? advancedHiding : noAnimationHiding;
+		play(stealthy ? advancedHiding : hiding);
 		hideSleep();
 	}
 
 	@Override
-	public void idle() {
-		hidingMimic = false;
-		super.idle();
+	public void play(Animation anim) {
+		if (anim != advancedHiding && anim != hiding) {
+			hidingStill = null;
+		}
+		super.play(anim);
+		visibleOutOfFFOV = advancedHiding != null && curAnim == advancedHiding;
 	}
 
 	@Override
 	protected Animation noAnimationAnim() {
-		return hidingMimic && noAnimationHiding != null ? noAnimationHiding : super.noAnimationAnim();
+		return hidingStill != null ? hidingStill : super.noAnimationAnim();
 	}
 
 	@Override

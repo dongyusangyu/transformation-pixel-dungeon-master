@@ -24,55 +24,59 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
+import java.util.function.Supplier;
+import java.util.function.IntSupplier;
 
 public class FissureRoom extends StandardRoom {
-	
-	
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{6, 3, 1};
-	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(5, super.minHeight());
-	}
-
-	@Override
-	public int minWidth() {
-		return Math.max(5, super.minWidth());
-	}
-	
 	@Override
 	public void paint(Level level) {
-		Painter.fill( level, this, Terrain.WALL );
-		for (Door door : connected.values()) {
+		paintFissure(this, () -> level.map, level::width, null);
+	}
+
+	public void paint(int[] map, int width, java.util.Random source) {
+		paint(this, map, width, source);
+	}
+
+	public static void paint(Room room, int[] map, int width, java.util.Random source) {
+		java.util.Random previous = source == null ? null : room.swapLayoutRandom(source);
+		try {
+			paintFissure(room, () -> map, () -> width, source);
+		} finally {
+			if (source != null) room.swapLayoutRandom(previous);
+		}
+	}
+
+	private static void paintFissure(Room room, Supplier<int[]> map, IntSupplier width, java.util.Random source) {
+		StandardBridgeRoom.fill(map, width, room, 0, Terrain.WALL);
+		for (Door door : room.connected.values()) {
 			door.set( Door.Type.REGULAR );
 		}
-		Painter.fill( level, this, 1, Terrain.EMPTY );
+		StandardBridgeRoom.fill(map, width, room, 1, Terrain.EMPTY);
 		
-		if (square() <= 25){
+		if (room.square() <= 25){
 			//just fill in one tile if the room is tiny
-			Point p = center();
-			Painter.set( level, p.x, p.y, Terrain.CHASM);
+			Point p = room.center();
+			StandardBridgeRoom.set(map, width, p, Terrain.CHASM);
 			
 		} else {
-			int smallestDim = Math.min(width(), height());
+			int smallestDim = Math.min(room.width(), room.height());
 			int floorW = (int)Math.sqrt(smallestDim);
 			//chance for a tile at the edge of the floor to remain a floor tile
 			float edgeFloorChance = (float)Math.sqrt(smallestDim) % 1;
 			//the wider the floor the more edge chances tend toward 50%
 			edgeFloorChance = (edgeFloorChance + (floorW-1)*0.5f) / (float)floorW;
 			
-			for (int i=top + 2; i <= bottom - 2; i++) {
-				for (int j=left + 2; j <= right - 2; j++) {
-					int v = Math.min( i - top, bottom - i );
-					int h = Math.min( j - left, right - j );
+			for (int i=room.top + 2; i <= room.bottom - 2; i++) {
+				for (int j=room.left + 2; j <= room.right - 2; j++) {
+					int v = Math.min( i - room.top, room.bottom - i );
+					int h = Math.min( j - room.left, room.right - j );
 					if (Math.min( v, h ) > floorW
-							|| (Math.min( v, h ) == floorW && Random.Float() > edgeFloorChance)) {
-						Painter.set( level, j, i, Terrain.CHASM );
+							|| (Math.min( v, h ) == floorW && Random.Float(source) > edgeFloorChance)) {
+						StandardBridgeRoom.set(map, width, new Point(j, i), Terrain.CHASM);
 					}
 				}
 			}

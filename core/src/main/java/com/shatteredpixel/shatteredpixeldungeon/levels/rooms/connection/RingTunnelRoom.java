@@ -24,9 +24,13 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.connection;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.GameMath;
 import com.watabou.utils.Point;
 import com.watabou.utils.Rect;
+
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 public class RingTunnelRoom extends TunnelRoom {
 
@@ -42,31 +46,44 @@ public class RingTunnelRoom extends TunnelRoom {
 
 	@Override
 	public void paint(Level level) {
-		super.paint(level);
-
-		int floor = level.tunnelTile();
-
-		Rect ring = getConnectionSpace();
-
-		Painter.fill( level, ring.left, ring.top, 3, 3,  floor);
-		Painter.fill( level, ring.left+1, ring.top+1, 1, 1,  Terrain.WALL);
+		paintLive(this, RingTunnelRoom.class, level);
 	}
 
-	//caches the value so multiple calls will always return the same.
-	private Rect connSpace;
+	public static void paint(Room room, int[] map, int width, IntSupplier floor, java.util.Random source) {
+		paintArray(room, RingTunnelRoom.class, map, width, floor, source);
+	}
+
+	static void paintRing(Room room, Supplier<int[]> map, IntSupplier width, IntSupplier tunnelTile,
+			java.util.Random source, Rect space) {
+		int floor = tunnelTile.getAsInt();
+
+		Rect ring = room instanceof ConnectionRoom ? getConnectionSpace(room, source) : space;
+
+		int x = ring.left, y = ring.top;
+		Painter.fill(map, width.getAsInt(), x, y, 3, 3, floor);
+		x = ring.left + 1; y = ring.top + 1;
+		Painter.fill(map, width.getAsInt(), x, y, 1, 1, Terrain.WALL);
+	}
 
 	@Override
 	protected Rect getConnectionSpace() {
-		if (connSpace == null) {
-			Point c = getDoorCenter();
+		return connectionSpace(this, connectionRandom());
+	}
 
-			c.x = (int) GameMath.gate(left + 2, c.x, right - 2);
-			c.y = (int) GameMath.gate(top + 2, c.y, bottom - 2);
+	static Rect connectionSpace(Room room, java.util.Random source) {
+		ConnectionRoom connection = room instanceof ConnectionRoom ? (ConnectionRoom) room : null;
+		Rect cached = connection == null ? null : connection.connSpace;
+		if (cached == null) {
+			Point c = getDoorCenter(room, source);
+
+			c.x = (int) GameMath.gate(room.left + 2, c.x, room.right - 2);
+			c.y = (int) GameMath.gate(room.top + 2, c.y, room.bottom - 2);
 
 
-			connSpace = new Rect(c.x-1, c.y-1, c.x+1, c.y+1);
+			cached = new Rect(c.x-1, c.y-1, c.x+1, c.y+1);
+			if (connection != null) connection.connSpace = cached;
 		}
 
-		return connSpace;
+		return cached;
 	}
 }

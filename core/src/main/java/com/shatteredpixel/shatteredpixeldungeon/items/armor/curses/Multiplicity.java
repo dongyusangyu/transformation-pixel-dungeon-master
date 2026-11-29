@@ -82,7 +82,7 @@ public class Multiplicity extends Armor.Glyph {
 					if (!(toDuplicate instanceof Mob)
 							|| toDuplicate.properties().contains(Char.Property.BOSS) || toDuplicate.properties().contains(Char.Property.MINIBOSS)
 							|| toDuplicate instanceof Mimic || toDuplicate instanceof Statue || toDuplicate instanceof NPC) {
-						m = Dungeon.level.createMob();
+						m = Dungeon.level.createSummonedMob();
 					} else {
 						Actor.fixTime();
 

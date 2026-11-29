@@ -58,6 +58,11 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 		return burn;
 	}
 
+	@Override
+	public void shortenDuration(int turns) {
+		remaining = shortenedDuration(remaining, turns);
+	}
+
 	public float remaining() { return remaining; }
 	int nextHits() { return nextHits; }
 	int itemBurnIn() { return itemBurnIn; }

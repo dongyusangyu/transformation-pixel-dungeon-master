@@ -51,6 +51,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Smite;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
@@ -138,6 +139,69 @@ abstract public class Weapon extends KindOfWeapon {
 	}
 	
 	public Augment augment = Augment.NONE;
+
+	// A fresh concrete execution view is never equipment custody or a pickup.
+	private transient NativeExecution nativeExecution;
+
+	private static final class NativeExecution {
+		final Char owner;
+		final int level;
+
+		NativeExecution(Char owner, int level) {
+			this.owner = owner;
+			this.level = level;
+		}
+	}
+
+	/** Virtual native proc history, never equipment custody or physical wear. */
+	public static final class EffectState implements Bundlable {
+		private boolean explosiveFusePresent;
+		private int explosiveFuse;
+
+		public EffectState() { }
+		public boolean hasExplosiveFuse() { return explosiveFusePresent; }
+		public int explosiveFuse() {
+			if (!explosiveFusePresent) throw new IllegalStateException("Missing explosive fuse");
+			return explosiveFuse;
+		}
+		public void explosiveFuse(int value) {
+			explosiveFuse = value;
+			explosiveFusePresent = true;
+		}
+		@Override public void storeInBundle(Bundle bundle) {
+			bundle.put("explosive_fuse_present", explosiveFusePresent);
+			if (explosiveFusePresent) bundle.put("explosive_fuse", explosiveFuse);
+		}
+		@Override public void restoreFromBundle(Bundle bundle) {
+			explosiveFusePresent = bundle.getBoolean("explosive_fuse_present");
+			// Unlike old original Item saves, interrupted native proc history may be <= 0.
+			explosiveFuse = explosiveFusePresent ? bundle.getInt("explosive_fuse") : 0;
+		}
+	}
+
+	public final EffectState snapshotEffectState() {
+		EffectState state = new EffectState();
+		if (enchantment != null) enchantment.exportEffectState(state);
+		return state;
+	}
+
+	public final Weapon nativeExecutionView(Char owner, EffectState state) {
+		if (state == null) throw new IllegalArgumentException("Missing equipment effect state");
+		Weapon view = nativeExecutionView(owner);
+		if (view.enchantment != null) view.enchantment.bindEffectState(state);
+		return view;
+	}
+
+	public final Weapon nativeExecutionView(Char owner) {
+		if (owner == null) throw new IllegalArgumentException("Missing equipment owner");
+		Weapon view = (Weapon) duplicate();
+		if (view == null) throw new IllegalStateException("Cannot create weapon execution view");
+		view.nativeExecution = new NativeExecution(owner, level());
+		return view;
+	}
+
+	protected final boolean hasNativeExecutionContext() { return nativeExecution != null; }
+	protected final Char nativeExecutionOwner() { return nativeExecution == null ? null : nativeExecution.owner; }
 
 	// Keep the magical bonus separate from the weapon's physical hit for immunities.
 	public static final class MagicAugmentDamage {
@@ -420,6 +484,7 @@ abstract public class Weapon extends KindOfWeapon {
 
 	@Override
 	public boolean collect(Bag container) {
+		if (hasNativeExecutionContext()) return false;
 		if(super.collect(container)){
 			if (Dungeon.hero != null && Dungeon.hero.isAlive() && isIdentified() && enchantment != null){
 				Catalog.setSeen(enchantment.getClass());
@@ -575,6 +640,7 @@ abstract public class Weapon extends KindOfWeapon {
     }
 	@Override
 	public int buffedLvl() {
+		if (nativeExecution != null) return effectiveWeaponLevel(nativeExecution.level);
 		int level = 0;
 		if (hero!=null && hero.buff(Equipment_Bless.Blessbuff.class)!=null){
 			level += hero.pointsInTalent(Talent.EQUIPMENT_BLESS);
@@ -632,38 +698,32 @@ abstract public class Weapon extends KindOfWeapon {
 	
 	@Override
 	public Item random() {
-		//+0: 75% (3/4)
-		//+1: 20% (4/20)
-		//+2: 5%  (1/20)
-		int n = 0;
-		if (Random.Int(4) == 0) {
-			n++;
-			if (Random.Int(5) == 0) {
+		if (Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION) {
+			int n = 0;
+			if (Random.Int(4) == 0) {
 				n++;
+				if (Random.Int(5) == 0) n++;
 			}
-		}
-		level(n);
-		if (Dungeon.hero != null && Dungeon.hero.randomMode) {
-			randomModeSTRReqOffset = Random.IntRange(-2, 1);
-		}
-
-		//we use a separate RNG here so that variance due to things like parchment scrap
-		//does not affect levelgen
-		Random.pushGenerator(Random.Long());
-
-			//30% chance to be cursed
-			//10% chance to be enchanted
+			level(n);
+			if (Dungeon.hero != null && Dungeon.hero.randomMode) randomModeSTRReqOffset = Random.IntRange(-2, 1);
+			Random.pushGenerator(Random.Long());
 			float effectRoll = Random.Float();
 			if (effectRoll < 0.3f * ParchmentScrap.curseChanceMultiplier()) {
 				enchant(Enchantment.randomCurse());
 				cursed = true;
-			} else if (effectRoll >= 1f - (0.1f * ParchmentScrap.enchantChanceMultiplier())){
-				enchant();
-			}
-
-		Random.popGenerator();
-
-		return this;
+			} else if (effectRoll >= 1f - (0.1f * ParchmentScrap.enchantChanceMultiplier())) enchant();
+			Random.popGenerator();
+			return this;
+		}
+		boolean randomMode = Dungeon.hero != null && Dungeon.hero.randomMode;
+		GenerationPlan.Equipment result = GenerationPlan.equipment(
+				com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.WEAPON,
+				randomMode, Dungeon.seed, null,
+				ParchmentScrap.curseChanceMultiplier(),
+				ParchmentScrap.enchantChanceMultiplier(),
+				hero != null && hero.pointsInTalent(Talent.KEBI) > 1,
+				enchantment == null ? null : enchantment.getClass());
+		return result.applyTo(this);
 	}
 	
 	public Weapon enchant( Enchantment ench ) {
@@ -754,12 +814,15 @@ abstract public class Weapon extends KindOfWeapon {
 	}
 
 	/** Apply positive enchantments to the plain value, rounding and capping only once. */
-	protected int enchantmentValueBonus(long value) {
-		if (value <= 0) return 0;
-		long numerator = hasCrystalEnchantment() ? 9L : hasGoodEnchant() ? 3L : 2L;
-		value = Math.min(Integer.MAX_VALUE, value) * numerator / 2L;
-		return (int) Math.min(Integer.MAX_VALUE, value);
-	}
+protected int enchantmentValueBonus(long value) {
+        return enchantmentValueBonus(value, hasCrystalEnchantment() ? 9 : hasGoodEnchant() ? 3 : 2);
+    }
+
+    public static int enchantmentValueBonus(long value, int numerator) {
+        if (value <= 0) return 0;
+        value = Math.min(Integer.MAX_VALUE, value) * numerator / 2L;
+        return (int) Math.min(Integer.MAX_VALUE, value);
+    }
 
 	/** Keeps wear when a scroll changes a weapon while retaining its enchantment. */
 	public void copyCrystalStateFrom(Weapon source) {
@@ -801,6 +864,7 @@ abstract public class Weapon extends KindOfWeapon {
 	}
 
 	public boolean isCrystalEffectExhausted(Char attacker) {
+		if (hasNativeExecutionContext()) return isCrystalExhausted();
 		if (crystalRingOwner != null) return crystalRingOwner.isCrystalExhausted();
 		if (hasCrystalEnchantment()) return isCrystalExhausted();
 		if (!(this instanceof MeleeWeapon) || !usesHeroCrystalEffects(attacker) || hero == null) return false;
@@ -814,6 +878,7 @@ abstract public class Weapon extends KindOfWeapon {
 
 	private boolean isCrystalLevelExhausted() {
 		if (isCrystalExhausted()) return true;
+		if (hasNativeExecutionContext()) return false;
 		if (!(this instanceof MeleeWeapon) || hasCrystalEnchantment() || hero == null) return false;
 		BodyForm.BodyFormBuff form = hero.buff(BodyForm.BodyFormBuff.class);
 		return form != null && form.enchant() instanceof Crystal && form.isCrystalExhausted();
@@ -887,6 +952,13 @@ abstract public class Weapon extends KindOfWeapon {
 
 	public static abstract class Enchantment implements Bundlable {
 
+		protected final boolean isNativeExecutionFor(Weapon weapon, Char actor) {
+			return actor != null && weapon.nativeExecutionOwner() == actor;
+		}
+
+		public void exportEffectState(EffectState state) { }
+		public void bindEffectState(EffectState state) { }
+
 		public static final Class<?>[] common = new Class<?>[]{
 				Blazing.class, Chilling.class, Kinetic.class, Shocking.class,
 				Venomous.class};
@@ -912,6 +984,41 @@ abstract public class Weapon extends KindOfWeapon {
 		};
 
 		private static final long RANDOM_MODE_POOL_SEED = 0x5EED5A11A71E1L;
+
+		/** Selects an enchantment type without constructing an item or changing game state. */
+		@SuppressWarnings("unchecked")
+		public static Class<? extends Enchantment> randomClass(boolean randomMode, long seed,
+				java.util.Random generator, Class<? extends Enchantment>... toIgnore) {
+			return randomClass(randomMode, seed, generator, -1, toIgnore);
+		}
+
+		@SuppressWarnings("unchecked")
+		public static Class<? extends Enchantment> randomClass(boolean randomMode, long seed,
+				java.util.Random generator, int quality, Class<? extends Enchantment>... toIgnore) {
+			ArrayList<Class<?>> enchants = new ArrayList<>();
+			if (quality >= 0 && quality <= 3) {
+				Class<?>[] source;
+				if (quality == 0) source = randomMode ? poolForSeed(common, 0, seed) : common;
+				else if (quality == 1) source = randomMode ? poolForSeed(uncommon, 1, seed) : uncommon;
+				else if (quality == 2) source = randomMode ? poolForSeed(rare, 2, seed) : rare;
+				else source = randomMode ? poolForSeed(curses, 3, seed) : curses;
+				enchants.addAll(Arrays.asList(source));
+			} else if (randomMode) {
+				enchants.addAll(Arrays.asList(poolForSeed(common, 0, seed)));
+				enchants.addAll(Arrays.asList(poolForSeed(uncommon, 1, seed)));
+				enchants.addAll(Arrays.asList(poolForSeed(rare, 2, seed)));
+			} else {
+				int tier = Random.chances(typeChances, generator);
+				Class<?>[] source = tier == 1 ? uncommon : tier == 2 ? rare : common;
+				enchants.addAll(Arrays.asList(source));
+			}
+			enchants.removeAll(Arrays.asList(toIgnore));
+			if (enchants.isEmpty()) {
+				return randomClass(randomMode, seed, generator);
+			}
+			int index = generator == null ? Random.Int(enchants.size()) : generator.nextInt(enchants.size());
+		return (Class<? extends Enchantment>) enchants.get(index);
+		}
 
 		private static final ThreadLocal<Enchantment> forcedProc = new ThreadLocal<>();
 		
@@ -1029,12 +1136,16 @@ abstract public class Weapon extends KindOfWeapon {
 			if (Dungeon.hero == null || !Dungeon.hero.randomMode) {
 				return original;
 			}
+			return poolForSeed(original, poolIndex, Dungeon.seed);
+		}
+
+		private static Class<?>[] poolForSeed(Class<?>[] original, int poolIndex, long seed) {
 			ArrayList<Class<?>> enchants = new ArrayList<>();
 			enchants.addAll(Arrays.asList(common));
 			enchants.addAll(Arrays.asList(uncommon));
 			enchants.addAll(Arrays.asList(rare));
 			enchants.addAll(Arrays.asList(curses));
-			Collections.shuffle(enchants, new java.util.Random(Dungeon.seed ^ RANDOM_MODE_POOL_SEED));
+			Collections.shuffle(enchants, new java.util.Random(seed ^ RANDOM_MODE_POOL_SEED));
 
 			int start = 0;
 			if (poolIndex > 0) start += common.length;
@@ -1050,26 +1161,24 @@ abstract public class Weapon extends KindOfWeapon {
 		
 		@SuppressWarnings("unchecked")
 		public static Enchantment random( Class<? extends Enchantment> ... toIgnore ) {
-			if (Dungeon.hero != null && Dungeon.hero.randomMode) {
-				ArrayList<Class<?>> enchants = new ArrayList<>();
-				enchants.addAll(Arrays.asList(pool(common, 0)));
-				enchants.addAll(Arrays.asList(pool(uncommon, 1)));
-				enchants.addAll(Arrays.asList(pool(rare, 2)));
-				enchants.removeAll(Arrays.asList(toIgnore));
-				if (enchants.isEmpty()) {
-					return random();
-				} else {
+			if (Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION) {
+				if (Dungeon.hero != null && Dungeon.hero.randomMode) {
+					ArrayList<Class<?>> enchants = new ArrayList<>();
+					enchants.addAll(Arrays.asList(pool(common, 0)));
+					enchants.addAll(Arrays.asList(pool(uncommon, 1)));
+					enchants.addAll(Arrays.asList(pool(rare, 2)));
+					enchants.removeAll(Arrays.asList(toIgnore));
+					if (enchants.isEmpty()) return random();
 					return (Enchantment) Reflection.newInstance(Random.element(enchants));
 				}
+				switch (Random.chances(typeChances)) {
+					case 0: default: return randomCommon(toIgnore);
+					case 1: return randomUncommon(toIgnore);
+					case 2: return randomRare(toIgnore);
+				}
 			}
-			switch(Random.chances(typeChances)){
-				case 0: default:
-					return randomCommon( toIgnore );
-				case 1:
-					return randomUncommon( toIgnore );
-				case 2:
-					return randomRare( toIgnore );
-			}
+			return (Enchantment) Reflection.newInstance(randomClass(
+					Dungeon.hero != null && Dungeon.hero.randomMode, Dungeon.seed, null, toIgnore));
 		}
 		
 		@SuppressWarnings("unchecked")

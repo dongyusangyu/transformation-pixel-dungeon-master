@@ -48,6 +48,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.CurrencyIndicator;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
@@ -61,6 +62,13 @@ public class WndTradeItem extends WndInfoItem {
 	private WndBag owner;
 
 	private boolean selling = false;
+	private final java.util.ArrayList<Button> agentMinCliButtons = new java.util.ArrayList<>();
+	private final Hero tradeHero = Dungeon.hero;
+	private final com.shatteredpixel.shatteredpixeldungeon.levels.Level tradeLevel = Dungeon.level;
+	private final int tradeGold = Dungeon.gold;
+	private Item tradeItem;
+	private Heap tradeHeap;
+	private int tradeQuantity, tradePrice;
 
 	//selling
 	public WndTradeItem( final Item item, WndBag owner ) {
@@ -70,6 +78,9 @@ public class WndTradeItem extends WndInfoItem {
 		selling = true;
 
 		this.owner = owner;
+		tradeItem = item;
+		tradeQuantity = item.quantity();
+		tradePrice = item.value();
 
 		float pos = height;
 
@@ -103,6 +114,7 @@ public class WndTradeItem extends WndInfoItem {
 			};
 			btnSell.setRect( 0, pos + GAP, width, BTN_HEIGHT );
 			btnSell.icon(new ItemSprite(ItemSpriteSheet.GOLD));
+			registerCliButton(btnSell, "sell");
 			add( btnSell );
 
 			pos = btnSell.bottom();
@@ -119,6 +131,7 @@ public class WndTradeItem extends WndInfoItem {
 			};
 			btnSell1.setRect( 0, pos + GAP, width, BTN_HEIGHT );
 			btnSell1.icon(new ItemSprite(ItemSpriteSheet.GOLD));
+			registerCliButton(btnSell1, "sell_one");
 			add( btnSell1 );
 			RedButton btnSellAll = new RedButton( Messages.get(this, "sell_all", priceAll ) ) {
 				@Override
@@ -129,6 +142,7 @@ public class WndTradeItem extends WndInfoItem {
 			};
 			btnSellAll.setRect( 0, btnSell1.bottom() + 1, width, BTN_HEIGHT );
 			btnSellAll.icon(new ItemSprite(ItemSpriteSheet.GOLD));
+			registerCliButton(btnSellAll, "sell_all");
 			add( btnSellAll );
 
 			pos = btnSellAll.bottom();
@@ -150,6 +164,10 @@ public class WndTradeItem extends WndInfoItem {
 		float pos = height;
 
 		final int price = heap.salePrice();
+		tradeHeap = heap;
+		tradeItem = item;
+		tradeQuantity = item.quantity();
+		tradePrice = price;
 		final boolean duplicateBag = ownsSameBag(heroBackpack(), item);
 
 		RedButton btnBuy = new RedButton( Messages.get(this, "buy", price) ) {
@@ -161,6 +179,7 @@ public class WndTradeItem extends WndInfoItem {
 		};
 		btnBuy.setRect( 0, pos + GAP, width, BTN_HEIGHT );
 		btnBuy.icon(new ItemSprite(ItemSpriteSheet.GOLD));
+		registerCliButton(btnBuy, "buy");
 		btnBuy.enable( price <= Dungeon.gold && !duplicateBag
 				&& TowerPotionRules.canCollect(item, heroBackpack()) );
 		add( btnBuy );
@@ -219,6 +238,7 @@ public class WndTradeItem extends WndInfoItem {
 			};
 			btnSteal.setRect(0, pos + 1, width, BTN_HEIGHT);
 			btnSteal.icon(new ItemSprite(ItemSpriteSheet.ARTIFACT_ARMBAND));
+			registerCliButton(btnSteal, "steal");
 			add(btnSteal);
 
 			pos = btnSteal.bottom();
@@ -226,6 +246,26 @@ public class WndTradeItem extends WndInfoItem {
 		}
 
 		resize(width, (int) pos);
+	}
+
+	private void registerCliButton(Button button, String action) {
+		button.agentMinControlId("selection.trade." + action);
+		agentMinCliButtons.add(button);
+	}
+
+	public Button[] agentMinCliOptionButtons() {
+		return agentMinCliButtons.toArray(new Button[0]);
+	}
+
+	/** Recheck only before a CLI transaction; observation uses the already-rendered quote. */
+	public boolean agentMinCliTradeValid() {
+		if (Dungeon.hero != tradeHero || Dungeon.level != tradeLevel || tradeHero == null
+				|| !tradeHero.isAlive() || Dungeon.gold != tradeGold || tradeItem.quantity() != tradeQuantity) return false;
+		if (selling) return tradeHero.belongings.contains(tradeItem)
+				&& Shopkeeper.canSell(tradeItem) && tradeItem.value() == tradePrice;
+		return tradeLevel.heaps.get(tradeHeap.pos) == tradeHeap && tradeHeap.type == Heap.Type.FOR_SALE
+				&& tradeHeap.size() == 1 && tradeHeap.peek() == tradeItem && tradeHeap.salePrice() == tradePrice
+				&& !ownsSameBag(heroBackpack(), tradeItem) && TowerPotionRules.canCollect(tradeItem, heroBackpack());
 	}
 	
 	@Override

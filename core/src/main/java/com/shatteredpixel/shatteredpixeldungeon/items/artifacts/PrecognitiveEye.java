@@ -294,7 +294,7 @@ public class PrecognitiveEye extends Artifact {
 		@Override public boolean act() {
 			spend(TICK);
 			if (canCharge((Hero) target) && Regeneration.regenOn()) {
-				gainCharge(naturalChargePerTurn(level()) * RingOfEnergy.artifactChargeMultiplier(target));
+				gainCharge(naturalChargePerTurn(level()) * RingOfEnergy.continuousArtifactChargeMultiplier(target));
 			}
 			return true;
 		}

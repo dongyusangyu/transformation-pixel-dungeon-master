@@ -44,6 +44,13 @@ import com.watabou.noosa.tweeners.Delayer;
 import com.watabou.utils.Random;
 
 public class AmuletScene extends PixelScene {
+
+	public static final String CLI_STAY = "amulet.stay";
+	public static final String CLI_EXIT = "amulet.exit";
+	public enum Decision { PENDING, STAY, EXIT }
+	private Decision decision = Decision.PENDING;
+
+	public Decision agentMinCliDecision() { return decision; }
 	
 	private static final int WIDTH			= 120;
 	private static final int BTN_HEIGHT		= 20;
@@ -77,6 +84,8 @@ public class AmuletScene extends PixelScene {
 		btnExit = new StyledButton(Chrome.Type.GREY_BUTTON_TR, Messages.get(this, "exit") ) {
 			@Override
 			protected void onClick() {
+				if (decision != Decision.PENDING) return;
+				decision = Decision.EXIT;
 				Dungeon.win( Amulet.class );
 				Dungeon.deleteGame( GamesInProgress.curSlot, true );
 				Badges.saveGlobal();
@@ -104,6 +113,7 @@ public class AmuletScene extends PixelScene {
 						false);
 			}
 		};
+		btnExit.agentMinControlId(CLI_EXIT);
 		btnExit.icon(new ItemSprite(ItemSpriteSheet.AMULET));
 		btnExit.setSize( WIDTH, BTN_HEIGHT );
 		add( btnExit );
@@ -116,6 +126,7 @@ public class AmuletScene extends PixelScene {
 				btnStay.enable(false);
 			}
 		};
+		btnStay.agentMinControlId(CLI_STAY);
 		btnStay.icon(Icons.CLOSE.get());
 		btnStay.setSize( WIDTH, BTN_HEIGHT );
 		add( btnStay );
@@ -153,7 +164,8 @@ public class AmuletScene extends PixelScene {
 	
 	@Override
 	protected void onBackPressed() {
-		if (btnExit.isActive()) {
+		if (decision == Decision.PENDING && btnExit.isActive()) {
+			decision = Decision.STAY;
 			InterlevelScene.mode = InterlevelScene.Mode.CONTINUE;
 			Game.switchScene(InterlevelScene.class);
 		}

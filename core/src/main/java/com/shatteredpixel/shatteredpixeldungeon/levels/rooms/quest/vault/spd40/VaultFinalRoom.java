@@ -310,9 +310,11 @@ public class VaultFinalRoom extends SpecialRoom {
 				warnState = 1;
 			} else if (distance <= 10 && warnState < 1){
 				hero.interrupt();
-				ShatteredPixelDungeon.runOnRenderThread(new Callback() {
+				Level warningLevel = Dungeon.level;
+				GameScene.runInputOnRenderThread(new Callback() {
 					@Override
 					public void call() {
+						if (Dungeon.hero != hero || Dungeon.level != warningLevel || !hero.isAlive()) return;
 						//we check to ensure the hero has at least a T2 each of:
 						// melee weapon, thrown weapon, armor, and wand
 
@@ -352,7 +354,7 @@ public class VaultFinalRoom extends SpecialRoom {
 									Messages.get(VaultFinalRoom.class, "imp_warning_prepared")));
 						}
 					}
-				});
+				}::call);
 				warnState = 1;
 			} else if (distance > 12){
 				warnState = 0;

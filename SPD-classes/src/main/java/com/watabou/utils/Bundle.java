@@ -138,6 +138,12 @@ public class Bundle {
 		return !isNull() && !data.isNull( key );
 	}
 
+	/** Reads persisted metadata without the coercion of the opt getters. */
+	public <T> T getTyped( String key, Class<T> type ) {
+		Object value = isNull() ? null : data.opt( key );
+		return type.isInstance( value ) ? type.cast( value ) : null;
+	}
+
 	public boolean remove( String key ){
 		return data.remove(key) != null;
 	}

@@ -116,9 +116,10 @@ public class ExoticPotion extends Potion {
 	
 	@Override
 	//20 gold more than its none-exotic equivalent
-	public int value() {
-		return (Reflection.newInstance(exoToReg.get(getClass())).value() + 20) * quantity;
-	}
+    public int value() {
+        Class<? extends Potion> regular = exoToReg.get(getClass());
+        return Potion.value(getClass(), quantity, handler != null && handler.isKnown(regular));
+    }
 
 	@Override
 	//4 more energy than its none-exotic equivalent

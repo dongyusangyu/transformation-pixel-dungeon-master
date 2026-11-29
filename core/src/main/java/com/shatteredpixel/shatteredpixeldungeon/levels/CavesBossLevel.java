@@ -72,7 +72,53 @@ import com.watabou.utils.Rect;
 
 import java.util.ArrayList;
 
-public class CavesBossLevel extends Level {
+public class CavesBossLevel extends Level implements com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithArena {
+
+    private static final String ORDINARY_BOSS_COMPLETED = "ordinary_boss_completed";
+    private boolean ordinaryBossCompleted;
+    private com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter returnEncounter =
+            new com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter(this);
+
+    @Override public Level level() { return this; }
+    @Override public com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter blacksmithEncounter() { return returnEncounter; }
+    @Override public boolean ordinaryBossDefeated() {
+        // Old saves only recorded the open gate, which may since have grown grass.
+        int cell = gate.left + gate.top * width();
+        if (returnEncounter.phase() != com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter.AVAILABLE
+                || map != null && cell >= 0 && cell < map.length
+                && (Terrain.flags[map[cell]] & (Terrain.PASSABLE | Terrain.SOLID)) == Terrain.PASSABLE) {
+            ordinaryBossCompleted = true;
+        }
+        return ordinaryBossCompleted;
+    }
+    @Override public boolean containsCombatCell(int cell) {
+        if (cell < 0 || cell >= length()) return false;
+        int x = cell % width(), y = cell / width();
+        return x >= diggableArea.left && x < diggableArea.right && y >= diggableArea.top && y < diggableArea.bottom;
+    }
+    @Override public int safeArrivalCell() { return 16 + 36 * width(); }
+    @Override public void lockReturnArena() {
+        super.reseal();
+        if (customArenaVisuals != null) customArenaVisuals.updateState();
+    }
+    @Override public void unlockReturnArena() {
+        super.reunseal();
+        if (customArenaVisuals != null) customArenaVisuals.updateState();
+    }
+    @Override public int unblessedAnkhSafeRespawnCell(Char ch) {
+        return returnEncounter.active() ? resurrectionCell(ch) : super.unblessedAnkhSafeRespawnCell(ch);
+    }
+    @Override public int[] returnGateCells() {
+        int[] cells = new int[gate.width()];
+        for (int i = 0; i < cells.length; i++) cells[i] = gate.left + i + gate.top * width();
+        return cells;
+    }
+
+    @Override public void storeInBundle(Bundle bundle) {
+        super.storeInBundle(bundle);
+        bundle.put(ORDINARY_BOSS_COMPLETED, ordinaryBossDefeated());
+        bundle.put("return_blacksmith", returnEncounter);
+    }
 
 	{
 		color1 = 0x534f3e;
@@ -81,6 +127,8 @@ public class CavesBossLevel extends Level {
 
 	@Override
 	public void playLevelMusic() {
+
+		if (returnEncounter.playMusicIfActive()) return;
 		if (locked){
 			if (BossHealthBar.isBleeding()){
 				Music.INSTANCE.play(Assets.Music.CAVES_BOSS_FINALE, true);
@@ -120,44 +168,14 @@ public class CavesBossLevel extends Level {
 
 		setSize(WIDTH, HEIGHT);
 
-		Painter.fill(this, gate, Terrain.CUSTOM_DECO);
-
-		//set up main boss arena
-		Painter.fillEllipse(this, mainArena, Terrain.EMPTY);
-
-		boolean[] patch = Patch.generate( width, height-14, 0.15f, 2, true );
-		for (int i= 14*width(); i < length(); i++) {
-			if (map[i] == Terrain.EMPTY) {
-				if (patch[i - 14*width()]){
-					map[i] = Terrain.WATER;
-				} else if (Random.Int(Dungeon.isChallenged(Challenges.STRONGER_BOSSES) ? 4 : 8) == 0){
-					map[i] = Terrain.INACTIVE_TRAP;
-				}
-			}
-		}
+		buildArena(map, width, height, Dungeon.challenges, null);
 
 		buildEntrance();
 		buildCorners();
 
 		new CavesPainter().paint(this, null);
 
-		//setup exit area above main boss arena
-		Painter.fill(this, 0, 3, width(), 4, Terrain.CHASM);
-		Painter.fill(this, 6, 7, 21, 1, Terrain.CHASM);
-		Painter.fill(this, 9, 3, 1, 6, Terrain.REGION_DECO_ALT);
-		Painter.fill(this, 23, 3, 1, 6, Terrain.REGION_DECO_ALT);
-		Painter.fill(this, 10, 8, 13, 1, Terrain.CHASM);
-		Painter.fill(this, 12, 9, 9, 1, Terrain.CHASM);
-		Painter.fill(this, 13, 10, 7, 1, Terrain.CHASM);
-		Painter.fill(this, 14, 3, 5, 10, Terrain.EMPTY);
-
-		//fill in special floor, statues, and exits
-		Painter.fill(this, 15, 2, 3, 3, Terrain.EMPTY_SP);
-		Painter.fill(this, 15, 5, 3, 1, Terrain.STATUE);
-		Painter.fill(this, 15, 7, 3, 1, Terrain.STATUE);
-		Painter.fill(this, 15, 9, 3, 1, Terrain.STATUE);
-		Painter.fill(this, 16, 5, 1, 6, Terrain.EMPTY_SP);
-		Painter.fill(this, 15, 0, 3, 3, Terrain.EXIT);
+		buildExit(map, width());
 
 		int exitCell = 16 + 2*width();
 		LevelTransition exit = new LevelTransition(this, exitCell, LevelTransition.Type.REGULAR_EXIT);
@@ -194,10 +212,92 @@ public class CavesBossLevel extends Level {
 		return true;
 
 	}
+	/**
+	 * Builds the fixed 33x42 boss geometry using only caller-owned state.
+	 * The supplied stream advances through every build attempt, including failures.
+	 * Transition bounds and all live objects remain the caller's responsibility.
+	 * Callbacks run before connectivity validation; discard their results on failure.
+	 */
+	public static boolean build(int[] map, int width, int height, int challenges,
+			java.util.Random rng, java.util.function.BiConsumer<Integer, LevelTransition.Type> transition) {
+		if (map == null || width != WIDTH || height != HEIGHT || map.length != width * height
+				|| rng == null || transition == null) {
+			throw new IllegalArgumentException("Expected a 33x42 map, explicit RNG and transition callback");
+		}
+		java.util.Arrays.fill(map, Terrain.WALL);
+		buildArena(map, width, height, challenges, rng);
+		buildEntrance(map, width, rng, transition);
+		buildCorners(map, width, rng);
+
+		// RegularPainter owns one child stream for decoration, not the common stream.
+		java.util.Random decoration = Random.seeded(rng.nextLong());
+		CavesPainter.decorate(map, width, 15, new ArrayList<>(), cell -> {}, decoration);
+		CavesPainter.generateGold(map, width, decoration);
+		buildExit(map, width);
+		transition.accept(16 + 2 * width, LevelTransition.Type.REGULAR_EXIT);
+
+		boolean[] pass = new boolean[map.length];
+		for (int i = 0; i < map.length; i++) {
+			pass[i] = map[i] == Terrain.EMPTY || map[i] == Terrain.EMPTY_SP || map[i] == Terrain.EMPTY_DECO;
+		}
+		int[] distance = new int[map.length];
+		PathFinder.buildDistanceMap(16 + 25 * width, pass, width, distance, new int[map.length]);
+		for (int cell : pylonPositions) {
+			if (distance[cell] == Integer.MAX_VALUE) return false;
+		}
+		return true;
+	}
+
+	private static void buildArena(int[] map, int width, int height, int challenges, java.util.Random rng) {
+		Painter.fill(map, width, gate.left, gate.top, gate.width(), gate.height(), Terrain.CUSTOM_DECO);
+
+		//set up main boss arena
+		Painter.fillEllipse(map, width, mainArena.left, mainArena.top, mainArena.width(), mainArena.height(), Terrain.EMPTY);
+
+		boolean[] patch = Patch.generate( width, height-14, 0.15f, 2, true, rng );
+		for (int i= 14*width; i < map.length; i++) {
+			if (map[i] == Terrain.EMPTY) {
+				if (patch[i - 14*width]){
+					map[i] = Terrain.WATER;
+				} else if (Random.Int((challenges & Challenges.STRONGER_BOSSES) != 0 ? 4 : 8, rng) == 0){
+					map[i] = Terrain.INACTIVE_TRAP;
+				}
+			}
+		}
+
+	}
+
+	private static void buildExit(int[] map, int width) {
+		//setup exit area above main boss arena
+		Painter.fill(map, width, 0, 3, width, 4, Terrain.CHASM);
+		Painter.fill(map, width, 6, 7, 21, 1, Terrain.CHASM);
+		Painter.fill(map, width, 9, 3, 1, 6, Terrain.REGION_DECO_ALT);
+		Painter.fill(map, width, 23, 3, 1, 6, Terrain.REGION_DECO_ALT);
+		Painter.fill(map, width, 10, 8, 13, 1, Terrain.CHASM);
+		Painter.fill(map, width, 12, 9, 9, 1, Terrain.CHASM);
+		Painter.fill(map, width, 13, 10, 7, 1, Terrain.CHASM);
+		Painter.fill(map, width, 14, 3, 5, 10, Terrain.EMPTY);
+
+		//fill in special floor, statues, and exits
+		Painter.fill(map, width, 15, 2, 3, 3, Terrain.EMPTY_SP);
+		Painter.fill(map, width, 15, 5, 3, 1, Terrain.STATUE);
+		Painter.fill(map, width, 15, 7, 3, 1, Terrain.STATUE);
+		Painter.fill(map, width, 15, 9, 3, 1, Terrain.STATUE);
+		Painter.fill(map, width, 16, 5, 1, 6, Terrain.EMPTY_SP);
+		Painter.fill(map, width, 15, 0, 3, 3, Terrain.EXIT);
+
+	}
 
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
+        ordinaryBossCompleted = bundle.getBoolean(ORDINARY_BOSS_COMPLETED);
+
+        if (bundle.contains("return_blacksmith")) {
+            returnEncounter = (com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter) bundle.get("return_blacksmith");
+            returnEncounter.bind(this);
+            returnEncounter.restoreRuntimeLinks();
+        }
 
 		for (CustomTilemap c : customTiles){
 			if (c instanceof ArenaVisuals){
@@ -217,6 +317,8 @@ public class CavesBossLevel extends Level {
 
 	@Override
 	public Actor addRespawner() {
+
+        returnEncounter.ensureNpc();
 		return null;
 	}
 
@@ -350,8 +452,9 @@ public class CavesBossLevel extends Level {
 	@Override
 	public void unseal() {
 		super.unseal();
+        ordinaryBossCompleted = true;
 
-		blobs.get(PylonEnergy.class).fullyClear();
+        if (blobs.get(PylonEnergy.class) != null) blobs.get(PylonEnergy.class).fullyClear();
 
 		set( entrance(), Terrain.ENTRANCE );
 		int i = gate.top*width();
@@ -364,6 +467,8 @@ public class CavesBossLevel extends Level {
 		GameScene.updateMap();
 
 		if (customArenaVisuals != null) customArenaVisuals.updateState();
+
+        returnEncounter.ensureNpc();
 
 		Dungeon.observe();
 
@@ -549,29 +654,34 @@ public class CavesBossLevel extends Level {
 	};
 
 	private void buildEntrance(){
-		int entrance = 16 + 25*width();
+		buildEntrance(map, width(), null, (cell, type) -> transitions.add(new LevelTransition(this, cell, type)));
+	}
+
+	private static void buildEntrance(int[] map, int width, java.util.Random rng,
+			java.util.function.BiConsumer<Integer, LevelTransition.Type> transition) {
+		int entrance = 16 + 25*width;
 
 		//entrance area
-		int NW = entrance - 7 - 7*width();
-		int NE = entrance + 7 - 7*width();
-		int SE = entrance + 7 + 7*width();
-		int SW = entrance - 7 + 7*width();
+		int NW = entrance - 7 - 7*width;
+		int NE = entrance + 7 - 7*width;
+		int SE = entrance + 7 + 7*width;
+		int SW = entrance - 7 + 7*width;
 
-		short[] entranceTiles = Random.oneOf(entranceVariants);
+		short[] entranceTiles = entranceVariants[Random.Int(entranceVariants.length, rng)];
 		for (int i = 0; i < entranceTiles.length; i++){
 			if (i % 8 == 0 && i != 0){
-				NW += (width() - 8);
-				NE += (width() + 8);
-				SE -= (width() - 8);
-				SW -= (width() + 8);
+				NW += (width - 8);
+				NE += (width + 8);
+				SE -= (width - 8);
+				SW -= (width + 8);
 			}
 
 			if (entranceTiles[i] != n) map[NW] = map[NE] = map[SE] = map[SW] = entranceTiles[i];
 			NW++; NE--; SW++; SE--;
 		}
 
-		Painter.set(this, entrance, Terrain.ENTRANCE);
-		transitions.add(new LevelTransition(this, entrance, LevelTransition.Type.REGULAR_ENTRANCE));
+		map[entrance] = Terrain.ENTRANCE;
+		transition.accept(entrance, LevelTransition.Type.REGULAR_ENTRANCE);
 	}
 
 	private static short[] corner1 = {
@@ -634,18 +744,22 @@ public class CavesBossLevel extends Level {
 	};
 
 	private void buildCorners(){
-		int NW = 2 + 11*width();
-		int NE = 30 + 11*width();
-		int SE = 30 + 39*width();
-		int SW = 2 + 39*width();
+		buildCorners(map, width(), null);
+	}
 
-		short[] cornerTiles = Random.oneOf(cornerVariants);
+	private static void buildCorners(int[] map, int width, java.util.Random rng) {
+		int NW = 2 + 11*width;
+		int NE = 30 + 11*width;
+		int SE = 30 + 39*width;
+		int SW = 2 + 39*width;
+
+		short[] cornerTiles = cornerVariants[Random.Int(cornerVariants.length, rng)];
 		for(int i = 0; i < cornerTiles.length; i++){
 			if (i % 10 == 0 && i != 0){
-				NW += (width() - 10);
-				NE += (width() + 10);
-				SE -= (width() - 10);
-				SW -= (width() + 10);
+				NW += (width - 10);
+				NE += (width + 10);
+				SE -= (width - 10);
+				SW -= (width + 10);
 			}
 
 			if (cornerTiles[i] != n) map[NW] = map[NE] = map[SE] = map[SW] = cornerTiles[i];

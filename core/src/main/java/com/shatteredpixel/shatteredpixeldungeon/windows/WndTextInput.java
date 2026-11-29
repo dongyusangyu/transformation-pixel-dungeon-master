@@ -39,6 +39,10 @@ public class WndTextInput extends Window {
 	private static final int BUTTON_HEIGHT = 16;
 
 	protected TextInput textBox;
+	private final RedButton positiveBtn, negativeBtn;
+	private final int maxLength;
+	private final boolean multiLine;
+	private String agentMinInputId;
 
 	protected RedButton btnCopy;
 	protected RedButton btnPaste;
@@ -46,6 +50,8 @@ public class WndTextInput extends Window {
 	public WndTextInput(final String title, final String body, final String initialValue, final int maxLength,
 	                           final boolean multiLine, final String posTxt, final String negTxt) {
 		super();
+		this.maxLength = maxLength;
+		this.multiLine = multiLine;
 
 		//need to offset to give space for the soft keyboard
 		if (PixelScene.landscape()) {
@@ -103,7 +109,7 @@ public class WndTextInput extends Window {
 				btnPaste.enable(Gdx.app.getClipboard().hasContents());
 			}
 		};
-		if (initialValue != null) textBox.setText(initialValue);
+		if (initialValue != null) textBox.setTextWithMatchingFont(initialValue);
 		textBox.setMaxLength(maxLength);
 
 		//sets different height depending on whether this is a single or multi line input.
@@ -175,7 +181,7 @@ public class WndTextInput extends Window {
 
 		pos += inputHeight + MARGIN;
 
-		final RedButton positiveBtn = new RedButton(posTxt) {
+		positiveBtn = new RedButton(posTxt) {
 			@Override
 			protected void onClick() {
 				onSelect(true, textBox.getText());
@@ -183,7 +189,6 @@ public class WndTextInput extends Window {
 			}
 		};
 
-		final RedButton negativeBtn;
 		if (negTxt != null) {
 			negativeBtn = new RedButton(negTxt) {
 				@Override
@@ -217,6 +222,28 @@ public class WndTextInput extends Window {
 		PointerEvent.clearKeyboardThisPress = false;
 
 	}
+
+	public final void agentMinCliExpose(String id, String negativeAction) {
+		positiveBtn.agentMinControlId(id + ".submit");
+		if (negativeBtn != null) negativeBtn.agentMinControlId(id + "." + negativeAction);
+		agentMinInputId = id;
+	}
+
+	public final String agentMinCliInputId() { return agentMinInputId; }
+	public final String agentMinCliText() { return textBox.getText(); }
+	public final int agentMinCliMaxLength() { return maxLength; }
+	public final boolean agentMinCliMultiline() { return multiLine; }
+
+	public final String agentMinCliTextError(String text) {
+		if (text == null || maxLength > 0 && text.length() > maxLength || text.codePoints().anyMatch(c ->
+				(Character.isISOControl(c) && !(multiLine && c == '\n')) || c == 0x2028 || c == 0x2029)) {
+			return "INVALID_TEXT";
+		}
+		return textBox.canDisplayText(text) ? null : "UNSUPPORTED_TEXT";
+	}
+
+	public final void agentMinCliFill(String text) { textBox.setTextWithMatchingFont(text); }
+	public final void agentMinCliSubmit() { positiveBtn.agentMinActivate(); }
 
 	@Override
 	public void offset(int xOffset, int yOffset) {

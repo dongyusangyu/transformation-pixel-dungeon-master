@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroRandomizer;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -31,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.watabou.utils.Callback;
 
 public class WndInfoTalent extends Window {
@@ -38,9 +40,26 @@ public class WndInfoTalent extends Window {
 	private static final float GAP	= 2;
 
 	private static final int WIDTH = 120;
+	private Button agentMinCliButton;
+	private TalentButtonCallback agentMinCliCallback;
+	private final boolean agentMinCliReadOnly;
+	private Window agentMinCliHeroOwner;
+
+	public void agentMinCliHeroOwner(Window owner) {
+		agentMinCliHeroOwner = owner;
+	}
+
+	public boolean agentMinCliBelongsTo(Window owner) {
+		return owner != null && owner == agentMinCliHeroOwner;
+	}
 
 	public WndInfoTalent(Talent talent, int points, TalentButtonCallback buttonCallback){
+		this(talent, points, buttonCallback, false);
+	}
+
+	public WndInfoTalent(Talent talent, int points, TalentButtonCallback buttonCallback, boolean agentMinCliReadOnly){
 		super();
+		this.agentMinCliReadOnly = agentMinCliReadOnly && buttonCallback == null;
 
 		IconTitle titlebar = new IconTitle();
 
@@ -53,32 +72,27 @@ public class WndInfoTalent extends Window {
 		titlebar.setRect( 0, 0, WIDTH, 0 );
 		add( titlebar );
 
-		boolean metaDesc = (buttonCallback != null && buttonCallback.metamorphDesc()) ||
-				(Dungeon.hero != null && (Dungeon.hero.metamorphedTalents.containsValue(talent)
-						|| HeroRandomizer.randomInitialTalentNeedsMetaDesc(Dungeon.hero, talent)));
-		if (Dungeon.hero != null
-				&& Dungeon.hero.randomMode
-				&& HeroRandomizer.nativeClassTalent(Dungeon.hero.heroClass, talent)){
-			metaDesc = false;
-		}
-
-
-
-		RenderedTextBlock txtInfo = PixelScene.renderTextBlock(talent.desc(metaDesc), 6);
+		RenderedTextBlock txtInfo = PixelScene.renderTextBlock(
+				description(Dungeon.hero, talent, buttonCallback != null && buttonCallback.metamorphDesc()), 6);
 		txtInfo.maxWidth(WIDTH);
 		txtInfo.setPos(titlebar.left(), titlebar.bottom() + 2*GAP);
 		add( txtInfo );
 		resize( WIDTH, (int)(txtInfo.bottom() + GAP) );
 
 		if (buttonCallback != null) {
+			agentMinCliCallback = buttonCallback;
 			RedButton button = new RedButton( buttonCallback.prompt() ) {
 				@Override
 				protected void onClick() {
+					if (buttonCallback.agentMinCliControlId() != null && !buttonCallback.agentMinCliEnabled()) return;
 					super.onClick();
 					hide();
 					buttonCallback.call();
 				}
 			};
+			agentMinCliButton = button;
+			String controlId = buttonCallback.agentMinCliControlId();
+			if (controlId != null) button.agentMinControlId(controlId);
 			button.icon(Icons.get(Icons.TALENT));
 			button.setRect(0, txtInfo.bottom() + 2*GAP, WIDTH, 18);
 			add(button);
@@ -87,7 +101,30 @@ public class WndInfoTalent extends Window {
 
 	}
 
+	public static String description(Hero hero, Talent talent, boolean previewReplacement) {
+		boolean metamorphed = previewReplacement || hero != null && (hero.metamorphedTalents.containsValue(talent)
+				|| HeroRandomizer.randomInitialTalentNeedsMetaDesc(hero, talent));
+		if (hero != null && hero.randomMode && HeroRandomizer.nativeClassTalent(hero.heroClass, talent)) {
+			metamorphed = false;
+		}
+		return talent.desc(metamorphed);
+	}
+
+	public boolean agentMinCliSupported() {
+		return agentMinCliReadOnly || agentMinCliButton != null && agentMinCliButton.agentMinControlId() != null;
+	}
+
+	public Button[] agentMinCliOptionButtons() {
+		return agentMinCliButton == null ? new Button[0] : new Button[]{agentMinCliButton};
+	}
+
+	public boolean agentMinCliOptionEnabled(Button button) {
+		return button != null && button == agentMinCliButton && agentMinCliSupported() && agentMinCliCallback.agentMinCliEnabled();
+	}
+
 	public static abstract class TalentButtonCallback implements Callback {
+		public String agentMinCliControlId() { return null; }
+		public boolean agentMinCliEnabled() { return false; }
 
 		public abstract String prompt();
 

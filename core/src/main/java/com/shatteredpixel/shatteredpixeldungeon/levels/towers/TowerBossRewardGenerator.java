@@ -26,6 +26,10 @@ public final class TowerBossRewardGenerator {
     }
 
     public static Item createReward(long dungeonSeed, int depth, String bossId) {
+        return createReward(dungeonSeed, depth, bossId, true);
+    }
+
+    public static Item createReward(long dungeonSeed, int depth, String bossId, boolean identify) {
         Random.pushGenerator(rewardSeed(dungeonSeed, depth, bossId));
         try {
             Item reward;
@@ -47,7 +51,7 @@ public final class TowerBossRewardGenerator {
                     reward = Reflection.newInstance(selectTierSixWeaponClassFromCurrentGenerator());
                     break;
             }
-            return configureReward(reward);
+            return configureReward(reward, identify);
         } finally {
             Random.popGenerator();
         }
@@ -101,6 +105,10 @@ public final class TowerBossRewardGenerator {
     }
 
     static <T extends Item> T configureReward(T item) {
+        return configureReward(item, true);
+    }
+
+    private static <T extends Item> T configureReward(T item, boolean identify) {
         if (!(item instanceof Artifact)) {
             item.level(3);
         }
@@ -109,7 +117,7 @@ public final class TowerBossRewardGenerator {
         }
         item.cursed = false;
         item.cursedKnown = true;
-        item.identify(false);
+        if (identify) item.identify(false);
         return item;
     }
 }

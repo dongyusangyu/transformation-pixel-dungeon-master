@@ -2,7 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.custom.agentMin;
 
 public class AgentMinBridgeConfig {
 
-	public static boolean ENABLED = Boolean.parseBoolean(value("agentmin.enabled", "AGENTMIN_ENABLED", "false"));
+	public static volatile boolean ENABLED = Boolean.parseBoolean(value("agentmin.enabled", "AGENTMIN_ENABLED", "false"));
 	public static String HOST = value("agentmin.host", "AGENTMIN_HOST", "127.0.0.1");
 	public static int PORT = Integer.parseInt(value("agentmin.port", "AGENTMIN_PORT", "8765"));
 	public static int TIMEOUT_MS = Integer.parseInt(value("agentmin.timeout_ms", "AGENTMIN_TIMEOUT_MS", "10000"));

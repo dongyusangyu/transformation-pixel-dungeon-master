@@ -26,11 +26,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.MeditationEncounter;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.AgentMinRewardTracker;
@@ -40,6 +43,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfFe
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChallengeRun;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.WeakFloorRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
@@ -53,58 +57,73 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.audio.Sample;
-import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
 
 public class Chasm implements Hero.Doom {
 
 	public static boolean jumpConfirmed = false;
-	private static int heroPos;
 	
-	public static void heroJump( final Hero hero ) {
-		heroPos = hero.pos;
-		Game.runOnRenderThread(new Callback() {
-			@Override
-			public void call() {
-				GameScene.show(
-						new WndOptions( new Image(Dungeon.level.tilesTex(), 176, 16, 16, 16),
-								Messages.get(Chasm.class, "chasm"),
-								Messages.get(Chasm.class, "jump"),
-								Messages.get(Chasm.class, "yes"),
-								Messages.get(Chasm.class, "no") ) {
+	public static void heroJump( final Hero hero, final int cell ) {
+		final Level level = Dungeon.level;
+		final int heroPos = hero.pos;
+		final HeroAction action = hero.curAction;
+		hero.interrupt();
+		GameScene.showOnRenderThread(() -> {
+			if (!jumpPromptCurrent(hero, action, level, heroPos, cell)) return null;
+			return new WndOptions(new Image(level.tilesTex(), 176, 16, 16, 16),
+					Messages.get(Chasm.class, "chasm"),
+					Messages.get(Chasm.class, "jump"),
+					Messages.get(Chasm.class, "yes"),
+					Messages.get(Chasm.class, "no")) {
 
-							private float elapsed = 0f;
+				private float elapsed = 0f;
 
-							@Override
-							public synchronized void update() {
-								super.update();
-								elapsed += Game.elapsed;
-							}
+				{
+					optionControlId(0, "selection.chasm.jump");
+					optionControlId(1, "selection.chasm.stay");
+				}
 
-							@Override
-							public void hide() {
-								if (elapsed > 0.2f){
-									super.hide();
-								}
-							}
+				@Override
+				public synchronized void update() {
+					super.update();
+					elapsed += Game.elapsed;
+				}
 
-							@Override
-							protected void onSelect( int index ) {
-								if (index == 0 && elapsed > 0.2f) {
-									if (Dungeon.hero.pos == heroPos) {
-										jumpConfirmed = true;
-										hero.resume();
-									}
-								}
-							}
-						}
-				);
-			}
+				@Override
+				public boolean agentMinCliCanCancel() {
+					return elapsed > 0.2f;
+				}
+
+				@Override
+				protected boolean optionCurrent(int index) {
+					return agentMinCliCanCancel() && (index != 0 || jumpPromptCurrent(hero, action, level, heroPos, cell));
+				}
+
+				@Override
+				public void hide() {
+					if (agentMinCliCanCancel()) super.hide();
+				}
+
+				@Override
+				protected void onSelect(int index) {
+					if (index == 0) {
+						jumpConfirmed = true;
+						hero.resume();
+					}
+				}
+			};
 		});
+	}
+
+	private static boolean jumpPromptCurrent(Hero hero, HeroAction action, Level level, int origin, int cell) {
+		return Dungeon.level == level && Dungeon.hero == hero && hero.isAlive() && hero.pos == origin
+				&& !WhaleChallengeRun.protectsHero(hero)
+				&& action != null && hero.lastAction == action && !hero.rooted
+				&& level.pit[cell] && !level.solid[cell] && Actor.findChar(cell) == null;
 	}
 	
 	public static void heroFall( int pos ) {
-		if (Dungeon.depth == 0 && Dungeon.branch == 0) {
+		if ((Dungeon.depth == 0 && Dungeon.branch == 0) || WhaleChallengeRun.protectsHero(Dungeon.hero)) {
 			jumpConfirmed = false;
 			GLog.w(Messages.get(PitfallTrap.class, "no_pit"));
 			return;
@@ -197,6 +216,7 @@ public class Chasm implements Hero.Doom {
 	 */
 
 	public static void mobFall( Mob mob ) {
+		if (MeditationEncounter.blocksDeath(mob, Chasm.class)) return;
 		if (mob.isAlive()) {
 			Buff.prolong(mob, Trap.HazardAssistTracker.class, Trap.HazardAssistTracker.DURATION);
 			mob.die( Chasm.class );

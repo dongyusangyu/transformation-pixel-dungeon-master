@@ -109,7 +109,7 @@ public class LastShopLevel extends RegularLevel {
 	}
 	
 	@Override
-	public Mob createMob() {
+	protected Mob createMob(boolean rollForChampion) {
 		return null;
 	}
 	

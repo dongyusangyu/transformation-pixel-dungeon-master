@@ -22,8 +22,55 @@
 package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard;
 
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.watabou.utils.Point;
+import com.watabou.utils.Random;
 
 public class RegionDecoLineRoom extends StatueLineRoom {
+
+    @Override public void paint(Level level) {
+        paint(this, level.map, level.width(), null);
+    }
+
+    public static void paint(Room room, int[] map, int width, java.util.Random generator) {
+        java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+        try {
+            Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+            Painter.fill(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY);
+            float[] preferences = {1, 1, 1, 1};
+            for (Door door : room.connected.values()) {
+                door.set(Door.Type.REGULAR);
+                if (door.y == room.top) preferences[0] -= 2;
+                if (door.y == room.top+1) preferences[0]--;
+                if (door.y == room.bottom) preferences[2] -= 2;
+                if (door.y == room.bottom-1) preferences[2]--;
+                if (door.x == room.left) preferences[3] -= 2;
+                if (door.x == room.left+1) preferences[3]--;
+                if (door.x == room.right) preferences[1] -= 2;
+                if (door.x == room.right-1) preferences[1]--;
+            }
+            int side = Random.chances(preferences, generator);
+            while (side == -1) {
+                for (int i = 0; i < preferences.length; i++) preferences[i]++;
+                side = Random.chances(preferences, generator);
+            }
+            int terrain = room instanceof RegionDecoLineRoom ? ((RegionDecoLineRoom) room).decoTerrain() : Terrain.REGION_DECO;
+            switch (side) {
+                case 0: Painter.drawLine(map, width, new Point(room.left+1, room.top+1), new Point(room.right-1, room.top+1), terrain); break;
+                case 1: Painter.drawLine(map, width, new Point(room.right-1, room.top+1), new Point(room.right-1, room.bottom-1), terrain); break;
+                case 2: Painter.drawLine(map, width, new Point(room.left+1, room.bottom-1), new Point(room.right-1, room.bottom-1), terrain); break;
+                case 3: Painter.drawLine(map, width, new Point(room.left+1, room.top+1), new Point(room.left+1, room.bottom-1), terrain); break;
+            }
+            for (Door door : room.connected.values()) {
+                door.set(Door.Type.REGULAR);
+                Painter.drawInside(map, width, room, door, 1, Terrain.EMPTY);
+            }
+        } finally {
+            if (generator != null) room.swapLayoutRandom(previous);
+        }
+    }
 
 	@Override
 	protected int decoTerrain() {

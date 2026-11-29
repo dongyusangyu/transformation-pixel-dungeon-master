@@ -39,6 +39,21 @@ final class TowerBossLayout {
 	private TowerBossLayout() {
 	}
 
+	/** Inclusive arena geometry; the floor's stride remains independent. */
+	static final class ArenaBounds {
+		final int left, right, top, bottom;
+		ArenaBounds(int left, int right, int top, int bottom) {
+			if (left < 0 || top < 0 || right < left || bottom < top)
+				throw new IllegalArgumentException("Invalid inclusive arena bounds");
+			this.left = left; this.right = right; this.top = top; this.bottom = bottom;
+		}
+	}
+
+	static ArenaBounds arenaBounds() {
+		return new ArenaBounds(ARENA_LEFT, ARENA_LEFT + ARENA_SIZE - 1,
+				ARENA_TOP, ARENA_TOP + ARENA_SIZE - 1);
+	}
+
 	static int[] generateMap() {
 		int[] map = new int[WIDTH * HEIGHT];
 		Arrays.fill(map, Terrain.WALL);

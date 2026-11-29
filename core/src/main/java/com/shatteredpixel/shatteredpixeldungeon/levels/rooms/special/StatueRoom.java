@@ -23,52 +23,91 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ArmoredStatue;
+import com.shatteredpixel.shatteredpixeldungeon.items.ContentPlan;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
+import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.Point;
+
+import java.util.function.BiConsumer;
+import java.util.function.IntConsumer;
+import java.util.List;
 
 public class StatueRoom extends SpecialRoom {
 
 	public void paint( Level level ) {
-
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY );
-
-		Point c = center();
-		int cx = c.x;
-		int cy = c.y;
-		
-		Door door = entrance();
-		
-		door.set( Door.Type.LOCKED );
-		level.addItemToSpawn( new IronKey( Dungeon.depth ) );
-		
-		if (door.x == left) {
-			
-			Painter.fill( level, right - 1, top + 1, 1, height() - 2 , Terrain.STATUE );
-			cx = right - 2;
-			
-		} else if (door.x == right) {
-			
-			Painter.fill( level, left + 1, top + 1, 1, height() - 2 , Terrain.STATUE );
-			cx = left + 2;
-			
-		} else if (door.y == top) {
-			
-			Painter.fill( level, left + 1, bottom - 1, width() - 2, 1 , Terrain.STATUE );
-			cy = bottom - 2;
-			
-		} else if (door.y == bottom) {
-			
-			Painter.fill( level, left + 1, top + 1, width() - 2, 1 , Terrain.STATUE );
-			cy = top + 2;
-			
+		if (level.contentBuild != null) {
+			ContentPlan.Source planned = level.contentBuild.source(this);
+			boolean armored = planned.guardianType == ArmoredStatue.class;
+			if ((!armored && planned.guardianType != Statue.class) || planned.rewards.size() != (armored ? 3 : 2)) {
+				throw new IllegalStateException("Missing planned statue carrier");
+			}
+			paint(this, level.map, level.width(), null,
+					() -> level.addItemToSpawn(level.contentBuild.takeOne(this, planned.rewards.size() - 1)),
+					(IntConsumer) cell -> {
+						List<Item> equipment =
+								level.contentBuild.take(this, 0, planned.rewards.size() - 1);
+						level.mobs.add(Statue.fromContent(cell, level.contentBuild.floor.context.scalingDepth,
+								(Weapon) equipment.get(0), armored ? (Armor) equipment.get(1) : null));
+					});
+			return;
 		}
-		
-		Statue statue = Statue.random();
-		statue.pos = cx + cy * level.width();
-		level.mobs.add( statue );
+		paint(this, level.map, level.width(), null,
+				() -> level.addItemToSpawn(new IronKey(Dungeon.depth)), (cx, cy) -> {
+			java.util.Random source = level.itemGenerationRandom();
+			Generator.State state = source == null ? null : Generator.snapshot();
+			Statue statue = source == null ? Statue.random()
+					: Statue.random(true, GenerationPlan.Context.capture(), state, source);
+			if (state != null) Generator.restore(state);
+			statue.pos = cx + cy * level.width();
+			level.mobs.add(statue);
+		});
+	}
+
+	/** Null common retains the room binding and caller RNG stack. */
+	public static void paint(Room room, int[] map, int width, java.util.Random common,
+			Runnable key, IntConsumer spawn) {
+		paint(room, map, width, common, key, (cx, cy) -> spawn.accept(cx + cy * width));
+	}
+
+	// Keep live coordinate conversion after statue construction without duplicating the schedule.
+	private static void paint(Room room, int[] map, int width, java.util.Random common,
+			Runnable key, BiConsumer<Integer, Integer> spawn) {
+		java.util.Random previous = common == null ? null : room.swapLayoutRandom(common);
+		try {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left + 1, room.top + 1, room.width() - 2, room.height() - 2, Terrain.EMPTY);
+			Point c = room.center();
+			int cx = c.x;
+			int cy = c.y;
+			Door door = room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next();
+			door.set(Door.Type.LOCKED);
+			key.run();
+			if (door.x == room.left) {
+				Painter.fill(map, width, room.right - 1, room.top + 1, 1, room.height() - 2, Terrain.STATUE);
+				cx = room.right - 2;
+			} else if (door.x == room.right) {
+				Painter.fill(map, width, room.left + 1, room.top + 1, 1, room.height() - 2, Terrain.STATUE);
+				cx = room.left + 2;
+			} else if (door.y == room.top) {
+				Painter.fill(map, width, room.left + 1, room.bottom - 1, room.width() - 2, 1, Terrain.STATUE);
+				cy = room.bottom - 2;
+			} else if (door.y == room.bottom) {
+				Painter.fill(map, width, room.left + 1, room.top + 1, room.width() - 2, 1, Terrain.STATUE);
+				cy = room.top + 2;
+			}
+			spawn.accept(cx, cy);
+		} finally {
+			if (common != null) room.swapLayoutRandom(previous);
+		}
 	}
 }

@@ -24,62 +24,74 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.entrance;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
-import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import java.util.function.IntPredicate;
+import java.util.function.BiConsumer;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.ChasmRoom;
+import com.watabou.utils.Point;
 import com.watabou.utils.PathFinder;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 
 public class ChasmEntranceRoom extends ChasmRoom {
 
-	@Override
-	public int minHeight() {
-		return Math.max(7, super.minHeight());
+
+
+
+
+	public static void placeTransition(Room room, int[] map, int width, java.util.Random generator,
+			IntPredicate occupied, BiConsumer<Integer, LevelTransition.Type> transition) {
+		placeTransition(room, () -> map, p -> p.x + p.y * width, generator,
+				() -> new int[]{-width, -1, 1, width},
+				() -> new int[]{-width-1, -width, -width+1, -1, 1, width-1, width, width+1},
+				occupied, transition);
 	}
 
-	@Override
-	public int minWidth() {
-		return Math.max(7, super.minWidth());
-	}
+	private static void placeTransition(Room room, Supplier<int[]> map, ToIntFunction<Point> toCell,
+			java.util.Random generator, Supplier<int[]> neighbours4, Supplier<int[]> neighbours8,
+			IntPredicate occupied, BiConsumer<Integer, LevelTransition.Type> transition) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			int cell;
+			int tries = 30;
+			boolean valid;
+			do {
+				Point point = room.random(2);
+				cell = toCell.applyAsInt(point);
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{2, 1, 0};
-	}
+				//need extra logic here as these rooms can spawn small and cramped in very rare cases
+				if (tries-- > 0){
+					valid = map.get()[cell] != Terrain.CHASM && !occupied.test(cell);
+				} else {
+					valid = false;
+					for (int i : neighbours4.get()){
+						if (map.get()[cell+i] != Terrain.CHASM){
+							valid = true;
+						}
+					}
+					valid = valid && !occupied.test(cell);
+				}
+			} while (!valid);
+			map.get()[cell] = Terrain.ENTRANCE;
 
-	@Override
-	public boolean isEntrance() {
-		return true;
+			for (int i : neighbours8.get()){
+				map.get()[cell+i] = Terrain.EMPTY;
+			}
+
+			transition.accept(cell, LevelTransition.Type.REGULAR_ENTRANCE);
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
+		}
 	}
 
 	@Override
 	public void paint(Level level) {
 		super.paint(level);
 
-		int entrance;
-		int tries = 30;
-		boolean valid;
-		do {
-			entrance = level.pointToCell(random(2));
-
-			//need extra logic here as these rooms can spawn small and cramped in very rare cases
-			if (tries-- > 0){
-				valid = level.map[entrance] != Terrain.CHASM && level.findMob(entrance) == null;
-			} else {
-				valid = false;
-				for (int i : PathFinder.NEIGHBOURS4){
-					if (level.map[entrance+i] != Terrain.CHASM){
-						valid = true;
-					}
-				}
-				valid = valid && level.findMob(entrance) == null;
-			}
-		} while (!valid);
-		Painter.set( level, entrance, Terrain.ENTRANCE );
-
-		for (int i : PathFinder.NEIGHBOURS8){
-			Painter.set( level, entrance+i, Terrain.EMPTY );
-		}
-
-		level.transitions.add(new LevelTransition(level, entrance, LevelTransition.Type.REGULAR_ENTRANCE));
+		placeTransition(this, () -> level.map, level::pointToCell, null,
+				() -> PathFinder.NEIGHBOURS4, () -> PathFinder.NEIGHBOURS8,
+				cell -> level.findMob(cell) != null,
+				(cell, type) -> level.transitions.add(new LevelTransition(level, cell, type)));
 	}
 
 }

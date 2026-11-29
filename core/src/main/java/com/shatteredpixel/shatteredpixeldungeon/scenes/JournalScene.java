@@ -43,18 +43,43 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TitleBackground;
 import com.shatteredpixel.shatteredpixeldungeon.windows.IconTitle;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndJournal;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.NinePatch;
 import com.watabou.noosa.audio.Music;
+import com.watabou.noosa.ui.Component;
 import com.watabou.utils.SparseArray;
+import com.watabou.utils.RectF;
 
 public class JournalScene extends PixelScene {
 
 	public static final int WIDTH_P     = 126;
 	public static final int WIDTH_L     = 216;
-	private static final int TAB_COUNT = 5;
+	private static final String[] TAB_IDS = {"badges", "catalog", "guide", "alchemy", "dictionary"};
 
 	private static int lastIDX = 0;
+	private int displayedTab;
+	private Component page;
+
+	public Component agentMinCliPage() { return page; }
+
+	public String agentMinCliSelectedTabId() { return "journal.tab." + TAB_IDS[displayedTab]; }
+
+	public boolean agentMinCliOwns(Window window) {
+		if (page instanceof WndJournal.BadgesTab) return ((WndJournal.BadgesTab) page).agentMinCliOwns(window);
+		if (page instanceof WndJournal.CatalogTab) return ((WndJournal.CatalogTab) page).agentMinCliOwns(window);
+		if (page instanceof WndJournal.GuideTab) return ((WndJournal.GuideTab) page).agentMinCliOwns(window);
+		if (page instanceof WndJournal.AlchemyTab) return ((WndJournal.AlchemyTab) page).agentMinCliOwns(window);
+		return page instanceof WndJournal.DictionaryTab && ((WndJournal.DictionaryTab) page).agentMinCliOwns(window);
+	}
+
+	public void agentMinCliBack() { onBackPressed(); }
+
+	private abstract static class JournalTabButton extends StyledButton {
+		JournalTabButton() { super(Chrome.Type.GREY_BUTTON_TR, ""); }
+
+		@Override public String agentMinControlText() { return hoverText(); }
+	}
 
 	@Override
 	public void create() {
@@ -63,6 +88,9 @@ public class JournalScene extends PixelScene {
         int w = Camera.main.width;
         int h = Camera.main.height;
         TitleBackground BG = new TitleBackground(w, h);
+        RectF insets = getCommonInsets();
+        w -= (int) (insets.left + insets.right);
+        h -= (int) (insets.top + insets.bottom);
 
 
 
@@ -88,13 +116,13 @@ public class JournalScene extends PixelScene {
 
 
 
-		float top = 20;
+		float top = insets.top + 20;
 
 		IconTitle title = new IconTitle( Icons.JOURNAL.get(), Messages.get(this, "title") );
 		title.setSize(200, 0);
 		title.setPos(
-				(w - title.reqWidth()) / 2f,
-				(top - title.height()) / 2f
+				insets.left + (w - title.reqWidth()) / 2f,
+				insets.top + (20 - title.height()) / 2f
 		);
 		align(title);
 		add(title);
@@ -105,13 +133,15 @@ public class JournalScene extends PixelScene {
 		int ph = h - 50 + panel.marginVer();
 
 		panel.size(pw, ph);
-		panel.x = (w - pw) / 2f;
+		panel.x = insets.left + (w - pw) / 2f;
 		panel.y = top;
 		add(panel);
 
-		switch (lastIDX){
+		displayedTab = lastIDX;
+		switch (displayedTab){
 			case 0: default:
 				WndJournal.BadgesTab badges = new WndJournal.BadgesTab();
+				page = badges;
 				add(badges);
 				badges.setRect(panel.x + panel.marginLeft(),
 						panel.y + panel.marginTop(),
@@ -120,6 +150,7 @@ public class JournalScene extends PixelScene {
 				break;
 			case 1:
 				WndJournal.CatalogTab catalog = new WndJournal.CatalogTab();
+				page = catalog;
 				add(catalog);
 				catalog.setRect(panel.x + panel.marginLeft(),
 						panel.y + panel.marginTop(),
@@ -129,6 +160,7 @@ public class JournalScene extends PixelScene {
 				break;
 			case 2:
 				WndJournal.GuideTab guidebook = new WndJournal.GuideTab();
+				page = guidebook;
 				add(guidebook);
 				guidebook.setRect(panel.x + panel.marginLeft(),
 						panel.y + panel.marginTop(),
@@ -138,6 +170,7 @@ public class JournalScene extends PixelScene {
 				break;
 			case 3:
 				WndJournal.AlchemyTab alchemy = new WndJournal.AlchemyTab();
+				page = alchemy;
 				add(alchemy);
 				alchemy.setRect(panel.x + panel.marginLeft(),
 						panel.y + panel.marginTop(),
@@ -146,6 +179,7 @@ public class JournalScene extends PixelScene {
 				break;
 			case 4:
 				WndJournal.DictionaryTab dictionary = new WndJournal.DictionaryTab();
+				page = dictionary;
 				add(dictionary);
 				dictionary.setRect(panel.x + panel.marginLeft(),
 						panel.y + panel.marginTop(),
@@ -155,9 +189,9 @@ public class JournalScene extends PixelScene {
 				break;
 		}
 
-		float tabWidth = pw / (float) TAB_COUNT + 1.5f;
+		float tabWidth = pw / (float) TAB_IDS.length + 1.5f;
 
-		StyledButton btnBadges =  new StyledButton(Chrome.Type.GREY_BUTTON_TR, ""){
+		StyledButton btnBadges = new JournalTabButton(){
 			@Override
 			protected void onClick() {
 				if (lastIDX != 0) {
@@ -173,12 +207,13 @@ public class JournalScene extends PixelScene {
 			}
 		};
 		btnBadges.icon(Icons.BADGES.get());
+		btnBadges.agentMinControlId("journal.tab." + TAB_IDS[0]);
 		btnBadges.setRect(panel.x, panel.y + ph - 3, tabWidth, lastIDX == 0 ? 25 : 20);
 		align(btnBadges);
 		if (lastIDX != 0) btnBadges.icon().brightness(0.6f);
 		addToBack(btnBadges);
 
-		StyledButton btnCatalog =  new StyledButton(Chrome.Type.GREY_BUTTON_TR, ""){
+		StyledButton btnCatalog = new JournalTabButton(){
 			@Override
 			protected void onClick() {
 				if (lastIDX != 1) {
@@ -193,12 +228,13 @@ public class JournalScene extends PixelScene {
 			}
 		};
 		btnCatalog.icon(Icons.CATALOG.get());
+		btnCatalog.agentMinControlId("journal.tab." + TAB_IDS[1]);
 		btnCatalog.setRect(btnBadges.right()-2, btnBadges.top(), tabWidth, lastIDX == 1 ? 25 : 20);
 		align(btnCatalog);
 		if (lastIDX != 1) btnCatalog.icon().brightness(0.6f);
 		addToBack(btnCatalog);
 
-		StyledButton btnGuide =  new StyledButton(Chrome.Type.GREY_BUTTON_TR, ""){
+		StyledButton btnGuide = new JournalTabButton(){
 			@Override
 			protected void onClick() {
 				if (lastIDX != 2) {
@@ -213,12 +249,13 @@ public class JournalScene extends PixelScene {
 			}
 		};
 		btnGuide.icon(new ItemSprite(ItemSpriteSheet.MASTERY));
+		btnGuide.agentMinControlId("journal.tab." + TAB_IDS[2]);
 		btnGuide.setRect(btnCatalog.right()-2, btnBadges.top(), tabWidth, lastIDX == 2 ? 25 : 20);
 		align(btnGuide);
 		if (lastIDX != 2) btnGuide.icon().brightness(0.6f);
 		addToBack(btnGuide);
 
-		StyledButton btnAlchemy =  new StyledButton(Chrome.Type.GREY_BUTTON_TR, ""){
+		StyledButton btnAlchemy = new JournalTabButton(){
 			@Override
 			protected void onClick() {
 				if (lastIDX != 3) {
@@ -233,12 +270,13 @@ public class JournalScene extends PixelScene {
 			}
 		};
 		btnAlchemy.icon(Icons.ALCHEMY.get());
+		btnAlchemy.agentMinControlId("journal.tab." + TAB_IDS[3]);
 		btnAlchemy.setRect(btnGuide.right()-2, btnBadges.top(), tabWidth, lastIDX == 3 ? 25 : 20);
 		align(btnAlchemy);
 		if (lastIDX != 3) btnAlchemy.icon().brightness(0.6f);
 		addToBack(btnAlchemy);
 
-		StyledButton btnDictionary = new StyledButton(Chrome.Type.GREY_BUTTON_TR, ""){
+		StyledButton btnDictionary = new JournalTabButton(){
 			@Override
 			protected void onClick() {
 				if (lastIDX != 4) {
@@ -254,6 +292,7 @@ public class JournalScene extends PixelScene {
 			}
 		};
 		btnDictionary.icon(new ItemSprite(ItemSpriteSheet.GUIDE_PAGE));
+		btnDictionary.agentMinControlId("journal.tab." + TAB_IDS[4]);
 		btnDictionary.setRect(btnAlchemy.right()-2, btnBadges.top(), tabWidth, lastIDX == 4 ? 25 : 20);
 		align(btnDictionary);
 		if (lastIDX != 4) btnDictionary.icon().brightness(0.6f);
@@ -265,7 +304,8 @@ public class JournalScene extends PixelScene {
 
 
 		ExitButton btnExit = new ExitButton();
-		btnExit.setPos( Camera.main.width - btnExit.width(), 0 );
+		btnExit.agentMinControlId("journal.exit");
+		btnExit.setPos(Camera.main.width - insets.right - btnExit.width(), insets.top);
 		add( btnExit );
         addToBack(BG);
 

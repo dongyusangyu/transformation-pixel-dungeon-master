@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Rankings;
 import com.shatteredpixel.shatteredpixeldungeon.SaveManager;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinCliPolicy;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
 import com.shatteredpixel.shatteredpixeldungeon.journal.TalentCatalog;
 import com.watabou.noosa.Game;
@@ -79,6 +80,10 @@ public class CloudSyncService {
     }
 
     public static void uploadLocalData(Callback callback){
+        if (AgentMinCliPolicy.cloudDisabled()) {
+            callback.onFailure(UploadFailure.REQUEST_REJECTED);
+            return;
+        }
         try {
             Badges.loadGlobal();
             Journal.loadGlobal();
@@ -124,6 +129,10 @@ public class CloudSyncService {
     }
 
     public static void syncServerData(Callback callback){
+        if (AgentMinCliPolicy.cloudDisabled()) {
+            callback.onFailure(UploadFailure.REQUEST_REJECTED);
+            return;
+        }
         syncServerData(playerUUID(), new RestoreCallback() {
             @Override
             public void onSuccess() {
@@ -138,6 +147,10 @@ public class CloudSyncService {
     }
 
     public static void syncServerData(String requestedUUID, RestoreCallback callback){
+        if (AgentMinCliPolicy.cloudDisabled()) {
+            callback.onFailure(RestoreFailure.NOT_ALLOWED);
+            return;
+        }
         String normalizedUUID = CloudRestoreIdentity.normalize(requestedUUID);
         if (normalizedUUID == null){
             restoreFail(callback, RestoreFailure.INVALID_UUID);
@@ -368,6 +381,7 @@ public class CloudSyncService {
     }
 
     public static boolean hasPendingRestore(){
+        if (AgentMinCliPolicy.cloudDisabled()) return false;
         return FileUtils.fileExists(PENDING_RESTORE_FILE);
     }
 
@@ -380,6 +394,10 @@ public class CloudSyncService {
     }
 
     private static void resumePendingRestore(RestoreCallback callback, boolean confirmLocalChanges){
+        if (AgentMinCliPolicy.cloudDisabled()) {
+            callback.onFailure(RestoreFailure.NOT_ALLOWED);
+            return;
+        }
         try {
             Badges.saveGlobal();
             Journal.saveGlobal();

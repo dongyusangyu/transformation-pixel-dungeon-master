@@ -56,7 +56,7 @@ public class GridBuilder extends Builder {
 			}
 		}
 
-		if (!entrance.forceSize(ROOM_SIZE, ROOM_SIZE)){
+		if (!entrance.forceSize(ROOM_SIZE, ROOM_SIZE, generator)){
 			throw new RuntimeException("rigid room sizes for now!");
 		}
 		entrance.setPos(0, 0);
@@ -83,11 +83,11 @@ public class GridBuilder extends Builder {
 			int cellWidth = 1;
 			int cellHeight = 1;
 			//TODO this works on rigid multiples atm, would be nicer to buffer rooms that don't work on that
-			if (!r.forceSize(ROOM_SIZE, ROOM_SIZE)){
+			if (!r.forceSize(ROOM_SIZE, ROOM_SIZE, generator)){
 				//TODO tries larger width first, perhaps randomize that?
-				if (!r.forceSize(2*ROOM_SIZE-1, 2*ROOM_SIZE-1)) {
-					if (!r.forceSize(ROOM_SIZE, 2*ROOM_SIZE-1)) {
-						if (!r.forceSize(2*ROOM_SIZE-1, ROOM_SIZE)) {
+				if (!r.forceSize(2*ROOM_SIZE-1, 2*ROOM_SIZE-1, generator)) {
+					if (!r.forceSize(ROOM_SIZE, 2*ROOM_SIZE-1, generator)) {
+						if (!r.forceSize(2*ROOM_SIZE-1, ROOM_SIZE, generator)) {
 							throw new RuntimeException("rigid room sizes for now!");
 						} else {
 							cellWidth = 2; cellHeight = 1;
@@ -108,11 +108,11 @@ public class GridBuilder extends Builder {
 					break;
 				}
 				int[] keys = gridCells.keyArray();
-				int nIdx = keys[Random.Int(keys.length)];
+				int nIdx = keys[Random.Int(keys.length, generator)];
 				Room n =  gridCells.get(nIdx, null);
 				int rIdx = nIdx;
 				//currently always pulls up and to the right
-				switch (Random.Int(10)){
+				switch (Random.Int(10, generator)){
 					case 0: case 4: case 5: case 6:
 						rIdx += 1;
 						break;
@@ -145,8 +145,8 @@ public class GridBuilder extends Builder {
 						if (valid) {
 							//randomly place the room within available space.
 							// We could do more with this probably, e.g. preferred DIR
-							x = space.left + Random.Int(excessWidth+1);
-							y = space.top + Random.Int(excessHeight+1);
+							x = space.left + Random.Int(excessWidth+1, generator);
+							y = space.top + Random.Int(excessHeight+1, generator);
 							rIdx = getIdx(x, y);
 						}
 					}
@@ -173,7 +173,7 @@ public class GridBuilder extends Builder {
 		for (Room r : rooms){
 			for (Room n : r.neigbours){
 				if (!n.connected.containsKey(r)
-						&& Random.Float() < extraConnectionChance){
+						&& Random.Float(generator) < extraConnectionChance){
 					r.connect(n);
 				}
 			}

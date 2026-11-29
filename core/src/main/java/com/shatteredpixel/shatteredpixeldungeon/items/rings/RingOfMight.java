@@ -24,15 +24,15 @@ package com.shatteredpixel.shatteredpixeldungeon.items.rings;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
-import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 
 public class RingOfMight extends Ring {
+
+	private static final double HEALTH_MULTIPLIER = 1.05;
 
 	{
 		icon = ItemSpriteSheet.Icons.RING_MIGHT;
@@ -80,23 +80,20 @@ public class RingOfMight extends Ring {
 	
 	public String statsInfo() {
 		if (isIdentified()){
-            String info ="";
-            if(hero==null){
-                info = Messages.get(this, "stats",
-                        soloBonus(), Messages.decimalFormat("#.##", 100f * (Math.pow(1.035, soloBuffedBonus()) - 1f)));
-            }else{
-                info = Messages.get(this, "stats",
-						soloBonus(), Messages.decimalFormat("#.##", 100f * (Math.pow(1.035, soloBuffedBonus()) - 1f)));
-            }
+			String info = Messages.get(this, "stats", soloBonus(), healthBonusText(soloBuffedBonus()));
 
 			if (isEquipped(hero) && soloBuffedBonus() != combinedBuffedBonus(hero)){
 				info += "\n\n" + Messages.get(this, "combined_stats",
-						getBonus(hero, Might.class), Messages.decimalFormat("#.##", 100f * (Math.pow(1.035, combinedBuffedBonus(hero)) - 1f)));
+						getBonus(hero, Might.class), healthBonusText(combinedBuffedBonus(hero)));
 			}
 			return info;
 		} else {
-			return Messages.get(this, "typical_stats", 1, Messages.decimalFormat("#.##", 3.5f));
+			return Messages.get(this, "typical_stats", 1, healthBonusText(1));
 		}
+	}
+
+	private static String healthBonusText(int bonus) {
+		return Messages.decimalFormat("#.##", 100 * (Math.pow(HEALTH_MULTIPLIER, bonus) - 1));
 	}
 
 	@Override
@@ -108,7 +105,7 @@ public class RingOfMight extends Ring {
 	@Override
 	public String upgradeStat2(int level) {
 		if (cursed && cursedKnown) level = Math.min(-1, level-3);
-		return Messages.decimalFormat("#.##", 100f * (Math.pow(1.035, level+1)-1f)) + "%";
+		return healthBonusText(level+1) + "%";
 	}
 
 	@Override
@@ -121,7 +118,7 @@ public class RingOfMight extends Ring {
 	}
 	
 	public static float HTMultiplier( Char target ){
-		return (float)Math.pow(1.035, getBuffedBonus(target, Might.class));
+		return (float)Math.pow(HEALTH_MULTIPLIER, getBuffedBonus(target, Might.class));
 	}
 
 	public class Might extends RingBuff {

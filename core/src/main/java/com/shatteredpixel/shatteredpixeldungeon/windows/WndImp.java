@@ -23,25 +23,36 @@ package com.shatteredpixel.shatteredpixeldungeon.windows;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinQuestOptions;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
-public class WndImp extends Window {
+public class WndImp extends Window implements AgentMinQuestOptions {
 	
 	private static final int WIDTH      = 120;
 	private static final int BTN_HEIGHT = 20;
 	private static final int GAP        = 2;
+	private final Imp imp;
+	private final DwarfToken tokens;
+	private final Item reward;
+	private final int tokenCount;
+	private final RedButton btnReward;
 
 	public WndImp( final Imp imp, final DwarfToken tokens ) {
 		
 		super();
+		this.imp = imp;
+		this.tokens = tokens;
+		reward = Imp.Quest.reward;
+		tokenCount = tokens.quantity();
 		
 		IconTitle titlebar = new IconTitle();
 		titlebar.icon( new ItemSprite( tokens.image(), null ) );
@@ -54,16 +65,25 @@ public class WndImp extends Window {
 		message.setPos(0, titlebar.bottom() + GAP);
 		add( message );
 		
-		RedButton btnReward = new RedButton( Messages.get(this, "reward") ) {
+		btnReward = new RedButton( Messages.get(this, "reward") ) {
 			@Override
 			protected void onClick() {
 				takeReward( imp, tokens, Imp.Quest.reward );
 			}
 		};
+		btnReward.agentMinControlId("selection.quest.imp.claim");
 		btnReward.setRect( 0, message.top() + message.height() + GAP, WIDTH, BTN_HEIGHT );
 		add( btnReward );
 		
 		resize( WIDTH, (int)btnReward.bottom() );
+	}
+
+	@Override public Button[] agentMinCliOptionButtons() { return new Button[]{btnReward}; }
+
+	@Override public boolean agentMinCliQuestOptionCurrent(Button button) {
+		return button == btnReward && AgentMinQuestOptions.attending(imp) && Imp.Quest.isOld()
+				&& Imp.Quest.given() && !Imp.Quest.isCompleted() && reward != null && reward == Imp.Quest.reward
+				&& Dungeon.hero.belongings.contains(tokens) && tokens.quantity() == tokenCount && Imp.Quest.hasRequiredTokens(tokens);
 	}
 	
 	private void takeReward( Imp imp, DwarfToken tokens, Item reward ) {

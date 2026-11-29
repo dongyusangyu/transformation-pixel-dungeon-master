@@ -27,19 +27,20 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify;
 import com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.RatKingSprite;
 import com.shatteredpixel.shatteredpixeldungeon.utils.Holiday;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndInfoArmorAbility;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
-import com.watabou.noosa.Game;
-import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
 
 public class RatKing extends NPC {
@@ -126,56 +127,66 @@ public class RatKing extends NPC {
 			return super.interact(c);
 		}
 
-		KingsCrown crown = Dungeon.hero.belongings.getItem(KingsCrown.class);
+		Hero visitor = Dungeon.hero;
+		KingsCrown crown = visitor.belongings.getItem(KingsCrown.class);
 		if (state == SLEEPING) {
 			notice();
 			yell( Messages.get(this, "not_sleeping") );
 			state = WANDERING;
 		} else if (crown != null){
-			if (Dungeon.hero.belongings.armor() == null){
+			Armor armor = visitor.belongings.armor();
+			if (armor == null){
 				yell( Messages.get(RatKing.class, "crown_clothes") );
 			} else {
-				ArmorAbility ability = new Ratmogrify();
-				if (Dungeon.hero.randomMode) {
-					ability = randomCrownArmorAbility();
-				}
-				final ArmorAbility selectedAbility = ability;
-				if (selectedAbility instanceof Ratmogrify) {
-					Badges.validateRatmogrify();
-				}
-				Game.runOnRenderThread(new Callback() {
-					@Override
-					public void call() {
-						GameScene.show(new WndOptions(
-								sprite(),
-								Messages.titleCase(name()),
-								Messages.get(RatKing.class, "crown_desc"),
-								Messages.get(RatKing.class, "crown_yes"),
-								Messages.get(RatKing.class, "crown_info"),
-								Messages.get(RatKing.class, "crown_no")
-						){
-							@Override
-							protected void onSelect(int index) {
-								if (index == 0){
-									crown.upgradeArmor(Dungeon.hero, Dungeon.hero.belongings.armor(), selectedAbility);
-									((RatKingSprite)sprite).resetAnims();
-									yell(Messages.get(RatKing.class, "crown_thankyou"));
-								} else if (index == 1) {
-									GameScene.show(new WndInfoArmorAbility(Dungeon.hero.heroClass, selectedAbility));
-								} else {
-									yell(Messages.get(RatKing.class, "crown_fine"));
-								}
-							}
-						});
-					}
-				});
+				offerCrown(visitor, Dungeon.level, crown, armor);
 			}
-		} else if (Dungeon.hero.armorAbility instanceof Ratmogrify) {
+		} else if (visitor.armorAbility instanceof Ratmogrify) {
 			yell( Messages.get(RatKing.class, "crown_after") );
 		} else {
 			yell( Messages.get(this, "what_is_it") );
 		}
 		return true;
+	}
+
+	private void offerCrown(Hero visitor, Level level, KingsCrown crown, Armor armor) {
+		ArmorAbility ability = visitor.randomMode ? randomCrownArmorAbility() : new Ratmogrify();
+		if (ability instanceof Ratmogrify) Badges.validateRatmogrify();
+		GameScene.showOnRenderThread(() -> {
+			if (!crownOfferCurrent(visitor, level, crown, armor)) return null;
+			return new WndOptions(sprite(), Messages.titleCase(name()),
+					Messages.get(RatKing.class, "crown_desc"),
+					Messages.get(RatKing.class, "crown_yes"),
+					Messages.get(RatKing.class, "crown_info"),
+					Messages.get(RatKing.class, "crown_no")) {
+				{
+					optionControlId(0, "quest.ratking.crown.confirm");
+					optionControlId(1, "quest.ratking.crown.inspect");
+					optionControlId(2, "quest.ratking.crown.decline");
+				}
+
+				@Override protected boolean optionCurrent(int index) {
+					return index == 2 || crownOfferCurrent(visitor, level, crown, armor);
+				}
+
+				@Override protected void onSelect(int index) {
+					if (index == 0) {
+						crown.upgradeArmor(visitor, armor, ability);
+						((RatKingSprite) sprite).resetAnims();
+						yell(Messages.get(RatKing.class, "crown_thankyou"));
+					} else if (index == 1) {
+						GameScene.show(new WndInfoArmorAbility(visitor.heroClass, ability));
+					} else if (Dungeon.level == level && level.mobs.contains(RatKing.this)) {
+						yell(Messages.get(RatKing.class, "crown_fine"));
+					}
+				}
+			};
+		});
+	}
+
+	private boolean crownOfferCurrent(Hero visitor, Level level, KingsCrown crown, Armor armor) {
+		return Dungeon.level == level && Dungeon.hero == visitor && visitor.isAlive()
+				&& isAlive() && level.mobs.contains(this) && canInteract(visitor)
+				&& visitor.belongings.getItem(KingsCrown.class) == crown && visitor.belongings.armor() == armor;
 	}
 
 	private static ArmorAbility randomCrownArmorAbility() {

@@ -136,8 +136,17 @@ public class Pushing extends Actor {
 	}
 
 	public static boolean hasPendingPushes() {
+		return hasPendingPushes(false);
+	}
+
+	public static boolean hasStartedPushes() {
+		return hasPendingPushes(true);
+	}
+
+	private static boolean hasPendingPushes(boolean startedOnly) {
 		for (Actor actor : Actor.all()) {
-			if (actor instanceof Pushing && actor.cooldown() <= 0) return true;
+			if (actor instanceof Pushing && actor.cooldown() <= 0
+					&& (!startedOnly || ((Pushing) actor).started)) return true;
 		}
 		return false;
 	}

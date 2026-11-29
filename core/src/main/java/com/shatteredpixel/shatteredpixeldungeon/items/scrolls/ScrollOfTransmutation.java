@@ -426,9 +426,9 @@ public class ScrollOfTransmutation extends InventoryScroll {
 	}
 	
 	@Override
-	public int value() {
-		return isKnown() ? 50 * quantity : super.value();
-	}
+    public int value() {
+        return Scroll.value(ScrollOfTransmutation.class, quantity, isKnown());
+    }
 
 	@Override
 	public int energyVal() {

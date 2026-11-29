@@ -30,6 +30,9 @@ import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Preferences;
 import com.badlogic.gdx.utils.SharedLibraryLoader;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.desktop.cli.AgentMinCliApplication;
+import com.shatteredpixel.shatteredpixeldungeon.desktop.cli.AgentMinCliOptions;
+import com.shatteredpixel.shatteredpixeldungeon.desktop.cli.AgentMinCliRuntime;
 import com.shatteredpixel.shatteredpixeldungeon.services.news.News;
 import com.shatteredpixel.shatteredpixeldungeon.services.news.NewsImpl;
 import com.shatteredpixel.shatteredpixeldungeon.services.updates.UpdateImpl;
@@ -45,13 +48,53 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
 public class DesktopLauncher {
 
+	// Kept until JVM exit: a background save may outlive the window or CLI shutdown hook.
+	private static DesktopProfileLock playerLock;
+
+	private static String appTitle() {
+		String title = DesktopLauncher.class.getPackage().getSpecificationTitle();
+		return title != null ? title : System.getProperty("Specification-Title");
+	}
+
+	/** The existing desktop data location, resolved without loading preferences or graphics. */
+	public static Path playerDataDirectory() {
+		String title = appTitle();
+		String home = System.getProperty("user.home");
+		String os = System.getProperty("os.name");
+		String identity = DesktopLauncher.class.getPackage().getImplementationTitle();
+		if (identity == null) identity = System.getProperty("Implementation-Title");
+		if (title == null || identity == null) return null;
+		String vendor = identity.split("\\.")[1];
+		if (SharedLibraryLoader.isWindows) {
+			String parent = os.equals("Windows XP") ? "Application Data" : "AppData/Roaming";
+			return Paths.get(home, parent, "." + vendor, title).toAbsolutePath();
+		}
+		if (SharedLibraryLoader.isMac) return Paths.get(home, "Library/Application Support", title).toAbsolutePath();
+		if (SharedLibraryLoader.isLinux || os.contains("FreeBSD")) {
+			String xdg = System.getenv("XDG_DATA_HOME");
+			if (xdg == null) xdg = home + "/.local/share";
+			return Paths.get(xdg + "/." + vendor + "/" + title.toLowerCase(Locale.ROOT).replace(" ", "-")).toAbsolutePath();
+		}
+		return null;
+	}
+
 	public static void main (String[] args) {
+		final AgentMinCliOptions cliOptions;
+		try {
+			cliOptions = AgentMinCliOptions.parse(args);
+		} catch (IllegalArgumentException invalid) {
+			System.err.println("CLI 启动参数无效：" + invalid.getMessage());
+			System.exit(2);
+			return;
+		}
 
 		if (!DesktopLaunchValidator.verifyValidJVMState(args)){
 			return;
@@ -66,11 +109,17 @@ public class DesktopLauncher {
 			SharedLibraryLoader.is64Bit = System.getProperty("os.arch").contains("64") || System.getProperty("os.arch").startsWith("armv8");
 		}
 		
-		final String title;
-		if (DesktopLauncher.class.getPackage().getSpecificationTitle() == null){
-			title = System.getProperty("Specification-Title");
-		} else {
-			title = DesktopLauncher.class.getPackage().getSpecificationTitle();
+		final String title = appTitle();
+		if (!cliOptions.enabled || cliOptions.player) {
+			try {
+				Path directory = playerDataDirectory();
+				if (directory == null) throw new IOException("PLAYER_DIRECTORY_UNAVAILABLE");
+				playerLock = DesktopProfileLock.acquire(directory);
+			} catch (IOException failure) {
+				System.err.println("游戏资料目录被占用或不可用：" + failure.getMessage());
+				System.exit(1);
+				return;
+			}
 		}
 		
 		Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
@@ -86,6 +135,10 @@ public class DesktopLauncher {
 				throwable.printStackTrace(pw);
 				pw.flush();
 				String exceptionMsg = sw.toString();
+				if (cliOptions.enabled) {
+					System.err.println(exceptionMsg);
+					System.exit(1);
+				}
 				writeAgentMinCrashLog(exceptionMsg);
 				if (agentMinEnabled()) {
 					System.exit(1);
@@ -137,10 +190,10 @@ public class DesktopLauncher {
 			Game.versionCode = Integer.parseInt(System.getProperty("Implementation-Version"));
 		}
 
-		if (UpdateImpl.supportsUpdates()){
+		if (!cliOptions.enabled && UpdateImpl.supportsUpdates()){
 			Updates.service = UpdateImpl.getUpdateService();
 		}
-		if (NewsImpl.supportsNews()){
+		if (!cliOptions.enabled && NewsImpl.supportsNews()){
 			News.service = NewsImpl.getNewsService();
 		}
 		
@@ -148,63 +201,57 @@ public class DesktopLauncher {
 		
 		config.setTitle( title );
 
-		//if I were implementing this from scratch I would use the full implementation title for saves
-		// (e.g. /.shatteredpixel/shatteredpixeldungeon), but we have too much existing save
-		// date to worry about transferring at this point.
-		String vendor = DesktopLauncher.class.getPackage().getImplementationTitle();
-		if (vendor == null) {
-			vendor = System.getProperty("Implementation-Title");
-		}
-		vendor = vendor.split("\\.")[1];
-
-		String basePath = "";
-		Files.FileType baseFileType = null;
-		if (SharedLibraryLoader.isWindows) {
-			if (System.getProperties().getProperty("os.name").equals("Windows XP")) {
-				basePath = "Application Data/." + vendor + "/" + title + "/";
+		AgentMinCliRuntime cli = null;
+		try {
+			Path directory;
+			if (cliOptions.enabled) {
+				cli = AgentMinCliRuntime.open(cliOptions, cliOptions.player ? playerLock : null);
+				directory = cli.directory();
+				config.setInitialVisible(!cliOptions.hidden);
+				if (cliOptions.hidden) config.disableAudio(true);
 			} else {
-				basePath = "AppData/Roaming/." + vendor + "/" + title + "/";
+				directory = playerLock.directory();
 			}
-			baseFileType = Files.FileType.External;
-		} else if (SharedLibraryLoader.isMac) {
-			basePath = "Library/Application Support/" + title + "/";
-			baseFileType = Files.FileType.External;
-		} else if (SharedLibraryLoader.isLinux) {
-			String XDGHome = System.getenv("XDG_DATA_HOME");
-			if (XDGHome == null) XDGHome = System.getProperty("user.home") + "/.local/share";
 
-			String titleLinux = title.toLowerCase(Locale.ROOT).replace(" ", "-");
-			basePath = XDGHome + "/." + vendor + "/" + titleLinux + "/";
+			String basePath = directory.toString() + File.separator;
+			Files.FileType baseFileType = Files.FileType.Absolute;
+			config.setPreferencesConfig( basePath, baseFileType );
+			SPDSettings.set( new Lwjgl3Preferences( new Lwjgl3FileHandle(basePath + SPDSettings.DEFAULT_PREFS_FILE, baseFileType) ));
+			FileUtils.setDefaultFileProperties( baseFileType, basePath );
 
-			baseFileType = Files.FileType.Absolute;
+			config.setWindowSizeLimits( 720, 400, -1, -1 );
+			Point p = SPDSettings.windowResolution();
+			DisplayMode displayMode = Lwjgl3ApplicationConfiguration.getDisplayMode();
+			p.x = Math.max(720, Math.min(p.x, displayMode.width));
+			p.y = Math.max(400, Math.min(p.y, displayMode.height));
+			SPDSettings.windowResolution(p);
+			config.setWindowedMode( p.x, p.y );
+
+			config.setMaximized(!cliOptions.hidden && !SPDSettings.fullscreen() && SPDSettings.windowMaximized());
+
+			//going fullscreen on launch is a bit buggy
+			// so game always starts windowed and then switches in DesktopPlatformSupport.updateSystemUI
+			//config.setFullscreenMode(Lwjgl3ApplicationConfiguration.getDisplayMode());
+
+			//records whether window is maximized or not for settings
+			DesktopWindowListener listener = new DesktopWindowListener();
+			config.setWindowListener( listener );
+
+			config.setWindowIcon("icons/icon_16.png", "icons/icon_32.png", "icons/icon_48.png",
+					"icons/icon_64.png", "icons/icon_128.png", "icons/icon_256.png");
+
+			DesktopPlatformSupport platform = cliOptions.hidden ? new DesktopPlatformSupport() {
+				@Override public void updateSystemUI() {
+					// Keep a real GL surface without saved fullscreen settings showing the test window.
+				}
+			} : new DesktopPlatformSupport(cliOptions.enabled ? null : WindowsWhaleCredentialStore.open());
+			new Lwjgl3Application(cli == null ? new ShatteredPixelDungeon(platform)
+					: new AgentMinCliApplication(platform, cli), config);
+		} catch (IOException failure) {
+			throw new IllegalStateException("CLI 资料目录或监听端口不可用。", failure);
+		} finally {
+			if (cli != null) cli.close();
 		}
-
-		config.setPreferencesConfig( basePath, baseFileType );
-		SPDSettings.set( new Lwjgl3Preferences( new Lwjgl3FileHandle(basePath + SPDSettings.DEFAULT_PREFS_FILE, baseFileType) ));
-		FileUtils.setDefaultFileProperties( baseFileType, basePath );
-		
-		config.setWindowSizeLimits( 720, 400, -1, -1 );
-		Point p = SPDSettings.windowResolution();
-		DisplayMode displayMode = Lwjgl3ApplicationConfiguration.getDisplayMode();
-		p.x = Math.max(720, Math.min(p.x, displayMode.width));
-		p.y = Math.max(400, Math.min(p.y, displayMode.height));
-		SPDSettings.windowResolution(p);
-		config.setWindowedMode( p.x, p.y );
-
-		config.setMaximized(!SPDSettings.fullscreen() && SPDSettings.windowMaximized());
-
-		//going fullscreen on launch is a bit buggy
-		// so game always starts windowed and then switches in DesktopPlatformSupport.updateSystemUI
-		//config.setFullscreenMode(Lwjgl3ApplicationConfiguration.getDisplayMode());
-
-		//records whether window is maximized or not for settings
-		DesktopWindowListener listener = new DesktopWindowListener();
-		config.setWindowListener( listener );
-		
-		config.setWindowIcon("icons/icon_16.png", "icons/icon_32.png", "icons/icon_48.png",
-				"icons/icon_64.png", "icons/icon_128.png", "icons/icon_256.png");
-
-		new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport()), config);
 	}
 
 	private static boolean isBenignWindowCloseThrowable(Throwable throwable) {

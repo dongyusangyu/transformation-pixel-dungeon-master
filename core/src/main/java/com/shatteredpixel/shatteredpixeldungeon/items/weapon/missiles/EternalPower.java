@@ -49,6 +49,15 @@ public class EternalPower extends MissileWeapon {
 	}
 
 	@Override
+	protected void onThrow(int cell) {
+		try {
+			super.onThrow(cell);
+		} finally {
+			if (isContextualExecution()) clearPendingSnapshot();
+		}
+	}
+
+	@Override
 	public int proc(Char attacker, Char defender, int damage) {
 		clearPendingSnapshot();
 		if (isDirectHostileHit(attacker, defender)) {
@@ -65,14 +74,15 @@ public class EternalPower extends MissileWeapon {
 
 	@Override
 	protected void onSuccessfulThrow(final Char enemy) {
-		if (!spawnedForEffect && !phantomProjectile && pendingHostileHit && enemy != null
+		Char caster = executionCaster();
+		if (isPrimaryUse() && pendingHostileHit && enemy != null
 				&& pendingTargetId == enemy.id() && !enemy.isAlive()
-				&& curUser != null) {
+				&& caster != null) {
 			if (pendingKillSnapshot == null || pendingKillSnapshot.isEmpty()) {
-				EternalReproduction stored = curUser.buff(EternalReproduction.class);
+				EternalReproduction stored = caster.buff(EternalReproduction.class);
 				if (stored != null) stored.detach();
 			} else {
-				EternalReproduction stored = Buff.affect(curUser, EternalReproduction.class);
+				EternalReproduction stored = Buff.affect(caster, EternalReproduction.class);
 				stored.replace(pendingKillSnapshot);
 			}
 		}
@@ -87,8 +97,12 @@ public class EternalPower extends MissileWeapon {
 	}
 
 	private boolean isDirectHostileHit(Char attacker, Char defender) {
-		return !spawnedForEffect && !phantomProjectile && attacker != null && defender != null
+		return isPrimaryUse() && attacker != null && defender != null
 				&& attacker != defender && attacker.alignment != defender.alignment;
+	}
+
+	private boolean isPrimaryUse() {
+		return isContextualExecution() || (!spawnedForEffect && !phantomProjectile);
 	}
 
 	private void clearPendingSnapshot() {

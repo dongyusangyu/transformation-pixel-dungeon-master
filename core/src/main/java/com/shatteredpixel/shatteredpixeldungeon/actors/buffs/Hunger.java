@@ -410,7 +410,7 @@ public class Hunger extends Buff implements Hero.Doom {
 		Badges.validateDeathFromHunger();
 
 		if (Dungeon.fail( this )) {
-			GLog.n( Messages.get(this, "ondeath") );
+			GLog.n( Messages.get(this, heroClassIs(HeroClass.DM400) ? "ondmdeath" : "ondeath") );
 		}
 	}
 }

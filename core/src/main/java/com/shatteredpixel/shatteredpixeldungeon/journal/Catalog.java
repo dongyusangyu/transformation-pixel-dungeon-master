@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.journal;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
@@ -78,6 +79,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.StewedMeat;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.SupplyRation;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Tincture;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.WhaleBubbleBento;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.RaidAccessCard;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
@@ -292,7 +294,8 @@ public enum Catalog {
 
 		FOOD.addItems( Food.class, Pasty.class, MysteryMeat.class, ChargrilledMeat.class,
 				StewedMeat.class, FrozenCarpaccio.class, SoulRoastMeat.class, SmallRation.class, Berry.class,
-				SupplyRation.class, Tincture.class, Blandfruit.class, PhantomMeat.class, MeatPie.class, GreenGlowFruit.class );
+				SupplyRation.class, Tincture.class, Blandfruit.class, PhantomMeat.class, MeatPie.class,
+				GreenGlowFruit.class, WhaleBubbleBento.class );
 
 		EXOTIC_POTIONS.addItems(ExoticPotion.exoToReg.keySet().toArray(new Class[0]));
 
@@ -404,7 +407,17 @@ public enum Catalog {
 	}
 	
 	public static void setSeen(Class<?> cls){
-		if(Dungeon.isChallenged(Challenges.TEST_MODE)){
+		markSeen(cls, true);
+	}
+
+	/** Records a discovery recovered from a committed reward without awarding badges on load. */
+	public static void setSeenWithoutBadges(Class<?> cls){
+		Journal.loadGlobal();
+		markSeen(cls, false);
+	}
+
+	private static void markSeen(Class<?> cls, boolean checkBadges){
+		if(Dungeon.isChallenged(Challenges.TEST_MODE) && !SPDSettings.isInternalTestRun()){
 			return;
 		}
 		for (Catalog cat : values()) {
@@ -413,7 +426,7 @@ public enum Catalog {
 				Journal.saveNeeded = true;
 			}
 		}
-		Badges.validateCatalogBadges();
+		if (checkBadges) Badges.validateCatalogBadges();
 	}
 
 	public static int useCount(Class<?> cls){
@@ -431,7 +444,8 @@ public enum Catalog {
 
 	public static void countUses(Class<?> cls, int uses){
 		for (Catalog cat : values()) {
-			if (cat.useCount.containsKey(cls) && cat.useCount.get(cls) != Integer.MAX_VALUE && !Dungeon.isChallenged(Challenges.TEST_MODE)) {
+			if (cat.useCount.containsKey(cls) && cat.useCount.get(cls) != Integer.MAX_VALUE
+					&& (!Dungeon.isChallenged(Challenges.TEST_MODE) || SPDSettings.isInternalTestRun())) {
 				cat.useCount.put(cls, cat.useCount.get(cls)+uses);
 				if (cat.useCount.get(cls) < -1_000_000_000){ //to catch cases of overflow
 					cat.useCount.put(cls, Integer.MAX_VALUE);
@@ -444,6 +458,21 @@ public enum Catalog {
 	private static final String CATALOG_CLASSES = "catalog_classes";
 	private static final String CATALOG_SEEN    = "catalog_seen";
 	private static final String CATALOG_USES    = "catalog_uses";
+	private static final String CATALOG_VERSION = "catalog_seen_version";
+
+	public static boolean setSeen(Class<?> cls, boolean value) {
+		if (!SPDSettings.isInternalTester()) return false;
+		Journal.loadGlobal();
+		boolean registered = false;
+		for (Catalog cat : values()) {
+			if (cat.seen.containsKey(cls)) {
+				cat.seen.put(cls, value);
+				registered = true;
+			}
+		}
+		if (registered) Journal.saveNeeded = true;
+		return registered;
+	}
 	
 	public static void store( Bundle bundle ){
 
@@ -453,11 +482,9 @@ public enum Catalog {
 		
 		for (Catalog cat : values()) {
 			for (Class<?> item : cat.items()) {
-				if (cat.seen.get(item) || cat.useCount.get(item) > 0){
-					classes.add(item);
-					seen.add(cat.seen.get(item));
-					uses.add(cat.useCount.get(item));
-				}
+				classes.add(item);
+				seen.add(cat.seen.get(item));
+				uses.add(cat.useCount.get(item));
 			}
 		}
 
@@ -471,6 +498,7 @@ public enum Catalog {
 			storeUses[i] = uses.get(i);
 		}
 		
+		bundle.put( CATALOG_VERSION, 2 );
 		bundle.put( CATALOG_CLASSES, storeCls );
 		bundle.put( CATALOG_SEEN, storeSeen );
 		bundle.put( CATALOG_USES, storeUses );
@@ -481,8 +509,15 @@ public enum Catalog {
 	private static final String CATALOG_ITEMS = "catalog_items";
 	
 	public static void restore( Bundle bundle ){
+		for (Catalog cat : values()) {
+			for (Class<?> cls : cat.items()) {
+				cat.seen.put(cls, false);
+				cat.useCount.put(cls, 0);
+			}
+		}
 
 		//old logic for pre-v2.5 catalog-specific badges
+		if (bundle.getInt(CATALOG_VERSION) < 2) {
 		Badges.loadGlobal();
 		for (Catalog cat : values()){
 			if (Badges.isUnlocked(catalogBadges.get(cat))){
@@ -501,6 +536,7 @@ public enum Catalog {
 			}
 		}
 		//end of old logic
+		}
 
 		if (bundle.contains(CATALOG_CLASSES)){
 			Class<?>[] classes = bundle.getClassArray(CATALOG_CLASSES);
@@ -510,8 +546,8 @@ public enum Catalog {
 			for (int i = 0; i < classes.length; i++){
 				for (Catalog cat : values()) {
 					if (cat.seen.containsKey(classes[i])) {
-						cat.seen.put(classes[i], seen[i]);
-						cat.useCount.put(classes[i], uses[i]);
+						if (i < seen.length) cat.seen.put(classes[i], seen[i]);
+						if (i < uses.length) cat.useCount.put(classes[i], Math.max(0, uses[i]));
 					}
 				}
 

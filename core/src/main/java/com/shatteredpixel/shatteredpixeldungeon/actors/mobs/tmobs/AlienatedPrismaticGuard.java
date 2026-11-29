@@ -8,6 +8,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMirrorImage;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -124,6 +125,7 @@ public class AlienatedPrismaticGuard extends HeroReplicaMob implements Hero.Doom
 		offspring.pos = cell;
 		offspring.alignment = alignment;
 		offspring.state = offspring.HUNTING;
+		WarOwned.inherit(offspring, this);
 		boolean added = addSplitOffspringToLevel(offspring, cell);
 		if (added && sprite instanceof AlienatedPrismaticGuardSprite) {
 			((AlienatedPrismaticGuardSprite) sprite).splitEffect(cell);

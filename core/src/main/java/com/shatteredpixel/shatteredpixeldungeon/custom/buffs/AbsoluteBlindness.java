@@ -16,32 +16,49 @@ public class AbsoluteBlindness extends Buff {
         immunities.add(Blindness.class);
     }
 
+    // Time remaining after the next scheduled vision update.
     protected float left=0f;
     private int storedViewDistance;
     @Override
     public boolean act(){
-        spend(TICK);
+        if (left <= 0) {
+            detach();
+            return true;
+        }
         if(target.viewDistance>0 && storedViewDistance != target.viewDistance){
             storedViewDistance = target.viewDistance;
         }
         target.viewDistance = 0;
-        left-=1f;
-        if(left<0) detach();
+        float delay = Math.min(TICK, left);
+        left -= delay;
+        spend(delay);
         return true;
+    }
+
+    private float remainingDuration() {
+        return Math.max(0, left + cooldown());
+    }
+
+    private void scheduleDuration(float duration) {
+        float delay = Math.min(Math.max(0, cooldown()), Math.min(TICK, duration));
+        timeToNow();
+        spend(delay);
+        left = duration - delay;
     }
 
     @Override
     public void storeInBundle(Bundle b){
         super.storeInBundle(b);
         b.put("stroedVD", storedViewDistance);
-        b.put("blindLeft", left);
+        b.put("blindLeft", remainingDuration());
+        b.put("blindAfterTick", left);
     }
 
     @Override
     public void restoreFromBundle(Bundle b){
         super.restoreFromBundle(b);
         storedViewDistance = b.getInt("stroedVD");
-        left = b.getFloat("blindLeft") + 1f;
+        left = b.getFloat(b.contains("blindAfterTick") ? "blindAfterTick" : "blindLeft");
     }
     //deprecate
     public AbsoluteBlindness storeVD(int vd){
@@ -52,16 +69,22 @@ public class AbsoluteBlindness extends Buff {
     }
 
     public AbsoluteBlindness addLeft(float left){
-        this.left += left;
+        scheduleDuration(Math.max(0, remainingDuration() + left));
+        return this;
+    }
+
+    /** The caller has already applied duration modifiers. */
+    public AbsoluteBlindness refresh(float duration) {
+        scheduleDuration(Math.max(remainingDuration(), Math.max(0, duration)));
         return this;
     }
 
     @Override
     public void detach(){
-        //target.viewDistance = storedViewDistance;
-        target.viewDistance = Dungeon.level.viewDistance;
-        Dungeon.observe();
+        if (target == null) return;
+        if (target.viewDistance == 0) target.viewDistance = storedViewDistance;
         super.detach();
+        if (target == Dungeon.hero && Dungeon.level != null) Dungeon.observe();
     }
     @Override
     public int icon(){
@@ -84,6 +107,6 @@ public class AbsoluteBlindness extends Buff {
 
     @Override
     public String desc() {
-        return M.L(this, "desc",Float.toString(left));
+        return M.L(this, "desc",Float.toString(remainingDuration()));
     }
 }

@@ -56,6 +56,7 @@ public class WndChallenges extends Window {
 	private static final int GAP        = 1;
 
 	private boolean editable;
+	private final ScrollPane pane;
 	private ArrayList<IconButton> infos = new ArrayList<>();
 	private ArrayList<ConduitBox> boxes;
 
@@ -88,7 +89,7 @@ public class WndChallenges extends Window {
 		int i = 0;
 
 		OrderedMap<String, Integer> finalChallenges = challenges;
-		ScrollPane pane = new ScrollPane(new Component()) {
+		pane = new ScrollPane(new Component()) {
 			@Override
 			public void onClick(float x, float y) {
 				int size = boxes.size();
@@ -107,10 +108,7 @@ public class WndChallenges extends Window {
 					if (infos.get(i).inside(x, y)) {
 						String challenge = finalChallenges.keys().toArray().get(i);
 
-						addInfoWindowToFront(ShatteredPixelDungeon.scene(),
-								new WndTitledMessage(Icons.get(Icons.CHALLENGE_COLOR),
-										Messages.titleCase(Messages.get(Challenges.class, challenge)),
-										challengeDescription(challenge)));
+						showChallengeInfo(challenge);
 
 						break;
 					}
@@ -170,11 +168,17 @@ public class WndChallenges extends Window {
 
 			IconButton info = new IconButton(Icons.get(Icons.INFO)) {
 				@Override
+				protected void onClick() {
+					super.onClick();
+					showChallengeInfo(challenge);
+				}
+				@Override
 				protected void layout() {
 					super.layout();
 					hotArea.y = -5000;
 				}
 			};
+			if (!editable) info.agentMinControlId("ranking.challenge.info." + challenge);
 			info.setRect(cb.right(), pos, 16, BTN_HEIGHT);
 			content.add(info);
 			infos.add(info);
@@ -186,8 +190,24 @@ public class WndChallenges extends Window {
 		content.setSize(WIDTH, pos);
 	}
 
+	public ScrollPane agentMinCliScrollPane() {
+		return editable ? null : pane;
+	}
+
 	static void addInfoWindowToFront(Group scene, Gizmo infoWindow) {
 		scene.addToFront(infoWindow);
+	}
+
+	private WndTitledMessage infoWindow;
+
+	public boolean agentMinCliOwnsInfo(Window window) {
+		return window != null && window == infoWindow;
+	}
+
+	private void showChallengeInfo(String challenge) {
+		infoWindow = new WndTitledMessage(Icons.get(Icons.CHALLENGE_COLOR),
+				Messages.titleCase(Messages.get(Challenges.class, challenge)), challengeDescription(challenge));
+		addInfoWindowToFront(ShatteredPixelDungeon.scene(), infoWindow);
 	}
 
 	public void updateConduitBox() {

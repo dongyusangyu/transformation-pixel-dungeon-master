@@ -21,88 +21,66 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.entrance;
 
-import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
-import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.RegionDecoPatchRoom;
-import com.watabou.utils.PathFinder;
 import com.watabou.utils.Point;
+import com.watabou.utils.PathFinder;
+
+import java.util.function.BiConsumer;
+import java.util.function.IntPredicate;
+import java.util.function.Supplier;
 
 public class RegionDecoPatchEntranceRoom extends RegionDecoPatchRoom {
 
-	@Override
-	public int minHeight() {
-		return Math.max(7, super.minHeight());
-	}
 
-	@Override
-	public int minWidth() {
-		return Math.max(7, super.minWidth());
-	}
 
-	@Override
-	public boolean isEntrance() {
-		return true;
-	}
 
-	@Override
-	public boolean canMerge(Level l, Room other, Point p, int mergeTerrain) {
-		if (Dungeon.depth <= 2) {
-			return false;
-		} else {
-			return super.canMerge(l, other, p, mergeTerrain);
-		}
-	}
-
-	@Override
-	public boolean canPlaceTrap(Point p) {
-		if (Dungeon.depth == 1) {
-			return false;
-		} else {
-			return super.canPlaceTrap(p);
-		}
-	}
 
 	@Override
 	public void paint(Level level) {
-		super.paint(level);
+		EntranceRoom.paintTransition(this, level, () -> super.paint(level),
+				validPlacement(level, cell -> level.findMob(cell) != null),
+				Terrain.ENTRANCE, false, true, cell -> EntranceRoom.publishEntrance(level, this, cell));
+	}
 
-		int entrance;
-		int tries = 30;
-		boolean valid;
-		do {
-			entrance = level.pointToCell(random(2));
+	public void paint(int[] map, int width, int depth, long depthSeed,
+			boolean introRead, boolean searchingFound, boolean intro, java.util.Random source,
+			IntPredicate occupied, BiConsumer<Integer, LevelTransition.Type> transition,
+			BiConsumer<Integer, String> guide) {
+		paint(this, map, width, depth, depthSeed, introRead, searchingFound, intro, source, occupied, transition, guide);
+	}
 
-			//need extra logic here as these rooms can spawn small and cramped in very rare cases
-			if (tries-- > 0){
-				valid = level.map[entrance] != Terrain.REGION_DECO && level.findMob(entrance) == null;
-			} else {
-				valid = false;
-				for (int i : PathFinder.NEIGHBOURS4){
-					if (level.map[entrance+i] != Terrain.REGION_DECO){
-						valid = true;
-					}
-				}
-				valid = valid && level.findMob(entrance) == null;
+	public static void paint(Room room, int[] map, int width, int depth, long depthSeed,
+			boolean introRead, boolean searchingFound, boolean intro, java.util.Random source,
+			IntPredicate occupied, BiConsumer<Integer, LevelTransition.Type> transition,
+			BiConsumer<Integer, String> guide) {
+		EntranceRoom.paintTransition(room, map, width, source, () -> RegionDecoPatchRoom.paint(room, map, width, source),
+				point -> point.x + point.y * width, validPlacement(map, width, occupied), Terrain.ENTRANCE, false, true,
+				cell -> EntranceRoom.publishEntrance(room, map, width, depth, depthSeed, introRead, searchingFound,
+						intro, cell, transition, guide));
+	}
+
+	public static IntPredicate validPlacement(int[] map, int width, IntPredicate occupied) {
+		return validPlacement(() -> map, () -> new int[]{-width, -1, 1, width}, occupied);
+	}
+
+	public static IntPredicate validPlacement(Level level, IntPredicate occupied) {
+		return validPlacement(() -> level.map, () -> PathFinder.NEIGHBOURS4, occupied);
+	}
+
+	private static IntPredicate validPlacement(Supplier<int[]> map, Supplier<int[]> neighbours, IntPredicate occupied) {
+		int[] tries = {30};
+		return cell -> {
+			if (tries[0]-- > 0) return map.get()[cell] != Terrain.REGION_DECO && !occupied.test(cell);
+			boolean valid = false;
+			for (int offset : neighbours.get()) {
+				if (map.get()[cell+offset] != Terrain.REGION_DECO) valid = true;
 			}
-		} while (!valid);
-		Painter.set( level, entrance, Terrain.ENTRANCE );
-
-		for (int i : PathFinder.NEIGHBOURS8){
-			Painter.set( level, entrance+i, Terrain.EMPTY );
-		}
-
-		if (Dungeon.depth == 1){
-			level.transitions.add(new LevelTransition(level, entrance, LevelTransition.Type.SURFACE));
-		} else {
-			level.transitions.add(new LevelTransition(level, entrance, LevelTransition.Type.REGULAR_ENTRANCE));
-		}
-
-		EntranceRoom.placeEarlyGuidePages(level, this);
-
+			return valid && !occupied.test(cell);
+		};
 	}
 
 }

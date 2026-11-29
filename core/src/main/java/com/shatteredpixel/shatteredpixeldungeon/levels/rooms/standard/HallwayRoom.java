@@ -35,26 +35,7 @@ import com.watabou.utils.Rect;
 
 public class HallwayRoom extends StandardRoom {
 
-	@Override
-	public int minWidth() {
-		return Math.max(5, super.minWidth());
-	}
 
-	@Override
-	public int minHeight() {
-		return Math.max(5, super.minHeight());
-	}
-
-	@Override
-	public boolean canMerge(Level l, Room other, Point p, int mergeTerrain) {
-		return other instanceof HallwayRoom && super.canMerge(l, other, p, mergeTerrain);
-	}
-
-	@Override
-	public void merge(Level l, Room other, Rect merge, int mergeTerrain) {
-		super.merge(l, other, merge, mergeTerrain);
-		Painter.set(l, connected.get(other), Terrain.EMPTY_SP);
-	}
 
 	//FIXME lots of copy-pasta from tunnel rooms here
 	@Override
@@ -64,47 +45,7 @@ public class HallwayRoom extends StandardRoom {
 		Painter.fill( level, this, 1 , Terrain.EMPTY );
 
 		Rect c = getConnectionSpace();
-
-		for (Door door : connected.values()) {
-
-			Point start;
-			Point mid;
-			Point end;
-
-			start = new Point(door);
-			if (start.x == left)        start.x++;
-			else if (start.y == top)    start.y++;
-			else if (start.x == right)  start.x--;
-			else if (start.y == bottom) start.y--;
-
-			int rightShift;
-			int downShift;
-
-			if (start.x < c.left)           rightShift = c.left - start.x;
-			else if (start.x > c.right)     rightShift = c.right - start.x;
-			else                            rightShift = 0;
-
-			if (start.y < c.top)            downShift = c.top - start.y;
-			else if (start.y > c.bottom)    downShift = c.bottom - start.y;
-			else                            downShift = 0;
-
-			//always goes inward first
-			if (door.x == left || door.x == right){
-				mid = new Point(start.x + rightShift, start.y);
-				end = new Point(mid.x, mid.y + downShift);
-
-			} else {
-				mid = new Point(start.x, start.y + downShift);
-				end = new Point(mid.x + rightShift, mid.y);
-
-			}
-
-			Painter.drawLine( level, start, mid, Terrain.EMPTY_SP );
-			Painter.drawLine( level, mid, end, Terrain.EMPTY_SP );
-
-		}
-
-		Painter.fill( level, c.left, c.top, 3, 3, Terrain.EMPTY_SP );
+		paintPaths(this, () -> level.map, level::width, c);
 		boolean statueCenter = Random.Int(2) == 0;
 		if (EnvironmentVisualProfile.usesSpdCityCarpet(level.tilesTex())) {
 			Carpet carpet = new Carpet();
@@ -128,19 +69,82 @@ public class HallwayRoom extends StandardRoom {
 		} else {
 			Painter.fill(level, c.left + 1, c.top + 1, 1, 1, Terrain.REGION_DECO_ALT);
 		}
+		for (Door door : connected.values()) door.set(Door.Type.REGULAR);
+	}
 
-		for (Door door : connected.values()) {
-			door.set( Door.Type.REGULAR );
+	public static void paint(Room room, int[] map, int width, java.util.Random generator) {
+		java.util.Random previous = generator == null ? null : room.swapLayoutRandom(generator);
+		try {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left+1, room.top+1, room.width()-2, room.height()-2, Terrain.EMPTY);
+			Rect center = connectionSpace(room);
+			paintPaths(room, () -> map, () -> width, center);
+			boolean statue = Random.Int(2, generator) == 0;
+			int tile = room.isEntrance() ? Terrain.ENTRANCE_SP : room.isExit() ? Terrain.EXIT
+					: statue ? Terrain.STATUE_SP : Terrain.REGION_DECO_ALT;
+			Painter.fill(map, width, center.left+1, center.top+1, 1, 1, tile);
+			for (Door door : room.connected.values()) door.set(Door.Type.REGULAR);
+		} finally {
+			if (generator != null) room.swapLayoutRandom(previous);
 		}
+	}
+
+	private static void paintPaths(Room room, java.util.function.Supplier<int[]> map,
+			java.util.function.IntSupplier width, Rect c) {
+
+		for (Door door : room.connected.values()) {
+
+			Point start;
+			Point mid;
+			Point end;
+
+			start = new Point(door);
+			if (start.x == room.left)        start.x++;
+			else if (start.y == room.top)    start.y++;
+			else if (start.x == room.right)  start.x--;
+			else if (start.y == room.bottom) start.y--;
+
+			int rightShift;
+			int downShift;
+
+			if (start.x < c.left)           rightShift = c.left - start.x;
+			else if (start.x > c.right)     rightShift = c.right - start.x;
+			else                            rightShift = 0;
+
+			if (start.y < c.top)            downShift = c.top - start.y;
+			else if (start.y > c.bottom)    downShift = c.bottom - start.y;
+			else                            downShift = 0;
+
+			//always goes inward first
+			if (door.x == room.left || door.x == room.right){
+				mid = new Point(start.x + rightShift, start.y);
+				end = new Point(mid.x, mid.y + downShift);
+
+			} else {
+				mid = new Point(start.x, start.y + downShift);
+				end = new Point(mid.x + rightShift, mid.y);
+
+			}
+
+			Painter.drawLine( map, width, start, mid, Terrain.EMPTY_SP );
+			Painter.drawLine( map, width, mid, end, Terrain.EMPTY_SP );
+
+		}
+
+		Painter.fill(map, width.getAsInt(), c.left, c.top, 3, 3, Terrain.EMPTY_SP);
 	}
 
 	//returns the space which all doors must connect to (usually 1 cell, but can be more)
 	//Note that, like rooms, this space is inclusive to its right and bottom sides
 	protected Rect getConnectionSpace(){
-		Point c = center();
+		return connectionSpace(this);
+	}
 
-		c.x = (int) GameMath.gate(left + 2, c.x, right - 2);
-		c.y = (int) GameMath.gate(top + 2, c.y, bottom - 2);
+	private static Rect connectionSpace(Room room) {
+		Point c = room.center();
+
+		c.x = (int) GameMath.gate(room.left + 2, c.x, room.right - 2);
+		c.y = (int) GameMath.gate(room.top + 2, c.y, room.bottom - 2);
 
 		return new Rect(c.x-1, c.y-1, c.x+1, c.y+1);
 	}

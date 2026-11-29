@@ -21,11 +21,14 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.wands;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinGameplayDiagnostics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -80,7 +83,7 @@ public class WandOfBlastWave extends DamageWand {
 	@Override
 	public void onZap(Ballistica bolt) {
 		Sample.INSTANCE.play( Assets.Sounds.BLAST );
-		BlastWave.blast(bolt.collisionPos);
+		if (hasCastVisuals()) BlastWave.blast(bolt.collisionPos);
 
 		//presses all tiles in the AOE first
 		for (int i : PathFinder.NEIGHBOURS9){
@@ -93,7 +96,7 @@ public class WandOfBlastWave extends DamageWand {
 
 			if (ch != null){
 				wandProc(ch, chargesPerCast());
-				if (ch.alignment != Char.Alignment.ALLY) ch.damage(damageRoll(ch), this, DamageTag.MAGICAL);
+				if (ch.alignment != (nonHeroCast() ? caster().alignment : Char.Alignment.ALLY)) ch.damage(damageRoll(ch), this, DamageTag.MAGICAL);
 
 				//do not push chars that are dieing over a pit, or that move due to the damage
 				if ((ch.isAlive() || ch.flying || !Dungeon.level.pit[ch.pos])
@@ -160,6 +163,19 @@ public class WandOfBlastWave extends DamageWand {
 	                              final Callback callback,
 	                              final KnockbackCallback knockbackCallback,
 	                              boolean startImmediately){
+		throwChar(ch, trajectory, power, closeDoors, collideDmg, cause, callback, knockbackCallback, startImmediately, false);
+	}
+
+	/** Resolve a no-collision-damage push before the caller computes a second landing. */
+	public static void placeKnockbackImmediately(Char ch, Ballistica trajectory, int power, Object cause,
+	                                             KnockbackCallback callback) {
+		throwChar(ch, trajectory, power, false, false, cause, null, callback, false, true);
+	}
+
+	private static void throwChar(final Char ch, final Ballistica trajectory, int power,
+	                              boolean closeDoors, boolean collideDmg, Object cause,
+	                              final Callback callback, final KnockbackCallback knockbackCallback,
+	                              boolean startImmediately, boolean immediatePlacement) {
 		if (ch.properties().contains(Char.Property.BOSS)) {
 			power = (power+1)/2;
 		}
@@ -208,13 +224,13 @@ public class WandOfBlastWave extends DamageWand {
 		final int initialpos = ch.pos;
 		final CharSprite pushingSprite = ch.sprite;
 
-		Pushing pushing = new Pushing(ch, ch.pos, newPos, new Callback() {
+		Callback land = new Callback() {
 			public void call() {
 				boolean pushSpriteInvalid = pushingSprite == null
 						|| ch.sprite != pushingSprite || pushingSprite.parent == null;
 				boolean resultTargetInvalid = knockbackCallback != null
 						&& (!ch.isAlive() || Actor.findById(ch.id()) != ch);
-				if (pushSpriteInvalid || resultTargetInvalid || initialpos != ch.pos
+				if (WarCommander.protects(ch) || !immediatePlacement && pushSpriteInvalid || resultTargetInvalid || initialpos != ch.pos
 						|| Actor.findChar(newPos) != null) {
 					//something caused movement or added chars before pushing resolved, cancel to be safe.
 					if (!pushSpriteInvalid) pushingSprite.place(ch.pos);
@@ -223,6 +239,8 @@ public class WandOfBlastWave extends DamageWand {
 				}
 				int oldPos = ch.pos;
 				ch.pos = newPos;
+			AgentMinGameplayDiagnostics trace = AgentMinGameplayDiagnostics.current();
+			if (trace != null) trace.knockback(ch.diagnosticId(), oldPos, newPos);
 				if (finalCollided && ch.isActive()) {
 					ch.damage(Random.NormalIntRange(finalDist, 2*finalDist), new Knockback(), DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
 					if (ch.isActive()) {
@@ -239,7 +257,7 @@ public class WandOfBlastWave extends DamageWand {
 					Door.leave(oldPos);
 				}
 				Dungeon.level.occupyCell(ch);
-				if (ch.sprite == pushingSprite && pushingSprite.parent != null) {
+				if (ch.sprite != null && ch.sprite == pushingSprite) {
 					pushingSprite.place(ch.pos);
 				}
 				if (ch == Dungeon.hero){
@@ -250,7 +268,12 @@ public class WandOfBlastWave extends DamageWand {
 				}
 				completeKnockback(callback, knockbackCallback, true, finalDist);
 			}
-		});
+		};
+		if (immediatePlacement) {
+			land.call();
+			return;
+		}
+		Pushing pushing = new Pushing(ch, ch.pos, newPos, land);
 		if (startImmediately) {
 			pushing.startImmediately();
 		} else {
@@ -293,9 +316,10 @@ public class WandOfBlastWave extends DamageWand {
 
 	@Override
 	public void fx(Ballistica bolt, Callback callback) {
-		MagicMissile.boltFromChar( curUser.sprite.parent,
+		if (!hasCastVisuals()) { callback.call(); return; }
+		MagicMissile.boltFromChar( caster().sprite.parent,
 				MagicMissile.FORCE,
-				curUser.sprite,
+				caster().sprite,
 				bolt.collisionPos,
 				callback);
 		Sample.INSTANCE.play(Assets.Sounds.ZAP);

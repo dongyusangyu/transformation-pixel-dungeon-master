@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.wands;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
@@ -73,6 +75,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
@@ -113,7 +116,181 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 
-public abstract class Wand extends Item {
+public abstract class Wand extends Item implements Char.DeathAttribution {
+
+	/** Explicit inputs for one resource-free native execution; no class-specific defaults. */
+	public static final class CastContext {
+		public final Char caster;
+		public final int effectiveLevel, targetCell, availableCharges, growthLevel, wardCapacity;
+		public final EffectState state;
+		public final java.util.function.BooleanSupplier valid;
+		public final java.util.function.Consumer<CastOutcome> completion;
+		public CastContext(Char caster, int effectiveLevel, int targetCell, int availableCharges,
+		                   int growthLevel, int wardCapacity, EffectState state,
+		                   java.util.function.BooleanSupplier valid,
+		                   java.util.function.Consumer<CastOutcome> completion) {
+			this.caster = caster; this.effectiveLevel = effectiveLevel; this.targetCell = targetCell;
+			this.availableCharges = availableCharges; this.growthLevel = growthLevel;
+			this.wardCapacity = wardCapacity; this.state = state; this.valid = valid;
+			this.completion = completion;
+		}
+	}
+
+	public enum CastOutcome { COMPLETED, REJECTED, CANCELLED }
+
+	/** Caller-owned cross-cast history, never a second serialized Item. */
+	public static final class EffectState implements com.watabou.utils.Bundlable {
+		int regenerationUsed, regenerationOver;
+		boolean transfusionFree;
+		public int regenerationChargesUsed() { return regenerationUsed; }
+		public int regenerationChargesOverLimit() { return regenerationOver; }
+		@Override public void storeInBundle(Bundle bundle) {
+			bundle.put("regeneration_used", regenerationUsed); bundle.put("regeneration_over", regenerationOver);
+			bundle.put("transfusion_free", transfusionFree);
+		}
+		@Override public void restoreFromBundle(Bundle bundle) {
+			regenerationUsed = bundle.getInt("regeneration_used"); regenerationOver = bundle.getInt("regeneration_over");
+			transfusionFree = bundle.getBoolean("transfusion_free");
+		}
+	}
+
+	public static final class CastPreview {
+		public final boolean legal;
+		public final int targetCell, chargeCost;
+		private CastPreview(boolean legal, int targetCell, int chargeCost) {
+			this.legal = legal; this.targetCell = targetCell; this.chargeCost = chargeCost;
+		}
+	}
+
+	public static final class CastHandle {
+		private final CastContext context;
+		private boolean finished;
+		private CastHandle(CastContext context) { this.context = context; }
+		private void finish(CastOutcome outcome) {
+			if (finished) return;
+			finished = true;
+			if (context != null && context.completion != null) context.completion.accept(outcome);
+		}
+		public void cancel() { finish(CastOutcome.CANCELLED); }
+		public boolean isFinished() { return finished; }
+	}
+
+	private transient CastContext castContext;
+	private transient int castChargeCost;
+	private transient Char zapEffectCaster;
+
+	@Override
+	public final Char responsibleChar(Char victim) {
+		return attributedZapCaster();
+	}
+
+	protected final Char attributedZapCaster() { return zapEffectCaster; }
+
+	private void applyZapEffect(Ballistica bolt, Char acceptedCaster) {
+		Char previous = zapEffectCaster;
+		zapEffectCaster = acceptedCaster;
+		try {
+			onZap(bolt);
+		} finally {
+			zapEffectCaster = previous;
+		}
+	}
+
+	private static boolean validContext(CastContext context) {
+		return context != null && context.caster != null && context.caster.isAlive()
+				&& Dungeon.level != null && Actor.findById(context.caster.id()) == context.caster
+				&& Dungeon.level.insideMap(context.caster.pos) && Dungeon.level.insideMap(context.targetCell)
+				&& context.targetCell != context.caster.pos && context.availableCharges > 0
+				&& context.growthLevel >= 0 && context.wardCapacity >= 0 && context.state != null
+				&& !WarCommander.protects(context.caster)
+				&& (context.valid == null || context.valid.getAsBoolean());
+	}
+
+	private Wand executionCopy(CastContext context) {
+		Wand copy = (Wand) duplicate();
+		if (copy == null) throw new IllegalStateException("Cannot duplicate native wand");
+		copy.castContext = context;
+		copy.importEffectState(context.state);
+		copy.curCharges = context.availableCharges;
+		copy.castChargeCost = copy.chargesPerCast();
+		return copy;
+	}
+
+	private CastPreview previewExecution() {
+		Ballistica bolt = new Ballistica(castContext.caster.pos, castContext.targetCell,
+				collisionProperties(castContext.targetCell));
+		boolean legal = castChargeCost > 0 && castChargeCost <= castContext.availableCharges
+				&& bolt.collisionPos != castContext.caster.pos
+				&& !WarCommander.protects(Actor.findChar(bolt.collisionPos)) && canCastAt(bolt);
+		return new CastPreview(legal, castTarget(bolt), castChargeCost);
+	}
+
+	public final CastPreview preview(CastContext context) {
+		if (!validContext(context)) return new CastPreview(false, -1, 0);
+		return executionCopy(context).previewExecution();
+	}
+
+	public final CastHandle cast(CastContext context) {
+		final CastHandle handle = new CastHandle(context);
+		if (!validContext(context)) { handle.finish(CastOutcome.REJECTED); return handle; }
+		final Wand execution = executionCopy(context);
+		if (!execution.previewExecution().legal) { handle.finish(CastOutcome.REJECTED); return handle; }
+		final com.shatteredpixel.shatteredpixeldungeon.levels.Level floor = Dungeon.level;
+		final Ballistica bolt = new Ballistica(context.caster.pos, context.targetCell,
+				execution.collisionProperties(context.targetCell));
+		execution.fx(bolt, new Callback() {
+			private boolean applied;
+			@Override public void call() {
+				if (handle.isFinished() || applied) return;
+				if (Dungeon.level != floor || !validContext(context)) { handle.cancel(); return; }
+				applied = true;
+				try {
+					execution.applyZapEffect(bolt, context.caster);
+					execution.exportEffectState(context.state);
+				} catch (RuntimeException | Error failure) {
+					handle.cancel();
+					throw failure;
+				}
+				handle.finish(CastOutcome.COMPLETED);
+			}
+		});
+		return handle;
+	}
+
+	public final EffectState snapshotEffectState() { EffectState state = new EffectState(); exportEffectState(state); return state; }
+	protected void importEffectState(EffectState state) { }
+	protected void exportEffectState(EffectState state) { }
+	protected boolean canCastAt(Ballistica bolt) { return true; }
+	protected int castTarget(Ballistica bolt) { return bolt.collisionPos; }
+	protected final CastContext castInputs() { return castContext; }
+	protected final int growthLevel() { return castContext == null ? hero.lvl : castContext.growthLevel; }
+	/** Native world actor lifetime is independent from the disposable execution item. */
+	protected final void addCastSummon(Mob summon, float delay) {
+		if (caster() instanceof Mob)
+			com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned.inherit(summon, (Mob)caster());
+		if (delay == 0) GameScene.add(summon); else GameScene.add(summon, delay);
+		if (castContext != null && Actor.findById(summon.id()) != summon) {
+			if (delay == 0) Actor.add(summon);
+			else {
+				Actor.addDelayed(summon, delay);
+				summon.spendToWhole();
+			}
+		}
+	}
+	protected final Char caster() { return castContext == null ? curUser : castContext.caster; }
+	protected final boolean nonHeroCast() { return castContext != null && !(castContext.caster instanceof Hero); }
+	/** Receiver-side spell hooks must use this source's provenance, not mutable Item globals. */
+	public final boolean allowsHeroSpellTalents() { return !nonHeroCast(); }
+	protected final Hero heroCaster() { return nonHeroCast() ? null : (castContext == null ? hero : (Hero)castContext.caster); }
+	protected final boolean hasCastVisuals() {
+		Char caster = caster();
+		return castContext == null || caster != null && caster.sprite != null
+				&& com.watabou.noosa.Game.instance != null
+				&& com.watabou.noosa.Game.scene() instanceof GameScene
+				&& caster.sprite.parent != null && (caster.sprite.visible
+				|| Dungeon.level.heroFOV[castContext.targetCell]);
+	}
+
 
 	public static final String AC_ZAP	= "ZAP";
 
@@ -122,6 +299,39 @@ public abstract class Wand extends Item {
 	public int maxCharges = initialCharges();
 	public int curCharges = maxCharges;
 	public float partialCharge = 0f;
+
+	/** Clears stored charge without changing the native charger or its owner. */
+	public void clearBattleCharge() {
+		curCharges = 0;
+		partialCharge = 0;
+		updateQuickslot();
+	}
+
+	/** Fills the current native capacity, not any temporary overcharge. */
+	public void fillBattleCharge() {
+		curCharges = maxCharges;
+		partialCharge = 0;
+		updateQuickslot();
+	}
+
+	// The actual returned wand keeps its provenance even when a full pack put it in a heap.
+	private String warChargeReturn;
+
+	public void markWarChargeReturn(String encounterToken) {
+		warChargeReturn = encounterToken;
+	}
+
+	public boolean takeWarChargeReturn(String encounterToken) {
+		if (!encounterToken.equals(warChargeReturn)) return false;
+		warChargeReturn = null;
+		return true;
+	}
+
+	@Override public Item duplicate() {
+		Wand copy = (Wand) super.duplicate();
+		if (copy != null) copy.warChargeReturn = null;
+		return copy;
+	}
 	
 	protected Charger charger;
 	private transient MagesStaff staffOwner;
@@ -214,6 +424,7 @@ public abstract class Wand extends Item {
 	
 	@Override
 	public void execute( Hero hero, String action ) {
+		if (WarCommander.protects(hero)) return;
 
 		super.execute( hero, action );
 
@@ -307,6 +518,7 @@ public abstract class Wand extends Item {
 	}
 
 	protected void wandProc(Char target, int chargesUsed){
+		if (nonHeroCast()) return;
 		if (zapHitTargets != null && target != null) {
 			zapHitTargets.add(target);
 		}
@@ -419,9 +631,16 @@ public abstract class Wand extends Item {
 
 	@Override
 	public String info() {
-		String desc = super.info();
+		return appendWandInfo(super.info(), !randomModeStatsHidden());
+	}
 
-		if (!randomModeStatsHidden()) {
+	public String catalogInfo() {
+		// A discovered catalog entry knows the type independently of the current run.
+		return appendWandInfo(infoWithDesc(randomModeTypeDesc()), true);
+	}
+
+	private String appendWandInfo(String desc, boolean includeStats) {
+		if (includeStats) {
 			desc += "\n\n" + statsDesc();
 		}
 
@@ -464,10 +683,14 @@ public abstract class Wand extends Item {
 			if (!isIdentified() && !isKnown()) {
 				return Messages.get(Wand.class, "random_unknown_desc");
 			} else {
-				return Messages.get(Wand.class, "random_desc", name());
+				return randomModeTypeDesc();
 			}
 		}
 		return super.desc();
+	}
+
+	private String randomModeTypeDesc() {
+		return Messages.get(Wand.class, "random_desc", trueName());
 	}
 
 	@Override
@@ -554,8 +777,10 @@ public abstract class Wand extends Item {
 
 	public static void save(Bundle bundle) {
 		if (knownTypes == null) {
-			knownTypes = new LinkedHashSet<>();
+			bundle.put("wand_known_types_absent", true);
+			return;
 		}
+		bundle.remove("wand_known_types_absent");
 		for (Class<? extends Wand> wandClass : RANDOM_MODE_WAND_CLASSES) {
 			bundle.put(wandClass.getSimpleName() + PFX_KNOWN_TYPE, knownTypes.contains(wandClass));
 		}
@@ -566,6 +791,10 @@ public abstract class Wand extends Item {
 	}
 
 	public static void restore(Bundle bundle) {
+		if (bundle.getBoolean("wand_known_types_absent")) {
+			clearKnownTypes();
+			return;
+		}
 		knownTypes = new LinkedHashSet<>();
 		for (Class<? extends Wand> wandClass : RANDOM_MODE_WAND_CLASSES) {
 			if (bundle.contains(wandClass.getSimpleName() + PFX_KNOWN_TYPE)
@@ -610,6 +839,7 @@ public abstract class Wand extends Item {
 	
 	@Override
 	public int level() {
+		if (castContext != null) return castContext.effectiveLevel;
 		if (!cursed && curseInfusionBonus){
 			curseInfusionBonus = false;
 			updateLevel();
@@ -659,6 +889,7 @@ public abstract class Wand extends Item {
 
 	@Override
 	public int buffedLvl() {
+		if (castContext != null) return castContext.effectiveLevel;
 		if (chaosCastLevel != null) return chaosCastLevel;
 		int lvl = super.buffedLvl();
 		boolean sharedStaffLevel = staffOwner != null && staffOwner.wand() == this;
@@ -725,8 +956,13 @@ public abstract class Wand extends Item {
 	}
 
 	public void updateLevel() {
-		maxCharges = Math.min( initialCharges() + level(), 10 );
+		maxCharges = capacityAtLevel(level());
 		curCharges = Math.min( curCharges, maxCharges );
+	}
+
+	/** Native full capacity for an explicit execution level, without changing this item. */
+	public final int capacityAtLevel(int effectiveLevel) {
+		return Math.min(initialCharges() + effectiveLevel, 10);
 	}
 	
 	public int initialCharges() {
@@ -738,9 +974,10 @@ public abstract class Wand extends Item {
 	}
 	
 	public void fx(Ballistica bolt, Callback callback) {
-		MagicMissile.boltFromChar( curUser.sprite.parent,
+		if (!hasCastVisuals()) { callback.call(); return; }
+		MagicMissile.boltFromChar( caster().sprite.parent,
 				MagicMissile.MAGIC_MISSILE,
-				curUser.sprite,
+				caster().sprite,
 				bolt.collisionPos,
 				callback);
 		Sample.INSTANCE.play( Assets.Sounds.ZAP );
@@ -754,8 +991,20 @@ public abstract class Wand extends Item {
 		particle.radiateXY(0.5f);
 	}
 
+	private boolean cancelProtectedZap() {
+		Hero caster = chaosCaster != null ? chaosCaster : curUser;
+		if (!WarCommander.protects(caster)) return false;
+		if (!wandUseFinished) {
+			wandUseFinished=true; chaosCastPending=false; chaosCastLevel=null; chaosCaster=null; chaosFloor=null;
+			zapHitTargets=null;
+			if (activeZapCollector == this) activeZapCollector=null;
+			caster.next();
+		}
+		return true;
+	}
+
 	public void wandUsed() {
-		if (wandUseFinished) return;
+		if (wandUseFinished || cancelProtectedZap()) return;
 		wandUseFinished = true;
 		if (chaosCastPending && (chaosCaster != hero || chaosFloor != Dungeon.level)) {
 			chaosCastPending = false;
@@ -936,47 +1185,37 @@ public abstract class Wand extends Item {
 	
 	@Override
 	public Item random() {
-		int n;
-		if (Dungeon.hero != null && Dungeon.hero.randomMode) {
-			switch (Random.chances(new float[]{75, 20, 4, 1})) {
-				case 0: default:
-					n = 0;
-					break;
-				case 1:
-					n = 1;
-					break;
-				case 2:
-					n = 2;
-					break;
-				case 3:
-					n = 3;
-					break;
-			}
-		} else {
-			//+0: 66.67% (2/3)
-			//+1: 26.67% (4/15)
-			//+2: 6.67%  (1/15)
-			n = 0;
-			if (Random.Int(3) == 0) {
+		if (Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION) {
+			int n = 0;
+			if (Dungeon.hero != null && Dungeon.hero.randomMode) {
+				n = Random.chances(new float[]{75, 20, 4, 1});
+			} else if (Random.Int(3) == 0) {
 				n++;
-				if (Random.Int(5) == 0){
-					n++;
-				}
+				if (Random.Int(5) == 0) n++;
 			}
+			level(n);
+			curCharges += n;
+			if (Dungeon.hero != null && Dungeon.hero.randomMode) {
+				applyRandomModeImage();
+				applyRandomModeIcon();
+			}
+			if (Random.Float() < 0.3f) cursed = true;
+			return this;
 		}
-		level(n);
-		curCharges += n;
-		if (Dungeon.hero != null && Dungeon.hero.randomMode) {
-			applyRandomModeImage();
-			applyRandomModeIcon();
-		}
-		
-		//30% chance to be cursed
-		if (Random.Float() < 0.3f) {
-			cursed = true;
-		}
-
+		GenerationPlan.Equipment result = GenerationPlan.equipment(
+				com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.WAND,
+				Dungeon.hero != null && Dungeon.hero.randomMode,
+				Dungeon.seed, null, 1f, 1f, false, null);
+		result.applyTo(this);
+		applyGenerationVisuals(Dungeon.hero != null && Dungeon.hero.randomMode, Dungeon.seed);
 		return this;
+	}
+
+	public void applyGenerationVisuals(boolean randomMode, long seed) {
+		if (randomMode) {
+			if (randomModeWandIndex(getClass()) >= 0) image = randomModeImageForClass(getClass(), seed);
+			applyRandomModeIcon(true);
+		}
 	}
 
 	@Override
@@ -987,16 +1226,20 @@ public abstract class Wand extends Item {
 	}
 
 	@Override
-	public int value() {
+    public int value() {
+        return value(level(), levelKnown, cursed, cursedKnown);
+    }
+
+    public static int value(int level, boolean levelKnown, boolean cursed, boolean cursedKnown) {
 		int price = 75;
 		if (cursed && cursedKnown) {
 			price /= 2;
 		}
 		if (levelKnown) {
-			if (level() > 0) {
-				price *= (level() + 1);
-			} else if (level() < 0) {
-				price /= (1 - level());
+			if (level > 0) {
+				price *= (level + 1);
+			} else if (level < 0) {
+				price /= (1 - level);
 			}
 		}
 		if (price < 1) {
@@ -1025,6 +1268,7 @@ public abstract class Wand extends Item {
 		bundle.put( CURSE_INFUSION_BONUS, curseInfusionBonus );
 		bundle.put( RESIN_BONUS, resinBonus );
 		bundle.put( RANDOM_MODE_NON_CURSED_ZAPPED, randomModeNonCursedZapped );
+		if (warChargeReturn != null) bundle.put("war_charge_return", warChargeReturn);
 	}
 	
 	@Override
@@ -1035,6 +1279,7 @@ public abstract class Wand extends Item {
 		curseInfusionBonus = bundle.getBoolean(CURSE_INFUSION_BONUS);
 		resinBonus = bundle.getInt(RESIN_BONUS);
 		randomModeNonCursedZapped = bundle.getBoolean(RANDOM_MODE_NON_CURSED_ZAPPED);
+		warChargeReturn = bundle.contains("war_charge_return") ? bundle.getString("war_charge_return") : null;
 
 		updateLevel();
 
@@ -1054,7 +1299,11 @@ public abstract class Wand extends Item {
 	}
 
 	private void applyRandomModeIcon() {
-		if (Dungeon.hero != null && Dungeon.hero.randomMode && (isIdentified() || isKnown() || randomModeNonCursedZapped)) {
+		applyRandomModeIcon(Dungeon.hero != null && Dungeon.hero.randomMode);
+	}
+
+	private void applyRandomModeIcon(boolean randomMode) {
+		if (randomMode && (isIdentified() || isKnown() || randomModeNonCursedZapped)) {
 			icon = randomModeIconForClass(getClass());
 		} else {
 			icon = -1;
@@ -1072,6 +1321,10 @@ public abstract class Wand extends Item {
 	}
 
 	public static int randomModeImageForClass(Class<?> cl) {
+		return randomModeImageForClass(cl, Dungeon.seed);
+	}
+
+	private static int randomModeImageForClass(Class<?> cl, long seed) {
 		int index = randomModeWandIndex(cl);
 		if (index < 0) return ItemSpriteSheet.WAND_MAGIC_MISSILE;
 
@@ -1079,7 +1332,7 @@ public abstract class Wand extends Item {
 		for (int image : RANDOM_MODE_WAND_IMAGES) {
 			images.add(image);
 		}
-		Collections.shuffle(images, new java.util.Random(Dungeon.seed ^ RANDOM_MODE_WAND_VISUAL_SEED));
+		Collections.shuffle(images, new java.util.Random(seed ^ RANDOM_MODE_WAND_VISUAL_SEED));
 		return images.get(index);
 	}
 
@@ -1141,6 +1394,7 @@ public abstract class Wand extends Item {
 		
 		@Override
 		public void onSelect( Integer target ) {
+			if (WarCommander.protects(curUser)) return;
 			
 			if (target != null) {
 				
@@ -1201,7 +1455,7 @@ public abstract class Wand extends Item {
                     }else{
                         Talent.onToZap(curUser, target);
                     }
-					curUser.busy();
+					curUser.beginRangedAction();
 					curWand.beginChaosCast(curUser, target);
 
 					//backup barrier logic
@@ -1245,15 +1499,19 @@ public abstract class Wand extends Item {
 								new Callback() {
 									@Override
 									public void call() {
+										if (curWand.cancelProtectedZap()) return;
 										curWand.completeZapHitCollection(curUser);
 										curWand.wandUsed();
 									}
 								});
 					} else {
+						final Hero acceptedCaster = curUser;
+						final com.shatteredpixel.shatteredpixeldungeon.levels.Level acceptedFloor = Dungeon.level;
 						curWand.fx(shot, new Callback() {
 							public void call() {
+								if (curWand.cancelProtectedZap()) return;
 								curWand.beginZapHitCollection();
-								curWand.onZap(shot);
+								curWand.applyZapEffect(shot, Dungeon.level == acceptedFloor ? acceptedCaster : null);
 								if (Random.Float() < WondrousResin.extraCurseEffectChance()){
 									WondrousResin.forcePositive = true;
 									CursedWand.cursedZap(curWand,
@@ -1263,6 +1521,7 @@ public abstract class Wand extends Item {
 												@Override
 												public void call() {
 													WondrousResin.forcePositive = false;
+													if (curWand.cancelProtectedZap()) return;
 													curWand.completeZapHitCollection(curUser);
 													curWand.wandUsed();
 												}
@@ -1331,6 +1590,7 @@ public abstract class Wand extends Item {
 		}
 
 		private void recharge(){
+			float chargeBefore = partialCharge;
 			int missingCharges = maxCharges - curCharges;
 			missingCharges = Math.max(0, missingCharges);
 
@@ -1359,6 +1619,9 @@ public abstract class Wand extends Item {
 					partialCharge += CHARGE_BUFF_BONUS * bonus.remainder();
 				}
 			}
+			// Scale this cycle's natural and bonus increments once, not stored or immediate charge.
+			partialCharge = chargeBefore + (partialCharge - chargeBefore)
+					* com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.MagicDisruption.multiplier(target);
 		}
 		
 		public Wand wand(){

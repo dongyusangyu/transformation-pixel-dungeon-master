@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -32,52 +33,77 @@ import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.Point;
+
+import java.util.function.BiConsumer;
+import java.util.function.IntConsumer;
 
 public class CryptRoom extends SpecialRoom {
 
 	public void paint( Level level ) {
-		
-		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY );
+		paint(this, level.map, level.width(), Dungeon.depth,
+				depth -> level.addItemToSpawn(level.contentBuild == null ? new IronKey(depth)
+						: level.contentBuild.takeOne(this, 1)),
+				(pos, type) -> level.drop(level.contentBuild == null ? prize(level)
+						: level.contentBuild.takeOne(this, 0), pos).type = type, null);
+	}
 
-		Point c = center();
-		int cx = c.x;
-		int cy = c.y;
-		
-		Door entrance = entrance();
-		
-		entrance.set( Door.Type.LOCKED );
-		level.addItemToSpawn( new IronKey( Dungeon.depth ) );
-		
-		if (entrance.x == left) {
-			Painter.set( level, new Point( right-1, top+1 ), Terrain.STATUE );
-			Painter.set( level, new Point( right-1, bottom-1 ), Terrain.STATUE );
-			cx = right - 2;
-		} else if (entrance.x == right) {
-			Painter.set( level, new Point( left+1, top+1 ), Terrain.STATUE );
-			Painter.set( level, new Point( left+1, bottom-1 ), Terrain.STATUE );
-			cx = left + 2;
-		} else if (entrance.y == top) {
-			Painter.set( level, new Point( left+1, bottom-1 ), Terrain.STATUE );
-			Painter.set( level, new Point( right-1, bottom-1 ), Terrain.STATUE );
-			cy = bottom - 2;
-		} else if (entrance.y == bottom) {
-			Painter.set( level, new Point( left+1, top+1 ), Terrain.STATUE );
-			Painter.set( level, new Point( right-1, top+1 ), Terrain.STATUE );
-			cy = top + 2;
+	/** Null common retains the room binding and caller RNG stack. */
+	public static void paint(Room room, int[] map, int width, int depth, IntConsumer key,
+			BiConsumer<Integer, Heap.Type> tomb, java.util.Random common) {
+		java.util.Random previous = common == null ? null : room.swapLayoutRandom(common);
+		try {
+			Painter.fill(map, width, room.left, room.top, room.width(), room.height(), Terrain.WALL);
+			Painter.fill(map, width, room.left + 1, room.top + 1, room.width() - 2, room.height() - 2, Terrain.EMPTY);
+
+			Point c = room.center();
+			int cx = c.x;
+			int cy = c.y;
+			Door entrance = room instanceof SpecialRoom ? ((SpecialRoom) room).entrance()
+					: room.connected.values().iterator().next();
+			entrance.set(Door.Type.LOCKED);
+			key.accept(depth);
+
+			if (entrance.x == room.left) {
+				map[room.right - 1 + (room.top + 1) * width] = Terrain.STATUE;
+				map[room.right - 1 + (room.bottom - 1) * width] = Terrain.STATUE;
+				cx = room.right - 2;
+			} else if (entrance.x == room.right) {
+				map[room.left + 1 + (room.top + 1) * width] = Terrain.STATUE;
+				map[room.left + 1 + (room.bottom - 1) * width] = Terrain.STATUE;
+				cx = room.left + 2;
+			} else if (entrance.y == room.top) {
+				map[room.left + 1 + (room.bottom - 1) * width] = Terrain.STATUE;
+				map[room.right - 1 + (room.bottom - 1) * width] = Terrain.STATUE;
+				cy = room.bottom - 2;
+			} else if (entrance.y == room.bottom) {
+				map[room.left + 1 + (room.top + 1) * width] = Terrain.STATUE;
+				map[room.right - 1 + (room.top + 1) * width] = Terrain.STATUE;
+				cy = room.top + 2;
+			}
+
+			tomb.accept(cx + cy * width, Heap.Type.TOMB);
+		} finally {
+			if (common != null) room.swapLayoutRandom(previous);
 		}
-		
-		level.drop( prize( level ), cx + cy * level.width() ).type = Heap.Type.TOMB;
 	}
 	
 	private static Item prize( Level level ) {
+		if (Dungeon.generationVersion >= 4) {
+			java.util.Random source = level.itemGenerationRandom();
+			Generator.State state = source == null ? null : Generator.snapshot();
+			GenerationPlan.Drop reward = GenerationPlan.roomEquipment(CryptRoom.class,
+					GenerationPlan.Context.capture(), state, source);
+			if (state != null) Generator.restore(state);
+			return reward.create();
+		}
 		
 		//1 floor set higher than normal
 		Armor prize = Generator.randomArmor( (Dungeon.depth / 5) + 1);
 		
 		if (Challenges.isItemBlocked(prize)){
-			return new Gold().random();
+			return Generator.random(Gold.class);
 		}
 
 		//always generate the curse to prevent parchment scrap from altering levelgen

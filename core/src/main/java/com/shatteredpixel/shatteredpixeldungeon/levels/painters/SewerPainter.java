@@ -32,15 +32,16 @@ public class SewerPainter extends RegularPainter {
 	
 	@Override
 	protected void decorate(Level level, ArrayList<Room> rooms) {
-		
-		int[] map = level.map;
-		int w = level.width();
-		int l = level.length();
+		decorate(level.map, level.width(), null);
+	}
+
+	public static void decorate(int[] map, int w, java.util.Random generator) {
+		int l = map.length;
 		
 		for (int i=0; i < w; i++) {
 			if (map[i] == Terrain.WALL &&
 					map[i + w] == Terrain.WATER &&
-					Random.Int( 4 ) == 0) {
+					Random.Int( 4, generator ) == 0) {
 				
 				map[i] = Terrain.WALL_DECO;
 			}
@@ -50,7 +51,7 @@ public class SewerPainter extends RegularPainter {
 			if (map[i] == Terrain.WALL &&
 					map[i - w] == Terrain.WALL &&
 					map[i + w] == Terrain.WATER &&
-					Random.Int( 2 ) == 0) {
+					Random.Int( 2, generator ) == 0) {
 				
 				map[i] = Terrain.WALL_DECO;
 			}
@@ -65,7 +66,7 @@ public class SewerPainter extends RegularPainter {
 								(map[i + w] == Terrain.WALL ? 1 : 0) +
 								(map[i - w] == Terrain.WALL ? 1 : 0);
 				
-				if (Random.Int( 16 ) < count * count) {
+				if (Random.Int( 16, generator ) < count * count) {
 					map[i] = Terrain.EMPTY_DECO;
 				}
 			}

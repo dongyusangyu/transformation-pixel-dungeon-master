@@ -54,7 +54,7 @@ public class ScrollOfPrismaticImage extends ExoticScroll {
 		if (!found){
 			if (Stasis.getStasisAlly() instanceof PrismaticImage){
 				found = true;
-				Stasis.getStasisAlly().HP = Stasis.getStasisAlly().HT;
+				Stasis.getStasisAlly().heal(Stasis.getStasisAlly().HT, false);
 			}
 		}
 

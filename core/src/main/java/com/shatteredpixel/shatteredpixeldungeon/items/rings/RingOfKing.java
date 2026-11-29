@@ -2,7 +2,6 @@ package com.shatteredpixel.shatteredpixeldungeon.items.rings;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
-import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.EnhancedRings;
@@ -28,20 +27,22 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crysta
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
-import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndEnchantmentChoice;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
-import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
 import com.watabou.noosa.Game;
-import com.watabou.noosa.audio.Music;
-import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
+
+import java.util.concurrent.Callable;
+import java.util.function.BooleanSupplier;
 
 public class RingOfKing extends Ring{
     {
@@ -228,74 +229,113 @@ public class RingOfKing extends Ring{
     public boolean isUpgradable(){
         return false;
     }
-    public void enchant(Item item) {
-        if(item instanceof ScrollOfEnchantment){
-            GameScene.show(new WndOptions(new ItemSprite(ItemSpriteSheet.RING_KING),
-                    Messages.titleCase(this.name()),
-                    Messages.get(this, "desc7"),
-                    Messages.get(this, "desc8"),
-                    Messages.get(this, "desc9") ) {
-                @Override
-                protected void onSelect( int index ) {
-                    switch (index) {
-                        case 0:
-                            final Weapon.Enchantment enchants[] = randomEnchantmentChoices();
-                            GameScene.show(new WndEnchantSelect(RingOfKing.this, enchants[0], enchants[1], enchants[2]));
-                            break;
-                        case 1:
-                            final Armor.Glyph glyphs[] = new Armor.Glyph[3];
-                            Class<? extends Armor.Glyph> existing1 = glyph != null ? glyph.getClass() : null;
-                            glyphs[0] = Armor.Glyph.randomCommon( existing1 );
-                            glyphs[1] = Armor.Glyph.randomUncommon( existing1 );
-                            glyphs[2] = Armor.Glyph.random( existing1, glyphs[0].getClass(), glyphs[1].getClass());
-                            GameScene.show(new WndGlyphSelect(RingOfKing.this, glyphs[0], glyphs[1], glyphs[2]));
-                            break;
-                    }
-                }
-                public void onBackPressed() {}
-            } );
-        }else{
-            GameScene.show(new WndOptions(new ItemSprite(ItemSpriteSheet.RING_KING),
-                    Messages.titleCase(item.name()),
-                    Messages.get(this, "desc7"),
-                    Messages.get(this, "desc8"),
-                    Messages.get(this, "desc9") ) {
-                @Override
-                protected void onSelect( int index ) {
-                    switch (index) {
-                        case 0:
-                            if((item instanceof StoneOfEnchantment || item instanceof RuneString) && hero.hasTalent(Talent.STR_RUNE)){
-                                final Weapon.Enchantment enchants[] = randomEnchantmentChoices();
-                                GameScene.show(new WndEnchantSelect1(RingOfKing.this, enchants[0], enchants[1], enchants[2]));
-                            }else{
-                                applyEnchantment(randomEnchantment());
-                                GLog.p(Messages.get(StoneOfEnchantment.class, "ring"));
-                                curUser.sprite.emitter().start( Speck.factory( Speck.LIGHT ), 0.1f, 5 );
-                                Enchanting.show( curUser, RingOfKing.this );
-                            }
+    public void enchant(Item source) {
+        enchant(curUser, source);
+    }
 
-                            break;
-                        case 1:
-                            Class<? extends Armor.Glyph> existing1 =RingOfKing.this.glyph != null ? RingOfKing.this.glyph.getClass() : null;
-                            if((item instanceof StoneOfEnchantment || item instanceof RuneString) && hero.hasTalent(Talent.STR_RUNE)){
-                                final Armor.Glyph glyphs[] = new Armor.Glyph[3];
-                                glyphs[1] = Armor.Glyph.randomCommon( existing1 );
-                                glyphs[2] = Armor.Glyph.randomUncommon( existing1 );
-                                glyphs[0] = Armor.Glyph.random( existing1, glyphs[1].getClass(), glyphs[2].getClass());
-                                GameScene.show(new WndGlyphSelect1(RingOfKing.this, glyphs[0], glyphs[1], glyphs[2]));
-                            }else{
-                                applyGlyph(Armor.Glyph.random(existing1));
-                                GLog.p(Messages.get(StoneOfEnchantment.class, "ring"));
-                                curUser.sprite.emitter().start( Speck.factory( Speck.LIGHT ), 0.1f, 5 );
-                                Enchanting.show( curUser, RingOfKing.this );
-                            }
-                            break;
-                    }
-                }
-                public void onBackPressed() {}
-            } );
+    public void enchant(Hero user, Item source) {
+        GameScene.show(new WndEnchantmentType(this, user, Dungeon.level, source));
+    }
+
+    public WndEnchantmentType randomRuneWindow(Hero user, String title, BooleanSupplier canApply, Runnable onApplied) {
+        return new WndEnchantmentType(this, user, Dungeon.level, null, title, canApply, onApplied);
+    }
+
+    private void applyRandomRune(int index) {
+        if (index == 0) {
+            applyEnchantment(randomEnchantment());
+        } else {
+            Class<? extends Armor.Glyph> existing = glyph != null ? glyph.getClass() : null;
+            applyGlyph(Armor.Glyph.random(existing));
+        }
+    }
+
+    public static final class WndEnchantmentType extends WndOptions {
+        private final RingOfKing ring;
+        private final Hero user;
+        private final Level level;
+        private final Item source;
+        private final String title;
+        private final BooleanSupplier canApply;
+        private final Runnable onApplied;
+
+        private WndEnchantmentType(RingOfKing ring, Hero user, Level level, Item source) {
+            this(ring, user, level, source,
+                    Messages.titleCase((source instanceof ScrollOfEnchantment ? ring : source).name()), null, null);
         }
 
+        private WndEnchantmentType(RingOfKing ring, Hero user, Level level, Item source,
+                                   String title, BooleanSupplier canApply, Runnable onApplied) {
+            super(new ItemSprite(ItemSpriteSheet.RING_KING), title,
+                    Messages.get(ring, "desc7"), Messages.get(ring, "desc8"), Messages.get(ring, "desc9"));
+            this.ring = ring;
+            this.user = user;
+            this.level = level;
+            this.source = source;
+            this.title = title;
+            this.canApply = canApply;
+            this.onApplied = onApplied;
+        }
+
+        private boolean current() {
+            return Dungeon.hero == user && Dungeon.level == level && user.isAlive();
+        }
+
+        @Override
+        protected boolean optionCurrent(int index) {
+            return current() && user.belongings.contains(ring)
+                    && (canApply == null || canApply.getAsBoolean());
+        }
+
+        @Override
+        protected void onSelect(int index) {
+            if (onApplied != null) {
+                ring.applyRandomRune(index);
+                onApplied.run();
+                return;
+            }
+            ScrollOfEnchantment scroll = source instanceof ScrollOfEnchantment ? (ScrollOfEnchantment) source : null;
+            boolean strongRune = (source instanceof StoneOfEnchantment || source instanceof RuneString)
+                    && user.hasTalent(Talent.STR_RUNE);
+            if (index == 0) {
+                if (scroll != null || strongRune) {
+                    GameScene.show(WndEnchantmentChoice.weapon(user, ring, scroll,
+                            ring.randomEnchantmentChoices(), ring::applyEnchantment));
+                    return;
+                }
+            } else {
+                Class<? extends Armor.Glyph> existing = ring.glyph != null ? ring.glyph.getClass() : null;
+                if (scroll != null || strongRune) {
+                    Armor.Glyph common = Armor.Glyph.randomCommon(existing);
+                    Armor.Glyph uncommon = Armor.Glyph.randomUncommon(existing);
+                    Armor.Glyph random = Armor.Glyph.random(existing, common.getClass(), uncommon.getClass());
+                    Armor.Glyph[] choices = scroll != null ? new Armor.Glyph[]{common, uncommon, random}
+                            : new Armor.Glyph[]{random, common, uncommon};
+                    GameScene.show(WndEnchantmentChoice.glyph(user, ring, scroll, choices, ring::applyGlyph));
+                    return;
+                }
+            }
+            ring.applyRandomRune(index);
+            GLog.p(Messages.get(StoneOfEnchantment.class, "ring"));
+            user.sprite.emitter().start(Speck.factory(Speck.LIGHT), 0.1f, 5);
+            Enchanting.show(user, ring);
+        }
+
+        @Override
+        public boolean agentMinCliCanCancel() {
+            return onApplied != null || !optionCurrent(0);
+        }
+
+        @Override
+        public void onBackPressed() {
+            if (agentMinCliCanCancel()) hide();
+        }
+
+        @Override
+        public Callable<? extends Window> sceneRestoreFactory() {
+            return () -> current()
+                    ? new WndEnchantmentType(ring, user, level, source, title, canApply, onApplied) : null;
+        }
     }
     public String statsInfo() {
         String crystalCondition = hasCrystalEnchantment()
@@ -394,293 +434,4 @@ public class RingOfKing extends Ring{
     }
 
 
-    public static class WndEnchantSelect extends WndOptions {
-
-        private static RingOfKing ring;
-        private static Weapon.Enchantment[] enchantments;
-
-        //used in PixelScene.restoreWindows
-        public WndEnchantSelect(){
-            this(ring, enchantments[0], enchantments[1], enchantments[2]);
-        }
-
-        public WndEnchantSelect(RingOfKing ring, Weapon.Enchantment ench1,
-                                Weapon.Enchantment ench2, Weapon.Enchantment ench3){
-            super(new ItemSprite(new ScrollOfEnchantment()),
-                    Messages.titleCase(new ScrollOfEnchantment().name()),
-                    Messages.get(ScrollOfEnchantment.class, "ring1"),
-                    ench1.name(),
-                    ench2.name(),
-                    ench3.name(),
-                    Messages.get(ScrollOfEnchantment.class, "cancel"));
-            this.ring = ring;
-            enchantments = new Weapon.Enchantment[3];
-            enchantments[0] = ench1;
-            enchantments[1] = ench2;
-            enchantments[2] = ench3;
-        }
-
-        @Override
-        protected void onSelect(int index) {
-            if (index < 3) {
-                ring.applyEnchantment(enchantments[index]);
-                GLog.p(Messages.get(StoneOfEnchantment.class, "ring"));
-                ((ScrollOfEnchantment)curItem).readAnimation();
-
-                Sample.INSTANCE.play( Assets.Sounds.READ );
-                Enchanting.show(curUser, ring);
-                curUser.sprite.emitter().start( Speck.factory( Speck.LIGHT ), 0.1f, 5 );
-
-            } else {
-                GameScene.show(new WndConfirmCancel());
-            }
-        }
-
-        @Override
-        protected boolean hasInfo(int index) {
-            return index < 3;
-        }
-
-        @Override
-        protected void onInfo( int index ) {
-            GameScene.show(new WndTitledMessage(
-                    Icons.get(Icons.INFO),
-                    Messages.titleCase(enchantments[index].name()),
-                    enchantments[index].desc()));
-        }
-
-        @Override
-        public void onBackPressed() {
-            //do nothing, reader has to cancel
-        }
-
-    }
-
-    public static class WndGlyphSelect extends WndOptions {
-
-        private static RingOfKing ring;
-        private static Armor.Glyph[] glyphs;
-
-        //used in PixelScene.restoreWindows
-        public WndGlyphSelect() {
-            this(ring, glyphs[0], glyphs[1], glyphs[2]);
-        }
-
-        public WndGlyphSelect(RingOfKing ring, Armor.Glyph glyph1,
-                              Armor.Glyph glyph2, Armor.Glyph glyph3) {
-            super(new ItemSprite(new ScrollOfEnchantment()),
-                    Messages.titleCase(new ScrollOfEnchantment().name()),
-                    Messages.get(ScrollOfEnchantment.class, "ring2"),
-                    glyph1.name(),
-                    glyph2.name(),
-                    glyph3.name(),
-                    Messages.get(ScrollOfEnchantment.class, "cancel"));
-            this.ring = ring;
-            glyphs = new Armor.Glyph[3];
-            glyphs[0] = glyph1;
-            glyphs[1] = glyph2;
-            glyphs[2] = glyph3;
-        }
-
-        @Override
-        protected void onSelect(int index) {
-            if (index < 3) {
-                ring.applyGlyph(glyphs[index]);
-                GLog.p(Messages.get(StoneOfEnchantment.class, "ring"));
-                ((ScrollOfEnchantment) curItem).readAnimation();
-
-                Sample.INSTANCE.play(Assets.Sounds.READ);
-                Enchanting.show(curUser, ring);
-                curUser.sprite.emitter().start( Speck.factory( Speck.LIGHT ), 0.1f, 5 );
-            } else {
-                GameScene.show(new WndConfirmCancel());
-            }
-        }
-
-        @Override
-        protected boolean hasInfo(int index) {
-            return index < 3;
-        }
-
-        @Override
-        protected void onInfo(int index) {
-            GameScene.show(new WndTitledMessage(
-                    Icons.get(Icons.INFO),
-                    Messages.titleCase(glyphs[index].name()),
-                    glyphs[index].desc()));
-        }
-
-        @Override
-        public void onBackPressed() {
-            //do nothing, reader has to cancel
-        }
-
-    }
-
-    public static class WndConfirmCancel extends WndOptions{
-
-        public WndConfirmCancel(){
-            super(new ItemSprite(new ScrollOfEnchantment()),
-                    Messages.titleCase(new ScrollOfEnchantment().name()),
-                    Messages.get(ScrollOfEnchantment.class, "cancel_warn"),
-                    Messages.get(ScrollOfEnchantment.class, "cancel_warn_yes"),
-                    Messages.get(ScrollOfEnchantment.class, "cancel_warn_no"));
-        }
-
-        @Override
-        protected void onSelect(int index) {
-            super.onSelect(index);
-            if (index == 1){
-                if (WndEnchantSelect.ring != null) {
-                    GameScene.show(new WndEnchantSelect());
-                } else{
-                    GameScene.show(new WndGlyphSelect());
-                }
-            } else {
-                WndEnchantSelect.ring = null;
-                WndEnchantSelect.enchantments = null;
-                WndGlyphSelect.glyphs = null;
-            }
-        }
-
-        @Override
-        public void onBackPressed() {
-            //do nothing
-        }
-    }
-
-    public static class WndEnchantSelect1 extends WndOptions {
-
-        private static RingOfKing ring;
-        private static Weapon.Enchantment[] enchantments;
-
-        //used in PixelScene.restoreWindows
-        public WndEnchantSelect1(){
-            this(ring, enchantments[0], enchantments[1], enchantments[2]);
-        }
-
-        public WndEnchantSelect1(RingOfKing ring, Weapon.Enchantment ench1,
-                                Weapon.Enchantment ench2, Weapon.Enchantment ench3){
-            super(new ItemSprite(new StoneOfEnchantment()),
-                    Messages.titleCase(new StoneOfEnchantment().name()),
-                    Messages.get(ScrollOfEnchantment.class, "ring1"),
-                    ench1.name(),
-                    ench2.name(),
-                    ench3.name());
-            this.ring = ring;
-            enchantments = new Weapon.Enchantment[3];
-            enchantments[0] = ench1;
-            enchantments[1] = ench2;
-            enchantments[2] = ench3;
-        }
-
-        @Override
-        protected void onSelect(int index) {
-            if (index < 3) {
-                ring.applyEnchantment(enchantments[index]);
-                GLog.p(Messages.get(StoneOfEnchantment.class, "ring"));
-                curUser.sprite.emitter().start( Speck.factory( Speck.LIGHT ), 0.1f, 5 );
-                Enchanting.show( curUser, ring );
-
-            }
-        }
-        @Override
-        protected boolean enabled(int index) {
-            if(hero.pointsInTalent(Talent.STR_RUNE)>2){
-                return true;
-            }else if(index==0){
-                return true;
-            }else if(hero.pointsInTalent(Talent.STR_RUNE)==index){
-                return true;
-            }else{
-                return false;
-            }
-        }
-
-        @Override
-        protected boolean hasInfo(int index) {
-            return index < 3;
-        }
-
-        @Override
-        protected void onInfo( int index ) {
-            GameScene.show(new WndTitledMessage(
-                    Icons.get(Icons.INFO),
-                    Messages.titleCase(enchantments[index].name()),
-                    enchantments[index].desc()));
-        }
-
-        @Override
-        public void onBackPressed() {
-            //do nothing, reader has to cancel
-        }
-
-    }
-
-    public static class WndGlyphSelect1 extends WndOptions {
-
-        private static RingOfKing ring;
-        private static Armor.Glyph[] glyphs;
-
-        //used in PixelScene.restoreWindows
-        public WndGlyphSelect1() {
-            this(ring, glyphs[0], glyphs[1], glyphs[2]);
-        }
-
-        public WndGlyphSelect1(RingOfKing ring, Armor.Glyph glyph1,
-                              Armor.Glyph glyph2, Armor.Glyph glyph3) {
-            super(new ItemSprite(new StoneOfEnchantment()),
-                    Messages.titleCase(new StoneOfEnchantment().name()),
-                    Messages.get(ScrollOfEnchantment.class, "ring2"),
-                    glyph1.name(),
-                    glyph2.name(),
-                    glyph3.name());
-            this.ring = ring;
-            glyphs = new Armor.Glyph[3];
-            glyphs[0] = glyph1;
-            glyphs[1] = glyph2;
-            glyphs[2] = glyph3;
-        }
-
-        @Override
-        protected void onSelect(int index) {
-            if (index < 3) {
-                ring.applyGlyph(glyphs[index]);
-                GLog.p(Messages.get(StoneOfEnchantment.class, "ring"));
-                curUser.sprite.emitter().start( Speck.factory( Speck.LIGHT ), 0.1f, 5 );
-                Enchanting.show( curUser, ring );
-            }
-        }
-        @Override
-        protected boolean enabled(int index) {
-            if(hero.pointsInTalent(Talent.STR_RUNE)>2){
-                return true;
-            }else if(index==0){
-                return true;
-            }else if(hero.pointsInTalent(Talent.STR_RUNE)==index){
-                return true;
-            }else{
-                return false;
-            }
-        }
-
-        @Override
-        protected boolean hasInfo(int index) {
-            return index < 3;
-        }
-
-        @Override
-        protected void onInfo(int index) {
-            GameScene.show(new WndTitledMessage(
-                    Icons.get(Icons.INFO),
-                    Messages.titleCase(glyphs[index].name()),
-                    glyphs[index].desc()));
-        }
-
-        @Override
-        public void onBackPressed() {
-            //do nothing, reader has to cancel
-        }
-
-    }
 }

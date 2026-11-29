@@ -157,38 +157,7 @@ public class VaultTokensRoom extends VaultLongRoom {
 
 	}
 
-	@Override
-	public boolean canConnect(Point p) {
-		if (!super.canConnect(p)){
-			return false;
-		}
-		if (wide()){
-			return p.x < left+5 || p.x > right-5;
-		} else {
-			return p.y < top+5 || p.y > bottom-5;
-		}
-	}
 
-	@Override
-	public boolean canConnect(Room r) {
-		if (r.isEntrance()){
-			return false;
-		}
-
-		//must have at least 2 rooms between it and the entrance room
-		for (Room r1 : r.connected.keySet()) {
-			if (r1.isEntrance()){
-				return false;
-			}
-			for (Room r2 : r1.connected.keySet()) {
-				if (r2.isEntrance()){
-					return false;
-				}
-			}
-		}
-
-		return super.canConnect(r);
-	}
 
 	@Override
 	public boolean canPlaceItem(Point p, Level l) {

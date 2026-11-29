@@ -48,15 +48,20 @@ public class Crystal extends Weapon.Enchantment {
 	@Override
 	public int proc(Weapon weapon, Char attacker, Char defender, int damage) {
 		if (weapon == null || weapon.isCrystalEffectExhausted(attacker)) return damage;
-		if (defender != null && defender.isAlive()) {
-			int bonus = magicDamage(damage, genericProcChanceMultiplier(attacker));
-			if (bonus > 0) {
-				defender.damage(bonus, this, DamageTag.MAGICAL);
-				RingOfKing ring = weapon.crystalRingOwner();
-				if (ring != null) ring.consumeCrystalProcWear(weapon.crystalRingAttackWeapon(), attacker);
-			}
+		if (applyMagicDamage(attacker, defender, damage)) {
+			RingOfKing ring = weapon.crystalRingOwner();
+			if (ring != null) ring.consumeCrystalProcWear(weapon.crystalRingAttackWeapon(), attacker);
 		}
 		return damage;
+	}
+
+	/** Applies the on-hit damage independently of the enchantment source's wear. */
+	boolean applyMagicDamage(Char attacker, Char defender, int damage) {
+		if (defender == null || !defender.isAlive()) return false;
+		int bonus = magicDamage(damage, genericProcChanceMultiplier(attacker));
+		if (bonus <= 0) return false;
+		defender.damage(bonus, this, DamageTag.MAGICAL);
+		return true;
 	}
 
 	/** Transient attack context, never saved as a weapon property or a buff. */

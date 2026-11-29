@@ -110,6 +110,32 @@ public class QuickRecipe extends Component {
 	private ArrayList<ItemSlot> inputs;
 	private QuickRecipe.arrow arrow;
 	private ItemSlot output;
+	private WndInfoItem openInfo;
+
+	public void agentMinCliTag(int page, int index) {
+		String prefix = "journal.alchemy.recipe." + page + "." + index + ".";
+		for (int i = 0; i < inputs.size(); i++) {
+			ItemSlot slot = inputs.get(i);
+			if (slot.agentMinControlText() != null) slot.agentMinControlId(prefix + "input." + i);
+		}
+		output.agentMinControlId(prefix + "output");
+		if (quickAlchemyEnabled && ShatteredPixelDungeon.scene() instanceof AlchemyScene) {
+			arrow.agentMinControlId(prefix + "populate");
+		}
+	}
+
+	public void agentMinCliAddButtons(ArrayList<Button> buttons) {
+		for (ItemSlot slot : inputs) if (slot.agentMinControlId() != null) buttons.add(slot);
+		buttons.add(output);
+		if (arrow.agentMinControlId() != null) buttons.add(arrow);
+	}
+
+	public boolean agentMinCliOwns(Window window) { return window == openInfo; }
+
+	private void openInfo(Item item) {
+		openInfo = new WndInfoItem(item);
+		ShatteredPixelDungeon.scene().addToFront(openInfo);
+	}
 	
 	public QuickRecipe(Recipe.SimpleRecipe r){
 		this(r, r.getIngredients(), r.sampleOutput(null));
@@ -133,6 +159,7 @@ public class QuickRecipe extends Component {
 		for (int i = 0; i < inputs.size(); i++) {
 			final Item in = inputs.get(i);
 			final Item display = displayInputs.get(i);
+			final boolean showsDetails = display == in || in instanceof EternalPower.Recipe.KineticWeaponPlaceholder;
 			anonymize(in);
 			ItemSlot curr;
 			curr = new ItemSlot(display) {
@@ -142,10 +169,11 @@ public class QuickRecipe extends Component {
 
 				@Override
 				protected void onClick() {
-					if (display == in || in instanceof EternalPower.Recipe.KineticWeaponPlaceholder) {
-						ShatteredPixelDungeon.scene().addToFront(new WndInfoItem(in));
-					}
+					if (showsDetails) openInfo(in);
 				}
+
+				@Override
+				public String agentMinControlText() { return showsDetails ? in.title() : null; }
 			};
 
 			if (Dungeon.hero != null) {
@@ -184,8 +212,11 @@ public class QuickRecipe extends Component {
 		this.output = new ItemSlot(output){
 			@Override
 			protected void onClick() {
-				ShatteredPixelDungeon.scene().addToFront(new WndInfoItem(output));
+				openInfo(output);
 			}
+
+			@Override
+			public String agentMinControlText() { return output.title(); }
 		};
 		if (Dungeon.hero != null && !hasInputs){
 			this.output.sprite.alpha(0.3f);
@@ -442,6 +473,20 @@ public class QuickRecipe extends Component {
 			text = new BitmapText( Integer.toString(count), PixelScene.pixelFont);
 			text.measure();
 			add(text);
+		}
+
+		@Override
+		public String agentMinControlText() { return output.agentMinControlText(); }
+
+		public boolean agentMinCliIngredientsAvailable() {
+			if (!quickAlchemyEnabled || Dungeon.hero == null) return false;
+			IdentityHashMap<Item, Integer> reserved = new IdentityHashMap<>();
+			for (Item item : ingredients) {
+				if (!reserveIngredient(item, Recipe.ingredientCandidates(item, Dungeon.hero.belongings), reserved)) {
+					return false;
+				}
+			}
+			return true;
 		}
 		
 		@Override

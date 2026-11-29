@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon;
 import com.watabou.noosa.audio.Sample;
@@ -50,7 +51,23 @@ public class Radiance extends ClericSpell {
 
 	@Override
 	public float chargeUse(Hero hero) {
-		return 2;
+		HolyCharge.RadianceCharge charge = hero.buff(HolyCharge.RadianceCharge.class);
+		return charge == null ? 2 : charge.freeCasts() > 0 ? 0 : 1;
+	}
+
+	@Override
+	public boolean highlightFreeCast(Hero hero) {
+		return chargeUse(hero) == 0;
+	}
+
+	@Override
+	public String desc() {
+		String desc = Messages.get(this, "desc");
+		HolyCharge.RadianceCharge charge = Dungeon.hero.buff(HolyCharge.RadianceCharge.class);
+		if (charge != null) {
+			desc += "\n\n" + Messages.get(this, "desc_empowered", charge.freeCasts());
+		}
+		return desc + "\n\n" + Messages.get(this, "charge_cost", (int)chargeUse(Dungeon.hero));
 	}
 
 	@Override
@@ -60,6 +77,8 @@ public class Radiance extends ClericSpell {
 
 	@Override
 	public void onCast(HolyTome tome, Hero hero) {
+		float chargesSpent = chargeUse(hero);
+		HolyCharge.RadianceCharge charge = hero.buff(HolyCharge.RadianceCharge.class);
 
 		GameScene.flash( 0x80FFFFFF );
 		Sample.INSTANCE.play(Assets.Sounds.BLAST);
@@ -73,7 +92,7 @@ public class Radiance extends ClericSpell {
 			if (mob.alignment != Char.Alignment.ALLY && Dungeon.level.heroFOV[mob.pos]) {
 
 				if (mob.buff(GuidingLight.Illuminated.class) != null){
-					mob.damage(hero.lvl+5, GuidingLight.class, DamageTag.MAGICAL);
+					mob.damageFromHeroCast(hero, hero.lvl+5, GuidingLight.class, DamageTag.MAGICAL);
 				} else {
 					Buff.affect(mob, GuidingLight.Illuminated.class);
 					Buff.affect(mob, GuidingLight.WasIlluminatedTracker.class);
@@ -88,7 +107,8 @@ public class Radiance extends ClericSpell {
 		hero.busy();
 		hero.sprite.operate(hero.pos);
 
-		onSpellCast(tome, hero);
+		if (charge != null && chargesSpent == 0) charge.consumeFreeCast();
+		onSpellCast(tome, hero, chargesSpent);
 
 	}
 }

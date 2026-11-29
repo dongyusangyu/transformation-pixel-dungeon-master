@@ -22,64 +22,30 @@
 package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.entrance;
 
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
-import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
-import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.CaveRoom;
-import com.watabou.utils.PathFinder;
+import java.util.function.BiConsumer;
+import java.util.function.IntPredicate;
 
 public class CaveEntranceRoom extends CaveRoom {
 
-	@Override
-	public int minHeight() {
-		return Math.max(7, super.minHeight());
-	}
 
-	@Override
-	public int minWidth() {
-		return Math.max(7, super.minWidth());
-	}
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{2, 1, 0};
-	}
 
-	@Override
-	public boolean isEntrance() {
-		return true;
-	}
 
 	@Override
 	public void paint(Level level) {
 		super.paint(level);
+		placeTransition(this, level.map, level.width(), null, true,
+				cell -> level.findMob(cell) != null,
+				(cell, type) -> level.transitions.add(new LevelTransition(level, cell, type)));
+	}
 
-		int entrance;
-		int tries = 30;
-		boolean valid;
-		do {
-			entrance = level.pointToCell(random(2));
-
-			//need extra logic here as these rooms can spawn small and cramped in very rare cases
-			if (tries-- > 0){
-				valid = level.map[entrance] != Terrain.WALL && level.findMob(entrance) == null;
-			} else {
-				valid = false;
-				for (int i : PathFinder.NEIGHBOURS4){
-					if (level.map[entrance+i] != Terrain.WALL){
-						valid = true;
-					}
-				}
-				valid = valid && level.findMob(entrance) == null;
-			}
-		} while (!valid);
-		Painter.set( level, entrance, Terrain.ENTRANCE );
-
-		for (int i : PathFinder.NEIGHBOURS8){
-			Painter.set( level, entrance+i, Terrain.EMPTY );
-		}
-
-		level.transitions.add(new LevelTransition(level, entrance, LevelTransition.Type.REGULAR_ENTRANCE));
+	public static void paint(Room room, int[] map, int width, java.util.Random generator,
+			IntPredicate occupied, BiConsumer<Integer, LevelTransition.Type> transition) {
+		CaveRoom.paint(room, map, width, generator);
+		placeTransition(room, map, width, generator, true, occupied, transition);
 	}
 
 }

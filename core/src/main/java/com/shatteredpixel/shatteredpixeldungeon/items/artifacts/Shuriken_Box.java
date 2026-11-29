@@ -66,13 +66,18 @@ public class Shuriken_Box extends Artifact {
     @Override
     public ArrayList<String> actions(Hero hero) {
         ArrayList<String> actions = super.actions( hero );
-        if ((isEquipped( hero ) || hero.hasTalent(Talent.LIGHT_BOX)) && charge > 0 && !cursed && hero.buff(MagicImmune.class) == null) {
+        if ((isEquipped( hero ) || hero.hasTalent(Talent.LIGHT_BOX))
+                && charge > 0 && !visiblyCursed() && hero.buff(MagicImmune.class) == null) {
             actions.add(AC_SHOOT);
         }
         return actions;
     }
     @Override
     public int value() {
+        return value(quantity);
+    }
+
+    public static int value(int quantity) {
         return 0;
     }
     @Override
@@ -328,6 +333,16 @@ public class Shuriken_Box extends Artifact {
     }
 
     @Override
+    public void fillBattleCharge() {
+        int naturalTarget = 5 + 2 * level();
+        if (charge < naturalTarget) {
+            charge = naturalTarget;
+            partialCharge = 0;
+            updateQuickslot();
+        }
+    }
+
+    @Override
     public void charge(Hero target, float amount) {
         if (cursed || target.buff(MagicImmune.class) != null) return;
         int chargeTarget = 5+(level()*2);
@@ -373,7 +388,7 @@ public class Shuriken_Box extends Artifact {
                 if (!isEquipped(hero)){
                     chargeGain *= 0.75f* hero.pointsInTalent(Talent.LIGHT_BOX)/3f;
                 }
-                chargeGain *= (float)(RingOfEnergy.artifactChargeMultiplier(target));
+                chargeGain *= (float)(RingOfEnergy.continuousArtifactChargeMultiplier(target));
                 partialCharge += chargeGain;
                 if (partialCharge >= 1) {
                     charge += (int)partialCharge;

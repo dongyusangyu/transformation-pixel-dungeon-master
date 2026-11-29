@@ -72,7 +72,7 @@ public class Succubus extends Mob {
 	
 	@Override
 	public int damageRoll() {
-		return Random.NormalIntRange( 25, 30 );
+		return templateDamageRoll(25, 30);
 	}
 	
 	@Override
@@ -159,12 +159,12 @@ public class Succubus extends Mob {
 	
 	@Override
 	public int attackSkill( Char target ) {
-		return 40;
+		return templateAccuracy(40);
 	}
 	
 	@Override
 	public int drRoll() {
-		return super.drRoll() + Random.NormalIntRange(0, 10);
+		return super.drRoll() + templateArmorRoll(0, 10);
 	}
 
 	@Override

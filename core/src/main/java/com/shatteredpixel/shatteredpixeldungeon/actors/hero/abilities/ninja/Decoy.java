@@ -16,6 +16,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk;
@@ -337,7 +338,8 @@ public class Decoy extends ArmorAbility {
         public  DecoymanSprite() {
             super();
 
-            texture( Assets.Sprites.DECOY );
+            texture(hero != null && hero.heroClass == HeroClass.NINJA && Dungeon.skin == 4
+                    ? Assets.Sprites.DECOY4 : Assets.Sprites.DECOY);
 
             TextureFilm film = new TextureFilm( texture, 12, 15 );
 

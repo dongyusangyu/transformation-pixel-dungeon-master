@@ -13,6 +13,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfMindVision;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -153,6 +154,7 @@ public class SoulCollector extends Mob implements Char.DeathListener {
 		wraith.pos = cell;
 		wraith.alignment = alignment;
 		wraith.state = wraith.HUNTING;
+		WarOwned.inherit(wraith, this);
 		addPowerfulWraithToLevel(wraith);
 		int soulCell = soul.cell;
 		souls.remove(0);

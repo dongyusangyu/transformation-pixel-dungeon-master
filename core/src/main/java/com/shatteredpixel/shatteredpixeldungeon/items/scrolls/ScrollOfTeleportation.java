@@ -21,13 +21,17 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.scrolls;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.MeditationEncounter;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.returnboss.BlacksmithBossMob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
@@ -69,6 +73,7 @@ public class ScrollOfTeleportation extends Scroll {
 	}
 	
 	public static boolean teleportToLocation(Char ch, int pos){
+		if (WarCommander.protects(ch) || blocksBlacksmithTeleport(ch)) return false;
 		if (!Dungeon.level.insideMap(pos) || (Dungeon.level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel
 				&& !((com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel) Dungeon.level).allowsTeleportCell(ch, pos))) {
 			return false;
@@ -99,6 +104,7 @@ public class ScrollOfTeleportation extends Scroll {
 	}
 
 	public static boolean teleportChar( Char ch, Class source ) {
+		if (WarCommander.protects(ch)) return false;
 
 		if (!(Dungeon.level instanceof RegularLevel)){
 			return teleportInNonRegularLevel( ch, false );
@@ -142,6 +148,7 @@ public class ScrollOfTeleportation extends Scroll {
 	}
 	
 	public static boolean teleportPreferringUnseen( Hero hero ){
+		if (WarCommander.protects(hero)) return false;
 		if (Dungeon.level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel) {
 			return teleportChar(hero);
 		}
@@ -155,16 +162,13 @@ public class ScrollOfTeleportation extends Scroll {
 		
 		for (Room r : level.rooms()){
 			if (r instanceof SpecialRoom){
-				int terr;
-				boolean locked = false;
-				for (Point p : r.getPoints()){
-					terr = level.map[level.pointToCell(p)];
-					if (terr == Terrain.LOCKED_DOOR || terr == Terrain.CRYSTAL_DOOR || terr == Terrain.BARRICADE){
-						locked = true;
-						break;
-					}
-				}
-				if (locked){
+				Room.Door entrance = ((SpecialRoom) r).entrance();
+				if (entrance == null) continue;
+				int entranceCell = level.pointToCell(entrance);
+				if (!level.insideMap(entranceCell)) continue;
+				int terrain = level.map[entranceCell];
+				if (terrain == Terrain.LOCKED_DOOR || terrain == Terrain.CRYSTAL_DOOR || terrain == Terrain.BARRICADE
+						|| (terrain != Terrain.SECRET_DOOR && level.heroFOV[entranceCell])) {
 					continue;
 				}
 			}
@@ -189,11 +193,11 @@ public class ScrollOfTeleportation extends Scroll {
 				if (room.entrance() != null){
 					doorPos = level.pointToCell(room.entrance());
 					for (int i : PathFinder.NEIGHBOURS8){
-						if (!room.inside(level.cellToPoint(doorPos + i))
-								&& level.passable[doorPos + i]
-								&& Actor.findChar(doorPos + i) == null){
+						int cell = doorPos + i;
+						if (level.insideMap(cell) && !room.inside(level.cellToPoint(cell))
+								&& level.passable[cell] && Actor.findChar(cell) == null){
 							secretDoor = room instanceof SecretRoom;
-							pos = doorPos + i;
+							pos = cell;
 							break;
 						}
 					}
@@ -283,6 +287,11 @@ public class ScrollOfTeleportation extends Scroll {
 	}
 
 	public static void appear( Char ch, int pos ) {
+		if (WarCommander.protects(ch) || blocksBlacksmithTeleport(ch)
+				|| MeditationEncounter.preventMovement(ch)) return;
+		if (ch.sprite == null && Dungeon.level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleArenaLevel
+				&& ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob
+				&& !Dungeon.level.mobs.contains(ch)) return;
 		ch.sprite.interruptMotion();
 
 
@@ -315,6 +324,11 @@ public class ScrollOfTeleportation extends Scroll {
 		}
 	}
 
+	private static boolean blocksBlacksmithTeleport(Char ch) {
+		// Keep scripted self-movement in the encounter independent of external teleportation.
+		return ch instanceof BlacksmithBossMob && Char.hasProp(ch, Char.Property.IMMOVABLE);
+	}
+
 	//just plays the VFX for teleporting, without any position changes, does re-press cells though
 	public static void appearVFX( Char ch ){
 		if (Dungeon.level.heroFOV[ch.pos]){
@@ -334,7 +348,7 @@ public class ScrollOfTeleportation extends Scroll {
 	}
 	
 	@Override
-	public int value() {
-		return isKnown() ? 30 * quantity : super.value();
-	}
+    public int value() {
+        return Scroll.value(ScrollOfTeleportation.class, quantity, isKnown());
+    }
 }

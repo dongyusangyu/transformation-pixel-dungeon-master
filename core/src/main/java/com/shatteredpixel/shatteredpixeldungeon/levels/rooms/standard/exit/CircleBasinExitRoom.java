@@ -30,15 +30,7 @@ import com.watabou.utils.Point;
 
 public class CircleBasinExitRoom extends CircleBasinRoom {
 
-	@Override
-	public float[] sizeCatProbs() {
-		return new float[]{0, 1, 0};
-	}
 
-	@Override
-	public boolean isExit() {
-		return true;
-	}
 
 	@Override
 	public void paint(Level level) {

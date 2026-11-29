@@ -59,7 +59,8 @@ import java.util.HashMap;
 
 public class MissileSprite extends ItemSprite implements Tweener.Listener {
 
-	private static final float SPEED	= 240f;
+	public static final float DEFAULT_THROW_SPEED = 240f;
+	private static final float CROSSBOW_DART_MULTIPLIER = 3f;
 	
 	private Callback callback;
 	
@@ -173,7 +174,7 @@ public class MissileSprite extends ItemSprite implements Tweener.Listener {
 				&& Dungeon.hero.belongings != null
 				&& (Dungeon.hero.belongings.weapon() instanceof Crossbow
 				|| Dungeon.hero.belongings.secondWep() instanceof Crossbow)) {
-			return 3f;
+			return CROSSBOW_DART_MULTIPLIER;
 		} else if (item instanceof Dart && Dungeon.hero != null
 				&& Dungeon.hero.belongings != null
 				&& (Dungeon.hero.belongings.weapon() instanceof Blowpipe
@@ -205,7 +206,7 @@ public class MissileSprite extends ItemSprite implements Tweener.Listener {
 		point( from );
 
 		PointF d = PointF.diff( to, from );
-		speed.set(d).normalize().scale(SPEED);
+		speed.set(d).normalize().scale(DEFAULT_THROW_SPEED);
 		
 		angularSpeed = angularSpeedFor(item);
 		
@@ -228,7 +229,7 @@ public class MissileSprite extends ItemSprite implements Tweener.Listener {
 			updateFrame();
 		}
 		
-		float speed = SPEED * speedMultiplierFor(item);
+		float speed = DEFAULT_THROW_SPEED * speedMultiplierFor(item);
 		
 		PosTweener tweener = new PosTweener( this, to, d.length() / speed );
 		tweener.listener = this;

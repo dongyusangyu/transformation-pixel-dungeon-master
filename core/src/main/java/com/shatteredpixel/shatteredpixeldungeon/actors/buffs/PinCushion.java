@@ -48,7 +48,7 @@ public class PinCushion extends Buff {
 
 	public void stick(MissileWeapon projectile){
 		for (Item item : items){
-			if (item.isSimilar(projectile)){
+			if (item.hasSameStackOrigins(projectile) && item.isSimilar(projectile)){
 				item.merge(projectile);
 				if (TippedDart.lostDarts > 0){
 					Dart d = new Dart();
@@ -72,6 +72,13 @@ public class PinCushion extends Buff {
 
 	public ArrayList<MissileWeapon> getStuckItems(){
 		return new ArrayList<>(items);
+	}
+
+	/** Removes one exact projectile without triggering a drop on the current floor. */
+	public boolean takeStuck(MissileWeapon projectile) {
+		if (!items.remove(projectile)) return false;
+		if (items.isEmpty()) super.detach();
+		return true;
 	}
 
 	@Override

@@ -33,10 +33,16 @@ public class GLog {
 	public static final String NEGATIVE		= "-- ";
 	public static final String WARNING		= "** ";
 	public static final String HIGHLIGHT	= "@@ ";
+	public static final String BLUE			= "~~ ";
 
 	public static final String NEW_LINE	    = "\n";
 	
 	public static Signal<String> update = new Signal<>();
+	private static volatile java.util.function.Consumer<String> diagnosticSink;
+
+	public static void setDiagnosticSink(java.util.function.Consumer<String> sink) {
+		diagnosticSink = sink;
+	}
 
 	public static void newLine(){
 		update.dispatch( NEW_LINE );
@@ -49,6 +55,8 @@ public class GLog {
 		}
 		
 		DeviceCompat.log( TAG, text );
+		java.util.function.Consumer<String> sink = diagnosticSink;
+		if (sink != null) sink.accept(text);
 		update.dispatch( text );
 	}
 	

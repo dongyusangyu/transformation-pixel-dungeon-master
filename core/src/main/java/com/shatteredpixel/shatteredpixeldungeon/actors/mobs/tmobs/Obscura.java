@@ -17,6 +17,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -169,6 +170,7 @@ public class Obscura extends Mob implements Stasis.ReleaseListener {
 		dread.alignment = alignment;
 		dread.state = dread.WANDERING;
 		dread.bindToOwner(id());
+		WarOwned.inherit(dread, this);
 		addWildDreadToLevel(dread);
 		recordOwnedDread(dread);
 		if (sprite instanceof ObscuraSprite) {
@@ -416,6 +418,16 @@ public class Obscura extends Mob implements Stasis.ReleaseListener {
 		dread.alignment = alignment;
 		dread.updateSpriteState();
 		return true;
+	}
+
+	@Override
+	public void destroyWithoutRewards() {
+		// Live and Stasis-held Dreads are battlefield roots. Only a downed one
+		// is retained here without being visible to the battlefield sweep.
+		WildDread retained = hasValidDownedDread() ? downedDread : null;
+		clearRevival();
+		if (retained != null) retained.destroyWithoutRewards();
+		super.destroyWithoutRewards();
 	}
 
 	@Override
