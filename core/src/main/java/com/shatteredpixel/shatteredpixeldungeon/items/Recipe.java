@@ -27,6 +27,8 @@ import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.CursedFlameBomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.RimeBomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Blandfruit;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MeatPie;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.StewedMeat;
@@ -76,10 +78,15 @@ import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.WondrousResin;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCursedFlame;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrostbinding;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Glaive;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greataxe;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greatsword;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.ShadowCavalryLance;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.HolyCavalryLance;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfAntiMagic;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RunicBlade;
@@ -452,11 +459,31 @@ public abstract class Recipe {
 	// Fixed weapon-output recipes are registered here so they can match any
 	// valid combination of one to three input slots.
 	private static WeaponRecipe[] weaponRecipes = new WeaponRecipe[]{
+			// 新式装备：固定配方按手册中的组内顺序追加，材料和数量按从左到右一一对应。
+			// 近战
 			new WeaponRecipe(
 					new Class[]{Greatsword.class},
 					new int[]{3},
 					5,
 					GreatGreatGreatsword.class,
+					0),
+			new WeaponRecipe(
+					new Class[]{StoneOfAugmentation.class, ArcaneResin.class, ScrollOfMysticalEnergy.class},
+					new int[]{6, 8, 1},
+					5,
+					AuxiliaryCore.class,
+					0),
+			new WeaponRecipe(
+					new Class[]{Glaive.class, Greataxe.class, RunicBlade.class},
+					new int[]{1, 1, 1},
+					5,
+					RadiantGoldHalberd.class,
+					0),
+			new WeaponRecipe(
+					new Class[]{Greatsword.class, PotionOfMindVision.class, PotionOfShielding.class},
+					new int[]{1, 3, 3},
+					5,
+					SoulBlade.class,
 					0),
 			new WeaponRecipe(
 					new Class[]{Crossbow.class, PotionOfToxicGas.class, PotionOfParalyticGas.class},
@@ -465,28 +492,18 @@ public abstract class Recipe {
 					AlchemyCarbine.class,
 					0),
 			new WeaponRecipe(
+					new Class[]{ShadowCavalryLance.class, PotionOfCleansing.class, ScrollOfAntiMagic.class},
+					new int[]{1, 1, 2},
+					5,
+					HolyCavalryLance.class,
+					0),
+
+			// 投掷（永恒之力等动态配方在 QuickRecipe.weaponCraftingGuideRecipes 中设置预览）
+			new WeaponRecipe(
 					new Class[]{Trident.class, PotionOfHealing.class, ScrollOfRetribution.class},
 					new int[]{3, 1, 2},
 					5,
 					Gungnir.class,
-					0),
-            new WeaponRecipe(
-                    new Class[]{Greataxe.class, RunicBlade.class, Glaive.class},
-                    new int[]{1,1,1},
-                    5,
-                    RadiantGoldHalberd.class,
-                    0),
-			new WeaponRecipe(
-					new Class[]{Greatsword.class, PotionOfMindVision.class, PotionOfShielding.class},
-					new int[]{1, 3, 3},
-					5,
-					SoulBlade.class,
-					0),
-			new WeaponRecipe(
-					new Class[]{ScrollOfMysticalEnergy.class, ArcaneResin.class, StoneOfAugmentation.class},
-					new int[]{1, 8, 6},
-					5,
-					AuxiliaryCore.class,
 					0),
 	};
 
@@ -548,6 +565,8 @@ public abstract class Recipe {
 	private static Recipe[] twoIngredientRecipes = new Recipe[]{
 		new Blandfruit.CookFruit(),
 		new Bomb.EnhanceBomb(),
+		new RimeBomb.Recipe(),
+		new CursedFlameBomb.Recipe(),
 		new UnstableBrew.Recipe(),
 		new CausticBrew.Recipe(),
 		new ElixirOfArcaneArmor.Recipe(),
@@ -567,7 +586,8 @@ public abstract class Recipe {
 		new MeatPie.Recipe(),
 		new RubbingsTome.Recipe(),
 		new Necronomicon.Recipe(),
-		new WandOfCursedFlame.Recipe()
+		new WandOfCursedFlame.Recipe(),
+		new WandOfFrostbinding.Recipe()
 	};
 	
 	public static ArrayList<Recipe> findRecipes(ArrayList<Item> ingredients){

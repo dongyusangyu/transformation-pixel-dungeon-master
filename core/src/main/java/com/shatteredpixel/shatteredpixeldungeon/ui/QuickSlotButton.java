@@ -161,6 +161,7 @@ public class QuickSlotButton extends Button {
 		add( slot );
 		
 		crossB = Icons.TARGET.get();
+		crossB.hardlight(0xFFD400);
 		crossB.visible = false;
 		add( crossB );
 		

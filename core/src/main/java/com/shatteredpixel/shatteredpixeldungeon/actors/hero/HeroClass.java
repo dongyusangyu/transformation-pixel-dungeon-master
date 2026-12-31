@@ -962,7 +962,7 @@ public enum HeroClass {
 	public int getSkinNums(){
 		switch (this) {
 			case WARRIOR:
-				return 5;
+				return 6;
 			case MAGE:
 				return 4;
 			case ROGUE:

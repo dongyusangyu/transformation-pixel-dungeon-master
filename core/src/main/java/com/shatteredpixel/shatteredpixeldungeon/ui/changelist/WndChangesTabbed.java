@@ -71,7 +71,7 @@ public class WndChangesTabbed extends WndTabbed {
 		RenderedTextBlock largest = null;
 		for (int i = 0; i < messages.length; i++){
 			RenderedTextBlock text = PixelScene.renderTextBlock( 6 );
-			text.text( messages[i], width );
+			text.text( messages[i], width - 2*GAP );
 			text.setPos( titlebar.left(), titlebar.bottom() + 2*GAP );
 			Component content = new Component();
 			content.add(text);
@@ -106,7 +106,7 @@ public class WndChangesTabbed extends WndTabbed {
 			largest = null;
 			for (RenderedTextBlock text : texts){
 				text.setPos( titlebar.left(), titlebar.bottom() + 2*GAP );
-				text.maxWidth(width);
+				text.maxWidth(width - 2*GAP);
 				if (largest == null || text.height() > largest.height()){
 					largest = text;
 				}

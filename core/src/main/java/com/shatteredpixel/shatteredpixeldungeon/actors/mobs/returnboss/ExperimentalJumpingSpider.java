@@ -36,6 +36,7 @@ public class ExperimentalJumpingSpider extends ParticipantSupport {
         damageCap = 75;
         defenseSkill = 20;
         properties.add(Property.BOSS_MINION);
+        properties.add(Property.BOSS);
         resistances.add(Poison.class);
         immunities.add(Web.class);
     }

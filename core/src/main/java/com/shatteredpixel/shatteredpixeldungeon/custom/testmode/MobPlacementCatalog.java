@@ -18,6 +18,10 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.returnboss.GnollChie
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.returnboss.SonicBat;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.GentlemanElfIllusion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.ElfWineCup;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.EnticedGnollTrickster;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.EnticedRipperDemon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.EnticedSpinner;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.MeditationBoss;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.testboss.TestDM300;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.testboss.TestDwarfKing;
@@ -172,6 +176,9 @@ final class MobPlacementCatalog {
         ArrayList<Class<? extends Mob>> mobs = new ArrayList<>();
         for (Class<?> entity : bestiary.entities()) {
             if (entity == WarEye.class || PrimordialHero.class.isAssignableFrom(entity)) continue;
+            // The statue and its guards require the complete encounter.
+            if (entity == MeditationBoss.class || entity == EnticedGnollTrickster.class
+                    || entity == EnticedSpinner.class || entity == EnticedRipperDemon.class) continue;
             if (bestiary == Bestiary.QUEST && (entity == com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.vault.VaultSentry.class
                     || entity == com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.vault.VaultLaser.class)) {
                 continue;

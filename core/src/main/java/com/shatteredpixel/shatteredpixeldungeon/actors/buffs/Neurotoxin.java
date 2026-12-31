@@ -59,6 +59,10 @@ public class Neurotoxin extends Buff implements Hero.Doom, Buff.TotalDamage {
 		return 1 + Math.max(0, scalingDepth) / 5;
 	}
 
+	public void extend(float duration) {
+		remaining += BronzeWatch.adjustDuration(target, duration);
+	}
+
 	@Override
 	public void shortenDuration(int turns) {
 		remaining = shortenedDuration(remaining, turns);
@@ -94,7 +98,7 @@ public class Neurotoxin extends Buff implements Hero.Doom, Buff.TotalDamage {
 			return true;
 		}
 
-		affected.damage(damageForDepth(Dungeon.scalingDepth()), this,
+		affected.damageFromDebuff(damageForDepth(Dungeon.scalingDepth()), this,
 				DamageTag.PHYSICAL, DamageTag.TOXIC);
 		// Reactive effects may cleanse the toxin during damage resolution. Such
 		// removal is not natural expiry, even when this would have been its last tick.

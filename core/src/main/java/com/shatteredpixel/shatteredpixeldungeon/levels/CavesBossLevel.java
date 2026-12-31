@@ -46,6 +46,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.CavesPainter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithArena;
+import com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -108,6 +110,7 @@ public class CavesBossLevel extends Level implements com.shatteredpixel.shattere
     @Override public int unblessedAnkhSafeRespawnCell(Char ch) {
         return returnEncounter.active() ? resurrectionCell(ch) : super.unblessedAnkhSafeRespawnCell(ch);
     }
+    @Override public Rect ironGate() { return gate; }
     @Override public int[] returnGateCells() {
         int[] cells = new int[gate.width()];
         for (int i = 0; i < cells.length; i++) cells[i] = gate.left + i + gate.top * width();
@@ -159,6 +162,17 @@ public class CavesBossLevel extends Level implements com.shatteredpixel.shattere
 	public static Rect diggableArea = new Rect(2, 11, 31, 40);
 	public static Rect mainArena = new Rect(5, 14, 28, 37);
 	public static Rect gate = new Rect(14, 13, 19, 14);
+
+	static String gateDescription(Level level, int cell, Class<? extends Level> ordinaryBoss) {
+		if (level instanceof BlacksmithArena) {
+			BlacksmithEncounter encounter = ((BlacksmithArena) level).blacksmithEncounter();
+			if (encounter.active()) return Messages.get(CavesBossLevel.class, "gate_desc_blacksmith");
+			if (encounter.phase() == BlacksmithEncounter.COMPLETED) {
+				return Messages.get(CavesBossLevel.class, "gate_desc_blacksmith_broken");
+			}
+		}
+		return Messages.get(ordinaryBoss, level.solid[cell] ? "gate_desc" : "gate_desc_broken");
+	}
 	public static int[] pylonPositions = new int[]{ 4 + 13*WIDTH, 28 + 13*WIDTH, 4 + 37*WIDTH, 28 + 37*WIDTH };
 
 	private ArenaVisuals customArenaVisuals;
@@ -1008,11 +1022,7 @@ public class CavesBossLevel extends Level implements com.shatteredpixel.shattere
 			if (Dungeon.level.map[i] == Terrain.INACTIVE_TRAP){
 				return Messages.get(CavesBossLevel.class, "wires_desc");
 			} else if (gate.inside(Dungeon.level.cellToPoint(i))){
-				if (Dungeon.level.solid[i]){
-					return Messages.get(CavesBossLevel.class, "gate_desc");
-				} else {
-					return Messages.get(CavesBossLevel.class, "gate_desc_broken");
-				}
+				return gateDescription(Dungeon.level, i, CavesBossLevel.class);
 			}
 			return super.desc(tileX, tileY);
 		}

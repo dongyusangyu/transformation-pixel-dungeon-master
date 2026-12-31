@@ -233,16 +233,16 @@ public final class ContentRewards {
         } else if (source == CrystalChoiceRoom.class) {
             result.addAll(GenerationPlan.crystalChoice(context, items, rng));
             supply(result, CrystalKey.class, context, challenges, rng);
-            if (context.wantAllPoints == 2) supply(result, CrystalKey.class, context, challenges, rng);
+            if (extraCrystalKey(source, context.wantAllPoints)) supply(result, CrystalKey.class, context, challenges, rng);
             supply(result, IronKey.class, context, challenges, rng);
         } else if (source == CrystalVaultRoom.class) {
             result.addAll(CrystalVaultRoom.prizes(context, challenges, items, rng));
             supply(result, CrystalKey.class, context, challenges, rng);
-            if (context.wantAllPoints > 0) supply(result, CrystalKey.class, context, challenges, rng);
+            if (extraCrystalKey(source, context.wantAllPoints)) supply(result, CrystalKey.class, context, challenges, rng);
             supply(result, IronKey.class, context, challenges, rng);
         } else if (source == CrystalPathRoom.class) {
             result.addAll(GenerationPlan.crystalPath(context, items, rng));
-            int keys = context.wantAllPoints > 0 ? 4 : 3;
+            int keys = extraCrystalKey(source, context.wantAllPoints) ? 4 : 3;
             for (int i = 0; i < keys; i++) supply(result, CrystalKey.class, context, challenges, rng);
         } else if (source == SecretHoneypotRoom.class) {
             result.add(fixed(Honeypot.ShatteredPot.class, context));
@@ -302,6 +302,11 @@ public final class ContentRewards {
     private static GenerationPlan.Drop prize(Class<?> source, GenerationPlan.Context context,
             Generator.State items, java.util.Random rng, List<GenerationPlan.Drop> pending) {
         return GenerationPlan.roomPrize(source, context, type -> claim(pending, type, rng), drop -> drop, items, rng);
+    }
+
+    public static boolean extraCrystalKey(Class<?> room, int points) {
+        return points >= 1 && (room == CrystalVaultRoom.class || room == CrystalPathRoom.class)
+                || points >= 2 && room == CrystalChoiceRoom.class;
     }
 
     private static void supply(List<GenerationPlan.Drop> result, Class<? extends Item> type,

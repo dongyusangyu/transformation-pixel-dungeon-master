@@ -21,6 +21,7 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinCliPolicy;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
@@ -88,10 +89,10 @@ public class AboutScene extends PixelScene {
 		//*** Transform Pixel Dungeon Credits ***
 
 		CreditsBlock tpx = new CreditsBlock(true, Window.TPX_COLOR,
-				"Transform Pixel Dungeon",
+				Messages.get(AboutScene.class, "title"),
 				Icons.TPX.get(),
-				"Developed by: _东隅桑榆_\nBased on Shattered Pixel Dungeon's open source",
-				"Github链接",
+				Messages.get(AboutScene.class, "intro").replace('|', '\n'),
+				Messages.get(AboutScene.class, "github"),
 				"https://github.com/dongyusangyu/transformation-pixel-dungeon-master");
 
 		if (landscape()){
@@ -104,15 +105,15 @@ public class AboutScene extends PixelScene {
 				null,
 				null,
 				null,
-				"投稿链接",
+				Messages.get(AboutScene.class, "submit"),
 				"https://docs.qq.com/form/page/DTVh5Y1ZDeG5WdkFH");
 		tougao.setRect(tpx.left(), tpx.bottom() + 4, colWidth, 0);
 		content.add(tougao);
 
 		CreditsBlock art = new CreditsBlock(false, Window.TPX_COLOR,
-				"Art:",
+				Messages.get(AboutScene.class, "art"),
 				null,
-				"DM-216\n可则\n幻影の人食い雑魚\n放縦鵺\nLefted\n诺亚7385\n狗emoji\nST秋叶",
+				Messages.get(AboutScene.class, "artists").replace('|', '\n'),
 				null,
 				null);
 		if (landscape()){
@@ -124,27 +125,27 @@ public class AboutScene extends PixelScene {
 		content.add(art);
 
 		CreditsBlock special = new CreditsBlock(false, Window.TPX_COLOR,
-				"Special:",
+				Messages.get(AboutScene.class, "special"),
 				null,
-				"叶·凌卡缇娜·霜麟\n咕\n才羽 桃井\n昭时赤\nOGC",
+				Messages.get(AboutScene.class, "special_thanks").replace('|', '\n'),
 				null,
 				null);
 		special.setRect(art.right()+10, art.top(), 50, 0);
 		content.add(special);
 
 		CreditsBlock program = new CreditsBlock(false, Window.TPX_COLOR,
-				"Program:",
+				Messages.get(AboutScene.class, "program"),
 				null,
-				"东隅桑榆\nSecher-Nbiw",
+				Messages.get(AboutScene.class, "programmers").replace('|', '\n'),
 				null,
 				null);
 		program.setRect(art.left()+5, art.bottom() + 5, colWidth/3f, 0);
 		content.add(program);
 
 		CreditsBlock design = new CreditsBlock(false, Window.TPX_COLOR,
-				"Design:",
+				Messages.get(AboutScene.class, "design"),
 				null,
-				"Everyone",
+				Messages.get(AboutScene.class, "everyone"),
 				null,
 				null);
 		design.setRect(program.right()+25, program.top(), 30, 0);

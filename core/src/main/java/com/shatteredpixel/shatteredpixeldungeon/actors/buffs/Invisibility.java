@@ -81,7 +81,8 @@ public class Invisibility extends FlavourBuff {
 					GameScene.add( mob );
 					Buff.prolong(mob, StoneOfAggression.Aggression.class, StoneOfAggression.Aggression.DURATION);
 					ScrollOfTeleportation.appear( mob, respawnPoints.get( index ) );
-					Buff.affect(hero,Talent.InvShaCooldown.class,50-hero.pointsInTalent(Talent.INVISIBILITY_SHADOWS)*10);}
+					Talent.InvShaCooldown.start(hero);
+				}
 			}
 			return true;
 		} else {

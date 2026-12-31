@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Panic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
@@ -24,6 +25,7 @@ public class ReasonDose  extends ArmorAbility {
     protected void activate(ClassArmor armor, Hero hero, Integer target) {
         float chargeUse = chargeUse(hero);
 
+        Invisibility.dispel(hero);
         Reason.gainReason(hero, 50);
         Buff.detach(hero, Panic.class);
 

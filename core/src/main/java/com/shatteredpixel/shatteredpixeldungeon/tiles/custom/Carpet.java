@@ -76,27 +76,40 @@ public class Carpet extends CustomTilemap {
 	public Tilemap create() {
 		Tilemap v = super.create();
 		int[] data = new int[tileW*tileH];
-		int regionOfs = 16 * (int)((Dungeon.depth-1)/5);
-		int i = 0;
-		for (int y = 0; y < tileH; y++){
-			for (int x = 0; x < tileW; x++){
-				if (tileOverrides.containsKey(i) && validOverride(x, y, tileOverrides.get(i))){
-					data[i] = tileOverrides.get(i);
-				} else {
-					data[i] = regionOfs;
-					if (y == 0) data[i] += 1;
-					if (x == tileW - 1) data[i] += 2;
-					if (y == tileH - 1) data[i] += 4;
-					if (x == 0) data[i] += 8;
-				}
-				i++;
-			}
-		}
+		updateAll(data);
 		v.map( data, tileW );
 		return v;
 	}
 
-	private boolean validOverride(int x, int y, int override) {
+	@Override
+	protected void updateAll(int[] data) {
+		for (int i = 0; i < data.length; i++) data[i] = tileAt(i % tileW, i / tileW);
+	}
+
+	@Override
+	protected boolean updateCell(int cell, int[] data) {
+		int x = cell % Dungeon.level.width() - tileX;
+		int y = cell / Dungeon.level.width() - tileY;
+		int index = x + tileW * y;
+		int tile = tileAt(x, y);
+		if (data[index] == tile) return false;
+		data[index] = tile;
+		return true;
+	}
+
+	private int tileAt(int x, int y) {
+		if (validOverride(x, y)) return tileOverrides.get(x + tileW * y);
+		int tile = 16 * ((Dungeon.depth - 1) / 5);
+		if (y == 0) tile += 1;
+		if (x == tileW - 1) tile += 2;
+		if (y == tileH - 1) tile += 4;
+		if (x == 0) tile += 8;
+		return tile;
+	}
+
+	private boolean validOverride(int x, int y) {
+		Integer override = tileOverrides.get(x + tileW * y);
+		if (override == null) return false;
 		if (override != CITY_PEDESTAL || Dungeon.level == null) return true;
 		Level level = Dungeon.level;
 		int cell = tileX + x + (tileY + y) * level.width();
@@ -108,8 +121,7 @@ public class Carpet extends CustomTilemap {
 
 	@Override
 	public String name(int tileX, int tileY) {
-		int cell = tileX + tileW*tileY;
-		if (tileOverrides.containsKey(cell)){
+		if (validOverride(tileX, tileY)){
 			return null;
 		}
 		return Messages.get(this, "name");
@@ -117,8 +129,7 @@ public class Carpet extends CustomTilemap {
 
 	@Override
 	public String desc(int tileX, int tileY) {
-		int cell = tileX + tileW*tileY;
-		if (tileOverrides.containsKey(cell)){
+		if (validOverride(tileX, tileY)){
 			return null;
 		}
 		return Messages.get(this, "desc");

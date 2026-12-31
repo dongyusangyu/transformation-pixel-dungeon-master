@@ -104,10 +104,9 @@ import java.util.ArrayList;
 
 public class AlchemyScene extends PixelScene {
 
-	//max of 3 inputs, and 3 potential recipe outputs
 	private static final InputButton[] inputs = new InputButton[3];
-	private static final CombineButton[] combines = new CombineButton[3];
-	private static final OutputSlot[] outputs = new OutputSlot[3];
+	private static final CombineButton[] combines = new CombineButton[4];
+	private static final OutputSlot[] outputs = new OutputSlot[combines.length];
 
 	private IconButton cancel;
 	private IconButton repeat;
@@ -152,7 +151,8 @@ public class AlchemyScene extends PixelScene {
 				inputs[1] == null ? null : inputs[1].slot, inputs[2] == null ? null : inputs[2].slot,
 				combines[0] == null ? null : combines[0].button,
 				combines[1] == null ? null : combines[1].button,
-				combines[2] == null ? null : combines[2].button, cancel, repeat, energyAdd, btnExit, btnGuide};
+				combines[2] == null ? null : combines[2].button, cancel, repeat, energyAdd, btnExit, btnGuide,
+				combines[3] == null ? null : combines[3].button};
 	}
 
 	public WndJournal.AlchemyTab agentMinCliGuide(Window window) {
@@ -191,6 +191,8 @@ public class AlchemyScene extends PixelScene {
 			if (inputs[i] != null && inputs[i].item != null) {
 				materials.addChild(agentMinItem(i, inputs[i].item));
 			}
+		}
+		for (int i = 0; i < outputs.length; i++) {
 			if (outputs[i] != null && outputs[i].isVisible() && outputs[i].preview != null) {
 				JsonValue row = agentMinItem(i, outputs[i].preview);
 				row.addChild("cost", new JsonValue(combines[i].agentMinCost));
@@ -477,7 +479,7 @@ public class AlchemyScene extends PixelScene {
 		lastIngredients.clear();
 		lastRecipe = null;
 
-		for (int i = 0; i < inputs.length; i++){
+		for (int i = 0; i < combines.length; i++){
 			combines[i] = new CombineButton(i);
 			combines[i].button.agentMinControlId("selection.alchemy.craft." + i);
 			combines[i].enable(false);
@@ -713,6 +715,8 @@ public class AlchemyScene extends PixelScene {
 				}
 				for (int i = 0; i < inputs.length; i++) {
 					if (inputs[i] != null) inputs[i].setPos(inputs[i].left() + dx, inputs[i].top() + dy);
+				}
+				for (int i = 0; i < combines.length; i++) {
 					if (combines[i] != null) combines[i].setPos(combines[i].left() + dx, combines[i].top() + dy);
 					if (outputs[i] != null) outputs[i].setPos(outputs[i].left() + dx, outputs[i].top() + dy);
 				}
@@ -837,8 +841,9 @@ public class AlchemyScene extends PixelScene {
 		ArrayList<Item> ingredients = filterInput(Item.class);
 		ArrayList<Recipe> recipes = Recipe.findRecipes(ingredients);
 
+		int visibleCount = Math.min(recipes.size(), outputs.length);
 		//disables / hides unneeded buttons
-		for (int i = recipes.size(); i < combines.length; i++){
+		for (int i = visibleCount; i < combines.length; i++){
 			combines[i].enable(false);
 			outputs[i].item(null);
 
@@ -858,15 +863,15 @@ public class AlchemyScene extends PixelScene {
 		}
 
 		//positions active buttons
-		float gap = recipes.size() == 2 ? 6 : 2;
+		float gap = visibleCount >= 4 ? 0 : visibleCount == 2 ? 6 : 2;
 
 		float height = inputs[2].bottom() - inputs[0].top();
-		height -= recipes.size()*BTN_SIZE + (recipes.size()-1)*gap;
+		height -= visibleCount*BTN_SIZE + (visibleCount-1)*gap;
 		float top = inputs[0].top() + height/2;
 
 		//positions and enables active buttons
 		boolean promptToAddEnergy = false;
-		for (int i = 0; i < recipes.size(); i++){
+		for (int i = 0; i < visibleCount; i++){
 
 			Recipe recipe = recipes.get(i);
 
@@ -1412,7 +1417,7 @@ public class AlchemyScene extends PixelScene {
 
 				@Override
 				public GameAction keyAction() {
-					if (slot == 0 && !combines[1].active && !combines[2].active){
+					if (slot == 0 && !combines[1].active && !combines[2].active && !combines[3].active){
 						return SPDAction.TAG_LOOT;
 					}
 					return super.keyAction();

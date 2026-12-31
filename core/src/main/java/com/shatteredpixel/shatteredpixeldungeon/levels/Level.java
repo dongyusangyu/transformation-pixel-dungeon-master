@@ -32,6 +32,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.NewCycleChallenges;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
@@ -50,6 +51,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.tboss.Sewage;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Awareness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PlantPower;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
@@ -145,6 +147,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.PlagueBrazier;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.ShadowCaster;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -455,7 +458,14 @@ public abstract class Level implements Bundlable {
 			if (this instanceof RegularLevel) ((RegularLevel) this).clearLockedRoomCarrierTraps();
 			// Keep seeded placement on the original clearance rules and enable the new rules for play.
 			rebuildLargeMobClearance(width, length, solid, passable, openSpace);
-			if (contentFloor != null) contentBuild.verifyComplete();
+			if (contentFloor != null) {
+				contentBuild.verifyComplete();
+				contentBuild.applyMimicTooth(this);
+				if (this instanceof RegularLevel) {
+					((RegularLevel) this).placeContentEbonyMimic();
+					((RegularLevel) this).placeWantAllKeys();
+				}
+			}
 			if (supplies != null) {
 				Dungeon.generatedSupplyFloors = supplies.commitSupplies(Dungeon.depth,
 						Dungeon.generatedSupplyFloors, quota -> quota.count++);
@@ -929,6 +939,9 @@ public abstract class Level implements Bundlable {
 
 	abstract protected void createMobs();
 
+	/** Called in placement order for initial population and successful respawns only. */
+	protected void onNaturalMobPlaced(Mob mob) {}
+
 	abstract protected void createItems();
 
 	public int entrance(){
@@ -1249,7 +1262,6 @@ public abstract class Level implements Bundlable {
 
 	public boolean spawnMob(int disLimit){
 		PathFinder.buildDistanceMap(Dungeon.hero.pos, BArray.or(passable, avoid, null));
-
 		Mob mob = createMob();
 		if (mob.state != mob.PASSIVE) {
 			mob.state = mob.WANDERING;
@@ -1261,6 +1273,7 @@ public abstract class Level implements Bundlable {
 		} while ((mob.pos == -1 || PathFinder.distance[mob.pos] < disLimit) && tries > 0);
 
 		if (Dungeon.hero.isAlive() && mob.pos != -1 && PathFinder.distance[mob.pos] >= disLimit) {
+			onNaturalMobPlaced(mob);
 			GameScene.add( mob );
 			return true;
 		} else {
@@ -1592,6 +1605,10 @@ public abstract class Level implements Bundlable {
 	}
 	
 	public Heap drop( Item item, int cell ) {
+		return drop(item, cell, false);
+	}
+
+	protected Heap drop(Item item, int cell, boolean sown) {
 
 		if (item == null || Challenges.isItemBlocked(item)){
 
@@ -1609,6 +1626,9 @@ public abstract class Level implements Bundlable {
 			cell = redirectedDropCell(cell);
 			heap = heaps.get(cell);
 		}
+		TowerLevel seedFloor = item instanceof Plant.Seed && Dungeon.level == this && this instanceof TowerLevel
+				? (TowerLevel) this : null;
+		if (seedFloor != null) seedFloor.seedHeapChanged(cell, false, false);
 		if (heap == null) {
 			
 			heap = new Heap();
@@ -1630,6 +1650,7 @@ public abstract class Level implements Bundlable {
 		if (Dungeon.level != null && ShatteredPixelDungeon.scene() instanceof GameScene) {
 			pressCell( cell );
 		}
+		if (seedFloor != null && heaps.get(cell) == heap) seedFloor.seedHeapChanged(cell, true, sown);
 		
 		return heap;
 	}
@@ -1840,11 +1861,17 @@ public abstract class Level implements Bundlable {
 			RuneWeb.affectChar(ch);
 		}
 
-		if (Blob.volumeAt(ch.pos, SacrificialFire.class) > 0 && ch.buff( SacrificialFire.Marked.class ) == null){
-			if (Dungeon.level.heroFOV[ch.pos]) {
-				CellEmitter.get(ch.pos).burst( SacrificialParticle.FACTORY, 5 );
+		// Match the fire's tick radius before an entry trap can kill the arrival.
+		if (blobs.get(SacrificialFire.class) != null && ch.buff(SacrificialFire.Marked.class) == null) {
+			for (int offset : PathFinder.NEIGHBOURS9) {
+				int cell = ch.pos + offset;
+				if (cell >= 0 && cell < length() && Blob.volumeAt(cell, SacrificialFire.class) > 0
+						&& distance(ch.pos, cell) <= 1) {
+					if (heroFOV[ch.pos]) CellEmitter.get(ch.pos).burst(SacrificialParticle.FACTORY, 5);
+					Buff.prolong(ch, SacrificialFire.Marked.class, SacrificialFire.Marked.DURATION);
+					break;
+				}
 			}
-			Buff.prolong( ch, SacrificialFire.Marked.class, SacrificialFire.Marked.DURATION );
 		}
 
 		Trap entryTrap = traps.get(ch.pos);
@@ -2165,6 +2192,7 @@ public abstract class Level implements Bundlable {
 
 			float viewDist = c.viewDistance;
 			if (c instanceof Hero){
+				viewDist += PlantPower.extraSight(c);
 				if (this instanceof TowerBossLevel && ((TowerBossLevel) this).limitsWarSight(c)) {
 					viewDist = c.buff(Light.class) == null ? 2 : Light.litDistance(2);
 				}
@@ -2194,6 +2222,9 @@ public abstract class Level implements Bundlable {
 	private void updateNativeFieldOfView(Char c, boolean[] fieldOfView) {
 		int cx = c.pos % width();
 		int cy = c.pos / width();
+		boolean limitTowerSight = c == Dungeon.hero && this == Dungeon.level
+				&& Dungeon.isTowerChallenged(NewCycleChallenges.Option.DARKNESS)
+				&& Dungeon.depth < Statistics.deepestTowerFloor;
 		boolean sighted = c.buff(Blindness.class) == null && c.buff(Shadows.class) == null && c.isAlive();
 		WarBattleController seats = WarCommander.source(c);
 		int minimum = 0;
@@ -2283,6 +2314,7 @@ public abstract class Level implements Bundlable {
 					mindVisRange = 4+4*((Hero) c).pointsInTalent(Talent.DIVINE_SENSE);
 				}
 				mindVisRange = Math.max(mindVisRange, EyeOfNewt.mindVisionRange());
+				int heroRange = PlantPower.Kind.FADELEAF.active(c) != null ? Math.max(5, mindVisRange) : mindVisRange;
 
 				//power of many's life link spell allows allies to get divine sense
 				Char ally = PowerOfMany.getPoweredAlly();
@@ -2290,7 +2322,7 @@ public abstract class Level implements Bundlable {
 					ally = null;
 				}
 
-				if (mindVisRange >= 1) {
+				if (heroRange >= 1) {
 					for (Mob mob : mobs) {
 						if (mob instanceof Mimic && mob.alignment == Char.Alignment.NEUTRAL && ((Mimic) mob).stealthy()){
 							continue;
@@ -2299,7 +2331,7 @@ public abstract class Level implements Bundlable {
 						if (p < 0 || p >= length()) {
 							continue;
 						}
-						if (!fieldOfView[p] && (distance(c.pos, p) <= mindVisRange || (ally != null && distance(ally.pos, p) <= mindVisRange))) {
+						if (!fieldOfView[p] && (distance(c.pos, p) <= heroRange || (ally != null && distance(ally.pos, p) <= mindVisRange))) {
 							markNeighbourhood(heroMindFov, p);
 						}
 					}
@@ -2395,7 +2427,8 @@ public abstract class Level implements Bundlable {
 
 			//set mind vision chars
 			for (Mob mob : mobs) {
-				if (mob.pos < 0 || mob.pos >= length()) {
+				if (mob.pos < 0 || mob.pos >= length()
+						|| (limitTowerSight && distance(c.pos, mob.pos) > 1)) {
 					continue;
 				}
 				if (heroMindFov[mob.pos] && !fieldOfView[mob.pos]){
@@ -2411,6 +2444,19 @@ public abstract class Level implements Bundlable {
 			if (this instanceof TowerBossLevel) {
 				int objective = ((TowerBossLevel) this).warEyeObjectiveCell();
 				if (objective >= 0) fieldOfView[objective] = true;
+			}
+			if (limitTowerSight) {
+				int left = Math.max(0, cx - 1);
+				int right = Math.min(width(), cx + 2);
+				for (int y = 0; y < height(); y++) {
+					int row = y * width();
+					if (Math.abs(y - cy) > 1) {
+						Arrays.fill(fieldOfView, row, row + width(), false);
+					} else {
+						Arrays.fill(fieldOfView, row, row + left, false);
+						Arrays.fill(fieldOfView, row + right, row + width(), false);
+					}
+				}
 			}
 			for (Heap heap : heaps.valueList())
 				if (!heap.seen && fieldOfView[heap.pos])

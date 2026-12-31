@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.dict;
 
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.custom.ch.ChallengeItem;
@@ -216,20 +217,20 @@ public class NewDictBook extends ChallengeItem {
                 tier = ((MissileWeapon) weapon).tier;
             }
 
-            RenderedTextBlock baseTier = PixelScene.renderTextBlock("阶数:" + "_" + tier + "_",7);
+            RenderedTextBlock baseTier = PixelScene.renderTextBlock(Messages.get(NewDictBook.class, "tier", tier),7);
             baseTier.setPos(3,pos);
             add(baseTier);
 
-            RenderedTextBlock baseAtk = PixelScene.renderTextBlock("基础伤害:" + "_" + weapon.min() + "~" + weapon.max() + "_",7);
+            RenderedTextBlock baseAtk = PixelScene.renderTextBlock(Messages.get(NewDictBook.class, "damage", weapon.min(), weapon.max()),7);
             baseAtk.setPos(45,pos);
             add(baseAtk);
 
-            RenderedTextBlock baseStr = PixelScene.renderTextBlock("力量需求:" + "_" + weapon.STRReq() + "_",7);
+            RenderedTextBlock baseStr = PixelScene.renderTextBlock(Messages.get(NewDictBook.class, "strength", weapon.STRReq()),7);
             baseStr.setPos(3,baseTier.bottom() + 3);
             add(baseStr);
 
-            RenderedTextBlock baseUgd = PixelScene.renderTextBlock("伤害成长:" + "_" + (weapon.min(1) - weapon.min()) + "~" +
-                    (weapon.max(1) - weapon.max()) + "_",7);
+            RenderedTextBlock baseUgd = PixelScene.renderTextBlock(Messages.get(NewDictBook.class, "growth",
+                    weapon.min(1) - weapon.min(), weapon.max(1) - weapon.max()), 7);
             baseUgd.setPos(45,baseAtk.bottom() + 3);
             add(baseUgd);
 

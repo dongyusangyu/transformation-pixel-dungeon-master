@@ -21,6 +21,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrostbinding;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.ChainMace;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
@@ -352,6 +353,7 @@ public final class WhaleOwnedAssetLedger implements Bundlable {
         }
         if (mob instanceof ShadowClone.ShadowAlly || mob instanceof SpiritHawk.HawkAlly || mob instanceof Decoy.Decoyman
                 || mob instanceof PowerOfMany.LightAlly || mob instanceof WandOfLivingEarth.EarthGuardian
+                || mob instanceof WandOfFrostbinding.FrozenGuardian
                 || mob instanceof MirrorImage || mob instanceof PrismaticImage || mob instanceof InstructionTool.Drone
                 || mob instanceof ChainMace.BallFollower || mob instanceof WandOfWarding.Ward
                 || mob.buff(PowerOfMany.PowerBuff.class) != null) return true;

@@ -57,6 +57,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DarkHook;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WaterSolidification;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FightStance;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HeroDisguise;
@@ -70,6 +71,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Berserk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PlantPower;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosNegativeTalent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
@@ -80,6 +82,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GreaterHaste;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HeroDisguise;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HoldFast;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TowerArmorWear;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invulnerability;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Levitation;
@@ -168,6 +171,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultTokenDoor;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.WelcomeScene;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.HolyCavalryLance;
 import com.shatteredpixel.shatteredpixeldungeon.items.ScrollOfSublimation;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
@@ -223,6 +227,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.GoldIngot;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketEffects;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ThirteenLeafClover;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes;
@@ -455,6 +460,13 @@ public class Hero extends Char {
 			HP += Math.max(HT - curHT, 0);
 		}
 		HP = Math.min(HP, HT);
+		WaterSolidification.sync(this, true);
+	}
+
+	@Override
+	protected void onHealthLost(Level hitLevel, int hitCell, int amount, Object source) {
+		super.onHealthLost(hitLevel, hitCell, amount, source);
+		if (buff(WaterSolidification.class) != null) WaterSolidification.sync(this, true);
 	}
 
 	public int STR() {
@@ -564,6 +576,7 @@ public class Hero extends Char {
 			HP=Math.max(HP-(int)(HT*0.2*pointsNegative(Talent.FAST_DIE)),1);
 
 		}
+		WaterSolidification.sync(this, false);
 
 	}
 	
@@ -815,6 +828,7 @@ public class Hero extends Char {
 	 * normal subclass-selection screen, such as a new-cycle restart.
 	 */
 	public void ensureSubclassBuffs() {
+		WaterSolidification.sync(this, true);
 		if (subClass == null) {
 			ensureWeaponAbilityBuffs();
 			return;
@@ -895,17 +909,24 @@ public class Hero extends Char {
 		boolean wasEnemy = enemy.alignment == Alignment.ENEMY
 				|| (enemy instanceof Mimic && enemy.alignment == Alignment.NEUTRAL);
 
-		//temporarily set the hero's weapon to the missile weapon being used
-		//TODO improve this!
-		belongings.thrownWeapon = wep;
+		boolean meleeEffects = pointsInTalent(Talent.HUNTING_TECHNIQUE) >= 2;
+		if (meleeEffects && enemy.isAlive()) tryAggressiveBarrier();
 		int bossHpBefore = enemy instanceof HungerKnight ? enemy.HP : 0;
 		int bossShieldBefore = enemy instanceof HungerKnight ? enemy.shielding() : 0;
-		boolean hit = attack( enemy );
-		if (enemy instanceof HungerKnight) {
-			((HungerKnight) enemy).onThrownWeaponResolved(hit, bossHpBefore, bossShieldBefore);
+		KindOfWeapon previous = belongings.thrownWeapon;
+		belongings.thrownWeapon = wep;
+		boolean hit;
+		try {
+			hit = attack(enemy);
+			// Resolve the extra strike with the same projectile, not a second throw.
+			if (meleeEffects) hit |= tryInvasionStrike(enemy, wasEnemy);
+			if (enemy instanceof HungerKnight) {
+				((HungerKnight) enemy).onThrownWeaponResolved(hit, bossHpBefore, bossShieldBefore);
+			}
+			Invisibility.dispel();
+		} finally {
+			belongings.thrownWeapon = previous;
 		}
-		Invisibility.dispel();
-		belongings.thrownWeapon = null;
 
 		if (hit && subClass.is(HeroSubClass.GLADIATOR) && wasEnemy){
 			Buff.affect(this, Combo.class).hit(enemy, sealComboBonus());
@@ -936,11 +957,13 @@ public class Hero extends Char {
 			result = super.attack(enemy, dmgMulti, dmgBonus, accMulti, damageTags);
 		} finally {
 			if (meleeWeapon != null) meleeWeapon.afterHeroAttack(this, enemy, result);
+			// Normal attacks clear Charge after resolving their movement-earned free swing.
+			if (!resolvingAttackAction && enemy != null) HolyCavalryLance.afterAttack(this);
 		}
 		if (primaryMeleeAttack) {
 			AlternatingWeapons.recordPrimaryAttack(this, attackWeapon);
 		}
-		if (!(belongings.attackingWeapon() instanceof MissileWeapon)){
+		if (!(attackWeapon instanceof MissileWeapon) || pointsInTalent(Talent.HUNTING_TECHNIQUE) >= 2) {
 			if (buff(Talent.PreciseAssaultTracker.class) != null){
 				buff(Talent.PreciseAssaultTracker.class).detach();
 			} else if (buff(Talent.LiquidAgilACCTracker.class) != null
@@ -959,6 +982,13 @@ public class Hero extends Char {
 	}
 
 	@Override
+	protected boolean attackIgnoresArmor(Char enemy) {
+		KindOfWeapon weapon = belongings.attackingWeapon();
+		return weapon instanceof MeleeWeapon && ((MeleeWeapon) weapon).ignoresArmor(this, enemy)
+				|| super.attackIgnoresArmor(enemy);
+	}
+
+	@Override
 	protected int roundAttackDamage(float damage) {
 		KindOfWeapon weapon = belongings.attackingWeapon();
 		return weapon instanceof MeleeWeapon
@@ -969,6 +999,7 @@ public class Hero extends Char {
 	@Override
 	public int attackSkill( Char target ) {
 		KindOfWeapon wep = belongings.attackingWeapon();
+		boolean inheritedMelee = wep instanceof MissileWeapon && pointsInTalent(Talent.HUNTING_TECHNIQUE) >= 2;
 		
 		float accuracy = 1;
 		if (pointsInTalent(Talent.WOLFISH_GAZE)==2){
@@ -987,7 +1018,8 @@ public class Hero extends Char {
 			accuracy *= 1+pointsInTalent(Talent.INSERT_BID)*0.2;
 		}
 		if (pointsInTalent(Talent.OVERWHELMING) >= 1) {
-			float delay = peekAttackDelay();
+			int distance = resolvingAttackAction ? Dungeon.level.distance(pos, target.pos) : -1;
+			float delay = WarVictory.attackDelay(this, attackDelay(false, false, distance));
 			if (delay > 1) accuracy *= 1 + (delay - 1) * 0.5 * pointsInTalent(Talent.OVERWHELMING);
 		}
 		accuracy *= RingOfAccuracy.accuracyMultiplier( this );
@@ -996,7 +1028,8 @@ public class Hero extends Char {
 			accuracy *= Combo.focusAccuracyMultiplier(combo.combatCount(),
 					pointsInTalent(Talent.COMBO_FOCUS));
 		}
-		if(pointsInTalent(Talent.AMAZING_EYESIGHT)>0 && belongings.attackingWeapon() instanceof MeleeWeapon && Dungeon.level.distance(this.pos,target.pos)>=4-pointsInTalent(Talent.AMAZING_EYESIGHT)){
+		if (pointsInTalent(Talent.AMAZING_EYESIGHT) > 0 && (wep instanceof MeleeWeapon || inheritedMelee)
+				&& Dungeon.level.distance(pos, target.pos) >= 4 - pointsInTalent(Talent.AMAZING_EYESIGHT)) {
 			accuracy *=1.35;
 		}
 		if(hasTalent(Talent.SHARP_HEAD)){
@@ -1022,11 +1055,11 @@ public class Hero extends Char {
             }
         }
         if(glyphLevel(Stone.class)>=0 && subClass.is(HeroSubClass.COMBATMASTER)){
-            accuracy+=defenseSkill(target);
+            accuracy+=defenseSkill(target, false);
         }
 
 		//precise assault and liquid agility
-		if (!(wep instanceof MissileWeapon)) {
+		if (!(wep instanceof MissileWeapon) || inheritedMelee) {
 			if ((hasTalent(Talent.PRECISE_ASSAULT) || hasTalent(Talent.LIQUID_AGILITY))
 					//does not trigger on ability attacks
 					&& belongings.abilityWeapon != wep && buff(MonkEnergy.MonkAbility.UnarmedAbilityTracker.class) == null){
@@ -1062,13 +1095,12 @@ public class Hero extends Char {
 					buff.uses--;
 				}
 			}
-		} else {
-			if (buff(Momentum.class) != null && buff(Momentum.class).freerunning()){
-				accuracy *= 1f + pointsInTalent(Talent.PROJECTILE_MOMENTUM)/2f;
-			}
+		}
+		if (wep instanceof MissileWeapon && buff(Momentum.class) != null && buff(Momentum.class).freerunning()) {
+			accuracy *= 1f + pointsInTalent(Talent.PROJECTILE_MOMENTUM)/2f;
 		}
         if(glyphLevel(Stone.class)>=0 && subClass.is(HeroSubClass.COMBATMASTER)){
-            accuracy+=defenseSkill2(target);
+            accuracy+=defenseSkill2(target, false);
         }
         if(fightStance!=null){
             if(fightStance.stance==fightStance.parry){
@@ -1090,16 +1122,26 @@ public class Hero extends Char {
 			accuracy *= 0.7f;
 		}
 		
+		float finalAccuracy = attackSkill * accuracy;
 		if (!RingOfForce.fightingUnarmed(this)) {
-			return Math.max(1, Math.round(attackSkill * accuracy * wep.accuracyFactor( this, target )));
-		} else {
-			return Math.max(1, Math.round(attackSkill * accuracy));
+			finalAccuracy *= wep.accuracyFactor(this, target);
 		}
+		if (finalAccuracy < INFINITE_ACCURACY) finalAccuracy *= Hunger.towerStatMultiplier(this);
+		return Math.max(1, Math.round(finalAccuracy));
 	}
 
 	
+	private int baseEvasion() {
+		Armor armor = belongings.armor();
+		return defenseSkill + (armor == null ? 0 : (6 - armor.tier) * pointsInTalent(Talent.LIGHT_APPLICATION));
+	}
+
 	@Override
 	public int defenseSkill( Char enemy ) {
+		return defenseSkill(enemy, true);
+	}
+
+	private int defenseSkill(Char enemy, boolean applyHunger) {
 		if (SkilledParry.blocks(this, enemy)) {
 			return INFINITE_EVASION;
 		}
@@ -1115,10 +1157,7 @@ public class Hero extends Char {
 			return INFINITE_EVASION;
 		}
 		
-		float evasion = defenseSkill;
-		if(pointsInTalent(Talent.LIGHT_APPLICATION)>0 && belongings.armor() != null){
-			evasion+=(5-belongings.armor().tier)*pointsInTalent(Talent.LIGHT_APPLICATION);
-		}
+		float evasion = baseEvasion();
 		
 		evasion *= RingOfEvasion.evasionMultiplier( this );
 		MonkEnergy monkEnergy = buff(MonkEnergy.class);
@@ -1177,12 +1216,16 @@ public class Hero extends Char {
 			evasion *= 0.7f;
 		}
 
+		if (applyHunger) evasion *= Hunger.towerStatMultiplier(this);
 		return Math.max(0, Math.round(evasion));
 	}
 
 
 	public int defenseSkill2( Char enemy ) {
+		return defenseSkill2(enemy, true);
+	}
 
+	private int defenseSkill2(Char enemy, boolean applyHunger) {
 		if (buff(Combo.ParryTracker.class) != null){
 			if (canAttack(enemy) && !isCharmedBy(enemy)){
 				Buff.affect(this, Combo.RiposteTracker.class).enemy = enemy;
@@ -1194,10 +1237,7 @@ public class Hero extends Char {
 			return INFINITE_EVASION;
 		}
 
-		float evasion = defenseSkill;
-		if(pointsInTalent(Talent.LIGHT_APPLICATION)>0 && belongings.armor() != null){
-			evasion+=(5-belongings.armor().tier)*pointsInTalent(Talent.LIGHT_APPLICATION);
-		}
+		float evasion = baseEvasion();
 
 		evasion *= RingOfEvasion.evasionMultiplier( this );
 
@@ -1244,6 +1284,7 @@ public class Hero extends Char {
 			evasion *= 0.7f;
 		}
 
+		if (applyHunger) evasion *= Hunger.towerStatMultiplier(this);
 		return Math.max(1, Math.round(evasion));
 	}
 
@@ -1289,14 +1330,7 @@ public class Hero extends Char {
 		int dr = super.drRoll();
 
 		if (belongings.armor() != null) {
-			int armDr = Random.NormalIntRange( belongings.armor().DRMin(), belongings.armor().DRMax());
-			//Spsh4
-			SpearShield spsh = Dungeon.hero.belongings.getItem(SpearShield.class);
-			if (spsh != null) {
-				//GLog.i("护甲护甲("+belongings.armor().DRMin()+"-"+belongings.armor().DRMax()+")-->("+spsh.changeDrMin(belongings.armor().DRMin(), belongings.armor().DRMax())+"-"+spsh.changeDrMax(belongings.armor().DRMin(), belongings.armor().DRMax())+")");
-				armDr = Random.NormalIntRange(spsh.changeDrMin(belongings.armor().DRMin(), belongings.armor().DRMax()),
-											  spsh.changeDrMax(belongings.armor().DRMin(), belongings.armor().DRMax()));
-			}
+			int armDr = belongings.armor().rollWornDefense(this);
 
             int aEnc = belongings.armor().STRReq() - STR();
             if(hero.hasTalent(Talent.FALSEHOOD_POWER)){
@@ -1316,7 +1350,7 @@ public class Hero extends Char {
 			int wepDr=0;
 
 			//Spsh6
-			SpearShield spsh = Dungeon.hero.belongings.getItem(SpearShield.class);
+			SpearShield spsh = TrinketEffects.activeSource(Dungeon.hero, SpearShield.class);
 			if (spsh != null) {
 				//GLog.i("武器护甲("+0+"-"+belongings.weapon().defenseFactor( this )+")-->("+spsh.changeDrMin(0, belongings.weapon().defenseFactor( this ))+"-"+spsh.changeDrMax(0, belongings.weapon().defenseFactor( this ))+")");
 				wepDr += Random.NormalIntRange(spsh.changeDrMin(0, belongings.weapon().defenseFactor( this )),spsh.changeDrMax(0, belongings.weapon().defenseFactor( this )));
@@ -1422,10 +1456,12 @@ public class Hero extends Char {
 		if (shadowSurprise && !unarmed) {
 			float mult = 0.5f+0.25f*pointsInTalent(Talent.SHADOW_KILLER);
 			//deals 75% toward max to max on surprise, instead of min to max.
-			int diff = wep.max() - wep.min();
+			int minimum = wep.min();
+			int maximum = Hunger.towerDamageMaximum(this, minimum, wep.max());
+			int diff = maximum - minimum;
 			int damage = ((Weapon)belongings.attackingWeapon()).augment.damageFactor(Hero.heroDamageIntRange(
-					wep.min() + Math.round(diff*mult),
-					wep.max()));
+					minimum + Math.round(diff*mult),
+					maximum));
 			int exStr = hero.STR() - ((Weapon)belongings.attackingWeapon()).STRReq();
 			if (exStr > 0) {
 				damage += wep instanceof MeleeWeapon
@@ -1461,7 +1497,7 @@ public class Hero extends Char {
 
 		AlternatingWeapons alternatingWeapons = buff(AlternatingWeapons.class);
 		if (alternatingWeapons != null
-				&& wep instanceof MeleeWeapon
+				&& (wep instanceof MeleeWeapon || wep instanceof MissileWeapon && hasTalent(Talent.HUNTING_TECHNIQUE))
 				&& !RingOfForce.fightingUnarmed(this)) {
 			dmg = Math.round(dmg * alternatingWeapons.damageMultiplier());
 		}
@@ -1502,6 +1538,11 @@ public class Hero extends Char {
 		} else {
 			return Random.IntRange(min, max);
 		}
+	}
+
+	@Override
+	public KindOfWeapon primaryWeapon() {
+		return belongings.weapon();
 	}
 
 	@Override
@@ -1602,12 +1643,14 @@ public class Hero extends Char {
 		if (hometownCloud > 0 && belongings.getItem(Amulet.class) != null) {
 			speed *= 1f + 0.2f * hometownCloud;
 		}
+		PlantPower.Active swift = PlantPower.Kind.SWIFTTHISTLE.active(this);
+		if (swift != null) speed *= 1.25f + 0.1f * swift.level;
 		if (buff(PostPlagueFatigue.class) != null) {
 			speed /= PostPlagueFatigue.MOVE_DELAY_MULTIPLIER;
 		}
 		speed = HungerKnightMagicLease.capMovementSpeed(this, speed);
 		speed *= com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwampEntanglement.movementMultiplier(this);
-		return heavenPunishment ? WarVictory.heroSpeed(this, speed) : speed;
+		return (heavenPunishment ? WarVictory.heroSpeed(this, speed) : speed) * Hunger.towerStatMultiplier(this);
 		
 	}
 
@@ -1631,6 +1674,11 @@ public class Hero extends Char {
 		} finally {
 			checkingAbilityRange = previous;
 		}
+	}
+
+	public boolean hasAccumulatedReach() {
+		int points = pointsInTalent(Talent.ACCUMULATE_STEADILY);
+		return points >= 3 || (points > 0 && hasTalent(Talent.AMAZING_EYESIGHT));
 	}
 
 	public int weaponReachForAbility() {
@@ -1658,9 +1706,7 @@ public class Hero extends Char {
 			return true;
 		}
         int reach = 1;
-        if(hero.pointsInTalent(Talent.ACCUMULATE_STEADILY)==3){
-            reach+=1;
-        }
+		if (hasAccumulatedReach()) reach++;
 		if (buff(AscendedForm.AscendBuff.class) != null) {
 			reach += 2;
 		}
@@ -1692,15 +1738,19 @@ public class Hero extends Char {
 	}
 	
 	public float attackDelay() {
-		return WarVictory.attackDelay(this, attackDelay(true));
+		return attackDelay(-1);
+	}
+
+	private float attackDelay(int attackDistance) {
+		return WarVictory.attackDelay(this, attackDelay(true, true, attackDistance));
 	}
 
 	/** Queries attack time without consuming momentum or rolling a free-attack chance. */
 	public float peekAttackDelay() {
-		return WarVictory.attackDelay(this, attackDelay(false));
+		return WarVictory.attackDelay(this, attackDelay(false, true, -1));
 	}
 
-	private float attackDelay(boolean resolveFreeAttack) {
+	private float attackDelay(boolean resolveFreeAttack, boolean applyHunger, int attackDistance) {
 		if (buff(Talent.LethalMomentumTracker.class) != null){
 			if (resolveFreeAttack) buff(Talent.LethalMomentumTracker.class).detach();
 			return 0;
@@ -1709,9 +1759,9 @@ public class Hero extends Char {
             return 0;
         }
 
-		float delay = 1f / attackSpeedMultiplier(true);
+		float delay = 1f / attackSpeedMultiplier(true, applyHunger);
 		if (!RingOfForce.fightingUnarmed(this)) {
-			return delay * belongings.attackingWeapon().delayFactor( this );
+			return delay * belongings.attackingWeapon().delayFactor(this, attackDistance);
 		} else {
 			//Normally putting furor speed on unarmed attacks would be unnecessary
 			//But there's going to be that one guy who gets a furor+force ring combo
@@ -1738,6 +1788,10 @@ public class Hero extends Char {
 
 	/** Returns the shared attack-speed multiplier used by melee and thrown attacks. */
 	public float attackSpeedMultiplier(boolean melee) {
+		return attackSpeedMultiplier(melee, true);
+	}
+
+	private float attackSpeedMultiplier(boolean melee, boolean applyHunger) {
 		float speed = 1f;
 		Berserk berserk = buff(Berserk.class);
 		if (berserk != null) speed *= berserk.actionSpeedMultiplier();
@@ -1746,8 +1800,9 @@ public class Hero extends Char {
 			speed *= Combo.relentlessAttackSpeedMultiplier(combo.combatCount(),
 					pointsInTalent(Talent.RELENTLESS_COMBAT));
 		}
-		if (melee && buff(OneSword.OKU_OneSword.class) != null
-				&& belongings.attackingWeapon() instanceof MeleeWeapon) {
+		if (buff(OneSword.OKU_OneSword.class) != null && (melee
+				? belongings.attackingWeapon() instanceof MeleeWeapon
+				: pointsInTalent(Talent.HUNTING_TECHNIQUE) >= 2)) {
 			float oneSwordSpeed = 1.5f;
 			if(hasTalent(Talent.OFFENSIVE)){
 				oneSwordSpeed += 0.125f * pointsInTalent(Talent.OFFENSIVE);
@@ -1772,7 +1827,7 @@ public class Hero extends Char {
 		if (buff(PostPlagueFatigue.class) != null) {
 			speed /= PostPlagueFatigue.ATTACK_DELAY_MULTIPLIER;
 		}
-		return speed;
+		return applyHunger ? speed * Hunger.towerStatMultiplier(this) : speed;
 	}
 
 	@Override
@@ -1818,6 +1873,8 @@ public class Hero extends Char {
 	
 	@Override
 	public boolean act() {
+		HolyCavalryLance.syncCharge(this);
+		WaterSolidification.sync(this, true);
 		
 		//calls to dungeon.observe will also update hero's local FOV.
 		fieldOfView = Dungeon.level.heroFOV;
@@ -1856,6 +1913,8 @@ public class Hero extends Char {
 		}
 		BuffIndicator.refreshHero();
 		BuffIndicator.refreshBoss();
+		// Fast movement can change terrain between two ninja energy ticks.
+		if (ActionIndicator.action instanceof Ninja_Energy) ActionIndicator.refresh();
 		
 		if (paralysed > 0) {
 			
@@ -2644,16 +2703,7 @@ public class Hero extends Char {
 
 		if (enemy.isAlive() && canAttack( enemy ) && enemy.invisible == 0) {
 
-			if (!MeleeWeapon.canUseWeaponAbility(this)
-					&& hasTalent(Talent.AGGRESSIVE_BARRIER)
-					&& buff(Talent.AggressiveBarrierCooldown.class) == null
-					&& (HP / (float)HT) < 0.50f){
-				int heal = 1+2*pointsInTalent(Talent.AGGRESSIVE_BARRIER);
-				Buff.affect(this, Barrier.class).setShield(heal);
-				sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(heal), FloatingText.SHIELDING);
-				Buff.affect(this, Talent.AggressiveBarrierCooldown.class, 50f);
-
-			}
+			tryAggressiveBarrier();
 			action.started = true;
 			WhaleLiveEncounter.completeCell(this, action);
 			sprite.attack( enemy.pos );
@@ -2738,13 +2788,23 @@ public class Hero extends Char {
 			wep = belongings.attackingWeapon();
 		}
 
-		damage = Talent.onAttackProc(this, this, enemy, damage, damageTags);
-		GoldIngot existing = Dungeon.hero.belongings.getItem(GoldIngot.class);
+		Talent.AttackProcContext context = Talent.AttackProcContext.forHeroAttack(this, damageTags);
+		damage = Talent.onAttackProc(this, this, enemy, damage, context, damageTags);
+		GoldIngot existing = TrinketEffects.activeSource(Dungeon.hero, GoldIngot.class);
 		if (existing != null){
 			damage = (int)(damage * (1 + existing.level() * 0.075f));
 		}
 		if (wep != null) {
+			boolean wasEnemy = enemy.alignment == Alignment.ENEMY;
 			damage = wep.proc( this, enemy, damage );
+			if (context.inherits(Talent.AttackProcChannel.MELEE_SPECIAL) && subClass.is(HeroSubClass.BATTLEMAGE)
+					&& damage > 0 && enemy.isAlive() && (!wasEnemy || enemy.alignment == Alignment.ENEMY)) {
+				KindOfWeapon staff = belongings.weapon();
+				if (!(staff instanceof MagesStaff)) staff = belongings.secondWep();
+				if (staff instanceof MagesStaff && ((MagesStaff) staff).wand() != null) {
+					damage = staff.proc(this, enemy, damage);
+				}
+			}
 		} else {
 			boolean wasEnemy = enemy.alignment == Alignment.ENEMY;
 			if (buff(BodyForm.BodyFormBuff.class) != null
@@ -2955,9 +3015,8 @@ public class Hero extends Char {
 			return;
 		}
 
-		if (!unavoidable && !reducedInAttack) {
-			dmg = Math.round(dmg * DivineBody.damageMultiplier(this, src));
-		}
+		// Direct hits already got the pre-armor reduction, but still mark their attacker here.
+		dmg = DivineBody.onDamage(this, dmg, src, !unavoidable && !reducedInAttack);
 
 		if(!unavoidable && !buffs(GreatShoper.GoldCurse.class).isEmpty() && !(src instanceof Viscosity.DeferedDamage)){
 			src = new Viscosity.DeferedDamage();
@@ -3029,6 +3088,7 @@ public class Hero extends Char {
 		MountainGuard.onHeroEffectiveDamage(this, src, effectiveDamage);
 
 		if (effectiveDamage <= 0) return;
+		TowerArmorWear.onHit(this, effectiveDamage, resolvedDamageTags);
 		if (Dungeon.depth == 15 && DM300.hasSuperchargedDM300()){
 			Statistics.qualifiedForBossChallengeBadge = false;
 		}
@@ -3277,7 +3337,6 @@ public class Hero extends Char {
 			int oldPos = pos;
 			boolean wasFlying = flying;
 			move(step);
-			if (oldPos != pos) MeleeWeapon.notifyHeroStep(this, oldPos, pos);
             MarchForward.Forward f=buff(MarchForward.Forward.class);
 			if(f!=null){
                 if(f.speed<1.0f+0.125f*pointsInTalent(Talent.SPEEDUP)){
@@ -3289,6 +3348,7 @@ public class Hero extends Char {
 			}
 			float movementTime = delay / speed();
 			if (oldPos != pos) {
+				MeleeWeapon.notifyHeroStep(this, oldPos, pos);
 				WhaleLiveEncounter.completeCell(this, curAction);
 				autoPickUpAtCurrentCell();
 			}
@@ -3504,7 +3564,7 @@ public class Hero extends Char {
 
 		//Spsh3
 		SpearShield.SpearShieldCooldown sscd = buff(SpearShield.SpearShieldCooldown.class);
-		SpearShield spsh = Dungeon.hero.belongings.getItem(SpearShield.class);
+		SpearShield spsh = TrinketEffects.activeSource(Dungeon.hero, SpearShield.class);
 		if (sscd != null && spsh != null) {
 			sscd.recover(percent);
 		}
@@ -3927,6 +3987,11 @@ public class Hero extends Char {
 		int oldPos = pos;
 
 		super.move( step, travelling);
+		if (oldPos != pos && !flying && Dungeon.level.map[pos] == Terrain.GRASS
+				&& PlantPower.Kind.FIREBLOOM.active(this) != null) {
+			Level.set(pos, Terrain.EMBERS);
+			GameScene.updateMap(pos);
+		}
 		com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.MountainGuard
 				.onHeroMoved(this, oldPos, pos);
 		Talent.onHeroMoved(this, oldPos);
@@ -3975,9 +4040,10 @@ public class Hero extends Char {
 			return;
 		}
 		
-		AttackIndicator.target(enemy);
+		if (sprite != null && sprite.parent != null) AttackIndicator.target(enemy);
 		boolean wasEnemy = enemy.alignment == Alignment.ENEMY
 				|| (enemy instanceof Mimic && enemy.alignment == Alignment.NEUTRAL);
+		int attackDistance = Dungeon.level.distance(pos, enemy.pos);
 
 		boolean hit;
 		resolvingAttackAction = true;
@@ -3988,7 +4054,8 @@ public class Hero extends Char {
 		}
 		Invisibility.dispel();
 
-        spend( attackDelay() );
+        spend( attackDelay(attackDistance) );
+		HolyCavalryLance.afterAttack(this);
 		if (completedWeapon instanceof MeleeWeapon) {
 			((MeleeWeapon) completedWeapon).afterHeroAttackDelayResolved(this);
 		}
@@ -4005,13 +4072,25 @@ public class Hero extends Char {
 		curAction = null;
 
 		super.onAttackComplete();
-        FightStance fightStance = buff(FightStance.class);
-        if(fightStance!=null){
-            if(fightStance.stance==fightStance.invasion && 3+2*hero.pointsInTalent(Talent.STANCE_MASTERY)/3>Random.Int(10)
-                    && wasEnemy && enemy!=null && enemy.isAlive()){
-                hero.attack(enemy, 1.0f, 0, 1f);
-            }
-        }
+		tryInvasionStrike(enemy, wasEnemy);
+	}
+
+	private boolean tryInvasionStrike(Char target, boolean wasEnemy) {
+		FightStance stance = buff(FightStance.class);
+		return stance != null && stance.stance == stance.invasion
+				&& 3 + 2 * pointsInTalent(Talent.STANCE_MASTERY) / 3 > Random.Int(10)
+				&& wasEnemy && target != null && target.isAlive() && target.alignment != alignment && isAlive()
+				&& attack(target, 1f, 0, 1f);
+	}
+
+	private void tryAggressiveBarrier() {
+		if (!MeleeWeapon.canUseWeaponAbility(this) && hasTalent(Talent.AGGRESSIVE_BARRIER)
+				&& buff(Talent.AggressiveBarrierCooldown.class) == null && HP < 0.5f * HT) {
+			int shield = 1 + 2 * pointsInTalent(Talent.AGGRESSIVE_BARRIER);
+			Buff.affect(this, Barrier.class).setShield(shield);
+			if (sprite != null) sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shield), FloatingText.SHIELDING);
+			Buff.affect(this, Talent.AggressiveBarrierCooldown.class, 50f);
+		}
 	}
 
 	@Override

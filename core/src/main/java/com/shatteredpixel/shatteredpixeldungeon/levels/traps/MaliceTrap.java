@@ -21,6 +21,8 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShadowParticle
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Sample;
@@ -80,6 +82,16 @@ public class MaliceTrap extends Trap {
 		for (Item item : hero.belongings) {
 			if (item instanceof EquipableItem && item.isEquipped(hero)) {
 				boolean changed = CursingTrap.curse(item);
+				if (item instanceof Tatteki) {
+					Tatteki gun = (Tatteki) item;
+					// The shuffled curse pool can contain normally positive enchantments.
+					boolean rolledCurse = hero.randomMode && gun.cursed && gun.enchantment != null
+							&& gun.enchantment.inCursePool();
+					if (!gun.hasCurseEnchant() && !gun.curseInfusionBonus && !rolledCurse) {
+						gun.enchant(Weapon.Enchantment.randomCurse());
+						changed = true;
+					}
+				}
 				if (!item.cursed || !item.cursedKnown) changed = true;
 				item.cursed = item.cursedKnown = true;
 				if (changed) cursedCount++;

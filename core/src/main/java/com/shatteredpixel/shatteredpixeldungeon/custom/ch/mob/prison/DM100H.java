@@ -148,7 +148,9 @@ public class DM100H extends MobHard implements Callback, MagicalRangedAttack {
         super.die(cause);
     }
 
-    public static class SkyLightning{}
+    public static class SkyLightning extends MagicalRangedAttack.SpellDamage {
+        public SkyLightning(Char caster) { super(caster); }
+    }
 
     public static class LightningPrediction extends CounterBuff{
         //by default
@@ -173,6 +175,7 @@ public class DM100H extends MobHard implements Callback, MagicalRangedAttack {
         }
 
         protected void lightningStrike(){
+            Char caster = target;
             VirtualActor.delay(0.5f, ()->{
                 float x = aim.sprite.center().x;
                 float y = aim.sprite.center().y;
@@ -182,7 +185,7 @@ public class DM100H extends MobHard implements Callback, MagicalRangedAttack {
                 Sample.INSTANCE.play( Assets.Sounds.LIGHTNING, 1.5f);
                 boolean alive = aim.isAlive();
 
-                aim.damage(Random.Int(25, 35), new SkyLightning(), DamageTag.MAGICAL);
+                aim.damage(Random.Int(25, 35), new SkyLightning(caster), DamageTag.MAGICAL);
                 aim.sprite.centerEmitter().burst( SparkParticle.FACTORY, 32 );
                 aim.sprite.flash();
 
@@ -256,7 +259,9 @@ public class DM100H extends MobHard implements Callback, MagicalRangedAttack {
     }
 
     //used so resistances can differentiate between melee and magical attacks
-    public static class LightningBolt{}
+    public static class LightningBolt extends MagicalRangedAttack.SpellDamage {
+        public LightningBolt(Char caster) { super(caster); }
+    }
 
     @Override
     public boolean doRangedAttack( Char enemy ) {
@@ -265,7 +270,7 @@ public class DM100H extends MobHard implements Callback, MagicalRangedAttack {
             if (rangedHit(enemy)) {
                 int dmg = Random.NormalIntRange(3, 10);
                 dmg = Math.round(dmg * AscensionChallenge.statModifier(this));
-                enemy.damage( dmg, new DM100H.LightningBolt() , DamageTag.MAGICAL);
+                enemy.damage( dmg, new LightningBolt(this) , DamageTag.MAGICAL);
 
                 if (enemy.sprite.visible) {
                     enemy.sprite.centerEmitter().burst(SparkParticle.FACTORY, 3);

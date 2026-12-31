@@ -1,0 +1,154 @@
+// The game still builds without Rust. Release builders can require the native backend
+// for the requested platform with -PseedLens=required; -PseedLens=off tests Java alone.
+def mode = providers.gradleProperty('seedLens').getOrElse('auto')
+if (!(mode in ['auto', 'required', 'off'])) throw new GradleException('Expected seedLens=auto, required or off')
+def windows = System.getProperty('os.name').startsWith('Windows')
+def mac = System.getProperty('os.name').startsWith('Mac')
+def arch = System.getProperty('os.arch')
+def arm = arch.startsWith('arm') || arch.startsWith('aarch')
+def exe = windows ? '.exe' : ''
+def local = file('.gradle/local-rust')
+def path = System.getenv('PATH').split(File.pathSeparator).findAll { it }.collect { new File(it) }
+def bin = ([new File(local, 'cargo/bin')] + path).find {
+    new File(it, "cargo${exe}").isFile() && new File(it, "rustc${exe}").isFile()
+}
+def rustEnv = [:]
+if (bin == new File(local, 'cargo/bin')) {
+    rustEnv.CARGO_HOME = new File(local, 'cargo').absolutePath
+    rustEnv.RUSTUP_HOME = new File(local, 'rustup').absolutePath
+    rustEnv.PATH = bin.absolutePath + File.pathSeparator + System.getenv('PATH')
+}
+def rustlib = null
+if (mode != 'off' && bin != null) {
+    // rustup can install its proxies before a default toolchain exists.
+    def sysroot = providers.exec {
+        environment rustEnv
+        commandLine new File(bin, "rustc${exe}"), '--print', 'sysroot'
+        ignoreExitValue = true
+    }
+    if (sysroot.result.get().exitValue == 0) {
+        def libs = new File(sysroot.standardOutput.asText.get().trim(), 'lib/rustlib')
+        if (libs.isDirectory()) rustlib = libs
+    }
+}
+def androidTargets = [
+        'arm64-v8a': 'aarch64-linux-android',
+        'armeabi-v7a': 'armv7-linux-androideabi',
+        'x86_64': 'x86_64-linux-android',
+        'x86': 'i686-linux-android'
+]
+def available = [:]
+def androidCompiler = null
+if (rustlib != null) {
+    def props = new Properties()
+    if (file('local.properties').isFile()) file('local.properties').withInputStream { props.load(it) }
+    def sdk = props['sdk.dir'] ?: System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT')
+    def ndk = System.getenv('ANDROID_NDK_HOME') ?: props['ndk.dir']
+    def installed = sdk ? new File(sdk, 'ndk').listFiles()?.findAll { it.directory } : []
+    def dir = ndk ? file(ndk) : installed?.max { it.name }
+    def host = windows ? 'windows' : mac ? 'darwin' : 'linux'
+    def clang = dir ? new File(dir, "toolchains/llvm/prebuilt/${host}-x86_64/bin/clang${exe}") : null
+    if (clang?.isFile()) {
+        available = androidTargets.findAll { abi, target -> new File(rustlib, "${target}/lib").isDirectory() }
+        androidCompiler = clang
+    }
+}
+ext.seedLensDesktop = rustlib != null && arch.contains('64')
+ext.seedLensAndroid = !available.isEmpty()
+def work = file('core/build/seedlens')
+def sources = file('seedlens')
+def library = System.mapLibraryName('tpd_seedlens')
+def nativeName = library.replace('tpd_seedlens', 'tpd_seedlens' + (arm && !windows ? 'arm' : '') + '64')
+def cargoOut = new File(work, 'cargo')
+def tables = new File(work, 'export/tables.rs')
+def catalog = new File(work, 'export/resources/seedlens.bin')
+
+project(':core') {
+    plugins.withId('java-library') {
+        def toolClasspath = files(tasks.named('compileJava')) + configurations.testRuntimeClasspath
+        def compileTool = tasks.register('compileSeedLensExport', JavaCompile) {
+            source fileTree(new File(sources, 'export')) { include '*.java' }
+            classpath = toolClasspath
+            destinationDirectory.set(new File(work, 'tool'))
+            options.encoding = 'UTF-8'
+        }
+        def export = tasks.register('exportSeedLens', JavaExec) {
+            classpath = files(compileTool) + toolClasspath
+            mainClass.set('Export')
+            inputs.property('game', appVersionName)
+            inputs.files(fileTree(new File(sources, 'src')) { include '**/*.rs' })
+            outputs.files(tables, catalog)
+            args tables, appVersionName, rootProject.file('core/src/main/assets'), catalog, new File(sources, 'src')
+        }
+        if (rootProject.seedLensDesktop || rootProject.seedLensAndroid) {
+            tasks.named('processResources') {
+                dependsOn export
+                from catalog
+                from(new File(sources, 'NOTICE.txt')) { rename { 'SeedLens-NOTICE.txt' } }
+            }
+        }
+        def cargoTask = { String name, String target, boolean testing ->
+            tasks.register(name, Exec) {
+                dependsOn export
+                inputs.property('rustlib', rustlib?.absolutePath ?: 'unavailable')
+                inputs.files(tables, new File(sources, 'Cargo.toml'), new File(sources, 'Cargo.lock'),
+                        fileTree(new File(sources, 'src')) { include '**/*.rs' })
+                workingDir sources
+                environment rustEnv
+                environment 'TPD_TABLES', tables.absolutePath
+                environment 'CARGO_TARGET_DIR', cargoOut.absolutePath
+                executable bin ? new File(bin, "cargo${exe}") : 'cargo'
+                args testing ? 'test' : 'build', '--locked', '--lib'
+                if (gradle.startParameter.offline) args '--offline'
+                if (!testing) args '--release'
+                if (target != null && androidCompiler != null) {
+                    args '--target', target
+                    def prefix = 'CARGO_TARGET_' + target.replace('-', '_').toUpperCase(Locale.ROOT)
+                    def triple = target.replace('armv7-', 'armv7a-')
+                    environment prefix + '_LINKER', androidCompiler.absolutePath
+                    environment prefix + '_RUSTFLAGS',
+                            "-C link-arg=--target=${triple}21 -C link-arg=-Wl,-z,max-page-size=16384"
+                    inputs.property('compiler', androidCompiler.absolutePath)
+                }
+                doFirst {
+                    if (!(target ? rootProject.seedLensAndroid : rootProject.seedLensDesktop))
+                        throw new GradleException('SeedLens requires Cargo and the target toolchain.')
+                    if (target && !new File(rustlib, "${target}/lib").isDirectory())
+                        throw new GradleException("Install the Android target with rustup target add ${target}.")
+                }
+            }
+        }
+        cargoTask('testSeedLens', null, true)
+        def host = cargoTask('compileSeedLensDesktop', null, false)
+        def dll = new File(cargoOut, "release/${library}")
+        host.configure { outputs.file(dll) }
+        def desktop = tasks.register('seedLensDesktop', Sync) {
+            dependsOn host
+            from(dll) { rename { nativeName } }
+            into new File(work, 'desktop')
+        }
+        def mobile = tasks.register('seedLensAndroid', Sync) {
+            into new File(work, 'android')
+        }
+        // An explicitly required Android build must not silently omit the primary ABI.
+        if (!available.containsKey('arm64-v8a') && mode == 'required') {
+            available['arm64-v8a'] = androidTargets['arm64-v8a']
+        }
+        available.each { abi, target ->
+            def so = new File(cargoOut, "${target}/release/libtpd_seedlens.so")
+            def compile = cargoTask("compileSeedLensAndroid${abi.replace('-', '_')}", target, false)
+            compile.configure { outputs.file(so) }
+            mobile.configure {
+                dependsOn compile
+                from(so) { into abi }
+            }
+        }
+        if (rootProject.seedLensDesktop || mode == 'required') {
+            tasks.named('test') {
+                dependsOn desktop
+                classpath += files(desktop)
+                systemProperty 'tpd.seedLens.expected', 'true'
+            }
+        }
+    }
+}

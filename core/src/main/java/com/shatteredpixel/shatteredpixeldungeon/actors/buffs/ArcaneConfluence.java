@@ -76,9 +76,10 @@ public class ArcaneConfluence extends FlavourBuff {
 		if (staffWand == null) return;
 
 		float amount = chargeAmount(points);
-		float current = Math.min(staffWand.maxCharges,
+		int capacity = staffWand.effectiveMaxCharges();
+		float current = Math.min(capacity,
 				staffWand.curCharges + staffWand.partialCharge);
-		float accepted = Math.min(amount, Math.max(0f, staffWand.maxCharges - current));
+		float accepted = Math.min(amount, Math.max(0f, capacity - current));
 		staffWand.gainCharge(accepted);
 
 		float overflow = amount - accepted;

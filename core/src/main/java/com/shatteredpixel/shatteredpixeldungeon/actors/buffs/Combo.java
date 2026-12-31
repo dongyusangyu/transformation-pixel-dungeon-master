@@ -31,9 +31,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
-import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.BronzeWatch;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarVictory;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
@@ -64,9 +64,11 @@ public class Combo extends Buff implements ActionIndicator.Action {
 		type = buffType.POSITIVE;
 	}
 	
+	private static final float HIT_COMBO_TIME = 5f;
+
 	private int count = 0;
 	private float comboTime = 0f;
-	private float initialComboTime = 5f;
+	private float initialComboTime = HIT_COMBO_TIME;
 
 	@Override
 	public int icon() {
@@ -99,14 +101,7 @@ public class Combo extends Buff implements ActionIndicator.Action {
 
 	public void hit(Char enemy, int bonusCombo) {
 		count += 1 + Math.max(0, bonusCombo);
-		comboTime = Math.max(comboTime, 5f);
-
-		if (!enemy.isAlive() || (enemy.buff(Corruption.class) != null && enemy.HP == enemy.HT)){
-			comboTime = 15f + 15f*((Hero)target).pointsInTalent(Talent.CLEAVE);
-            //comboTime -= BronzeWatch.adjustDuration(target, comboTime);
-		}
-
-		initialComboTime = comboTime;
+		refreshComboTime(countsAsComboDefeat(enemy));
 
 		if ((getHighestMove() != null)) {
 
@@ -119,6 +114,17 @@ public class Combo extends Buff implements ActionIndicator.Action {
 
 		BuffIndicator.refreshHero(); //refresh the buff visually on-hit
 
+	}
+
+	private static boolean countsAsComboDefeat(Char enemy) {
+		return !enemy.isAlive() || (enemy.buff(Corruption.class) != null && enemy.HP == enemy.HT);
+	}
+
+	private void refreshComboTime(boolean defeatedEnemy) {
+		comboTime = defeatedEnemy
+				? 15f + 15f * ((Hero) target).pointsInTalent(Talent.CLEAVE)
+				: Math.max(comboTime, HIT_COMBO_TIME);
+		initialComboTime = comboTime;
 	}
 
 	public void addTime( float time ){
@@ -421,9 +427,9 @@ public class Combo extends Buff implements ActionIndicator.Action {
 		if (move == ComboMove.PARRY){
 			prepareMove();
 			if (!hasComboMastery()) parryUsed = true;
-			comboTime = Math.max(comboTime, 5f);
+			comboTime = Math.max(comboTime, HIT_COMBO_TIME);
 			Invisibility.dispel();
-			Buff.affect(target, ParryTracker.class, Actor.TICK);
+			Buff.affect(target, ParryTracker.class, Actor.TICK).untilNextAction(0);
 			((Hero)target).spendAndNext(Actor.TICK);
 			Dungeon.hero.busy();
 		} else {
@@ -431,10 +437,18 @@ public class Combo extends Buff implements ActionIndicator.Action {
 		}
 	}
 
-	public static class ParryTracker extends FlavourBuff{
-		{ actPriority = HERO_PRIO+1;}
-
+	public static class ParryTracker extends TargetActTriggerBuff {
 		public boolean parried;
+
+		@Override public void storeInBundle(Bundle bundle) {
+			super.storeInBundle(bundle);
+			bundle.put("parried", parried);
+		}
+
+		@Override public void restoreFromBundle(Bundle bundle) {
+			super.restoreFromBundle(bundle);
+			parried = bundle.getBoolean("parried");
+		}
 
 		@Override
 		public void detach() {
@@ -526,6 +540,8 @@ public class Combo extends Buff implements ActionIndicator.Action {
 		prepareMove();
 
 		boolean wasAlly = enemy.alignment == target.alignment;
+		boolean wasEnemy = enemy.alignment == Char.Alignment.ENEMY
+				|| (enemy instanceof Mimic && enemy.alignment == Char.Alignment.NEUTRAL);
 		Hero hero = (Hero) target;
 		int effectiveCount = hasComboMastery() ? movePowerCount : count;
 
@@ -550,6 +566,7 @@ public class Combo extends Buff implements ActionIndicator.Action {
 
 		int oldPos = enemy.pos;
 		if (hero.attack(enemy, dmgMulti, dmgBonus, Char.INFINITE_ACCURACY)){
+			boolean defeatedBySweep = false;
 			//special on-hit effects
 			switch (moveBeingUsed) {
 				case CLOBBER:
@@ -597,6 +614,7 @@ public class Combo extends Buff implements ActionIndicator.Action {
 							ch.sprite.flash();
 
 							if (!ch.isAlive()) {
+								defeatedBySweep = true;
 								if (hero.hasTalent(Talent.LETHAL_DEFENSE) && hero.buff(BrokenSeal.WarriorShield.class) != null) {
 									BrokenSeal.WarriorShield shield = hero.buff(BrokenSeal.WarriorShield.class);
 									int shieldAmt = Math.round(shield.maxShield() * hero.pointsInTalent(Talent.LETHAL_DEFENSE) / 3f);
@@ -610,6 +628,15 @@ public class Combo extends Buff implements ActionIndicator.Action {
 				default:
 					//nothing
 					break;
+			}
+
+			if ((moveBeingUsed == ComboMove.SLAM || moveBeingUsed == ComboMove.CRUSH)
+					&& count > 0 && hasComboMastery() && hero.buff(Combo.class) == this
+					&& (wasEnemy || defeatedBySweep)) {
+				boolean defeatedEnemy = defeatedBySweep || countsAsComboDefeat(enemy);
+				// Give a fresh window a full first tick without extending an active kill bonus on each hit.
+				if (defeatedEnemy || comboTime < HIT_COMBO_TIME + TICK) postpone(TICK);
+				refreshComboTime(defeatedEnemy);
 			}
 		}
 

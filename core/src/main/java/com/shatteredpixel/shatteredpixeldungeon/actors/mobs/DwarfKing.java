@@ -262,19 +262,7 @@ public class DwarfKing extends Mob {
 					}
 					return true;
 				} else {
-					int n = 0;
-					for(Mob m:Dungeon.level.mobs.toArray( new Mob[0] )){
-						if((m instanceof DKWarlock ) || (m instanceof DKMonk ) || (m instanceof DKGhoul ) || (m instanceof DKGolem )){
-							n++;
-						}
-					}
-					if(n==0){
-						summonSubject(1, DKGhoul.class);
-						spend(TICK);
-						return true;
-					}
-					spend(TICK);
-					return true;
+					return waitForSubjects(6);
 				}
 			} else {
 				//non-challenge logic
@@ -314,19 +302,7 @@ public class DwarfKing extends Mob {
 					spend(TICK);
 					return true;
 				} else {
-					int n = 0;
-					for(Mob m:Dungeon.level.mobs.toArray( new Mob[0] )){
-						if((m instanceof DKWarlock ) || (m instanceof DKMonk ) || (m instanceof DKGhoul ) || (m instanceof DKGolem )){
-							n++;
-						}
-					}
-					if(n==0){
-						summonSubject(2, DKGhoul.class);
-						spend(TICK);
-						return true;
-					}
-					spend(TICK);
-					return true;
+					return waitForSubjects(4);
 				}
 			}
 		} else if (phase == 3 && buffs(Summoning.class).size() < 4){
@@ -334,6 +310,30 @@ public class DwarfKing extends Mob {
 		}
 
 		return super.act();
+	}
+
+	// A blocked summon may leave the shield above the next wave's threshold.
+	// Account for pending summons as well as minions that can still damage the king.
+	private boolean waitForSubjects(int waveSize) {
+		if (buff(Summoning.class) != null) {
+			spend(TICK);
+			return true;
+		}
+		for (Mob subject : getSubjects()) {
+			if (subject.buff(KingDamager.class) != null) {
+				spend(TICK);
+				return true;
+			}
+		}
+
+		int wave = summonsMade <= waveSize ? 1 : summonsMade <= 2 * waveSize ? 2 : 3;
+		summonsMade = wave * waveSize;
+		int threshold = (3 - wave) * HT / 3;
+		int excess = Math.max(0, shielding() - threshold);
+		damage(excess, new KingDamager(), DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
+		// Retry immediately on success, but never spin if a custom effect blocked the correction.
+		if (phase == 2 && (shielding() > threshold || wave == 3)) spend(TICK);
+		return true;
 	}
 
 	static boolean shouldUseAnimationCallbacks(boolean animationsEnabled) {

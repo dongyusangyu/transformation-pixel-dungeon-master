@@ -11,6 +11,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.QuickSlot;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WeaponSpecialAction;
@@ -176,6 +177,11 @@ public class LakeSword extends MeleeWeapon implements WeaponSpecialAction {
 						Ballistica.WONT_STOP);
 		int end = Math.min(drawRangeForLevel(level), beam.dist);
 		if (end < 1) return;
+		int endpoint = beam.path.get(end);
+		if (hero.sprite != null && SPDSettings.charAnimations()) {
+			// The beam resolves its own hits, not a normal onAttackComplete attack.
+			hero.sprite.attack(endpoint, hero.sprite::idle);
+		}
 		for (int i = 1; i <= end; i++) {
 			int cell = beam.path.get(i);
 			if (Dungeon.level.flamable[cell]) {
@@ -194,7 +200,6 @@ public class LakeSword extends MeleeWeapon implements WeaponSpecialAction {
 				}
 			}
 		}
-		int endpoint = beam.path.get(end);
 		if (hero.sprite != null && hero.sprite.parent != null) {
 			hero.sprite.parent.add(new Beam.LightRay(hero.sprite.center(),
 					DungeonTilemap.raisedTileCenterToWorld(endpoint)));

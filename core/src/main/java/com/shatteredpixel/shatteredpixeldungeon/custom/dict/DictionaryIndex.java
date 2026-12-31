@@ -275,6 +275,7 @@ public class DictionaryIndex {
             if (normalizedKey.startsWith("tower_")
                     && (normalizedKey.contains("pestilence") || normalizedKey.contains("death_knight")
                     || normalizedKey.contains("gentleman") || normalizedKey.contains("hunger")
+                    || normalizedKey.startsWith("tower_enticed_")
                     || normalizedKey.equals("tower_war_knight") || normalizedKey.equals("tower_war_eye"))) {
                 result.add("boss");
             }

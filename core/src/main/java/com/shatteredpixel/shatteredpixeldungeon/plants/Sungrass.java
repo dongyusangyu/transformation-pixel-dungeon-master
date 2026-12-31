@@ -130,6 +130,10 @@ public class Sungrass extends Plant {
 			return true;
 		}
 
+		public void boost(int amount, int cap) {
+			if (level < cap) boost(Math.min(amount, cap - level));
+		}
+
 		public void boost( int amount ){
 			if (target != null) {
 				level += amount;

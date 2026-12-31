@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
@@ -35,6 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.KnightsLance;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.MagicFeather;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketEffects;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
@@ -270,13 +272,13 @@ abstract public class KindOfWeapon extends EquipableItem {
 	}
 
 	protected int heroDamageRangeRoll(Hero hero, int min, int max) {
-		SpearShield spearShield = hero.belongings.getItem(SpearShield.class);
+		SpearShield spearShield = TrinketEffects.activeSource(hero, SpearShield.class);
 		if (spearShield != null) {
 			int adjustedMin = spearShield.changeDmgMin(min, max);
 			int adjustedMax = spearShield.changeDmgMax(min, max);
-			return Hero.heroDamageIntRange(adjustedMin, adjustedMax);
+			return Hero.heroDamageIntRange(adjustedMin, Hunger.towerDamageMaximum(hero, adjustedMin, adjustedMax));
 		}
-		return Hero.heroDamageIntRange(min, max);
+		return Hero.heroDamageIntRange(min, Hunger.towerDamageMaximum(hero, min, max));
 	}
 
 	public int damageRoll( Char owner ) {
@@ -293,6 +295,11 @@ abstract public class KindOfWeapon extends EquipableItem {
 	
 	public float delayFactor( Char owner ) {
 		return 1f;
+	}
+
+	/** Base timing remains available when there is no committed normal attack. */
+	public float delayFactor(Char owner, int attackDistance) {
+		return delayFactor(owner);
 	}
 
 	public int reachFactor( Char owner ){

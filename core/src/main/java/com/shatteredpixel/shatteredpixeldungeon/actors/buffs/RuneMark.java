@@ -281,10 +281,10 @@ public class RuneMark extends Buff {
                 hero.heal(6);
             }
             if(enchantments.containsKey(Sweeping.class) && ch.alignment != Char.Alignment.ALLY){
-                ch.damage(num+5,hero, DamageTag.PHYSICAL);
+                ch.damage(5 * num, hero, DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
             }
             if(unable==12 && ch.alignment != Char.Alignment.ALLY){
-                ch.damage(num+5,hero, DamageTag.PHYSICAL);
+                ch.damage(5 * num, hero, DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
             }
             if(enchantments.containsKey(CorrosionEnchanted.class) && ch.alignment != Char.Alignment.ALLY){
                 Buff.affect(ch, Corrosion.class).set(num*2f, num, null);

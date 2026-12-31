@@ -157,23 +157,7 @@ public class HornOfPlenty extends Artifact {
 		Sample.INSTANCE.play(Assets.Sounds.EAT);
 		GLog.i( Messages.get(this, "eat") );
 
-        if(hero.hasTalent(Talent.OVER_MEAL)){
-			hero.spend(Food.TIME_TO_EAT-2-hero.pointsInTalent(Talent.OVER_MEAL)*0.5f);
-		}else if (hero.hasTalent(Talent.IRON_STOMACH)
-				|| hero.hasTalent(Talent.ENERGIZING_MEAL)
-				|| hero.hasTalent(Talent.MYSTICAL_MEAL)
-				|| hero.hasTalent(Talent.INVIGORATING_MEAL)
-				|| hero.hasTalent(Talent.FOCUSED_MEAL)
-				|| hero.hasTalent(Talent.BLESS_MEAL)
-				|| hero.hasTalent(Talent.ENLIGHTENING_MEAL)
-				|| hero.hasTalent(Talent.YUNYING_MEAL)
-				||hero.hasTalent(Talent.ICE_MEAL)
-                ||hero.hasTalent(Talent.ROYAL_MEAL)
-                || hero.hasTalent(Talent.WHISPERING_MEAL)){
-			hero.spend(Food.TIME_TO_EAT - 2);
-		}else {
-			hero.spend(Food.TIME_TO_EAT);
-		}
+		hero.spend(Food.eatingTime(hero, Food.TIME_TO_EAT));
         Talent.onFoodEaten(hero, satietyPerCharge * chargesToUse, this);
 
 		Badges.validateFoodEaten();

@@ -81,7 +81,7 @@ public class WildMagic extends ArmorAbility {
 		float chargeUsePerShot = 0.5f * (float)Math.pow(0.67f, hero.pointsInTalent(Talent.CONSERVED_MAGIC));
 
 		for (Wand w : wands.toArray(new Wand[0])){
-			if (w.curCharges < 1 && w.partialCharge < chargeUsePerShot){
+			if (w.usableCharges() < 1 && w.partialCharge < chargeUsePerShot){
 				wands.remove(w);
 			}
 		}
@@ -94,7 +94,7 @@ public class WildMagic extends ArmorAbility {
 			ArrayList<Wand> thirds = new ArrayList<>(wands);
 
 			for (Wand w : wands){
-				float totalCharge = w.curCharges + w.partialCharge;
+				float totalCharge = w.usableCharges() + w.partialCharge;
 				if (totalCharge < 2*chargeUsePerShot){
 					seconds.remove(w);
 				}

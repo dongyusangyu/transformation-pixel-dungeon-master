@@ -41,11 +41,14 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnc
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.BeaconOfReturning;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.MagicalInfusion;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.MagicDice;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.utils.DungeonSeed;
 import com.watabou.utils.Reflection;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -61,26 +64,38 @@ public final class RankingRestart {
 	private static final int MAX_INVENTORY_GOLD = 5_000;
 
 	private static Rankings.Record pendingRecord;
-	private static boolean pendingRecordMarked;
 	private static long seedSequence;
 	private static long lastNewCycleSeed = -1;
 
 	private RankingRestart() {
 	}
 
-	public static boolean isEligible(Rankings.Record record) {
-		if (record == null || !record.win || record.restarted
-				|| record.newCycle || record.gameData == null) {
-			return false;
+	public enum Blocker {
+		UNSUPPORTED, MISSING_SNAPSHOT, BOUND, PENDING
+	}
+
+	private static Blocker sourceBlocker(Rankings.Record record) {
+		if (record == null || !record.win || record.newCycle || record.daily
+				|| (record.customSeed != null && !record.customSeed.isEmpty())) {
+			return Blocker.UNSUPPORTED;
 		}
-		if (record.customSeed != null && !record.customSeed.isEmpty()) {
-			return false;
-		}
+		if (!Rankings.hasHeroSnapshot(record)) return Blocker.MISSING_SNAPSHOT;
 		int challenges = record.gameData.contains(Rankings.CHALLENGES)
 				? record.gameData.getInt(Rankings.CHALLENGES)
 				: 0;
-		return (challenges & Challenges.RED_ENVELOPE) == 0
-				&& !Rankings.INSTANCE.isRestartReserved(record.gameID);
+		if ((challenges & (Challenges.RED_ENVELOPE | Challenges.TEST_MODE)) != 0) return Blocker.UNSUPPORTED;
+		if (record.gameID == null || record.gameID.isEmpty()) return Blocker.MISSING_SNAPSHOT;
+		return Rankings.INSTANCE.isRestartReserved(record.gameID) || GamesInProgress.hasSaveBoundTo(record.gameID)
+				? Blocker.BOUND : null;
+	}
+
+	public static boolean isEligible(Rankings.Record record) {
+		return sourceBlocker(record) == null;
+	}
+
+	public static Blocker blocker(Rankings.Record record) {
+		Blocker blocker = sourceBlocker(Rankings.INSTANCE.resolveRestartSource(record));
+		return blocker == null && pendingRecord != null ? Blocker.PENDING : blocker;
 	}
 
 	public static boolean begin(Rankings.Record record) {
@@ -109,12 +124,9 @@ public final class RankingRestart {
 			throw new IllegalStateException("Invalid ranking restart record");
 		}
 
-		Rankings.INSTANCE.setRestartReserved(pendingRecord.gameID, true);
-		if (!Rankings.INSTANCE.saveWithResult()) {
-			Rankings.INSTANCE.setRestartReserved(pendingRecord.gameID, false);
-			throw new IllegalStateException("Unable to reserve ranking restart");
+		if (GamesInProgress.gameExists(GamesInProgress.curSlot)) {
+			throw new IllegalStateException("Ranking restart slot is already occupied");
 		}
-		pendingRecordMarked = true;
 
 		Rankings.INSTANCE.loadGameData(pendingRecord);
 		if (Dungeon.hero == null) {
@@ -129,19 +141,14 @@ public final class RankingRestart {
 		Dungeon.dailyReplay = false;
 		Dungeon.customSeedText = "";
 		Dungeon.seed = nextNewCycleSeed();
-		Dungeon.reinit(false);
+		Dungeon.reinitForNewCycle(pendingRecord.gameID);
 		restoreOwnedBagLimitedDrops(Dungeon.hero);
 		Ghost.Quest.complete();
 		identifyAnonymousItemTypes();
 		Dungeon.hero.belongings.identify();
 		claimCarriedArtifacts(Dungeon.hero.belongings);
 		ensureFullReason(Dungeon.hero, Dungeon.hero.heroClass);
-		Dungeon.newCycle = true;
-		Dungeon.newCycleSourceGameID = pendingRecord.gameID;
-		Dungeon.challenges = 0;
 		Dungeon.gold = newGold;
-		// reinit() calls hero.live() before newCycle is set; restore subclass-owned
-		// action and equipment buffs again after the new-cycle state and talents are in place.
 		Dungeon.hero.ensureSubclassBuffs();
 		reactivateEquippedItems(Dungeon.hero);
 		refreshHealthForNewCycle(Dungeon.hero);
@@ -197,6 +204,8 @@ public final class RankingRestart {
 		}
 		clearTeleportMarkersForNewCycle(hero);
 		TwinDemonEyes.cancelLockForTransition(hero);
+		for (MagicDice.RolledEffect effect : hero.buffs(MagicDice.RolledEffect.class)) effect.detach();
+		Buff.detach(hero, MagicDice.RollClock.class);
 
 		Preparation preparation = prepareInventory(
 				hero.belongings.backpack,
@@ -486,6 +495,16 @@ public final class RankingRestart {
 				convertedGold += prepareBag((Bag) item);
 			}
 
+			if (item instanceof MagicDice) {
+				int index = bag.items.indexOf(item);
+				TrinketCatalyst replacement = new TrinketCatalyst();
+				replacement.quantity(item.quantity());
+				int slot = Dungeon.quickslot.getSlot(item);
+				bag.items.set(index, replacement);
+				if (slot >= 0) Dungeon.quickslot.setSlot(slot, replacement);
+				continue;
+			}
+
 			if (shouldKeep(item)) {
 				resetEquipmentLevel(item);
 			} else {
@@ -656,104 +675,25 @@ public final class RankingRestart {
 	}
 
 	static boolean releaseRestartForDeletedSave(GamesInProgress.Info info, java.util.function.Predicate<String> stillBound) {
-		if (info == null || !info.newCycle) {
-			return true;
+		if (info != null) {
+			if (!info.newCycle) return true;
+			String sourceGameID = info.newCycleSourceGameID;
+			if (sourceGameID != null && !sourceGameID.isEmpty() && stillBound.test(sourceGameID)) return true;
 		}
-		Rankings.INSTANCE.load();
-		String sourceGameID = info.newCycleSourceGameID;
-		if (sourceGameID == null || sourceGameID.isEmpty()) {
-			Rankings.Record released = findRestartRecord(
-					Rankings.INSTANCE.records, null, info);
-			if (released == null) {
-				released = findRestartRecord(
-						Rankings.INSTANCE.heroHallRecords(), null, info);
-			}
-			if (released == null) {
-				return false;
-			}
-			sourceGameID = released.gameID;
-		}
-		if (stillBound.test(sourceGameID)) return true;
-		Rankings.INSTANCE.setRestartReserved(sourceGameID, false);
-		if (!Rankings.INSTANCE.saveWithResult()) {
-			Rankings.INSTANCE.setRestartReserved(sourceGameID, true);
-			return false;
-		}
-		return true;
+		return Rankings.INSTANCE.refreshRestartReservations();
 	}
 
-	static boolean releaseRestartRecord(List<Rankings.Record> records, String sourceGameID) {
-		Rankings.Record record = findRestartRecord(records, sourceGameID, null);
-		if (record == null) {
-			return false;
-		}
-		record.restarted = false;
-		return true;
-	}
-
-	private static Rankings.Record findRestartRecord(List<Rankings.Record> records,
-			String sourceGameID, GamesInProgress.Info legacyInfo) {
-		if (sourceGameID != null && !sourceGameID.isEmpty()) {
-			for (Rankings.Record record : records) {
-				if (sourceGameID.equals(record.gameID) && record.restarted && !record.newCycle) {
-					return record;
-				}
-			}
-			return null;
-		}
-
-		Rankings.Record candidate = null;
-		Rankings.Record fallback = null;
-		int fallbackCount = 0;
-		for (Rankings.Record record : records) {
-			if (!isLegacySourceCandidate(record, null)) {
-				continue;
-			}
-			fallbackCount++;
-			if (fallbackCount == 1) {
-				fallback = record;
-			}
-			if (legacyInfo != null && isLegacySourceCandidate(record, legacyInfo)) {
-				if (candidate != null) {
-					return null;
-				}
-				candidate = record;
-			}
-		}
-		return candidate != null ? candidate : fallbackCount == 1 ? fallback : null;
-	}
-
-	private static boolean isLegacySourceCandidate(Rankings.Record record,
-			GamesInProgress.Info info) {
-		if (record == null || !record.restarted || !record.win || record.newCycle
-				|| record.customSeed == null || !record.customSeed.isEmpty()) {
-			return false;
-		}
-		if (info != null && (record.heroClass != info.heroClass
-				|| record.herolevel != info.level || record.skin != info.skin)) {
-			return false;
-		}
-		int challenges = record.gameData != null && record.gameData.contains(Rankings.CHALLENGES)
-				? record.gameData.getInt(Rankings.CHALLENGES) : 0;
-		return (challenges & Challenges.RED_ENVELOPE) == 0;
-	}
-
-	public static void complete() {
-		if (pendingRecord != null) {
-			pendingRecord = null;
-			pendingRecordMarked = false;
-		}
+	public static void complete() throws IOException {
+		if (pendingRecord == null) return;
+		String source = pendingRecord.gameID;
+		Dungeon.verifyNewCycleSave(GamesInProgress.curSlot, source);
+		Rankings.INSTANCE.setRestartReserved(source, true);
+		Rankings.INSTANCE.save();
+		pendingRecord = null;
 	}
 
 	public static void cancel() {
-		if (pendingRecord != null && pendingRecordMarked) {
-			Rankings.INSTANCE.setRestartReserved(pendingRecord.gameID, false);
-			if (!Rankings.INSTANCE.saveWithResult()) {
-				Rankings.INSTANCE.setRestartReserved(pendingRecord.gameID, true);
-			}
-		}
 		pendingRecord = null;
-		pendingRecordMarked = false;
 		Dungeon.newCycleSourceGameID = null;
 	}
 

@@ -1,3 +1,8 @@
 /gradlew text eol=lf
-/tools/tpd-cli.sh text eol=lf
-/tools/tpd-cli-package-smoke.sh text eol=lf
+/desktop/notarize.sh text eol=lf
+/.githooks/* text eol=lf
+
+# Keep privacy checks in Git clones, not in downloadable game sources.
+/.githooks export-ignore
+/.github export-ignore
+/scripts export-ignore

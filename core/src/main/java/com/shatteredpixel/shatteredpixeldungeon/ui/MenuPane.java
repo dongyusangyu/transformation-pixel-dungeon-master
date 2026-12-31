@@ -119,40 +119,7 @@ public class MenuPane extends Component {
 		};
 		add(depthButton);
 
-		if (Challenges.activeChallenges() > 0){
-
-			challengeIcon = Icons.get(Icons.CHAL_COUNT);
-			if(Dungeon.isChallenged(Challenges.TEST_MODE)){
-				challengeIcon = Icons.get(Icons.TEST_MODE);
-			} else if(Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT)){
-				challengeIcon = Icons.get(Icons.REDCHAL_COUNT);
-			}
-			add(challengeIcon);
-
-			challengeText = new BitmapText( Integer.toString( Challenges.activeChallenges() ), PixelScene.pixelFont);
-			challengeText.hardlight( 0xCACFC2 );
-			challengeText.measure();
-			add( challengeText );
-
-			challengeButton = new Button(){
-				@Override
-				protected void onClick() {
-					GameScene.show(new WndChallenges(Dungeon.challenges, false));
-				}
-
-				@Override
-				protected String hoverText() {
-					return Messages.get(WndChallenges.class, "title");
-				}
-			};
-			add(challengeButton);
-			if(Dungeon.isChallenged(Challenges.RED_ENVELOPE)){
-				redEnvelopeIcon=Icons.get(Icons.RED_ENVELOPE);
-				add(redEnvelopeIcon);
-			}
-
-
-		}
+		addChallengeDisplay();
         if(Dungeon.hero.randomMode){
             ShuffleIcon=Icons.get(Icons.SHUFFLE_LITTLE);
             add(ShuffleIcon);
@@ -172,6 +139,33 @@ public class MenuPane extends Component {
 		add( danger );
 
 		add( pickedUp = new Toolbar.PickedUpItem());
+	}
+
+	private void addChallengeDisplay() {
+		int count = Dungeon.newCycle ? Dungeon.newCycleChallenges.activeCount() : Challenges.activeChallenges();
+		if (count == 0 || challengeIcon != null) return;
+
+		Icons icon = Icons.CHAL_COUNT;
+		if (!Dungeon.newCycle && Dungeon.isChallenged(Challenges.TEST_MODE)) icon = Icons.TEST_MODE;
+		else if (!Dungeon.newCycle && Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT)) icon = Icons.REDCHAL_COUNT;
+		add(challengeIcon = Icons.get(icon));
+		challengeText = new BitmapText(Integer.toString(count), PixelScene.pixelFont);
+		challengeText.hardlight(0xCACFC2);
+		challengeText.measure();
+		add(challengeText);
+		challengeButton = new Button() {
+			@Override protected void onClick() { GameScene.show(WndChallenges.currentRun()); }
+			@Override protected String hoverText() { return Messages.get(WndChallenges.class, "title"); }
+		};
+		add(challengeButton);
+		if (!Dungeon.newCycle && Dungeon.isChallenged(Challenges.RED_ENVELOPE)) {
+			add(redEnvelopeIcon = Icons.get(Icons.RED_ENVELOPE));
+		}
+	}
+
+	public void refreshChallengeDisplay() {
+		addChallengeDisplay();
+		layout();
 	}
 
 	@Override

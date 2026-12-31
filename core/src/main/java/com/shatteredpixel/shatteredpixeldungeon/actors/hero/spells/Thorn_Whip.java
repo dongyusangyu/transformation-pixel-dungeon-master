@@ -57,18 +57,22 @@ public class Thorn_Whip extends TargetedClericSpell {
         if (target == null){
             return;
         }
-        if(Dungeon.level.distance(target,hero.pos)>12){
+        if (target == hero.pos) {
+            GLog.i(Messages.get(EtherealChains.class, "does_nothing"));
+            return;
+        }
+        Char enemy = Actor.findChar(target);
+        if (enemy == null || Dungeon.level.distance(target, hero.pos) > 12) {
             GLog.w(Messages.get(this, "more_distance"));
             return;
         }
         final Ballistica chain = new Ballistica(hero.pos, target, targetingFlags());
-        Char enemy = Actor.findChar(chain.collisionPos);
-        if(enemy == null || enemy instanceof Hero){
-            GLog.w(Messages.get(this, "no_target"));
+        if (chain.collisionPos != enemy.pos) {
+            GLog.w(Messages.get(this, "more_distance"));
             return;
         }
         if (enemy.properties().contains(Char.Property.IMMOVABLE)) {
-            GLog.w( Messages.get(EtherealChains.class, "cant_pull") );
+            GLog.w(Messages.get(EtherealChains.class, "cant_pull"));
             return;
         }
         int bestPos = -1;
@@ -83,7 +87,7 @@ public class Thorn_Whip extends TargetedClericSpell {
         }
 
         if (bestPos == -1) {
-            GLog.i(Messages.get(this, "no_target"));
+            GLog.i(Messages.get(EtherealChains.class, "does_nothing"));
             return;
         }
         final int pulledPos = bestPos;

@@ -113,7 +113,7 @@ public class Infection extends Buff implements Char.HealingModifier {
         }
         if (stacks >= MAX_STACKS) {
             showRuptureFeedback();
-            target.damage(burstDamageFor(target), Infection.class,
+            target.damageFromDebuff(burstDamageFor(target), Infection.class,
                     DamageTag.PHYSICAL, DamageTag.PLAGUE);
             Buff.prolong(target, Vulnerable.class, Susceptible.plagueDuration(target, 5f));
             stacks = 3;

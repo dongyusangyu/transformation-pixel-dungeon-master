@@ -419,7 +419,7 @@ public abstract class GoldBoss extends Mob {
                             Buff.affect(ch, Chill.class,5);
                             Buff.affect(ch, Slow.class,5);
                         }else if(ch.alignment != this.alignment && !ch.properties().contains(Property.BOSS)){
-                            ch.sprite.showStatus( CharSprite.WARNING, "die" );
+                            ch.sprite.showStatus( CharSprite.WARNING, Messages.get(Thymor.class, "die") );
                             ch.dieFromCombat(this);
                         }
                     }

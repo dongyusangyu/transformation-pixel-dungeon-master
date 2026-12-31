@@ -70,13 +70,13 @@ public class WandOfFireblast extends DamageWand {
 
 	//1/2/3 base damage with 1/2/3 scaling based on charges used
 	public int min(int lvl){
-		int charge= (int) GameMath.gate(1, (int)Math.ceil(curCharges*0.3f), 3);
+		int charge= (int) GameMath.gate(1, (int)Math.ceil(usableCharges()*0.3f), 3);
 		return (1+lvl) * charge;
 	}
 
 	//2/8/18 base damage with 2/4/6 scaling based on charges used
 	public int max(int lvl){
-		int charge= (int) GameMath.gate(1, (int)Math.ceil(curCharges*0.3f), 3);
+		int charge= (int) GameMath.gate(1, (int)Math.ceil(usableCharges()*0.3f), 3);
 		switch (charge){
 			case 1: default:
 				return 2 + 2*lvl;
@@ -94,7 +94,7 @@ public class WandOfFireblast extends DamageWand {
 
 		ArrayList<Char> affectedChars = new ArrayList<>();
 		ArrayList<Integer> adjacentCells = new ArrayList<>();
-		int charge= (int) GameMath.gate(1, (int)Math.ceil(curCharges*0.3f), 3);
+		int charge= (int) GameMath.gate(1, (int)Math.ceil(usableCharges()*0.3f), 3);
 		int vol =1+charge;
 		if(heroCaster()!=null && heroCaster().pointsInTalent(Talent.DEVIL_FLAME)>2){
 			vol++;
@@ -282,7 +282,7 @@ public class WandOfFireblast extends DamageWand {
 			return 1;
 		}
 		//consumes 30% of current charges, rounded up, with a min of 1 and a max of 3.
-		int charge= (int) GameMath.gate(1, (int)Math.ceil(curCharges*0.3f), 3);
+		int charge= (int) GameMath.gate(1, (int)Math.ceil(usableCharges()*0.3f), 3);
 
 		return charge;
 	}

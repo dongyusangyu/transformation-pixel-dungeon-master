@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.dict;
 
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
@@ -58,11 +59,11 @@ public class WndDictionaryDetail extends Window {
         float buttonTop = screenBounds == null ? height - 17 : chrome.height() - chrome.marginVer() - 15;
         pane.setRect(0, 0, width, buttonTop - 1);
 
-        RedButton favorite = new RedButton(IndexedDictBook.HISTORY.favorites.contains(entry.key) ? "取消收藏" : "收藏", 6) {
+        RedButton favorite = new RedButton(Messages.get(WndDictionaryDetail.class, IndexedDictBook.HISTORY.favorites.contains(entry.key) ? "unfavorite" : "favorite"), 6) {
             @Override
             protected void onClick() {
                 IndexedDictBook.HISTORY.toggleFavorite(entry.key);
-                text(IndexedDictBook.HISTORY.favorites.contains(entry.key) ? "取消收藏" : "收藏");
+                text(Messages.get(WndDictionaryDetail.class, IndexedDictBook.HISTORY.favorites.contains(entry.key) ? "unfavorite" : "favorite"));
             }
         };
         favorite.agentMinControlId("journal.dictionary.detail.favorite");
@@ -71,7 +72,7 @@ public class WndDictionaryDetail extends Window {
         DetailButtonLayout buttons = detailButtonLayout(width - padding * 2);
         favorite.setRect(padding + buttons.favoriteLeft, buttonTop, buttons.favoriteWidth, 15);
 
-        RedButton close = new RedButton("关闭", 6) {
+        RedButton close = new RedButton(Messages.get(WndDictionaryDetail.class, "close"), 6) {
             @Override
             protected void onClick() {
                 hide();

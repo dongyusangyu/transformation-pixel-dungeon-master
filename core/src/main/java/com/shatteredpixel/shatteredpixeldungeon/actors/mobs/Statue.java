@@ -110,6 +110,10 @@ public class Statue extends Mob {
 		return weapon;
 	}
 
+	@Override public Weapon primaryWeapon() {
+		return weapon();
+	}
+
 	/** Materialize an already rolled guardian without selecting equipment or advancing a deck. */
 	public static Statue fromContent(int pos, int scalingDepth, Weapon weapon, Armor armor) {
 		if (!(weapon instanceof MeleeWeapon) || scalingDepth < 1) {
@@ -169,7 +173,7 @@ public class Statue extends Mob {
 	
 	@Override
 	public float attackDelay() {
-		return super.attackDelay()*weapon.delayFactor( this );
+		return super.attackDelay()*weaponAttackDelay(weapon);
 	}
 
 	@Override

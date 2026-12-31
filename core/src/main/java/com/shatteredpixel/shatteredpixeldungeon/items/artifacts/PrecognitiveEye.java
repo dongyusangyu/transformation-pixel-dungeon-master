@@ -42,6 +42,7 @@ public class PrecognitiveEye extends Artifact {
 	private static final int MAX_LEVEL = 5;
 	private static final int MOMENTARY_FORESIGHT_COST = 20;
 	private static final int DODGE_EXPERIENCE = 10;
+	private static final float CHARGE_PER_HERO_LEVEL = 3f;
 
 	{
 		image = EXItemSpriteSheet.PRECOGNITIVE_EYE;
@@ -70,11 +71,11 @@ public class PrecognitiveEye extends Artifact {
 	}
 
 	public static float naturalChargePerTurn(int level) {
-		return 0.5f + 0.1f * Math.max(0, Math.min(MAX_LEVEL, level));
+		return 0.4f + 0.05f * Math.max(0, Math.min(MAX_LEVEL, level));
 	}
 
 	public static float artifactRechargePerTurn() {
-		return 3f;
+		return 2f;
 	}
 
 	@Override
@@ -179,7 +180,8 @@ public class PrecognitiveEye extends Artifact {
 			if (cursed) {
 				desc += "\n\n" + Messages.get(this, "desc_cursed");
 			} else {
-				desc += "\n\n" + Messages.get(this, "desc_worn", momentaryForesightCapacity(level()));
+				desc += "\n\n" + Messages.get(this, "desc_worn",
+						momentaryForesightCapacity(level()), naturalChargePerTurn(level()));
 				if (Dungeon.hero.belongings.weapon() instanceof PalermoSword
 						|| Dungeon.hero.belongings.secondWep() instanceof PalermoSword) {
 					desc += "\n\n" + Messages.get(this, "desc_palermo");
@@ -217,7 +219,7 @@ public class PrecognitiveEye extends Artifact {
 		if (levelPercent > 0 && isEquipped(hero) && !cursed
 				&& hero.buff(MagicImmune.class) == null) {
 			gainExperience(Math.round(100 * levelPercent));
-			charge(hero, levelPercent);
+			gainCharge(CHARGE_PER_HERO_LEVEL * levelPercent);
 		}
 	}
 

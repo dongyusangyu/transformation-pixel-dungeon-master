@@ -18,10 +18,22 @@ PRIVATE_DIRECTORIES = {
     "deployment_reports", ".codex-artifacts", ".playwright-cli", ".superpowers",
     ".codex-tmp", ".gradle", "output", "build", "__macosx",
 }
-ENCODING_TEST = (
-    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/"
-    "messages/MessageEncodingRegressionTest.java"
-)
+CORE_TEST_ROOT = "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/"
+REPOSITORY_TESTS = {
+    CORE_TEST_ROOT + filename for filename in (
+        "messages/MessageEncodingRegressionTest.java",
+        "NewCycleChallengesTest.java",
+        "TowerChallengeCombatTest.java",
+        "TowerChallengeHealingTest.java",
+        "TowerChallengeTestSupport.java",
+        "actors/mobs/TowerChallengeSwarmTest.java",
+        "items/TowerChallengeDewTest.java",
+        "levels/SurfaceTownQiuyeTest.java",
+        "levels/towers/TowerChallengeChampionTest.java",
+        "levels/towers/TowerChallengeDarknessTest.java",
+        "levels/towers/TowerChallengeSeedbedsTest.java",
+    )
+}
 ROOT_DOCUMENTS = {"AGENTS.md", "README.md", "PRIVACY.md"}
 SCRATCH_NAMES = {
     "%tmp", "customkeys.txt", "items_changed_zh.txt", "items_missing_ko.txt",
@@ -50,8 +62,8 @@ def forbidden_path(path):
     if lowered[0].startswith((".tmp", ".gradle-", ".codex-build-")):
         return True
     normalized = "/".join(parts)
-    if ("src/test/" in normalized and normalized != ENCODING_TEST
-            and not ENCODING_TEST.startswith(normalized + "/")):
+    if ("src/test/" in normalized and normalized not in REPOSITORY_TESTS
+            and not any(test.startswith(normalized + "/") for test in REPOSITORY_TESTS)):
         return True
     if lowered[0] in {"scripts", "server"} and name.startswith("test_"):
         return True

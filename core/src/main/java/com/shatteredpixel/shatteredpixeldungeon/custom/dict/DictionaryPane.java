@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.dict;
 
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.AgentMinMenuRow;
@@ -48,11 +49,11 @@ public class DictionaryPane extends Component {
 
     @Override
     protected void createChildren() {
-        searchButton = new RedButton("搜索资料", 7) {
+        searchButton = new RedButton(Messages.get(DictionaryPane.class, "search"), 7) {
             @Override
             protected void onClick() {
                 WndTextInput input = new WndTextInput(
-                        "搜索资料", "输入中文、英文或关键词", query, 40, false, "查找", "取消") {
+                        Messages.get(DictionaryPane.class, "search"), Messages.get(DictionaryPane.class, "prompt"), query, 40, false, Messages.get(DictionaryPane.class, "find"), Messages.get(DictionaryPane.class, "cancel")) {
                     @Override
                     public void onSelect(boolean positive, String text) {
                         if (positive) {
@@ -69,7 +70,7 @@ public class DictionaryPane extends Component {
         searchButton.agentMinControlId("journal.dictionary.search");
         add(searchButton);
 
-        categoryButton = new RedButton("类别", 6) {
+        categoryButton = new RedButton(Messages.get(DictionaryPane.class, "category"), 6) {
             @Override
             protected void onClick() {
                 showFilterWindow(new WndDictionaryCategoryPicker(DictionaryPane.this));
@@ -78,7 +79,7 @@ public class DictionaryPane extends Component {
         categoryButton.agentMinControlId("journal.dictionary.category");
         add(categoryButton);
 
-        sectionButton = new RedButton("章节", 6) {
+        sectionButton = new RedButton(Messages.get(DictionaryPane.class, "section"), 6) {
             @Override
             protected void onClick() {
                 showFilterWindow(new WndDictionarySectionPicker(DictionaryPane.this));
@@ -87,7 +88,7 @@ public class DictionaryPane extends Component {
         sectionButton.agentMinControlId("journal.dictionary.section");
         add(sectionButton);
 
-        viewButton = new RedButton("全部", 6) {
+        viewButton = new RedButton(Messages.get(DictionaryPane.class, "view_all"), 6) {
             @Override
             protected void onClick() {
                 viewMode = viewMode.next();
@@ -132,11 +133,11 @@ public class DictionaryPane extends Component {
                     IndexedDictBook.HISTORY.recent.indexOf(right.entry.key)));
         }
 
-        categoryButton.text(category == null ? "全部类" : WndDictionaryIndex.categoryLabel(category));
+        categoryButton.text(WndDictionaryIndex.categoryLabel(category));
         sectionButton.text(sectionLabel(section));
-        viewButton.text(viewMode.label);
+        viewButton.text(Messages.get(DictionaryPane.class, "view_" + viewMode.name()));
         searchButton.text(searchLabel());
-        status.text("找到 " + visibleResults.size() + " 条资料");
+        status.text(Messages.get(DictionaryPane.class, "count", visibleResults.size()));
         layout();
 
         clearResultContent();
@@ -254,7 +255,7 @@ public class DictionaryPane extends Component {
 
     private String searchLabel() {
         if (query.length() == 0) {
-            return "搜索资料";
+            return Messages.get(DictionaryPane.class, "search");
         }
         return query.length() > 8 ? query.substring(0, 8) + "..." : query;
     }
@@ -265,15 +266,8 @@ public class DictionaryPane extends Component {
         updateList();
     }
 
-    private static String sectionLabel(String section) {
-        if (DictionaryIndex.ALL.equals(section)) return "全章节";
-        if ("tower".equals(section)) return "高塔";
-        if ("boss".equals(section)) return "Boss";
-        if ("missile".equals(section)) return "投掷";
-        if ("melee".equals(section)) return "近战";
-        if ("enchant".equals(section)) return "附魔";
-        if ("quest".equals(section)) return "任务";
-        return "说明";
+    static String sectionLabel(String section) {
+        return Messages.get(DictionaryPane.class, "section_" + section);
     }
 
     public static class LayoutSpec {
@@ -371,13 +365,7 @@ public class DictionaryPane extends Component {
     }
 
     private enum ViewMode {
-        ALL("全部"), FAVORITES("收藏"), RECENT("最近");
-
-        private final String label;
-
-        ViewMode(String label) {
-            this.label = label;
-        }
+        ALL, FAVORITES, RECENT;
 
         private ViewMode next() {
             ViewMode[] values = values();

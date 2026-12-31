@@ -50,9 +50,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SoulCollector;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperTyrant;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.DeathKnight;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.EnticedGnollTrickster;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.EnticedRipperDemon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.EnticedSpinner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.PestilenceKnight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.GentlemanElf;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.HungerKnight;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.MeditationBoss;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHuntress;
@@ -159,6 +163,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.CorpseDust;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrostbinding;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom;
@@ -322,6 +327,7 @@ public enum Bestiary {
 		ALLY.addEntities(MirrorImage.class, PrismaticImage.class,
 				DriedRose.GhostHero.class,
 				WandOfWarding.Ward.class, WandOfWarding.Ward.WardSentry.class, WandOfLivingEarth.EarthGuardian.class,
+				WandOfFrostbinding.FrozenGuardian.class,
 				ShadowClone.ShadowAlly.class, SmokeBomb.NinjaLog.class, SpiritHawk.HawkAlly.class, PowerOfMany.LightAlly.class,
 				SlimeMucus.class, Decoy.Decoyman.class, InstructionTool.Drone.class,AuxiliaryDrone.ScoutDrone.class, AttackDrone.FlashDrone.class,
 				AuxiliaryDrone.MirrorDrone.class,AttackDrone.LaserDrone.class,AuxiliaryDrone.ProtectDrone.class, AttackDrone.AnesthesiaDrone.class,
@@ -353,7 +359,8 @@ public enum Bestiary {
 				com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Sweeper.class,
 				SweeperTyrant.class, EvilEarthshaker.class);
 		TOWER_BOSSES.addEntities(WarEye.class, WarKnight.class, HungerKnight.class,
-				PestilenceKnight.class, DeathKnight.class, GentlemanElf.class);
+				PestilenceKnight.class, DeathKnight.class, GentlemanElf.class,
+				EnticedGnollTrickster.class, EnticedSpinner.class, EnticedRipperDemon.class, MeditationBoss.class);
 		TOWER_TRAPS.addEntities(RoastSheepTrap.class, RedCrossTrap.class, MaliceTrap.class,
 				InfernalTrap.class, RimeTrap.class, DigestionTrap.class, TransformationTrap.class,
 				AbyssExplosiveTrap.class);

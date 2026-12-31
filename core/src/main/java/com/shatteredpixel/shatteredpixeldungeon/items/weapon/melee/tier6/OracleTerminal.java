@@ -343,7 +343,8 @@ public class OracleTerminal extends MeleeWeapon {
 		}
 		if (hasForm(hero, Form.SLASH)) {
 			beforeAbilityUsed(hero, null);
-			Buff.prolong(hero, Scimitar.SwordDance.class, swordDanceDurationForLevel(buffedLvl()));
+			// Like Scimitar, the instant stance already covers the current turn.
+			Buff.prolong(hero, Scimitar.SwordDance.class, swordDanceDurationForLevel(buffedLvl()) - 1);
 			if (hero.sprite != null) hero.sprite.operate(hero.pos);
 			hero.next();
 			afterAbilityUsed(hero);

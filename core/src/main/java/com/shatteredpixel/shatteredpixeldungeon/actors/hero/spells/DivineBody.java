@@ -49,14 +49,35 @@ public final class DivineBody extends ClericSpell {
 
 	public static float damageMultiplier(Char defender, Object source) {
 		DivineBodyBuff body = defender.buff(DivineBodyBuff.class);
-		if (body == null) return 1f;
-		int reduction = body.reduction;
-		Char attacker = null;
-		if (source instanceof Char) {
-			attacker = (Char) source;
-		} else if (source instanceof Char.DeathAttribution && !(source instanceof Buff)) {
-			attacker = ((Char.DeathAttribution) source).responsibleChar(defender);
+		return body == null ? 1f : damageMultiplier(body, resolveAttacker(defender, source));
+	}
+
+	public static int onDamage(Hero defender, int damage, Object source, boolean applyReduction) {
+		DivineBodyBuff body = defender.buff(DivineBodyBuff.class);
+		if (body == null) return damage;
+
+		Char attacker = resolveAttacker(defender, source);
+		if (attacker != null && attacker != defender && attacker.isAlive()
+				&& damage >= 0 && defender.isAlive() && defender.subClass.is(HeroSubClass.PRIEST)
+				&& !defender.isInvulnerable(source.getClass())) {
+			Buff.affect(attacker, GuidingLight.Illuminated.class);
+			Buff.affect(attacker, GuidingLight.WasIlluminatedTracker.class);
 		}
+
+		return applyReduction ? Math.round(damage * damageMultiplier(body, attacker)) : damage;
+	}
+
+	private static Char resolveAttacker(Char defender, Object source) {
+		if (source instanceof Char) {
+			return (Char) source;
+		} else if (source instanceof Char.DeathAttribution && !(source instanceof Buff)) {
+			return ((Char.DeathAttribution) source).responsibleChar(defender);
+		}
+		return null;
+	}
+
+	private static float damageMultiplier(DivineBodyBuff body, Char attacker) {
+		int reduction = body.reduction;
 		if (attacker != null && (Char.hasProp(attacker, Char.Property.UNDEAD)
 				|| Char.hasProp(attacker, Char.Property.DEMONIC))) {
 			reduction *= 2;

@@ -142,7 +142,7 @@ public class TapirCrocodile extends MimicCrocodile implements MagicalRangedAttac
 			return;
 		}
 		int damage = ambush ? AMBUSH_DAMAGE : normalZapDamage(Random.Float());
-		target.damage(damage, new MentalShock(), DamageTag.MAGICAL);
+		target.damage(damage, new MentalShock(this), DamageTag.MAGICAL);
 		if (target == Dungeon.hero && !target.isAlive()) {
 			Badges.validateDeathFromEnemyMagic();
 			Dungeon.fail(this);
@@ -215,6 +215,7 @@ public class TapirCrocodile extends MimicCrocodile implements MagicalRangedAttac
 		}
 	}
 
-	public static class MentalShock {
+	public static class MentalShock extends MagicalRangedAttack.SpellDamage {
+		public MentalShock(Char caster) { super(caster); }
 	}
 }

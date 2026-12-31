@@ -18,9 +18,13 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SparkParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.HeavyBlade;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -54,6 +58,31 @@ public class Sacred_Blade extends TargetedClericSpell {
     @Override
     public boolean canCast(Hero hero) {
         return hero.hasTalent(Talent.SACRED_BLADE);
+    }
+
+    private int damageRoll(Hero hero, Char enemy) {
+        int rank = hero.pointsInTalent(Talent.SACRED_BLADE);
+        boolean maxRoll = rank >= 2 && (Char.hasProp(enemy, Char.Property.UNDEAD)
+                || Char.hasProp(enemy, Char.Property.DEMONIC));
+        KindOfWeapon weapon = hero.belongings.weapon();
+        int damage;
+        if (weapon == null || RingOfForce.fightingUnarmed(hero)) {
+            damage = RingOfForce.damageRoll(hero, maxRoll);
+            if (weapon instanceof Weapon && RingOfForce.unarmedGetsWeaponAugment(hero)) {
+                damage = ((Weapon) weapon).augment.damageFactor(damage);
+            }
+        } else {
+            // An ordinary melee roll already includes augment and excess strength.
+            damage = maxRoll ? weapon.max() : weapon.damageRoll(hero);
+            if (maxRoll && weapon instanceof MeleeWeapon) {
+                MeleeWeapon melee = (MeleeWeapon) weapon;
+                int excess = Math.max(0, hero.STR() - melee.STRReq());
+                damage = melee.augment.damageFactor(damage) + excess * (melee instanceof HeavyBlade ? 6 : 1);
+            }
+            damage += RingOfForce.armedDamageBonus(hero, weapon, maxRoll);
+        }
+        if (maxRoll && rank >= 3) damage *= 1.3f;
+        return Math.max(0, damage);
     }
 
     @Override
@@ -91,21 +120,7 @@ public class Sacred_Blade extends TargetedClericSpell {
                             new Callback() {
                                 @Override
                                 public void call() {
-                                    int max = hero.lvl;
-                                    if(hero.belongings.weapon!=null){
-                                        max = hero.belongings.weapon.damageRoll(hero);
-                                    }
-
-
-                                    if(hero.pointsInTalent(Talent.SACRED_BLADE)>1){
-                                        if ((Char.hasProp(enemy, Char.Property.UNDEAD) || Char.hasProp(enemy, Char.Property.DEMONIC)) && hero.belongings.weapon!=null){
-                                            max = hero.belongings.weapon.max();
-                                        }
-                                    }
-                                    if(hero.pointsInTalent(Talent.SACRED_BLADE)>2 && (Char.hasProp(enemy, Char.Property.UNDEAD) || Char.hasProp(enemy, Char.Property.DEMONIC))){
-                                        max *= 1.3f;
-                                    }
-                                    enemy.damageFromHeroCast(hero, max, Sacred_Blade.this, DamageTag.MAGICAL);
+                                    enemy.damageFromHeroCast(hero, damageRoll(hero, enemy), Sacred_Blade.this, DamageTag.MAGICAL);
                                     Sample.INSTANCE.play( Assets.Sounds.HIT_MAGIC, 1, Random.Float(0.8f, 1f) );
                                     Sample.INSTANCE.play( Assets.Sounds.HIT_STAB, 1, Random.Float(0.8f, 1f) );
                                     if (enemy.isActive() && hero.subClass.is(HeroSubClass.PRIEST)){

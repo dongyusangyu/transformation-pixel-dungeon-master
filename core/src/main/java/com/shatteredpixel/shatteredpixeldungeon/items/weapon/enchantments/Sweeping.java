@@ -66,7 +66,7 @@ public class Sweeping extends Weapon.Enchantment {
         for (Char ch : targets) {
             //横扫攻击
             int sweepingdmg = (int) Math.ceil(damage * (1f+level) / ( 10f+level));
-            ch.damage(sweepingdmg, attacker, DamageTag.PHYSICAL);
+            ch.damage(sweepingdmg, attacker, DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
         }
 
         return damage;

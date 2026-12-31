@@ -234,12 +234,12 @@ public class VaultBossElemental extends Mob {
 			Dungeon.level.updateFieldOfView(this, fieldOfView);
 		}
 
+		// A downed ally can still be alive. Recheck before aiming, but keep an existing telegraph fixed.
+		if (enemy != null && !enemy.isActive()) enemy = null;
+		boolean aiming = spTargetCell == -1 && state == HUNTING && paralysed == 0 && spAttackCooldown <= 1;
+		if (enemy == null || aiming) enemy = chooseEnemy();
 		Char currentEnemy = enemy;
-		if (currentEnemy == null || !currentEnemy.isAlive()) {
-			currentEnemy = chooseEnemy();
-			enemy = currentEnemy;
-		}
-		if (currentEnemy == null) {
+		if (currentEnemy == null || !currentEnemy.isActive()) {
 			TargetedCell.clear(this);
 			spTargetCell = -1;
 			spend(TICK);
@@ -247,7 +247,7 @@ public class VaultBossElemental extends Mob {
 		}
 
 		if (spTargetCell != -1 && paralysed == 0){
-			if (sprite != null && (sprite.visible || currentEnemy.sprite.visible)) {
+			if (sprite != null && (sprite.visible || (currentEnemy.sprite != null && currentEnemy.sprite.visible))) {
 				sprite.zap( spTargetCell );
 				lastEnemyPos = currentEnemy.pos;
 				return false;
@@ -482,7 +482,8 @@ public class VaultBossElemental extends Mob {
 
 		//damaged by these, but much less so than regular elementals
 		if (harmful){
-			damage( Random.NormalIntRange( 5, 10 ), buff );
+			// Restoring a saved buff before sprites are linked is not a new hit.
+			if (sprite != null) damage(Random.NormalIntRange(5, 10), buff);
 			return false;
 		}
 

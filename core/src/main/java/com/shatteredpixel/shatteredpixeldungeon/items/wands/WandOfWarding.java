@@ -130,7 +130,7 @@ public class WandOfWarding extends Wand {
 		for (Buff buff : owner.buffs()){
 			if (buff instanceof Wand.Charger){
 				if (((Charger) buff).wand() instanceof WandOfWarding){
-					maxWardEnergy += 2 + ((Charger) buff).wand().level() + wardEnergyBonus(owner);
+					maxWardEnergy += 2 + ((Charger) buff).wand().persistentBenefitLevel() + wardEnergyBonus(owner);
 				}
 			}
 		}
@@ -275,7 +275,7 @@ public class WandOfWarding extends Wand {
 
 	@Override
 	public String statsDesc() {
-		int capacity = (levelKnown ? level() : 0) + 2 + wardEnergyBonus(hero);
+		int capacity = (levelKnown ? persistentBenefitLevel() : 0) + 2 + wardEnergyBonus(hero);
 		return Messages.get(this, "stats_desc", capacity);
 	}
 

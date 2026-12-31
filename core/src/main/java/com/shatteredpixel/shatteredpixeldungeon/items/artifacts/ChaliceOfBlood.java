@@ -37,6 +37,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.HolyWard;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShadowParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrostbinding;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -155,6 +156,11 @@ public class ChaliceOfBlood extends Artifact {
 			damage = rockArmor.absorb(damage);
 		}
 
+		WandOfFrostbinding.FrostArmor frostArmor = hero.buff(WandOfFrostbinding.FrostArmor.class);
+		if (frostArmor != null) {
+			damage = frostArmor.absorbPrick(damage);
+		}
+
 		damage -= hero.drRoll();
 
 		hero.sprite.operate( hero.pos );
@@ -168,7 +174,7 @@ public class ChaliceOfBlood extends Artifact {
 			hero.sprite.emitter().burst( ShadowParticle.CURSE, 4+(damage/10) );
 		}
 
-		hero.damage(damage, this, DamageTag.PHYSICAL);
+		hero.damage(damage, this, DamageTag.MAGICAL);
 
 		if (!hero.isAlive()) {
 			Badges.validateDeathFromFriendlyMagic();

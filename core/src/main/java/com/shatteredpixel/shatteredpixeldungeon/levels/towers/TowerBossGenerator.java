@@ -48,7 +48,7 @@ public final class TowerBossGenerator {
                 HungerKnight.class, HungerKnight::new));
         entries.add(new Entry(WAR_KNIGHT_ID, 1, 1, Integer.MAX_VALUE,
                 WarKnight.class, WarKnight::new));
-        entries.add(new Entry(MEDITATION_ID, 0, 1, Integer.MAX_VALUE,
+        entries.add(new Entry(MEDITATION_ID, 1, 1, Integer.MAX_VALUE,
                 MeditationBoss.class, MeditationBoss::new));
         ENTRIES = Collections.unmodifiableList(entries);
 

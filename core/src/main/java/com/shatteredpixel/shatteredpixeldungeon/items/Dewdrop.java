@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.NewCycleChallenges;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -88,42 +89,60 @@ public class Dewdrop extends Item {
 	}
 
 	public static boolean consumeDew(int quantity, Hero hero, boolean force){
-		//20 drops for a full heal
-		int heal = Math.round( hero.HT * 0.05f * quantity );
-		if(hero.hasTalent(Talent.QUALITY_ABSORPTION)){
-			heal+=hero.pointsInTalent(Talent.QUALITY_ABSORPTION)+1;
-		}
-		int effect = Math.min( hero.HT - hero.HP, heal );
-
-		int shield = 0;
-		if (hero.hasTalent(Talent.SHIELDING_DEW)){
-			shield = heal - effect;
-			int maxShield = Math.round(hero.HT *0.2f*hero.pointsInTalent(Talent.SHIELDING_DEW));
-			int curShield = 0;
-			if (hero.buff(Barrier.class) != null) curShield = hero.buff(Barrier.class).shielding();
-			shield = Math.min(shield, maxShield-curShield);
-		}
+		int heal = potentialHealing(quantity, hero);
+		int effect = Math.min(hero.HT - hero.HP, heal);
+		int shield = shieldFromOverflow(hero, heal - effect);
+		boolean healingBlocked = suppressesHealing(hero);
+		if (healingBlocked) effect = 0;
 		if (effect > 0 || shield > 0) {
 
 			if (effect > 0 && quantity > 1 && VialOfBlood.delayBurstHealing()){
 				Healing healing = Buff.affect(hero, Healing.class);
 				healing.setHeal(effect, 0, VialOfBlood.maxHealPerTurn());
 				healing.applyVialEffect();
-			} else {
+			} else if (!healingBlocked) {
 				hero.heal(effect);
 			}
 
 			if (shield > 0) {
 				Buff.affect(hero, Barrier.class).incShield(shield);
-				hero.sprite.showStatusWithIcon( CharSprite.POSITIVE, Integer.toString(shield), FloatingText.SHIELDING );
+				if (hero.sprite != null) {
+					hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shield), FloatingText.SHIELDING);
+				}
 			}
 
 		} else if (!force) {
-			GLog.i( Messages.get(Dewdrop.class, "already_full") );
+			GLog.i(Messages.get(Dewdrop.class, healingBlocked ? "no_healing" : "already_full"));
 			return false;
 		}
 
 		return true;
+	}
+
+	static boolean suppressesHealing(Hero hero) {
+		return hero == Dungeon.hero && Dungeon.isTowerChallenged(NewCycleChallenges.Option.NO_HERBALISM);
+	}
+
+	static int availableShield(int quantity, Hero hero) {
+		int heal = potentialHealing(quantity, hero);
+		return shieldFromOverflow(hero, heal - Math.min(hero.HT - hero.HP, heal));
+	}
+
+	private static int potentialHealing(int quantity, Hero hero) {
+		//20 drops for a full heal
+		int heal = Math.round( hero.HT * 0.05f * quantity );
+		if(hero.hasTalent(Talent.QUALITY_ABSORPTION)){
+			heal+=hero.pointsInTalent(Talent.QUALITY_ABSORPTION)+1;
+		}
+		return heal;
+	}
+
+	private static int shieldFromOverflow(Hero hero, int overflow) {
+		if (!hero.hasTalent(Talent.SHIELDING_DEW)) return 0;
+		int maxShield = Math.round(hero.HT * 0.2f * hero.pointsInTalent(Talent.SHIELDING_DEW));
+		Barrier barrier = hero.buff(Barrier.class);
+		int currentShield = barrier == null ? 0 : barrier.shielding();
+		return Math.max(0, Math.min(overflow, maxShield - currentShield));
 	}
 
 	@Override

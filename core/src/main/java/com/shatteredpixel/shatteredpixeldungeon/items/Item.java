@@ -57,6 +57,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.TwoHandedGreatsword;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ForceCube;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.TippedDart;
@@ -167,6 +168,10 @@ public class Item implements Bundlable {
 	public boolean bones = false;
 
 	public int customNoteID = -1;
+
+	public boolean canNoteOnGround() {
+		return false;
+	}
 
 	public static final Comparator<Item> itemComparator = new Comparator<Item>() {
 		@Override
@@ -585,6 +590,10 @@ public class Item implements Bundlable {
 	//returns the level of the item, after it may have been modified by temporary boosts/reductions
 	//note that not all item properties should care about buffs/debuffs! (e.g. str requirement)
 	public int buffedLvl(){
+		return buffedLvl(level());
+	}
+
+	protected final int buffedLvl(int persistentLevel) {
 		int minlvl=0;
 		if(hero!=null && hero.pointsNegative(Talent.MAL_CURSE)>0 && this.cursed){
 			minlvl-=hero.pointsNegative(Talent.MAL_CURSE);
@@ -595,11 +604,11 @@ public class Item implements Bundlable {
 			return minlvl;
 		}else if (hero != null && hero.buff( Degrade.class ) != null
 			&& (isEquipped( hero ) || hero.belongings.contains( this ))) {
-			return Degrade.reduceLevel(level())+minlvl;
+			return Degrade.reduceLevel(persistentLevel)+minlvl;
 		}else if(this instanceof EquipableItem || this instanceof Wand){
-			return level()+minlvl;
+			return persistentLevel+minlvl;
 		}else{
-			return level();
+			return persistentLevel;
 		}
 
 	}
@@ -963,12 +972,7 @@ public class Item implements Bundlable {
 								}
 							}
 
-							if (user.buff(Talent.LethalMomentumTracker.class) != null){
-								user.buff(Talent.LethalMomentumTracker.class).detach();
-								user.next();
-							} else {
-								user.spendAndNext(delay);
-							}
+							finishAttackThrow(user, delay);
 						}
 					});
 		} else {
@@ -983,14 +987,30 @@ public class Item implements Bundlable {
 							projectileImpactSound();
 							curUser = user;
 							Item i = Item.this.detach(user.belongings.backpack);
-							user.spend(delay);
-							if (i != null) i.onThrow(cell);
-							user.next();
+							if (i instanceof ForceCube) {
+								// An empty landing cell can still yield a lethal hit on a neighbour.
+								i.onThrow(cell);
+								finishAttackThrow(user, delay);
+							} else {
+								user.spend(delay);
+								if (i != null) i.onThrow(cell);
+								user.next();
+							}
 						}
 					});
 		}
 	}
 	
+	private static void finishAttackThrow(Hero user, float delay) {
+		Talent.LethalMomentumTracker momentum = user.buff(Talent.LethalMomentumTracker.class);
+		if (momentum != null) {
+			momentum.detach();
+			user.next();
+		} else {
+			user.spendAndNext(delay);
+		}
+	}
+
 	public float castDelay( Char user, int cell ){
 		return TIME_TO_THROW;
 	}

@@ -173,10 +173,11 @@ public class MagesStaff extends MeleeWeapon {
 
 	@Override
 	public int proc(Char attacker, Char defender, int damage) {
+		boolean inherited = attacker instanceof Hero && ((Hero) attacker).belongings.thrownWeapon != null;
 		if (attacker instanceof Hero) {
 			Hero hero = (Hero) attacker;
 			FocusedCasting focusedCasting = hero.buff(FocusedCasting.class);
-			if (focusedCasting != null) focusedCasting.detach();
+			if (!inherited && focusedCasting != null) focusedCasting.detach();
 			if (wand != null) ArcaneConfluence.start(hero);
 		}
 
@@ -192,7 +193,7 @@ public class MagesStaff extends MeleeWeapon {
 
 		if (wand != null &&
 				attacker instanceof Hero && ((Hero)attacker).subClass.is(HeroSubClass.BATTLEMAGE)) {
-			if (wand.curCharges < wand.maxCharges) wand.partialCharge += 0.5f;
+			if (wand.curCharges < wand.effectiveMaxCharges()) wand.partialCharge += 0.5f;
 			ScrollOfRecharging.charge((Hero)attacker);
 			wand.onHit(this, attacker, defender, damage);
 		}
@@ -203,7 +204,8 @@ public class MagesStaff extends MeleeWeapon {
 				Sample.INSTANCE.play(Assets.Sounds.HIT_STRONG, 0.75f, 1.2f);
 			}
 		}
-		return super.proc(attacker, defender, damage);
+		// The projectile has already resolved its own weapon and enchantment effects.
+		return inherited ? damage : super.proc(attacker, defender, damage);
 	}
 
 	@Override

@@ -246,7 +246,8 @@ public class RankingsScene extends PixelScene {
 				return Messages.get(RankingsScene.class, "clear_title");
 			}
 			@Override protected void onClick() {
-				addToFront(new WndOptions(Messages.get(RankingsScene.class, "clear_title"),
+				addToFront(new WndOptions(Icons.get(Icons.WARNING),
+						Messages.get(RankingsScene.class, "clear_title"),
 						Messages.get(RankingsScene.class, "clear_confirm"),
 						Messages.get(RankingsScene.class, "delete_yes"),
 						Messages.get(RankingsScene.class, "delete_no")) {
@@ -469,7 +470,8 @@ public class RankingsScene extends PixelScene {
 
 		@Override protected boolean onLongClick() {
 			if (fromHeroHall) return false;
-			parent.add(new WndOptions(Messages.get(RankingsScene.class, "delete_title"),
+			parent.add(new WndOptions(Icons.get(Icons.WARNING),
+					Messages.get(RankingsScene.class, "delete_title"),
 					Messages.get(RankingsScene.class, "delete_confirm"),
 					Messages.get(RankingsScene.class, "delete_yes"),
 					Messages.get(RankingsScene.class, "delete_no")) {

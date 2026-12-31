@@ -42,6 +42,10 @@ import com.watabou.noosa.ui.Component;
 import com.watabou.utils.RectF;
 
 public class SupporterScene extends PixelScene {
+	public static final String GROUP_ONE = "1015634881";
+	public static final String GROUP_TWO = "940628873";
+	public static final String GROUP_THREE = "1107032719";
+
 
 	private static final int BTN_HEIGHT = 22;
 	private static final int GAP = 2;
@@ -79,9 +83,9 @@ public class SupporterScene extends PixelScene {
 		add(pane);
 
 		String[][] groups = {
-				{"1015634881", "https://qm.qq.com/q/VNn0HGoreM"},
-				{"940628873", "https://qm.qq.com/q/HjPUNJuu6i"},
-				{"1107032719", "https://qm.qq.com/q/yHUfzBjHnE"}
+				{GROUP_ONE, "https://qm.qq.com/q/VNn0HGoreM"},
+				{GROUP_TWO, "https://qm.qq.com/q/HjPUNJuu6i"},
+				{GROUP_THREE, "https://qm.qq.com/q/yHUfzBjHnE"}
 		};
 		float contentTop = title.bottom() + GAP;
 		float messageHeight = Math.min(msg.height(), h - (contentTop - insets.top) - 4

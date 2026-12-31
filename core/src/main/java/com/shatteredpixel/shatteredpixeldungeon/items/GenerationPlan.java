@@ -76,6 +76,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfFlock;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfShock;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketEffects;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ExoticCrystals;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.GoldIngot;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ParchmentScrap;
@@ -537,8 +538,8 @@ public final class GenerationPlan {
         }
 
         public static Atmosphere capture() {
-            MossyClump moss = Dungeon.hero == null ? null : Dungeon.hero.belongings.getItem(MossyClump.class);
-            TrapMechanism trap = Dungeon.hero == null ? null : Dungeon.hero.belongings.getItem(TrapMechanism.class);
+            MossyClump moss = Dungeon.hero == null ? null : TrinketEffects.activeSource(Dungeon.hero, MossyClump.class);
+            TrapMechanism trap = Dungeon.hero == null ? null : TrinketEffects.activeSource(Dungeon.hero, TrapMechanism.class);
             return new Atmosphere(Dungeon.challenges, MossyClump.overrideNormalLevelChance(),
                     TrapMechanism.overrideNormalLevelChance(),
                     moss == null ? null : moss.levelFeelings, trap == null ? null : trap.levelFeelings);
@@ -575,8 +576,8 @@ public final class GenerationPlan {
         /** Commit at the live boundary, or restore a captured entry snapshot on failure. */
         public void apply() {
             if (Dungeon.hero == null) return;
-            MossyClump mossItem = Dungeon.hero.belongings.getItem(MossyClump.class);
-            TrapMechanism trapItem = Dungeon.hero.belongings.getItem(TrapMechanism.class);
+            MossyClump mossItem = TrinketEffects.activeSource(Dungeon.hero, MossyClump.class);
+            TrapMechanism trapItem = TrinketEffects.activeSource(Dungeon.hero, TrapMechanism.class);
             if (moss != null && mossItem != null) mossItem.levelFeelings.copyFrom(moss);
             if (trap != null && trapItem != null) trapItem.levelFeelings.copyFrom(trap);
         }
@@ -646,7 +647,7 @@ public final class GenerationPlan {
 
         /** The live boundary; pure callers supply the same values directly. */
         public static Context capture() {
-            GoldIngot ingot = Dungeon.hero == null ? null : Dungeon.hero.belongings.getItem(GoldIngot.class);
+            GoldIngot ingot = Dungeon.hero == null ? null : TrinketEffects.activeSource(Dungeon.hero, GoldIngot.class);
             return new Context(Dungeon.seed, Dungeon.depth, Dungeon.branch, Dungeon.scalingDepth(),
                     Dungeon.hero != null && Dungeon.hero.randomMode,
                     ParchmentScrap.curseChanceMultiplier(), ParchmentScrap.enchantChanceMultiplier(),
@@ -1594,6 +1595,27 @@ public final class GenerationPlan {
         int extras = (stealthy ? 1 : 0) + (source == EbonyMimic.class ? 1 : 0);
         for (int i = 0; i < extras; i++) result.add(Generator.drawItem(null, state, context, true, generator));
         return Collections.unmodifiableList(result);
+    }
+
+    static List<Item> mimicToothRewards(Class<? extends Mimic> source, Context context, boolean newMimic,
+                                        int challenges, java.util.Random random, String sourceId) {
+        Generator.State local = Generator.snapshot();
+        local.excludeArtifacts();
+        List<Drop> rewards = newMimic ? mimicRewards(source, context, false, true, challenges, local, random)
+                : Collections.singletonList(Generator.drawItem(null, local, context, true, random));
+        if (source == GoldenMimic.class || source == EbonyMimic.class) {
+            rewards = finalizeMimicRewards(source, rewards, random);
+        }
+        List<Item> items = new ArrayList<>(rewards.size());
+        Random.pushGenerator(random);
+        try {
+            for (int i = 0; i < rewards.size(); i++) {
+                items.add(new Drop(rewards.get(i), sourceId + "/" + i).create());
+            }
+        } finally {
+            Random.popGenerator();
+        }
+        return items;
     }
 
     /** Challenge modifiers have already fixed power; only fresh reward contents are calculated here. */

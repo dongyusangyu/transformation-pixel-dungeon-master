@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.RetributionVajra;
 import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.watabou.noosa.audio.Sample;
@@ -308,15 +309,19 @@ public final class MeditationEncounter {
     public void enterMeditation(float now) {
         if (!hasLivingGuards() || meditating()) return;
         meditationEnd = now + 30f;
-        say("meditate");
+        GLog.w(Messages.get(owner, "meditate"));
         Char guard = select(livingGuards(false), true);
         if (guard != null) receive(guard, 30, owner);
     }
 
     private void endMeditation(boolean heal) {
         meditationEnd = -1;
-        if (heal) owner.HP = Math.min(owner.HT, owner.HP + 250);
-        say(heal ? "recover" : "interrupted");
+        if (heal) {
+            owner.HP = Math.min(owner.HT, owner.HP + 250);
+            GLog.n(Messages.get(owner, "recover"));
+        } else {
+            GLog.p(Messages.get(owner, "interrupted"));
+        }
     }
 
     private void refreshWindows(float now) {
@@ -352,9 +357,7 @@ public final class MeditationEncounter {
                     GreaterHaste legacy = recipient.buff(GreaterHaste.class);
                     if (legacy != null) legacy.detach();
                     if (visible(owner.pos) || visible(recipient.pos)) Sample.INSTANCE.play(Assets.Sounds.DEBUFF);
-                }
-                if (visible(recipient.pos) && recipient.sprite != null) {
-                    recipient.sprite.showStatus(0x8BE0FF, Messages.get(owner, "haste"));
+                    GLog.n(Messages.get(owner, "haste"));
                 }
             }
         }
@@ -411,7 +414,7 @@ public final class MeditationEncounter {
         pendingSpell = spell;
         pendingCell = target.pos;
         pendingAt = now + TowerBoss.protectedWarningDelay(Actor.TICK);
-        if (visible(pendingCell)) say(SPELLS[spell]);
+        GLog.n(Messages.get(owner, SPELLS[spell]));
     }
 
     private void land() {
@@ -487,10 +490,6 @@ public final class MeditationEncounter {
         if (!shown) return;
         GameScene.targetedCell(owner, WARNING, cell,
                 WARNING_COLOR, Math.max(Actor.TICK, pendingAt - Actor.absoluteTime()));
-    }
-
-    private void say(String key) {
-        if (owner.sprite != null) owner.yell(Messages.get(owner, key));
     }
 
     public void pause(float now) {

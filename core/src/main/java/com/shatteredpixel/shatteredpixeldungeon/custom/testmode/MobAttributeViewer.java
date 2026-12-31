@@ -6,6 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.custom.messages.M;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall.SlimeOoze;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -30,6 +31,28 @@ public class MobAttributeViewer extends TestItem{
     }
 
     private static final String AC_INSPECT = "inspect";
+
+    private static String skillLine(String key, int base, int infinite, float factor) {
+        String line = M.L(MobAttributeViewer.class, key, base);
+        if (factor != 1f && base > 0 && base < infinite) {
+            line += " -> _" + Messages.decimalFormat("0.##", base * factor) + "_";
+        }
+        return line + "\n";
+    }
+
+    private static String combatSkills(Char ch) {
+        // Some attacks and defenses require a specific opponent; skip only that stat.
+        String result = "";
+        try {
+            result += skillLine("accuracy", ch.attackSkill(null), Char.INFINITE_ACCURACY,
+                    SlimeOoze.accuracyFactor(ch));
+        } catch (NullPointerException ignored) { }
+        try {
+            result += skillLine("evasion", ch.defenseSkill(null), Char.INFINITE_EVASION,
+                    SlimeOoze.evasionFactor(ch));
+        } catch (NullPointerException ignored) { }
+        return result;
+    }
 
     private CellSelector.Listener selector = new CellSelector.Listener() {
         @Override
@@ -83,18 +106,7 @@ public class MobAttributeViewer extends TestItem{
                 desc += M.L(MobAttributeViewer.class, "defense", average, variance);
                 desc += "\n";
 
-                try {
-                    desc += M.L(MobAttributeViewer.class, "accuracy", ch.attackSkill(null));
-                    desc += "\n";
-                }catch (NullPointerException ignored){
-
-                }
-                try {
-                    desc += M.L(MobAttributeViewer.class, "evasion", ch.defenseSkill(null));
-                    desc += "\n";
-                }catch (NullPointerException ignored){
-
-                }
+                desc += combatSkills(ch);
                 desc += M.L(MobAttributeViewer.class, "move_speed", ch.speed());
                 desc += "\n";
                 if (ch instanceof Mob) {

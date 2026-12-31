@@ -199,7 +199,7 @@ public class Shopkeeper extends NPC {
 					heap.destroy();
 				} else {
 					heap.items.remove(heap.size()-1);
-					heap.type = Heap.Type.HEAP;
+					heap.expose();
 				}
 			}
 		}

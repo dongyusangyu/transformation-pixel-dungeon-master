@@ -31,6 +31,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedBurning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
@@ -77,7 +78,7 @@ public class RotLasher extends Mob {
 
 	@Override
 	public void damage(int dmg, Object src, DamageTag... damageTags) {
-		if (src instanceof Burning) {
+		if (src instanceof Burning || src instanceof CursedBurning) {
 			destroy();
 			sprite.die();
 		} else {

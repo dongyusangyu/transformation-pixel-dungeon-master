@@ -213,7 +213,8 @@ public class Radiation extends Buff {
         if (paused()) { scheduleNext(); return true; }
         if (fullTurn) {
             // Burning may expire after dust acts but before this decay check.
-            if (target.buff(Burning.class) == null && lastBurningDustTime != Actor.absoluteTime()) {
+            if ((target instanceof Hero || target.alignment != Char.Alignment.ALLY)
+                    && target.buff(Burning.class) == null && lastBurningDustTime != Actor.absoluteTime()) {
                 radiation = Math.max(0, radiation - 1);
             }
             // Threshold resets use the next cycle's snapshot, after that cycle's dust.

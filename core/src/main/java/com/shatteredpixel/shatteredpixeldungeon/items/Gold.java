@@ -38,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.GoldIngot;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketEffects;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
@@ -140,13 +141,13 @@ public class Gold extends Item {
 		if (Dungeon.generationVersion < GenerationPlan.SHARED_RULES_VERSION) {
 			quantity = Random.IntRange(30 + Dungeon.scalingDepth() * 10,
 					60 + Dungeon.scalingDepth() * 20);
-			GoldIngot existing = Dungeon.hero.belongings.getItem(GoldIngot.class);
+			GoldIngot existing = TrinketEffects.activeSource(Dungeon.hero, GoldIngot.class);
 			if (existing != null) {
 				quantity -= (int) ((0.075 + existing.level()) * 0.075f * quantity);
 			}
 			return this;
 		}
-		GoldIngot existing = Dungeon.hero.belongings.getItem(GoldIngot.class);
+		GoldIngot existing = TrinketEffects.activeSource(Dungeon.hero, GoldIngot.class);
 		quantity = GenerationPlan.goldQuantity(Dungeon.scalingDepth(),
 				existing == null ? null : existing.level(), null);
 		return this;

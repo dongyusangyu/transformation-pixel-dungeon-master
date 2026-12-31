@@ -133,16 +133,7 @@ public class RitualDagger extends MeleeWeapon {
 
 	@Override
 	public int level() {
-		return baseLevel();
-	}
-
-	@Override
-	public int buffedLvl() {
-		return super.buffedLvl();
-	}
-
-	private int baseLevel() {
-		return hero == null ? 0 : hero.lvl / 5;
+		return levelWithCurseInfusion(hero == null ? 0 : hero.lvl / 5);
 	}
     @Override
     public int STRReq(int lvl) {

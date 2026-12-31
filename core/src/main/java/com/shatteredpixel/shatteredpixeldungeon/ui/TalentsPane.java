@@ -198,8 +198,11 @@ public class TalentsPane extends ScrollPane {
 			buttons = new ArrayList<>();
 			ArrayList<Talent> displayOrder = new ArrayList<>(talents.keySet());
 			if (tier == 3) {
-				displayOrder.sort(Comparator.comparing(talent -> talent == Talent.BOSS_TALENT_SLOT_5
-						|| Talent.bossTalentSlot(talent) == Talent.BOSS_TALENT_SLOT_5));
+				displayOrder.sort(Comparator.comparingInt(talent -> {
+					if (talent.type() == Talent.TalentType.NEGATIVE) return 2;
+					return talent == Talent.BOSS_TALENT_SLOT_5
+							|| Talent.bossTalentSlot(talent) == Talent.BOSS_TALENT_SLOT_5 ? 1 : 0;
+				}));
 			}
 			for (Talent talent : displayOrder){
 				TalentButton btn = new TalentButton(tier, talent, talents.get(talent), mode){

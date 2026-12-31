@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss;
 
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -32,10 +33,8 @@ public class HungerKnightPotionPressure extends Buff implements TowerBoss.Intern
     }
 
     @Override public void tintIcon(com.watabou.noosa.Image icon) { icon.hardlight(0.7f, 0.5f, 0.1f); }
-    @Override public String name() { return "恐药异症"; }
     @Override public String desc() {
-        return "饥饿骑士吞噬了资源类天赋。在此效果结束前再次饮用药剂会使你中毒。剩余："
-                + dispTurns(Math.max(0f, expiresAt - Actor.absoluteTime())) + "回合。";
+        return Messages.get(this, "desc", dispTurns(Math.max(0f, expiresAt - Actor.absoluteTime())));
     }
     @Override public String iconTextDisplay() {
         return Integer.toString((int)Math.ceil(Math.max(0f, expiresAt - Actor.absoluteTime())));

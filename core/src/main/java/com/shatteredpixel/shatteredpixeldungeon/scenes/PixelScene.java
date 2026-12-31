@@ -423,6 +423,7 @@ public class PixelScene extends Scene {
 		switch (badge) {
 			case ENTER_TOWER: return Badges.Badge.VICTORY;
 			case WAR_KNIGHT_DUELIST: return Badges.Badge.WAR_KNIGHT_SLAIN;
+			case MEDITATION_MAGE: return Badges.Badge.MEDITATION_SLAIN;
 			default: return null;
 		}
 	}

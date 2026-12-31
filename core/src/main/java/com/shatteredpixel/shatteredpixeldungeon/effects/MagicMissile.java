@@ -85,6 +85,7 @@ public class MagicMissile extends Emitter {
 	public static final int SPRAY_MIND      = 25;
 	public static final int SPRAY_INVIS     = 26;
 	public static final int CURSED_FLAME    = 27;
+	public static final int FROSTBINDING    = 28;
 
 	public static final int MAGIC_MISS_CONE = 100;
 	public static final int FROST_CONE      = 101;
@@ -110,6 +111,7 @@ public class MagicMissile extends Emitter {
 	public static final int SPRAY_MIND_CONE = 122;
 	public static final int SPRAY_INVIS_CONE = 123;
 	public static final int CURSED_FLAME_CONE = 124;
+	public static final int FROSTBINDING_CONE = 125;
 
 	//use SPECK + the constant of the Speck you want. e.g. MagicMissile.SPECK + Speck.TOXIC
 	public static final int SPECK           = 1000;
@@ -160,6 +162,11 @@ public class MagicMissile extends Emitter {
 		}
 
 		switch(type){
+			case FROSTBINDING:
+			case FROSTBINDING_CONE:
+				size(type == FROSTBINDING ? 4 : 10);
+				pour(WhiteParticle.FROSTBOUND, type == FROSTBINDING ? 0.01f : 0.03f);
+				break;
 			case MAGIC_MISSILE: default:
 				size( 4 );
 				pour( WhiteParticle.FACTORY, 0.01f );
@@ -513,6 +520,14 @@ public class MagicMissile extends Emitter {
 			}
 		};
 		
+		public static final Emitter.Factory FROST_ATTRACT = new Factory() {
+			@Override public void emit(Emitter emitter, int index, float x, float y) {
+				EarthParticle p = (EarthParticle) emitter.recycle(EarthParticle.class);
+				p.resetAttract(x, y);
+				p.color(0x245597);
+			}
+		};
+
 		public EarthParticle() {
 			super();
 			
@@ -633,6 +648,15 @@ public class MagicMissile extends Emitter {
 			public boolean lightMode() {
 				return true;
 			}
+		};
+
+		public static final Emitter.Factory FROSTBOUND = new Factory() {
+			@Override public void emit(Emitter emitter, int index, float x, float y) {
+				WhiteParticle p = (WhiteParticle) emitter.recycle(WhiteParticle.class);
+				p.reset(x, y);
+				p.hardlight(0x245597);
+			}
+			@Override public boolean lightMode() { return true; }
 		};
 
 		public static final Emitter.Factory WALL = new Factory() {

@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.TestStatue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Dongyusangyu;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.DungeonDoctor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Qiuye;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SurfaceShopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
@@ -700,6 +701,35 @@ public class SurfaceTownLevel extends Level {
 			TestStatue testStatue = new TestStatue();
 			testStatue.pos = cell(TEST_STATUE_X, TEST_STATUE_Y);
 			mobs.add(testStatue);
+		}
+		ensureQiuye();
+	}
+
+	@Override
+	public void onBeforeActorInit() {
+		super.onBeforeActorInit();
+		// Previously saved towns already have their residents and never call createMobs().
+		ensureQiuye();
+	}
+
+	private void ensureQiuye() {
+		for (Mob mob : mobs) {
+			if (mob instanceof Qiuye) return;
+		}
+		// Prefer directly above the stairs. An old save can have a hero or ally there.
+		int bestX = -1;
+		for (int x = MANOR_LEFT + 1; x < MANOR_LEFT + MANOR_WIDTH - 1; x++) {
+			int candidate = cell(x, MANOR_STAIR_Y - 1);
+			if (findMob(candidate) == null && (Dungeon.level != this || Dungeon.hero == null
+					|| Dungeon.hero.pos != candidate) && (bestX == -1
+					|| Math.abs(x - MANOR_STAIR_X) < Math.abs(bestX - MANOR_STAIR_X))) {
+				bestX = x;
+			}
+		}
+		if (bestX != -1) {
+			Qiuye qiuye = new Qiuye();
+			qiuye.pos = cell(bestX, MANOR_STAIR_Y - 1);
+			mobs.add(qiuye);
 		}
 	}
 

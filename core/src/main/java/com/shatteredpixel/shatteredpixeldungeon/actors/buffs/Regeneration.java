@@ -185,6 +185,8 @@ public class Regeneration extends Buff {
 	}
 
 	static float adjustedDelayForLakeSword(Hero hero, float finalDelay) {
+		PlantPower.Active sungrass = PlantPower.Kind.SUNGRASS.active(hero);
+		if (sungrass != null) finalDelay /= 1.2f + 0.16f * sungrass.level;
 		return finalDelay * LakeSword.naturalRegenDelayFactor(hero);
 	}
 

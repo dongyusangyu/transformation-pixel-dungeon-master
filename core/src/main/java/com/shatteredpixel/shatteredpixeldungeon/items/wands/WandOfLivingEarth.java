@@ -141,16 +141,7 @@ public class WandOfLivingEarth extends DamageWand {
 					ch.damage(damage, this, DamageTag.MAGICAL);
 				}
 
-				int closest = -1;
-				boolean[] passable = Dungeon.level.passable;
-
-				for (int n : PathFinder.NEIGHBOURS9) {
-					int c = bolt.collisionPos + n;
-					if (passable[c] && Actor.findChar( c ) == null
-							&& (closest == -1 || (Dungeon.level.trueDistance(c, caster().pos) < (Dungeon.level.trueDistance(closest, caster().pos))))) {
-						closest = c;
-					}
-				}
+				int closest = guardianCell(bolt.collisionPos, caster());
 
 				if (closest == -1){
 					if (armorToAdd > 0 && hasCastVisuals()) {
@@ -272,6 +263,17 @@ public class WandOfLivingEarth extends DamageWand {
 		float dst = Random.Float(11f);
 		particle.x -= dst;
 		particle.y += dst;
+	}
+
+	static int guardianCell(int center, Char caster) {
+		int closest = -1;
+		for (int offset : PathFinder.NEIGHBOURS9) {
+			int cell = center + offset;
+			if (Dungeon.level.insideMap(cell) && Dungeon.level.passable[cell] && Actor.findChar(cell) == null
+					&& (closest == -1 || Dungeon.level.trueDistance(cell, caster.pos)
+					< Dungeon.level.trueDistance(closest, caster.pos))) closest = cell;
+		}
+		return closest;
 	}
 
 	public static class RockArmor extends Buff {

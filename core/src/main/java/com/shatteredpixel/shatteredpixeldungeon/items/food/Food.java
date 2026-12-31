@@ -116,27 +116,21 @@ public class Food extends Item {
 		hero.spend(eatingTime());
 	}
 
-	protected float eatingTime(){
-		if(hero.hasTalent(Talent.EATEN_SLOWLY)){
-			return 13;
+	protected float eatingTime() {
+		return hero.hasTalent(Talent.EATEN_SLOWLY) ? 13 : eatingTime(hero, TIME_TO_EAT);
+	}
+
+	// The horn and one-turn snacks share the fast meal talents, but not EATEN_SLOWLY.
+	public static float eatingTime(Hero hero, float baseTime) {
+		int overMeal = hero.pointsInTalent(Talent.OVER_MEAL);
+		if (overMeal > 0) return Math.max(0, baseTime - 2 - overMeal * 0.5f);
+		if (hero.hasTalent(Talent.IRON_STOMACH, Talent.ENERGIZING_MEAL, Talent.MYSTICAL_MEAL,
+				Talent.INVIGORATING_MEAL, Talent.FOCUSED_MEAL, Talent.BLESS_MEAL,
+				Talent.ENLIGHTENING_MEAL, Talent.YUNYING_MEAL, Talent.WHISPERING_MEAL,
+				Talent.ICE_MEAL, Talent.ROYAL_MEAL, Talent.TOUGH_MEAL)) {
+			return Math.max(0, baseTime - 2);
 		}
-		if(hero.hasTalent(Talent.OVER_MEAL)){
-			return TIME_TO_EAT-2-hero.pointsInTalent(Talent.OVER_MEAL)*0.5f;
-		}else if (hero.hasTalent(Talent.IRON_STOMACH)
-			|| hero.hasTalent(Talent.ENERGIZING_MEAL)
-			|| hero.hasTalent(Talent.MYSTICAL_MEAL)
-			|| hero.hasTalent(Talent.INVIGORATING_MEAL)
-			|| hero.hasTalent(Talent.FOCUSED_MEAL)
-			|| hero.hasTalent(Talent.BLESS_MEAL)
-			|| hero.hasTalent(Talent.ENLIGHTENING_MEAL)
-			|| hero.hasTalent(Talent.YUNYING_MEAL)
-			|| hero.hasTalent(Talent.WHISPERING_MEAL)
-			|| hero.hasTalent(Talent.ICE_MEAL)
-			|| hero.hasTalent(Talent.ROYAL_MEAL)){
-			return TIME_TO_EAT - 2;
-		}else {
-			return TIME_TO_EAT;
-		}
+		return baseTime;
 	}
 	
 	protected void satisfy( Hero hero ){

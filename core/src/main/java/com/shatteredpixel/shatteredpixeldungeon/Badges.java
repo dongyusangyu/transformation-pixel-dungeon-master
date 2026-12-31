@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.DeathKnight;
+import com.shatteredpixel.shatteredpixeldungeon.effects.BadgeBanner;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
@@ -93,6 +94,7 @@ public class Badges {
 		FOUND_RATMOGRIFY,
 
 		//bronze
+		UNLOCK_WARRIOR              ( copper ),
 		UNLOCK_MAGE                 ( copper+1 ),
 		UNLOCK_ROGUE                ( copper+2 ),
 		UNLOCK_HUNTRESS             ( copper+3 ),
@@ -287,6 +289,7 @@ public class Badges {
 		PESTILENCE_KNIGHT_SLAIN     ( diamonds+12 ),
 		DEATH_KNIGHT_SLAIN          ( diamonds+13 ),
 		GENTLEMAN_ELF_SLAIN         ( diamonds+14 ),
+		MEDITATION_SLAIN             ( BadgeBanner.EXTENSION_OFFSET + 96 ),
 		//ALLOY
 		BACK1    					( alloys),
 		BACK2    					( alloys+1),
@@ -296,6 +299,7 @@ public class Badges {
 		CHAMPION_4  				( alloys+5),
         BETTER_TALENT  				( alloys+6),
         TALENT2025  				( alloys+7,BadgeType.SECRET),
+		TALENT2026                  ( BadgeBanner.EXTENSION_OFFSET + 137, BadgeType.SECRET ),
         RANDOM_HERO  				( alloys+8),
 		TOWER_FLOOR_100             ( alloys+9 ),
 		WAR_KNIGHT_DUELIST          ( alloys+10 ),
@@ -303,6 +307,7 @@ public class Badges {
 		PESTILENCE_KNIGHT_CLERIC    ( alloys+12 ),
 		DEATH_KNIGHT_FRIAR          ( alloys+13 ),
 		GENTLEMAN_ELF_FREEMAN       ( alloys+14 ),
+		MEDITATION_MAGE              ( BadgeBanner.EXTENSION_OFFSET + 136 ),
 
 
         ;
@@ -413,6 +418,9 @@ public class Badges {
 		} else if (TowerBossGenerator.WAR_KNIGHT_ID.equals(bossId)) {
 			badges.add(Badge.WAR_KNIGHT_SLAIN);
 			if (heroClass == HeroClass.DUELIST) badges.add(Badge.WAR_KNIGHT_DUELIST);
+		} else if (TowerBossGenerator.MEDITATION_ID.equals(bossId)) {
+			badges.add(Badge.MEDITATION_SLAIN);
+			if (heroClass == HeroClass.MAGE) badges.add(Badge.MEDITATION_MAGE);
 		}
 		return badges;
 	}
@@ -780,12 +788,15 @@ public class Badges {
 		
 		displayBadge( badge );
 	}
-    public static void validateTalent(Talent talent) {
-        if (hero != null && talent == Talent.GENESIS) {
-            award(Badge.TALENT2025);
-            award(Badge.BETTER_TALENT);
-        }
-    }
+	public static void validateTalent(Talent talent) {
+		if (hero == null) return;
+		if (talent == Talent.GENESIS) {
+			award(Badge.TALENT2025);
+		} else if (talent == Talent.MORE_TALENT) {
+			award(Badge.TALENT2026);
+			award(Badge.BETTER_TALENT);
+		}
+	}
 	
 	public static void validateItemLevelAquired( Item item ) {
 		
@@ -1641,18 +1652,20 @@ public class Badges {
 				{Badge.VICTORY, Badge.BACK2},
 				{Badge.VICTORY, Badge.BACK3},
 				{Badge.ENTER_TOWER, Badge.DEATH_FROM_ALIENATED_PRISMATIC_GUARD},
-				{Badge.BETTER_TALENT, Badge.TALENT2025},
+				{Badge.BETTER_TALENT, Badge.TALENT2026},
 				{Badge.TOWER_FLOOR_50, Badge.TOWER_FLOOR_100},
 				{Badge.ENTER_TOWER, Badge.TOWER_FLOOR_10, Badge.TOWER_FLOOR_25, Badge.TOWER_FLOOR_50},
 				{Badge.ENTER_TOWER, Badge.CORPSES_SLAIN_ONE_FLOOR},
 				{Badge.ENTER_TOWER, Badge.DEATH_KNIGHT_BLESSED_ANKH},
 				// Check dependents before their locked prerequisites are removed from the list.
 				{Badge.WAR_KNIGHT_SLAIN, Badge.WAR_KNIGHT_DUELIST},
+				{Badge.MEDITATION_SLAIN, Badge.MEDITATION_MAGE},
 				{Badge.ENTER_TOWER, Badge.WAR_KNIGHT_SLAIN},
 				{Badge.ENTER_TOWER, Badge.HUNGER_KNIGHT_SLAIN},
 				{Badge.ENTER_TOWER, Badge.PESTILENCE_KNIGHT_SLAIN},
 				{Badge.ENTER_TOWER, Badge.DEATH_KNIGHT_SLAIN},
 				{Badge.ENTER_TOWER, Badge.GENTLEMAN_ELF_SLAIN},
+				{Badge.ENTER_TOWER, Badge.MEDITATION_SLAIN},
 				{Badge.ENTER_TOWER, Badge.HUNGER_KNIGHT_WARRIOR},
 				{Badge.ENTER_TOWER, Badge.PESTILENCE_KNIGHT_CLERIC},
 				{Badge.ENTER_TOWER, Badge.DEATH_KNIGHT_FRIAR},

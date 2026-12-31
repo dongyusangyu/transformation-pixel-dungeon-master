@@ -25,18 +25,24 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool;
 import com.shatteredpixel.shatteredpixeldungeon.items.remains.RemainsItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrostbinding;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.DronesSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.EarthGuardianSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.FrozenGuardianSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.GhostSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.RatSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.WardSprite;
@@ -62,13 +68,26 @@ import com.watabou.noosa.audio.Music;
 import com.watabou.utils.Point;
 import com.watabou.utils.PointF;
 import com.watabou.utils.Random;
+import com.watabou.utils.Reflection;
 
 import java.nio.Buffer;
 import java.nio.FloatBuffer;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.GregorianCalendar;
+import java.util.List;
 
 public class SurfaceScene extends PixelScene {
+
+	// Equal levels prefer the ghost, then ice, earth, and finally the ward.
+	public static Class<? extends CharSprite> endingCompanion(int rose, int ice, int earth, int ward) {
+		int best = Math.max(Math.max(rose, ice), Math.max(earth, ward));
+		if (best < 3) return null;
+		if (rose == best) return GhostSprite.class;
+		if (ice == best) return FrozenGuardianSprite.class;
+		return earth == best ? EarthGuardianSprite.class : WardSprite.class;
+	}
 
 	private static final int FRAME_WIDTH    = 88;
 	private static final int FRAME_HEIGHT    = 125;
@@ -83,6 +102,30 @@ public class SurfaceScene extends PixelScene {
 
 	private static final int NSTARS		= 100;
 	private static final int NCLOUDS	= 5;
+	private static final int DRONES = 5;
+
+	static List<Class<? extends DronesSprite>> endingDrones(Hero hero, java.util.Random rng) {
+		if (hero.belongings.getItem(InstructionTool.class) == null) return Collections.emptyList();
+
+		boolean attack = hero.subClass.is(HeroSubClass.AT400);
+		boolean support = hero.subClass.is(HeroSubClass.AU400);
+		if (!attack && !support) return Collections.nCopies(DRONES, DronesSprite.DroneSprite.class);
+
+		List<Class<? extends DronesSprite>> flight = new ArrayList<>();
+		if (attack) {
+			Collections.addAll(flight, DronesSprite.LaserDroneSprite.class, DronesSprite.AnesthesiaDroneSprite.class,
+					DronesSprite.RaidDroneSprite.class, DronesSprite.ShockDroneSprite.class);
+		}
+		if (support) {
+			Collections.addAll(flight, DronesSprite.MirrorDroneSprite.class, DronesSprite.ProtectDroneSprite.class,
+					DronesSprite.EscortDroneSprite.class, DronesSprite.BombDroneSprite.class);
+		}
+		flight.add(DronesSprite.ChaosDroneSprite.class);
+		Collections.shuffle(flight, rng);
+		flight.add(0, attack && (!support || rng.nextBoolean())
+				? DronesSprite.FlashDroneSprite.class : DronesSprite.ScoutDroneSprite.class);
+		return flight.subList(0, DRONES);
+	}
 
 	private Pet[] rats;
 
@@ -146,6 +189,10 @@ public class SurfaceScene extends PixelScene {
 			Cloud cloud = new Cloud( (NCLOUDS - 1 - i) * (range / NCLOUDS) + Random.Float( range / NCLOUDS ), dayTime );
 			window.add( cloud );
 		}
+
+		java.util.Random visualRandom = new java.util.Random();
+		List<Class<? extends DronesSprite>> drones = endingDrones(Dungeon.hero, visualRandom);
+		if (!drones.isEmpty()) window.add(new DroneFlight(drones, dayTime, visualRandom));
 		
 		int nPatches = (int)(sky.width() / GrassPatch.WIDTH + 1);
 		
@@ -181,7 +228,7 @@ public class SurfaceScene extends PixelScene {
 		pet.y = SKY_HEIGHT - pet.height;
 		align(pet);
 		
-		//allies. Attempts to pick highest level, but prefers rose > earth > ward.
+		// Allies.
 		//Rose level is halved because it's easier to upgrade
 		CharSprite allySprite = null;
 		
@@ -198,26 +245,33 @@ public class SurfaceScene extends PixelScene {
 			}
 		}
 		
+		int iceLevel = 0;
+		for (WandOfFrostbinding wand : Dungeon.hero.belongings.getAllItems(WandOfFrostbinding.class)) {
+			iceLevel = Math.max(iceLevel, wand.level());
+		}
 		int earthLevel = Dungeon.hero.belongings.getItem(WandOfLivingEarth.class) == null ? 0 : Dungeon.hero.belongings.getItem(WandOfLivingEarth.class).level();
 		int wardLevel = Dungeon.hero.belongings.getItem(WandOfWarding.class) == null ? 0 : Dungeon.hero.belongings.getItem(WandOfWarding.class).level();
 		
 		MagesStaff staff = Dungeon.hero.belongings.getItem(MagesStaff.class);
 		if (staff != null){
-			if (staff.wandClass() == WandOfLivingEarth.class){
+			if (staff.wandClass() == WandOfFrostbinding.class){
+				iceLevel = Math.max(iceLevel, staff.level());
+			} else if (staff.wandClass() == WandOfLivingEarth.class){
 				earthLevel = Math.max(earthLevel, staff.level());
 			} else if (staff.wandClass() == WandOfWarding.class){
 				wardLevel = Math.max(wardLevel, staff.level());
 			}
 		}
 		
-		if(Dungeon.hero.heroClass==HeroClass.DM400){
-			allySprite = new DronesSprite.DroneSprite();
-		}else if(roseLevel >= 3 && roseLevel >= earthLevel && roseLevel >= wardLevel){
+		Class<? extends CharSprite> companion = endingCompanion(roseLevel, iceLevel, earthLevel, wardLevel);
+		if (companion == GhostSprite.class){
 			allySprite = new GhostSprite();
 			if (dayTime) allySprite.alpha(0.4f);
-		} else if (earthLevel >= 3 && earthLevel >= wardLevel){
+		} else if (companion == FrozenGuardianSprite.class){
+			allySprite = new FrozenGuardianSprite();
+		} else if (companion == EarthGuardianSprite.class){
 			allySprite = new EarthGuardianSprite();
-		} else if (wardLevel >= 3){
+		} else if (companion == WardSprite.class){
 			allySprite = new WardSprite();
 			((WardSprite) allySprite).updateTier(Math.min(wardLevel+2, 6));
 		}
@@ -416,6 +470,59 @@ public class SurfaceScene extends PixelScene {
 				x = -width();
 			} else if (speed.x < 0 && x < -width()) {
 				x = SKY_WIDTH;
+			}
+		}
+	}
+
+	private static class DroneFlight extends Group {
+		private static final int FOREGROUND = 2;
+		private final DronesSprite[] sprites = new DronesSprite[DRONES];
+		private final float[] phases = new float[DRONES];
+		private final float direction;
+		private final int leadSide;
+		private float time;
+
+		DroneFlight(List<Class<? extends DronesSprite>> drones, boolean dayTime, java.util.Random rng) {
+			direction = dayTime ? 1 : -1;
+			leadSide = rng.nextBoolean() ? 1 : -1;
+			for (int i = 0; i < DRONES; i++) {
+				DronesSprite sprite = Reflection.newInstance(drones.get(i));
+				sprite.scale.set(i == 0 ? 1.5f : i < FOREGROUND ? 1f : 0.75f);
+				sprites[i] = sprite;
+				phases[i] = rng.nextFloat() * (float)(2 * Math.PI);
+				add(sprite);
+			}
+			positionSprites();
+		}
+
+		@Override
+		public void update() {
+			super.update();
+			if (SPDSettings.charAnimations()) {
+				time += Game.elapsed;
+				positionSprites();
+			}
+		}
+
+		private void positionSprites() {
+			for (int i = 0; i < DRONES; i++) {
+				DronesSprite sprite = sprites[i];
+				float x, y;
+				if (i < FOREGROUND) {
+					// Keep the space above the hero open, regardless of which side leads.
+					x = SKY_WIDTH / 2f + leadSide * (i == 0 ? 18 : -18)
+							+ 2 * (float)Math.sin(time + phases[i]);
+					y = i == 0 ? 46 : 54;
+				} else {
+					// Wrap the entire rear row at the same speed, fully outside the viewport.
+					float span = SKY_WIDTH + sprite.width();
+					float step = span / (DRONES - FOREGROUND);
+					float offset = (i - FOREGROUND + 0.5f) * step + direction * (time * 5 % span);
+					x = (offset + span) % span - sprite.width() / 2;
+					y = 16 + (i - FOREGROUND) * 3;
+				}
+				sprite.x = x - sprite.width() / 2;
+				sprite.y = y - sprite.height() / 2 + 2 * (float)Math.sin(time * (1.5f + 0.17f * i) + phases[i]);
 			}
 		}
 	}

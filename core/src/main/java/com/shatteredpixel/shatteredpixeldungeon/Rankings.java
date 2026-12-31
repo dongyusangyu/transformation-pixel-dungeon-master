@@ -43,6 +43,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.services.cloud.BalanceTelemetry;
 import com.shatteredpixel.shatteredpixeldungeon.services.cloud.CloudSyncService;
 import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Toolbar;
@@ -156,6 +157,7 @@ public enum Rankings {
 		INSTANCE.saveGameData(rec);
 
 		rec.gameID = UUID.randomUUID().toString();
+		BalanceTelemetry.finish(win, rec.subClass, rec.cause, rec.gameID);
 
 		if (rec.daily){
 			if (Dungeon.dailyReplay){
@@ -469,7 +471,8 @@ public enum Rankings {
 		belongings.backpack.items = allItems;
 		
 		//save challenges
-		rec.gameData.put( CHALLENGES, Dungeon.challenges );
+		rec.gameData.put( CHALLENGES, Dungeon.newCycle ? 0 : Dungeon.challenges );
+		if (Dungeon.newCycle) Dungeon.newCycleChallenges.store(rec.gameData);
 
 		rec.gameData.put( GAME_VERSION, Dungeon.initialVersion );
 
@@ -484,6 +487,10 @@ public enum Rankings {
 		loadGameData(rec, true);
 	}
 
+	static boolean hasHeroSnapshot(Record rec) {
+		return rec.gameData != null && rec.gameData.contains(HERO) && !rec.gameData.getBundle(HERO).isNull();
+	}
+
 	public double loadGameData(Record rec, boolean updateRecordScore){
 		Bundle data = rec.gameData;
 
@@ -496,10 +503,10 @@ public enum Rankings {
 		QuickSlotButton.reset();
 		Toolbar.swappedQuickslots = false;
 
-		if (data == null) return rec.score;
+		if (!hasHeroSnapshot(rec)) return rec.score;
 
 		Dungeon.skin = rec.skin;
-		Dungeon.newCycle = rec.newCycle;
+		Dungeon.restoreChallenges(data, rec.newCycle);
 
 		Bundle handler = data.getBundle(HANDLERS);
 		Scroll.restore(handler);
@@ -510,14 +517,13 @@ public enum Rankings {
 		Badges.loadLocal(data.getBundle(BADGES));
 
 		hero = (Hero)data.get(HERO);
+		if (hero == null) return rec.score;
 		Dungeon.quickslot.restoreRankingSnapshot(data, hero.belongings);
 		hero.belongings.identify();
 		Statistics.restoreFromBundle(data.getBundle(STATS));
 
 
 		
-		Dungeon.challenges = data.getInt(CHALLENGES);
-
 		Dungeon.initialVersion = data.getInt(GAME_VERSION);
 
 		if (Dungeon.initialVersion <= ShatteredPixelDungeon.v1_2_3){
@@ -947,13 +953,14 @@ public enum Rankings {
 		if (selected == null || selected.gameID == null) {
 			return selected;
 		}
+		load();
 		for (Record record : records) {
-			if (selected.gameID.equals(record.gameID)) {
+			if (selected.gameID.equals(record.gameID) && hasHeroSnapshot(record)) {
 				return record;
 			}
 		}
 		for (Record record : heroHallRecords) {
-			if (selected.gameID.equals(record.gameID)) {
+			if (selected.gameID.equals(record.gameID) && hasHeroSnapshot(record)) {
 				return record;
 			}
 		}
@@ -1014,36 +1021,48 @@ public enum Rankings {
 
 	private boolean restoreRestartReservations(Bundle bundle) {
 		LinkedHashSet<String> persisted = storedRestartReservationsFromBundle(bundle);
-		LinkedHashSet<String> restored = restartReservationsFromBundle(bundle);
-		boolean needsSave = !bundle.contains(RESTART_SOURCE_GAME_IDS)
-				|| !persisted.equals(restored);
-		restartSourceGameIDs.addAll(restored);
-		for (String sourceGameID : GamesInProgress.activeNewCycleSourceGameIDs()) {
-			if (restartSourceGameIDs.add(sourceGameID)) {
-				needsSave = true;
-			}
+		restartSourceGameIDs.addAll(restartReservationsFromBundle(bundle));
+		boolean flagsChanged = reconcileRestartReservations();
+		return !bundle.contains(RESTART_SOURCE_GAME_IDS) || !persisted.equals(restartSourceGameIDs) || flagsChanged;
+	}
+
+	boolean refreshRestartReservations() {
+		load();
+		Set<String> before = new LinkedHashSet<>(restartSourceGameIDs);
+		boolean flagsChanged = reconcileRestartReservations();
+		return (!flagsChanged && before.equals(restartSourceGameIDs)) || saveWithResult();
+	}
+
+	private boolean reconcileRestartReservations() {
+		Set<String> active = new LinkedHashSet<>();
+		if (GamesInProgress.scanNewCycleBindings(active)) {
+			restartSourceGameIDs.retainAll(active);
 		}
-		syncRestartedFlags();
-		return needsSave || restored.size() != restartSourceGameIDs.size();
+		restartSourceGameIDs.addAll(active);
+		return syncRestartedFlags();
 	}
 
-	private void syncRestartedFlags() {
-		syncRestartedFlags(records, restartSourceGameIDs);
-		syncRestartedFlags(heroHallRecords, restartSourceGameIDs);
+	private boolean syncRestartedFlags() {
+		boolean recordsChanged = syncRestartedFlags(records, restartSourceGameIDs);
+		return syncRestartedFlags(heroHallRecords, restartSourceGameIDs) || recordsChanged;
 	}
 
-	private static void syncRestartedFlags(List<Record> records, Set<String> reservations) {
+	private static boolean syncRestartedFlags(List<Record> records, Set<String> reservations) {
 		if (records == null) {
-			return;
+			return false;
 		}
+		boolean changed = false;
 		for (Record record : records) {
-			record.restarted = record.gameID != null && reservations.contains(record.gameID);
+			boolean restarted = record.gameID != null && reservations.contains(record.gameID);
+			changed |= record.restarted != restarted;
+			record.restarted = restarted;
 		}
+		return changed;
 	}
 
 	static LinkedHashSet<String> restartReservationsFromBundle(Bundle bundle) {
 		LinkedHashSet<String> result = storedRestartReservationsFromBundle(bundle);
-		if (bundle == null) {
+		if (bundle == null || bundle.contains(RESTART_SOURCE_GAME_IDS)) {
 			return result;
 		}
 		collectLegacyRestartReservations(bundle, RECORDS, result);
@@ -1231,10 +1250,8 @@ public enum Rankings {
 					localRankings.getCollection(HERO_HALL_RECORDS));
 		}
 		if (cloudRankings != null) {
-			LinkedHashSet<String> reservations = restartReservationsFromBundle(cloudRankings);
-			reservations.addAll(restartReservationsFromBundle(localRankings));
 			cloudRankings.put(RESTART_SOURCE_GAME_IDS,
-					reservations.toArray(new String[0]));
+					restartReservationsFromBundle(localRankings).toArray(new String[0]));
 		}
 	}
 

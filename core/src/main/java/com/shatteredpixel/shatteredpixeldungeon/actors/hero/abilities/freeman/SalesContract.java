@@ -13,6 +13,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
@@ -76,6 +77,7 @@ public class SalesContract extends ArmorAbility {
             GLog.w(Messages.get(this, "strong_target"));
             return;
         }
+        Invisibility.dispel(hero);
         AllyBuff.affectAndLoot((Mob)c, hero, SaleSelf.class);
         //Buff.affect(c, SaleSelf.class);
         if(hero.hasTalent(Talent.ELITE_RECRUIT) && Dungeon.gold>=250-50*hero.pointsInTalent(Talent.ELITE_RECRUIT)){

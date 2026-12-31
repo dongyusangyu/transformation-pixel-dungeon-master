@@ -1,0 +1,20 @@
+[package]
+name = "tpd_seedlens"
+version = "1.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+jni-sys = "=0.3.0"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+panic = "unwind"
+
+[profile.test]
+opt-level = 2

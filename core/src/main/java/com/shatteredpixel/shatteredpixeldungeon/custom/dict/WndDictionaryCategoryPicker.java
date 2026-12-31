@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.dict;
 
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
@@ -14,7 +15,7 @@ public class WndDictionaryCategoryPicker extends Window {
         int height = 132;
         resize(width, height);
 
-        RedButton all = new RedButton("全部资料", 7) {
+        RedButton all = new RedButton(Messages.get(WndDictionaryCategoryPicker.class, "all"), 7) {
             @Override
             protected void onClick() {
                 hide();

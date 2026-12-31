@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.testmode;
 
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -46,45 +47,45 @@ public class StrengthSetting extends TestItem {
 
         public SettingsWindow() {
             super();
-            str = new OptionSlider("力量","1","30",1,30) {
+            str = new OptionSlider(Messages.get(StrengthSetting.class, "strength"),"1","30",1,30) {
                 @Override
                 protected void onChange() {
-                    text.text("力量: " + str.getSelectedValue() + "，等级: " + level.getSelectedValue());
+                    text.text(Messages.get(StrengthSetting.class, "summary", str.getSelectedValue(), level.getSelectedValue()));
                 }
             };
             str.setSelectedValue(Dungeon.hero.STR);
             str.setRect(0,0,120,24);
             add(str);
 
-            level = new OptionSlider("等级","1","30",1,30) {
+            level = new OptionSlider(Messages.get(StrengthSetting.class, "level"),"1","30",1,30) {
                 @Override
                 protected void onChange() {
-                    text.text("力量: " + str.getSelectedValue() + "，等级: " + level.getSelectedValue());
+                    text.text(Messages.get(StrengthSetting.class, "summary", str.getSelectedValue(), level.getSelectedValue()));
                 }
             };
             level.setSelectedValue(Dungeon.hero.lvl);
             level.setRect(0,str.bottom() + 5,120,24);
             add(level);
 
-            text = PixelScene.renderTextBlock("力量: " + Dungeon.hero.STR + "，等级: " + Dungeon.hero.lvl,6);
+            text = PixelScene.renderTextBlock(Messages.get(StrengthSetting.class, "summary", Dungeon.hero.STR, Dungeon.hero.lvl),6);
             text.setPos((120 - text.width()) / 2,level.bottom() + 5);
             add(text);
 
-            confirm = new RedButton("设置") {
+            confirm = new RedButton(Messages.get(StrengthSetting.class, "ac_set")) {
                 @Override
                 public void onClick() {
                     super.onClick();
                     Dungeon.hero.STR = str.getSelectedValue();
                     //Dungeon.hero.lvl = level.getSelectedValue();
                     Dungeon.hero.upLevel(level.getSelectedValue()-Dungeon.hero.lvl);
-                    GLog.i("设置完成！");
+                    GLog.i(Messages.get(StrengthSetting.class, "done"));
                     hide();
                 }
             };
             confirm.setRect(2,text.bottom() + 5,53,15);
             add(confirm);
 
-            cancel = new RedButton("取消") {
+            cancel = new RedButton(Messages.get(StrengthSetting.class, "cancel")) {
                 @Override
                 public void onClick() {
                     super.onClick();

@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy.Blazing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Brimstone;
@@ -33,7 +34,9 @@ public final class CursedFlameDamage {
 		if (Char.hasProp(target, Char.Property.FIERY) || target.buff(Blazing.class) != null) {
 			factor = 0.75f;
 		}
-		if (target.buff(FireImbue.class) != null) factor = Math.min(factor, 0.5f);
+		if (target.buff(FireImbue.class) != null || PlantPower.Kind.FIREBLOOM.active(target) != null) {
+			factor = Math.min(factor, 0.5f);
+		}
 		factor = Math.min(factor, Brimstone.cursedProtectionFactor(target));
 		return factor;
 	}
@@ -50,8 +53,14 @@ public final class CursedFlameDamage {
 		}
 		int adjusted = Math.max(0, Math.round(raw * target.resist(CursedFlameDamage.class)
 				* protectionFactor(target)));
-		if (adjusted > 0) target.damage(adjusted, source,
-				nature, DamageTag.CURSED_FIRE, DamageTag.FIRE, DamageTag.CURSED_FIRE_RESOLVED);
+		if (adjusted > 0) {
+			DamageTag[] tags = {nature, DamageTag.CURSED_FIRE, DamageTag.FIRE, DamageTag.CURSED_FIRE_RESOLVED};
+			if (source instanceof CursedBurning || source instanceof CursedFlame) {
+				target.damageFromDebuff(adjusted, source, tags);
+			} else {
+				target.damage(adjusted, source, tags);
+			}
+		}
 		return adjusted;
 	}
 }

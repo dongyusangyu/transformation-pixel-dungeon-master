@@ -76,7 +76,7 @@ public class TrapMechanism extends Trinket {
 	public final LevelFeelings levelFeelings = new LevelFeelings();
 
 	public static Level.Feeling getNextFeeling(){
-		TrapMechanism mech = Dungeon.hero.belongings.getItem(TrapMechanism.class);
+		TrapMechanism mech = TrinketEffects.activeSource(Dungeon.hero, TrapMechanism.class);
 		if (mech == null) {
 			return Level.Feeling.NONE;
 		}

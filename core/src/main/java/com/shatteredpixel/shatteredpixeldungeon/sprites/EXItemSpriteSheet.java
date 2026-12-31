@@ -63,6 +63,9 @@ public final class EXItemSpriteSheet {
 	// Its head and three trail pixels occupy an 8x8 bounding box.
 	public static final int ALCHEMY_CARBINE_BULLET = encode(99, 8, 8);
 	public static final int RETRIBUTION_VAJRA = encode(100, 16, 16);
+	// Row 7: new tier 1-5 melee weapons, after the existing projectiles.
+	public static final int CAVALRY_LANCE = encode(101, 16, 16);
+	public static final int SHADOW_CAVALRY_LANCE = encode(102, 16, 16);
 
 	// Row 10 (indices 144-159): new tier 6 weapons.
 	public static final int GREAT_GREAT_GREATSWORD = encode(144, 16, 16);
@@ -88,6 +91,7 @@ public final class EXItemSpriteSheet {
 	public static final int ALCHEMY_CARBINE = encode(162, 16, 16);
 	public static final int DIVINE_WOOD_STAFF = encode(163, 16, 16);
 	public static final int HEAVY_BLADE = encode(164, 16, 16);
+	public static final int HOLY_CAVALRY_LANCE = encode(165, 16, 16);
 
 	// Row 14 (indices 208-223): new tier 6 missile weapons.
 	public static final int GUNGNIR = encode(208, 16, 16);
@@ -96,22 +100,40 @@ public final class EXItemSpriteSheet {
 	public static final int ETERNAL_POWER = encode(210, 14, 14);
 
 	// Rows 15-17 (indices 224-271) remain blank for future tier 6 missile weapons.
-	// Row 18 (indices 272-287): artifacts added to the extension sheet.
+	// Row 18 (indices 272-287): artifacts and trinket-related items.
 	public static final int PRECOGNITIVE_EYE = encode(272, 11, 16);
 	public static final int NECRONOMICON = encode(273, 13, 16);
 	public static final int TWIN_DEMON_EYES = encode(274, 15, 15);
+	public static final int CATALYTIC_REAGENT = encode(275, 6, 15);
+	public static final int MAGIC_DICE = encode(276, 12, 13);
 	// Row 19: recovery component for the Lake Sword.
 	public static final int LAKE_SWORD_SCABBARD = encode(288, 13, 13);
 
-	// Alchemy-only wands; kept outside the ordinary wand appearance slots.
+	// Crafted wands; kept outside the ordinary wand appearance slots.
 	public static final int WAND_CURSED_FLAME = encode(336, 14, 14);
+	public static final int WAND_FROSTBINDING = encode(337, 14, 14);
+
+	// Row 23: advanced alchemical bombs.
+	public static final int RIME_BOMB = encode(352, 13, 12);
+	public static final int CURSED_FLAME_BOMB = encode(353, 13, 12);
+
+	// Two rows in seed sprite order, trimmed to the visible outline of each armor.
+	public static int slimeArmor(int slot, boolean upgraded) {
+		if (!upgraded) return encode(368 + slot, 14, 15);
+		boolean wide = slot == 1 || slot == 2 || slot == 6 || slot == 8 || slot == 10;
+		return encode(384 + slot, wide ? 13 : 12, 13);
+	}
+
+	public static final int RED_ENVELOPE_SHEEP = encode(466, 13, 14);
 
 	// Penultimate row: the purple parcel used by the hiking backpack.
 	public static final int HIKING_BACKPACK = encode(480, 13, 15);
 
-	// Final row: catalogue and hero hall interface icons.
+	// Final row: catalogue, hero hall and interface styles.
 	public static final int TALENT_CATALOG = encode(496, 13, 13);
 	public static final int HERO_HALL = encode(497, 14, 14);
+	public static final int TRANSFORMATION_CHEST = encode(498, 16, 14);
+	public static final int SHATTERED_CHEST = encode(499, 16, 14);
 
 	public static final int SEAL = encode(ItemSpriteSheet.SEAL, 16, 16);
 
@@ -157,13 +179,13 @@ public final class EXItemSpriteSheet {
 		return frameFor(image) / SHEET_COLUMNS * ItemSpriteSheet.SIZE;
 	}
 
-	static int frameWidth(int image) {
+	public static int frameWidth(int image) {
 		return isEX(image)
 				? image >> WIDTH_SHIFT & DIMENSION_MASK
 				: (int) ItemSpriteSheet.film.width(image);
 	}
 
-	static int frameHeight(int image) {
+	public static int frameHeight(int image) {
 		return isEX(image)
 				? image >> HEIGHT_SHIFT & DIMENSION_MASK
 				: (int) ItemSpriteSheet.film.height(image);

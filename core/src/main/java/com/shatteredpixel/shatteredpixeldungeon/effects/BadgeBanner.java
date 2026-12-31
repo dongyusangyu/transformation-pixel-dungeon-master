@@ -24,14 +24,11 @@ package com.shatteredpixel.shatteredpixeldungeon.effects;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.watabou.gltextures.SmartTexture;
-import com.watabou.gltextures.TextureCache;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
-import com.watabou.noosa.TextureFilm;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Point;
 import com.watabou.utils.PointF;
-import com.watabou.utils.RectF;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,6 +42,7 @@ public class BadgeBanner extends Image {
 
 	public static final float DEFAULT_SCALE	= 3;
 	public static final int SIZE = 16;
+	public static final int EXTENSION_OFFSET = 1000;
 	
 	private static final float FADE_IN_TIME		= 0.25f;
 	private static final float STATIC_TIME		= 1f;
@@ -53,33 +51,21 @@ public class BadgeBanner extends Image {
 	private int index;
 	private float time;
 	
-	private static TextureFilm atlas;
-	
 	public static ArrayList<BadgeBanner> showing = new ArrayList<>();
 	
 	private BadgeBanner( int index ) {
-		
-		super( Assets.Interfaces.BADGES );
-		
-		if (atlas == null) {
-			atlas = new TextureFilm( texture, SIZE, SIZE );
-		}
-		
 		setup(index);
 	}
 	
 	public void setup( int index ){
-		int frameIndex = resolveFrameIndex(index, texture.width / SIZE, texture.height / SIZE);
-		RectF badgeFrame = frameIndex < 0 ? null : atlas.get(frameIndex);
-		if (badgeFrame == null) {
+		if (!applyBadgeFrame(this, index)) {
 			this.index = -1;
 			alpha(0);
 			state = State.FADE_OUT;
 			time = 0;
 			return;
 		}
-		this.index = frameIndex;
-		frame(badgeFrame);
+		this.index = index;
 		origin.set( width / 2, height / 2 );
 		
 		alpha( 0 );
@@ -91,9 +77,19 @@ public class BadgeBanner extends Image {
 		Sample.INSTANCE.play( Assets.Sounds.BADGE );
 	}
 
-	static int resolveFrameIndex(int index, int columns, int rows) {
-		int frameCount = columns * rows;
-		return index >= 0 && index < frameCount ? index : -1;
+	private static int resolveFrameIndex(int index, SmartTexture texture) {
+		int frameIndex = index >= EXTENSION_OFFSET ? index - EXTENSION_OFFSET : index;
+		int frameCount = (texture.width / SIZE) * (texture.height / SIZE);
+		return frameIndex >= 0 && frameIndex < frameCount ? frameIndex : -1;
+	}
+
+	private static boolean applyBadgeFrame(Image image, int index) {
+		image.texture(index >= EXTENSION_OFFSET ? Assets.Interfaces.EX_BADGES : Assets.Interfaces.BADGES);
+		int frameIndex = resolveFrameIndex(index, image.texture);
+		if (frameIndex < 0) return false;
+		int columns = image.texture.width / SIZE;
+		image.frame(frameIndex % columns * SIZE, frameIndex / columns * SIZE, SIZE, SIZE);
+		return true;
 	}
 	
 	@Override
@@ -160,8 +156,9 @@ public class BadgeBanner extends Image {
 
 	//adds a shine to an appropriate pixel on a badge
 	public static void highlight( Image image, int index ) {
-		SmartTexture tx = TextureCache.get(Assets.Interfaces.BADGES);
-		if (resolveFrameIndex(index, tx.width / SIZE, tx.height / SIZE) < 0) return;
+		SmartTexture tx = image.texture;
+		int frameIndex = resolveFrameIndex(index, tx);
+		if (frameIndex < 0) return;
 		
 		PointF p = new PointF();
 
@@ -170,26 +167,24 @@ public class BadgeBanner extends Image {
 			p.y = highlightPositions.get(index).y * image.scale.y;
 		} else {
 
-			int size = 16;
-
-			int cols = tx.width / size;
-			int row = index / cols;
-			int col = index % cols;
+			int cols = tx.width / SIZE;
+			int left = frameIndex % cols * SIZE;
+			int top = frameIndex / cols * SIZE;
 
 			int x = 3;
 			int y = 4;
-			int bgColor = tx.getPixel(col * size + x, row * size + y);
+			int bgColor = tx.getPixel(left + x, top + y);
 			int curColor = 0;
 
 			for (x = 3; x <= 12; x++) {
-				curColor = tx.getPixel(col * size + x, row * size + y);
+				curColor = tx.getPixel(left + x, top + y);
 				if (curColor != bgColor) break;
 			}
 
 			if (curColor == bgColor) {
 				y++;
 				for (x = 3; x <= 12; x++) {
-					curColor = tx.getPixel(col * size + x, row * size + y);
+					curColor = tx.getPixel(left + x, top + y);
 					if (curColor != bgColor) break;
 				}
 			}
@@ -229,14 +224,8 @@ public class BadgeBanner extends Image {
 	}
 	
 	public static Image image( int index ) {
-		Image image = new Image( Assets.Interfaces.BADGES );
-		if (atlas == null) {
-			atlas = new TextureFilm( image.texture, 16, 16 );
-		}
-		int frameIndex = resolveFrameIndex(index, image.texture.width / SIZE, image.texture.height / SIZE);
-		RectF badgeFrame = frameIndex < 0 ? null : atlas.get(frameIndex);
-		if (badgeFrame != null) image.frame(badgeFrame);
-		else image.alpha(0);
+		Image image = new Image();
+		if (!applyBadgeFrame(image, index)) image.alpha(0);
 		return image;
 	}
 }

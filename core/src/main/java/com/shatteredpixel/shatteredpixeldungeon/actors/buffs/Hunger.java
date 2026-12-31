@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.NewCycleChallenges;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -60,6 +61,22 @@ public class Hunger extends Buff implements Hero.Doom {
 
 	private static final String LEVEL			= "level";
 	private static final String PARTIALDAMAGE 	= "partialDamage";
+
+	private static boolean towerRuleApplies(Hero hero) {
+		return hero != null && hero == Dungeon.hero && Dungeon.isTowerChallenged(NewCycleChallenges.Option.NO_FOOD);
+	}
+
+	public static float towerStatMultiplier(Hero hero) {
+		if (!towerRuleApplies(hero)) return 1f;
+		Hunger hunger = hero.buff(Hunger.class);
+		if (hunger == null || hunger.level < HUNGRY) return 1f;
+		return hunger.isStarving() ? 0.5f : 0.75f;
+	}
+
+	public static int towerDamageMaximum(Hero hero, int min, int max) {
+		float factor = towerStatMultiplier(hero);
+		return factor == 1f ? max : Math.max(min, (int) Math.floor(max * factor));
+	}
 
 	@Override
 	public void storeInBundle( Bundle bundle ) {
@@ -155,9 +172,10 @@ public class Hunger extends Buff implements Hero.Doom {
 				}else if (hero.pointsInTalent(Talent.FASTING)==1 && hero.HP>=hero.HT){
 					newLevel+=0;
 				}else{
-					newLevel+=(1f/hungerDelay);
+					float hungerGain = (towerRuleApplies(hero) ? 2f : 1f) / hungerDelay;
+					newLevel += hungerGain;
 					if(hero.pointsNegative(Talent.EATER)>0){
-						newLevel+=(1f/hungerDelay)*hero.pointsNegative(Talent.EATER)*0.15;
+						newLevel += hungerGain * hero.pointsNegative(Talent.EATER) * 0.15;
 					}
 				}
 				if (newLevel >= STARVING) {

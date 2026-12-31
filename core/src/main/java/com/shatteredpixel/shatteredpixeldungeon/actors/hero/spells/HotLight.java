@@ -40,7 +40,21 @@ public class HotLight extends ClericSpell {
 
     @Override
     public float chargeUse(Hero hero) {
-        return 4-hero.pointsInTalent(Talent.HOTLIGHT);
+        return 2;
+    }
+
+    private int blindnessDuration(Hero hero) {
+        return 1 + 2 * hero.pointsInTalent(Talent.HOTLIGHT);
+    }
+
+    private int burningDuration(Hero hero) {
+        return 2 * hero.pointsInTalent(Talent.HOTLIGHT);
+    }
+
+    @Override
+    public String desc() {
+        return Messages.get(this, "desc", blindnessDuration(hero), burningDuration(hero))
+                + "\n\n" + Messages.get(this, "charge_cost", (int) chargeUse(hero));
     }
 
     @Override
@@ -54,12 +68,12 @@ public class HotLight extends ClericSpell {
         Sample.INSTANCE.play(Assets.Sounds.BLAST);
         for (Mob mob : Dungeon.level.mobs.toArray( new Mob[0] )) {
             if (mob.alignment != Char.Alignment.ALLY && Dungeon.level.heroFOV[mob.pos]) {
-                Buff.affect(mob, Blindness.class, 3f);
+                Buff.affect(mob, Blindness.class, blindnessDuration(hero));
                 if (mob.isAlive() && hero.subClass.is(HeroSubClass.PRIEST)){
                     Buff.affect(mob, GuidingLight.Illuminated.class);
                 }
                 if (mob.properties().contains(Char.Property.UNDEAD) || mob.properties().contains(Char.Property.DEMONIC)){
-                    Buff.affect(mob, Burning.class).extend(3);
+                    Buff.affect(mob, Burning.class).extend(burningDuration(hero));
                 }
 
             }

@@ -112,6 +112,17 @@ public class WndRanking extends WndTabbed {
 	public String agentMinCliRecordId() { return gameID; }
 	public int agentMinCliSelectedTab() { return tabs.indexOf(selected); }
 
+	private static void showRestartBlocker(RankingRestart.Blocker blocker) {
+		String key;
+		switch (blocker) {
+			case BOUND: key = "restart_bound"; break;
+			case MISSING_SNAPSHOT: key = "restart_missing_snapshot"; break;
+			case PENDING: key = "restart_pending"; break;
+			default: key = "restart_unavailable";
+		}
+		ShatteredPixelDungeon.scene().addToFront(new WndMessage(Messages.get(ChallengesTab.class, key)));
+	}
+
 	public static final class RestartConfirmation extends WndOptions {
 		private final Rankings.Record record;
 		private final java.util.function.IntSupplier slot;
@@ -151,7 +162,13 @@ public class WndRanking extends WndTabbed {
 					RankingRestart.cancel();
 					throw failure;
 				}
-			} else error = "NEW_CYCLE_INELIGIBLE";
+			} else {
+				error = "NEW_CYCLE_INELIGIBLE";
+				if (guard == null) {
+					RankingRestart.Blocker blocker = RankingRestart.blocker(record);
+					showRestartBlocker(blocker == null ? RankingRestart.Blocker.PENDING : blocker);
+				}
+			}
 		}
 
 		public boolean started() { return started; }
@@ -443,12 +460,21 @@ public class WndRanking extends WndTabbed {
 				actions.add(btnSeed);
 			}
 
-			if (RankingRestart.canBegin(record)
-					&& GamesInProgress.firstEmpty() != -1) {
+			if (RankingRestart.blocker(record) != RankingRestart.Blocker.UNSUPPORTED) {
 				RedButton restart = new RedButton(Messages.get(ChallengesTab.class, "restart")) {
 					@Override
 					protected void onClick() {
 						super.onClick();
+						RankingRestart.Blocker blocker = RankingRestart.blocker(record);
+						if (blocker != null) {
+							showRestartBlocker(blocker);
+							return;
+						}
+						if (GamesInProgress.firstEmpty() == -1) {
+							ShatteredPixelDungeon.scene().addToFront(
+									new WndMessage(Messages.get(ChallengesTab.class, "no_slots")));
+							return;
+						}
 						ShatteredPixelDungeon.scene().addToFront(new RestartConfirmation(
 								record, GamesInProgress::firstEmpty, null));
 					}
@@ -844,7 +870,7 @@ public class WndRanking extends WndTabbed {
 				@Override
 				protected void onClick() {
 					super.onClick();
-					ShatteredPixelDungeon.scene().addToFront(new WndChallenges(Dungeon.challenges, false));
+					ShatteredPixelDungeon.scene().addToFront(WndChallenges.currentRun());
 				}
 			};
 			scoreInfo.setSize(16, 16);

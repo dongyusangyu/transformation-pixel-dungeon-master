@@ -48,15 +48,17 @@ public class FrostBomb extends Bomb {
 	public void explode(int cell) {
 		super.explode(cell);
 		PathFinder.buildDistanceMap( cell, BArray.not( Dungeon.level.solid, null ), explosionRange() );
-		for (int i = 0; i < PathFinder.distance.length; i++) {
-			if (PathFinder.distance[i] < Integer.MAX_VALUE) {
-				GameScene.add(Blob.seed(i, 10, Freezing.class));
-				Char ch = Actor.findChar(i);
-				if (ch != null){
-					Buff.affect(ch, Frost.class, 2f);
-				}
-			}
+		// Rime can kill fire elementals on contact; death effects may reuse PathFinder.
+		int[] distances = PathFinder.distance.clone();
+		for (int i = 0; i < distances.length; i++) {
+			if (distances[i] < Integer.MAX_VALUE) freeze(i);
 		}
+	}
+
+	protected void freeze(int cell) {
+		GameScene.add(Blob.seed(cell, 10, Freezing.class));
+		Char ch = Actor.findChar(cell);
+		if (ch != null) Buff.affect(ch, Frost.class, 2f);
 	}
 	
 	@Override

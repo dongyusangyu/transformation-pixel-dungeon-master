@@ -36,9 +36,13 @@ public class TargetedCell extends Image implements Bundlable {
 	public int pos;
 	public float time;
 
-	private float alpha;
+	public static final int DEFAULT_COLOR = 0xFF4444;
+	private static final float PAUSE_TIME = 0.6f;
+	// Keep the warning at 80% opacity and size while the game awaits input.
+	private static final float SCALE_FACTOR = 0.4368f;
+	private float left;
 	private boolean persistent = true;
-	private int color = 0xFF0000;
+	private int color = DEFAULT_COLOR;
 	private Icons markerIcon = Icons.TARGET;
 	private RitualSigil sigil;
 	private int ownerId = -1;
@@ -72,10 +76,10 @@ public class TargetedCell extends Image implements Bundlable {
 
 		this.pos = pos;
 		centerOnTile();
-		hardlight(0xFF0000);
-		color = 0xFF0000;
+		hardlight(DEFAULT_COLOR);
+		color = DEFAULT_COLOR;
 
-		alpha = 1f;
+		left = 1f;
 		this.time = time;
 		alpha(1f);
 		scale.set(1f);
@@ -199,13 +203,14 @@ public class TargetedCell extends Image implements Bundlable {
 			killAndErase();
 			return;
 		}
-		alpha -= Game.elapsed;
+		left -= Game.elapsed;
 		if (persistent && (ownerId >= 0 || time >= Actor.now())) {
-			alpha = Math.max(alpha, 0.6f);
+			left = Math.max(left, PAUSE_TIME);
 		}
-		if (alpha > 0) {
-			alpha( alpha );
-			scale.set( (float)Math.pow(alpha, 0.33f) );
+		if (left > 0) {
+			float intensity = (float)Math.pow(left, SCALE_FACTOR);
+			alpha(intensity);
+			scale.set(intensity);
 		} else {
 			time = 0;
 			if (persistent) kill();
@@ -270,7 +275,7 @@ public class TargetedCell extends Image implements Bundlable {
 		pos = bundle.getInt(POS);
 		time = bundle.getFloat(TIME);
 		persistent = true;
-		color = bundle.contains("color") ? bundle.getInt("color") : 0xFF0000;
+		color = bundle.contains("color") ? bundle.getInt("color") : DEFAULT_COLOR;
 		markerIcon = bundle.contains("warning_icon") ? bundle.getEnum("warning_icon", Icons.class) : Icons.TARGET;
 		sigil = bundle.contains("warning_sigil") ? bundle.getEnum("warning_sigil", RitualSigil.class) : null;
 		ownerId = bundle.contains("warning_owner") ? bundle.getInt("warning_owner") : -1;

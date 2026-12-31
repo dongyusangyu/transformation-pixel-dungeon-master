@@ -104,7 +104,7 @@ public class Bleeding extends Buff implements Buff.TotalDamage {
 			
 			if (dmg > 0) {
 				
-				target.damage( dmg, this , DamageTag.PHYSICAL, DamageTag.BLEEDING);
+				target.damageFromDebuff(dmg, this, DamageTag.PHYSICAL, DamageTag.BLEEDING);
 				if (target.sprite.visible) {
 					Splash.at( target.sprite.center(), -PointF.PI / 2, PointF.PI / 6,
 							target.sprite.blood(), Math.min( 10 * dmg / target.HT, 10 ) );

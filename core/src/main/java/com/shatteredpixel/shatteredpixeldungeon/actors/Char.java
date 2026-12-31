@@ -50,11 +50,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Combo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PlantPower;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Rime;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
@@ -66,6 +68,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Drowsy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FightStance;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FireImbue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TargetActTriggerBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostImbue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Fury;
@@ -171,15 +174,19 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportat
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfPsionicBlast;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAggression;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.CatalyticReagent;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketEffects;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.FerretTuft;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrostbinding;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing;
@@ -195,6 +202,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.HolyCavalryLance;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.SpeedLance;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.ShockingDart;
@@ -294,11 +303,15 @@ public abstract class Char extends Actor {
 
 	final void onScheduledTurnStarted() {
 		WarVictory.onTargetTurnStarted(this);
+		if (this instanceof Hero && hasBuffOfType(TargetActTriggerBuff.class)) {
+			for (TargetActTriggerBuff effect : buffs(TargetActTriggerBuff.class)) effect.onTargetAct();
+		}
 	}
 	
 	@Override
 	protected boolean act() {
 		SwampEntanglement.sync(this, Dungeon.level);
+		HolyCavalryLance.syncCharge(this);
 		if (fieldOfView == null || fieldOfView.length != Dungeon.level.length()){
 			fieldOfView = new boolean[Dungeon.level.length()];
 		}
@@ -425,7 +438,12 @@ public abstract class Char extends Actor {
 	}
 
 	public void hitSound( float pitch ){
-		Sample.INSTANCE.play(Assets.Sounds.HIT, 1, pitch);
+		KindOfWeapon weapon = primaryWeapon();
+		if (!(this instanceof Hero) && weapon instanceof SpeedLance) {
+			weapon.hitSound(pitch);
+		} else {
+			Sample.INSTANCE.play(Assets.Sounds.HIT, 1, pitch);
+		}
 	}
 
 	public boolean blockSound( float pitch ) {
@@ -584,12 +602,15 @@ public abstract class Char extends Actor {
 		
 		boolean bypassDefenses = attackTags.contains(DamageTag.UNAVOIDABLE);
 		boolean visibleFight = Dungeon.level.heroFOV[pos] || Dungeon.level.heroFOV[enemy.pos];
+		// A bullet plays its own impact sound once if any strike hits.
+		boolean playAttackSound = visibleFight && !(this instanceof Hero
+				&& ((Hero) this).belongings.thrownWeapon instanceof Tatteki.Tamaru);
 		if (enemy.isInvulnerable(getClass())) {
 
 			if (visibleFight) {
 				enemy.sprite.showStatus( CharSprite.POSITIVE, Messages.get(this, "invulnerable") );
 
-				Sample.INSTANCE.play(Assets.Sounds.HIT_PARRY, 1f, Random.Float(0.96f, 1.05f));
+				if (playAttackSound) Sample.INSTANCE.play(Assets.Sounds.HIT_PARRY, 1f, Random.Float(0.96f, 1.05f));
 			}
 
 			return false;
@@ -601,7 +622,7 @@ public abstract class Char extends Actor {
 		if (attackAlwaysHits(enemy, attackTags.toArray(new DamageTag[0]))
 				|| hit(this, enemy, accMulti, attackTags.toArray(new DamageTag[0]))) {
 			
-			int dr = bypassDefenses ? 0
+			int dr = bypassDefenses || attackTags.contains(DamageTag.NO_ARMOR) ? 0
 					: modifyEnemyArmor(enemy, Math.round(enemy.drRoll() * AscensionChallenge.statModifier(enemy)));
 
 			if (attackIgnoresArmor(enemy)) {
@@ -630,7 +651,10 @@ public abstract class Char extends Actor {
 
 			if (enemy.buff(GuidingLight.Illuminated.class) != null){
 				enemy.buff(GuidingLight.Illuminated.class).detach();
-				if (this == Dungeon.hero && Dungeon.hero.hasTalent(Talent.SEARING_LIGHT)){
+				boolean sharedLight = hero != null && hero.pointsInTalent(Talent.ARMED_UPRISING) >= 2
+						&& Talent.isArmedUprisingAlly(this)
+						&& DamageTag.physicalDelivery(attackTags) != DamageTag.Delivery.NONE;
+				if ((this == Dungeon.hero || sharedLight) && Dungeon.hero.hasTalent(Talent.SEARING_LIGHT)){
 					dmg += 1 + 2*Dungeon.hero.pointsInTalent(Talent.SEARING_LIGHT);
 				}
 				if (this != Dungeon.hero && Dungeon.hero.subClass.is(HeroSubClass.PRIEST)){
@@ -725,6 +749,7 @@ public abstract class Char extends Actor {
 			boolean enemyAliveAfterDefenseProc = enemy.isAlive();
 			boolean hostileBeforeAttackProc = enemy.alignment != alignment;
 			int attackHealthBefore = enemy.HP + enemy.shielding();
+			PlantPower.Hit plantHit = null;
 			//do not trigger on-hit logic if defenseProc returned a negative value
 			if (effectiveDamage >= 0) {
 				if (enemy instanceof Hero && alignment == Alignment.ENEMY
@@ -736,6 +761,15 @@ public abstract class Char extends Actor {
 				if (enemy instanceof Hero && alignment == Alignment.ENEMY) {
 					com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.MountainGuard
 						.onHeroPreArmorAttack((Hero) enemy, this, effectiveDamage);
+				}
+				if (!bypassDefenses && DamageTag.physicalDelivery(attackTags) != DamageTag.Delivery.NONE) {
+					if (enemy instanceof Hero && alignment == Alignment.ENEMY && enemyAliveAfterDefenseProc
+							&& enemy.buff(PlantPower.Active.class) != null) {
+						plantHit = new PlantPower.Hit((Hero) enemy, effectiveDamage);
+						effectiveDamage = plantHit.beforeArmor();
+					}
+					WandOfFrostbinding.FrostArmor ice = enemy.buff(WandOfFrostbinding.FrostArmor.class);
+					if (ice != null) effectiveDamage = ice.absorb(this, effectiveDamage);
 				}
 				effectiveDamage = Math.max(effectiveDamage - dr, 0);
 
@@ -755,9 +789,11 @@ public abstract class Char extends Actor {
 				}
 				if (hero != null && hero.hasTalent(Talent.ARMED_UPRISING)
 						&& Talent.isArmedUprisingAlly(this)) {
-					Talent.onAttackProc(hero, this, enemy, effectiveDamage, resolvedAttackTags);
+					Talent.AttackProcContext context = Talent.AttackProcContext.forAttack(hero, false, false, resolvedAttackTags);
+					Talent.onAttackProc(hero, this, enemy, effectiveDamage, context, resolvedAttackTags);
 					if (hero.pointsInTalent(Talent.ARMED_UPRISING) >= 2) {
-						effectiveDamage = Talent.onAttackProcMult(hero, enemy, effectiveDamage)+Talent.onAttackProcBonus(hero, enemy);
+						effectiveDamage = Talent.onAttackProcMult(hero, enemy, effectiveDamage, context)
+								+ Talent.onAttackProcBonus(hero, enemy, context);
 					}
 				}
 				if (this instanceof Hero) {
@@ -768,7 +804,7 @@ public abstract class Char extends Actor {
 					}
 				}
 			}
-			if (visibleFight) {
+			if (playAttackSound) {
 				if (effectiveDamage > 0 || !enemy.blockSound(Random.Float(0.96f, 1.05f))) {
 					hitSound(Random.Float(0.87f, 1.15f));
 				}
@@ -790,13 +826,14 @@ public abstract class Char extends Actor {
 			boolean hostilePhysicalAttack = this instanceof Hero && enemy.alignment == Alignment.ENEMY
 					&& physicalDelivery != DamageTag.Delivery.NONE;
 			int primaryHealthBefore = enemy.HP + enemy.shielding();
+			boolean thrownAttack = this == Dungeon.hero && physicalDelivery == DamageTag.Delivery.RANGED
+					&& ((Hero) this).belongings.thrownWeapon instanceof MissileWeapon;
 			if (enemy instanceof Hero) {
 				((Hero) enemy).beginDirectAttackDamage();
 			}
 			try {
 				DamageTag[] deliveryTags = resolvedAttackTags;
-				if (this == Dungeon.hero && physicalDelivery == DamageTag.Delivery.RANGED
-						&& ((Hero) this).belongings.thrownWeapon instanceof MissileWeapon) {
+				if (thrownAttack) {
 					attackTags.add(DamageTag.MISSILE_WEAPON);
 					deliveryTags = attackTags.toArray(new DamageTag[0]);
 					attackTags.remove(DamageTag.MISSILE_WEAPON);
@@ -808,10 +845,12 @@ public abstract class Char extends Actor {
 				}
 			}
 			int damageDealt = resolvedAttackDamage(enemy, primaryHealthBefore);
+			if (plantHit != null && Statistics.ankhsUsed == ankhsUsedBeforeHit) plantHit.afterAttack(this);
 			if (hostilePhysicalAttack) {
 				Berserk attackBerserk = buff(Berserk.class);
 				if (attackBerserk != null) {
-					attackBerserk.onPhysicalDamageDealt(damageDealt, physicalDelivery == DamageTag.Delivery.MELEE);
+					attackBerserk.onPhysicalDamageDealt(damageDealt, physicalDelivery == DamageTag.Delivery.MELEE
+							|| thrownAttack && hero.pointsInTalent(Talent.HUNTING_TECHNIQUE) >= 2);
 				}
 			}
 			finishAttackResolution(enemy, attackHealthBefore, resolvedAttackTags);
@@ -893,7 +932,8 @@ public abstract class Char extends Actor {
 						return true;
 					}
 
-					if ((this instanceof WandOfLivingEarth.EarthGuardian || this instanceof MirrorImage
+					if ((this instanceof WandOfLivingEarth.EarthGuardian || this instanceof WandOfFrostbinding.FrozenGuardian
+							|| this instanceof MirrorImage
 							|| this instanceof PrismaticImage) && !com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale
 								.WhaleChallengeRun.protectsHero(hero)) {
 						Badges.validateDeathFromFriendlyMagic();
@@ -957,7 +997,7 @@ public abstract class Char extends Actor {
 					enemy.sprite.showStatus(CharSprite.NEUTRAL, enemy.defenseVerb());
 				}
 			}
-			if (visibleFight) {
+			if (playAttackSound) {
 				Sample.INSTANCE.play(skilledParry ? Assets.Sounds.HIT_PARRY : Assets.Sounds.MISS);
 			}
             if(this==hero && hero.heroClass==HeroClass.FRIAR && this.buff(Suffering.Paranoia.class)!=null){
@@ -1106,6 +1146,15 @@ public abstract class Char extends Actor {
 			defStat = INFINITE_EVASION;
 		}
 
+		if (attacker instanceof Hero && attacker.buff(PlantPower.Active.class) != null) {
+			EnumSet<DamageTag> tags = DamageTag.of(damageTags);
+			if (!tags.contains(DamageTag.MAGICAL) && PlantPower.StarMark.first(attacker, defender, true)) {
+				acuStat = INFINITE_ACCURACY;
+			}
+		} else if (defender instanceof Hero && PlantPower.StarMark.first(defender, attacker, false)) {
+			defStat = INFINITE_EVASION;
+		}
+
 		// The cursed eye overrides a miss, while retaining whether this attack would dodge.
 		boolean cursedEyeForcesHit = PrecognitiveEye.forcesEnemyHit(attacker, defender);
 
@@ -1143,6 +1192,7 @@ public abstract class Char extends Actor {
 		if (attacker.buff(Bless.class) != null) acuRoll *= 1.25f;
 		if (attacker.buff(  Hex.class) != null) acuRoll *= 0.8f;
 		if (attacker.buff( Daze.class) != null) acuRoll *= 0.5f;
+		acuRoll *= SlimeBall.SlimeOoze.accuracyFactor(attacker);
 		if(attacker.buff( Talent.NinjaSocial.class) != null) {acuRoll *= 1.5f;}
         if(attacker.buff(  Suffering.Paranoia.class) != null) acuRoll *= 0.8f;
 		for (ChampionEnemy buff : attacker.buffs(ChampionEnemy.class)){
@@ -1155,6 +1205,7 @@ public abstract class Char extends Actor {
 		if (defender.buff(Bless.class) != null) defRoll *= 1.25f;
 		if (defender.buff(  Hex.class) != null) defRoll *= 0.8f;
 		if (defender.buff( Daze.class) != null) defRoll *= 0.5f;
+		defRoll *= SlimeBall.SlimeOoze.evasionFactor(defender);
 		if (defender.buff( Talent.XiaDef.class) != null) defRoll *= 1.5f;
         if (defender.buff( Suffering.Fear.class) != null) defRoll *= 1.5f;
         if (defender.buff( Suffering.Despair.class) != null) defRoll =0f;
@@ -1213,7 +1264,7 @@ public abstract class Char extends Actor {
 		int dr = 0;
 
 		//Spsh5
-		SpearShield spsh = Dungeon.hero.belongings.getItem(SpearShield.class);
+		SpearShield spsh = TrinketEffects.activeSource(Dungeon.hero, SpearShield.class);
 		if (spsh != null) {
 			//GLog.i("树肤护甲("+0+"-"+Barkskin.currentLevel(this)+")-->("+spsh.changeDrMin(0, Barkskin.currentLevel(this))+"-"+spsh.changeDrMax(0, Barkskin.currentLevel(this))+")");
 			dr += Random.NormalIntRange(spsh.changeDrMin(0, Barkskin.currentLevel(this)),spsh.changeDrMax(0, Barkskin.currentLevel(this)));
@@ -1350,8 +1401,13 @@ public abstract class Char extends Actor {
 		}
 	}
 
+	/** Actual main weapon for passives, not a thrown projectile or a temporary ability weapon. */
+	public KindOfWeapon primaryWeapon() {
+		return null;
+	}
+
 	public float speed() {
-		float speed = baseSpeed;
+		float speed = baseSpeed * HolyCavalryLance.movementMultiplier(this);
 		if ( buff( Cripple.class ) != null ) speed /= 2f;
 		if ( buff( Stamina.class ) != null) speed *= 1.5f;
 		if ( buff( KnightsLance.HolyChargeMovement.class ) != null) speed *= 1.5f;
@@ -1521,7 +1577,23 @@ public abstract class Char extends Actor {
 
 		if (!unavoidable && isInvulnerable(srcClass)) return 0f;
 		float damage = event.damage();
-		if (!unavoidable) damage *= DivineBody.damageMultiplier(this, source);
+		if (!unavoidable) {
+			float reagent = isResolvedDamageReplay(source) ? 1f : CatalyticReagent.damageMultiplier(this, source);
+			if (reagent > 1f || source instanceof Ooze) {
+				// Forecasts can be fractional (e.g. Ooze's 50% chance of a one-point hit).
+				// Interpolate between integer hits instead of treating the mean as one hit.
+				// For randomized or aggregated hits this is still an approximation.
+				double lower = Math.floor(damage);
+				double lo = Math.ceil(lower * reagent);
+				double hi = Math.ceil((lower + 1) * reagent);
+				if (source instanceof Ooze) {
+					lo = Ooze.expectedDamage(this, (int) lo);
+					hi = Ooze.expectedDamage(this, (int) hi);
+				}
+				damage = (float) (lo + (damage - lower) * (hi - lo));
+			}
+			damage *= DivineBody.damageMultiplier(this, source);
+		}
 		if (this instanceof DamagePreviewModifier) {
 			damage = ((DamagePreviewModifier) this).previewDamageInput(damage, source, tags);
 		}
@@ -1686,6 +1758,19 @@ public abstract class Char extends Actor {
 		if (caster != null && caster == Dungeon.hero && Dungeon.level instanceof TowerBossLevel) {
 			damageTags = Arrays.copyOf(damageTags, damageTags.length + 1);
 			damageTags[damageTags.length - 1] = DamageTag.HERO_CAST;
+		}
+		damage(dmg, src, damageTags);
+	}
+
+	/**
+	 * Delivers harm from a debuff or an explicitly supported hazard. Apply the
+	 * reagent before dispatching to the victim's usual mitigation and damage caps.
+	 */
+	public final void damageFromDebuff(int dmg, Object src, DamageTag... damageTags) {
+		if (dmg > 0 && !isResolvedDamageReplay(src)
+				&& !DamageTag.of(damageTags).contains(DamageTag.UNAVOIDABLE)) {
+			dmg = (int) Math.ceil(dmg * (double) CatalyticReagent.damageMultiplier(this, src));
+			if (src instanceof Ooze) dmg = Ooze.rollDamage(this, dmg);
 		}
 		damage(dmg, src, damageTags);
 	}
@@ -2396,9 +2481,11 @@ public abstract class Char extends Actor {
 		float timeScale = 1f;
 		if (buff( Slow.class ) != null) {
 			timeScale *= 0.5f;
-			//slowed and chilled do not stack
-		} else if (buff( Chill.class ) != null) {
-			timeScale *= buff( Chill.class ).speedFactor();
+		} else {
+			Chill chill = buff(Chill.class);
+			Rime rime = buff(Rime.class);
+			if (chill != null) timeScale = chill.speedFactor();
+			if (rime != null) timeScale = Math.min(timeScale, rime.speedFactor());
 		}
 		if (buff( Speed.class ) != null) {
 			timeScale *= 2.0f;
@@ -2687,6 +2774,7 @@ public abstract class Char extends Actor {
 				result *= 0.5f;
 			}
 		}
+		if (effect == WandOfFrostbinding.class && hasProp(this, Property.ICY)) result *= 0.75f;
 		return result * RingOfElements.resist(this, effect);
 	}
 	
@@ -2770,7 +2858,7 @@ public abstract class Char extends Actor {
 				new HashSet<Class>( Arrays.asList(Bleeding.class, ToxicGas.class, Poison.class) )),
 		FIERY ( new HashSet<Class>( Arrays.asList(WandOfFireblast.class, Elemental.FireElemental.class)),
 				new HashSet<Class>( Arrays.asList(Burning.class, Blazing.class))),
-		ICY ( new HashSet<Class>( Arrays.asList(WandOfFrost.class, Elemental.FrostElemental.class)),
+		ICY ( new HashSet<Class>( Arrays.asList(WandOfFrost.class, Elemental.FrostElemental.class, Rime.class)),
 				new HashSet<Class>( Arrays.asList(Frost.class, Chill.class))),
 		ACIDIC ( new HashSet<Class>( Arrays.asList(Corrosion.class)),
 				new HashSet<Class>( Arrays.asList(Ooze.class))),

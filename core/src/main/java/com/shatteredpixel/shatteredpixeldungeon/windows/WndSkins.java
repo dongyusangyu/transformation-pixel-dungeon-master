@@ -240,15 +240,12 @@ public class WndSkins extends Window {
     }
 
     public static String fallbackSkinName(int skin) {
-        return "皮肤" + skin;
+        return Messages.get(WndSkins.class, "skin_default", skin);
     }
 
     public static String skinName(HeroClass heroClass, int skin) {
         if (heroClass != null && skin > 0 && Messages.canget(WndSkins.class, skinNameKey(heroClass, skin))) {
             return Messages.get(WndSkins.class, skinNameKey(heroClass, skin));
-        }
-        if (Messages.canget(WndSkins.class, "skin_default")) {
-            return Messages.get(WndSkins.class, "skin_default", skin);
         }
         return fallbackSkinName(skin);
     }

@@ -223,7 +223,7 @@ public class TowerBossLevel extends TowerLevel {
 				}
 			}
 		}
-		return TowerBossMusic.musicFor(bossId, phase);
+		return TowerBossMusic.musicFor(bossId, phase, warBattle);
 	}
 
 	private boolean ownsHungerKnight(HungerKnight boss) {
@@ -1114,7 +1114,7 @@ public class TowerBossLevel extends TowerLevel {
 
 	private void commitWarEntryChargeClear(Hero hero) {
 		if (warResourcesCleared) return;
-		WarVictory.clearEntryCharges(warBattle, hero);
+		WarVictory.clearEntryCharges(hero);
 		warResourcesCleared = true;
 	}
 
@@ -1302,6 +1302,11 @@ public class TowerBossLevel extends TowerLevel {
 			warBoss.aggro(Dungeon.hero);
 			Dungeon.observe();
 			BuffIndicator.refreshHero();
+			Game.runOnRenderThread(() -> {
+				if (isCurrentMusicScene() && locked && warBattle == battle && battle.liveOwner() != null) {
+					playLevelMusic();
+				}
+			});
 		}
 		@Override public void clearOwnedState(WarBattleController battle, WarBattleController.ExitReason reason) {
 			WarSituation.release(Dungeon.hero, battle);

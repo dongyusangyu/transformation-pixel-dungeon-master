@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.testmode;
 
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Alchemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
@@ -162,12 +163,12 @@ public class BlobsEmitter extends TestItem {
                 add(button);
             }
 
-            name = PixelScene.renderTextBlock("炼金气泡",9);
+            name = PixelScene.renderTextBlock(Messages.get(BlobsEmitter.class, "alchemy"),9);
             name.setPos(5,84);
             name.hardlight(Window.TITLE_COLOR);
             add(name);
 
-            desc = PixelScene.renderTextBlock("炼药锅气泡特效",7);
+            desc = PixelScene.renderTextBlock(Messages.get(BlobsEmitter.class, "alchemy_desc"),7);
             desc.maxWidth(100);
             desc.setPos(5,name.bottom() + 2);
             add(desc);
@@ -210,9 +211,9 @@ public class BlobsEmitter extends TestItem {
                 name.text(blobs.get(index).getSimpleName());
                 name.text(M.L(BlobsEmitter.class,blobs.get(index).getSimpleName()));
                 if (index == 0) {
-                    desc.text("炼药锅气泡特效");
+                    desc.text(Messages.get(BlobsEmitter.class, "alchemy_desc"));
                 } else if (index == 11) {
-                    desc.text("草地再生特效");
+                    desc.text(Messages.get(BlobsEmitter.class, "regrowth_desc"));
                 } else {
                     desc.text(M.L(blobs.get(index),"desc"));
                 }

@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.tiles;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithArena;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.TextureFilm;
 import com.watabou.noosa.Tilemap;
@@ -30,6 +31,7 @@ import com.watabou.noosa.tweeners.AlphaTweener;
 import com.watabou.utils.GameMath;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.PointF;
+import com.watabou.utils.Rect;
 
 public abstract class DungeonTilemap extends Tilemap {
 
@@ -74,6 +76,23 @@ public abstract class DungeonTilemap extends Tilemap {
 	}
 
 	protected abstract int getTileVisual(int pos, int tile, boolean flat);
+
+	protected int visualTerrain(int pos) {
+		return visualTerrain(pos, map[pos]);
+	}
+
+	// The return fight seals the gate with solid walls. Stitch its base and
+	// neighbours like the original gate, without changing collision or sight.
+	protected int visualTerrain(int pos, int tile) {
+		if (tile != Terrain.WALL || !(Dungeon.level instanceof BlacksmithArena)) return tile;
+		BlacksmithArena arena = (BlacksmithArena) Dungeon.level;
+		Rect gate = arena.ironGate();
+		if (gate != null && pos / mapWidth == gate.top && pos % mapWidth >= gate.left
+				&& pos % mapWidth < gate.right && arena.blacksmithEncounter().active()) {
+			return Terrain.CUSTOM_DECO;
+		}
+		return tile;
+	}
 
 	public int screenToTile(int x, int y ){
 		return screenToTile(x, y, false);

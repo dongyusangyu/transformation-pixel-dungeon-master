@@ -13,6 +13,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
@@ -86,9 +87,9 @@ public class MadSlime extends ArmorAbility {
                 || !c.buffs(ChampionEnemy.class).isEmpty()) {
             GLog.w(Messages.get(this, "strong_target"));
             return;
-        }else{
-            c.damage(1314,hero, DamageTag.PHYSICAL);
         }
+        Invisibility.dispel(hero);
+        c.damage(1314,hero, DamageTag.PHYSICAL);
 
 
         Buff.affect(hero, Hunger.class).satisfy(250* (1 + 0.2f*hero.pointsInTalent(Talent.NO_PICK)));

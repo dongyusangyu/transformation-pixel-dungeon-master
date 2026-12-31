@@ -13,18 +13,24 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMet
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Random;
 
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.GregorianCalendar;
 import java.util.HashMap;
 
 public class RedEnvelope  extends Item {
 
+    // Laba before the Year of the Sheep, at local midnight.
+    private static final long SHEEP_ENVELOPE_START =
+            new GregorianCalendar(2027, Calendar.JANUARY, 15).getTimeInMillis();
+
     {
-        image = ItemSpriteSheet.RED_ENVELOPE;
-        //image = ItemSpriteSheet.GOLD;
+        image = imageAt(System.currentTimeMillis());
 
         stackable = true;
         unique = true;
@@ -35,6 +41,16 @@ public class RedEnvelope  extends Item {
     }
     private static final String AC_USE = "USE";
     private static final String AC_ALLUSE = "ALLUSE";
+
+    static int imageAt(long time) {
+        return time >= SHEEP_ENVELOPE_START ? EXItemSpriteSheet.RED_ENVELOPE_SHEEP : ItemSpriteSheet.RED_ENVELOPE;
+    }
+
+    @Override
+    public int image() {
+        return imageAt(System.currentTimeMillis());
+    }
+
     @Override
     public boolean isUpgradable() {
         return false;

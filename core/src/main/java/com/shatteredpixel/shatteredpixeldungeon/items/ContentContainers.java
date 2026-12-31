@@ -93,15 +93,23 @@ public final class ContentContainers {
         public final List<Integer> slots;
         public final Form form;
         public final Inventory inventory;
+        final float mimicToothBaseChance;
         /** Supporting items must be placed outside the carrier, never locked inside it. */
         public final List<GenerationPlan.Drop> external;
         private Carrier(String id, List<Integer> slots, Form form, Inventory inventory) {
-            this(id, slots, form, inventory, Collections.emptyList());
+            this(id, slots, form, inventory, Collections.emptyList(), 0);
         }
         private Carrier(String id, List<Integer> slots, Form form, Inventory inventory,
-                List<GenerationPlan.Drop> external) {
+                List<GenerationPlan.Drop> external, float mimicToothBaseChance) {
             this.id = id; this.slots = freeze(slots); this.form = form; this.inventory = inventory;
             this.external = freeze(external);
+            this.mimicToothBaseChance = mimicToothBaseChance;
+        }
+
+        float extraMimicChance(float multiplier) {
+            if (mimicToothBaseChance == 0) return 0;
+            return (Math.min(1f, mimicToothBaseChance * multiplier) - mimicToothBaseChance)
+                    / (1f - mimicToothBaseChance);
         }
     }
 
@@ -145,8 +153,10 @@ public final class ContentContainers {
         for (int i = 0; i < source.rewards.size(); i++) {
             GenerationPlan.Drop drop = source.rewards.get(i);
             Form form = Form.HEAP;
+            float toothBaseChance = 0;
             if (source.kind == ContentPlan.Kind.NATURAL) {
                 final Form[] mimic = {null};
+                final boolean[] ordinaryChest = {false};
                 Heap.Type heap = com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel.naturalItemHeap(
                         com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel.NaturalItemMimicDecision.DEFAULT,
                         () -> false, () -> context.depth,
@@ -154,13 +164,19 @@ public final class ContentContainers {
                         () -> EquipableItem.class.isAssignableFrom(drop.type)
                                 || com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand.class.isAssignableFrom(drop.type),
                         drop::level, () -> 1f,
-                        type -> mimic[0] = type == GoldenMimic.class ? Form.GOLDEN_MIMIC : Form.MIMIC, ownedRandom);
+                         type -> mimic[0] = type == GoldenMimic.class ? Form.GOLDEN_MIMIC : Form.MIMIC,
+                         () -> ordinaryChest[0] = true, ownedRandom);
                 form = mimic[0] != null ? mimic[0] : naturalForm(heap);
+                // Four ordinary-chest slots are eligible to add the one-in-twenty natural mimic rate.
+                if (form == Form.CHEST && ordinaryChest[0]) toothBaseChance = 1/5f;
+                if (form == Form.LOCKED_CHEST && context.depth > 1) toothBaseChance = 1/10f;
             } else if (source.carrier == com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.SuspiciousChestRoom.class) {
                 form = ownedRandom.nextFloat() < 1/3f ? Form.MIMIC : Form.CHEST;
+                if (form == Form.CHEST) toothBaseChance = 1/3f;
             } else if (treasury && roles.get(i) == ContentCarriers.Role.CONTAINER) {
                 form = !treasuryChest ? Form.HEAP : context.depth > 1 && ownedRandom.nextFloat() < 1/5f
                         ? Form.MIMIC : Form.CHEST;
+                if (form == Form.CHEST && context.depth > 1) toothBaseChance = 1/5f;
             } else if (source.carrier == com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.CrystalVaultRoom.class && i < 2) {
                 form = i == 1 && ownedRandom.nextFloat()
                         < com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.CrystalVaultRoom.mimicChance(
@@ -178,7 +194,7 @@ public final class ContentContainers {
                             context, 1, false), id + "/key/0")) : Collections.emptyList();
             result.add(new Carrier(id, Collections.singletonList(i), form,
                     inventory(Collections.singletonList(drop), form, context, challenges, state, ownedRandom, true, false),
-                    external));
+                    external, toothBaseChance));
         }
         return freeze(result);
     }

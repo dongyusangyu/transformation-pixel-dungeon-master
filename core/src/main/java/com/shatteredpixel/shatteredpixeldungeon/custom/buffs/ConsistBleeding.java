@@ -166,7 +166,7 @@ public class ConsistBleeding extends Buff{
         for (int i = 0; i < LEGACY_LAYERS; i++) {
             if (lasting[i] > 0) percentDamage += Math.max(0, dmg[i]);
         }
-        target.damage((int)percentDamage, this, DamageTag.PHYSICAL, DamageTag.BLEEDING);
+        target.damageFromDebuff((int)percentDamage, this, DamageTag.PHYSICAL, DamageTag.BLEEDING);
 
         if (target.sprite != null && target.sprite.visible && target.HT > 0) {
             Splash.at( target.sprite.center(), -PointF.PI / 2, PointF.PI / 6,

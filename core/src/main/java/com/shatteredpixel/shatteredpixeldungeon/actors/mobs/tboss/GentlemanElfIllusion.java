@@ -39,7 +39,7 @@ public class GentlemanElfIllusion extends Mob {
 						.actors.buffs.SwampEntanglement.movementMultiplier(Dungeon.hero)) : 1.6f;
 		return speed * com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwampEntanglement.movementMultiplier(this);
 	}
-	@Override public float attackDelay() { return 0.5f; }
+	@Override public float attackDelay() { return stagnationDelay(0.5f); }
 	@Override protected int modifyFinalDamage(int damage, Object source, DamageTag... tags) {
 		int resolved = Math.max(0, super.modifyFinalDamage(damage, source, tags));
 		if (resolved <= 0) return resolved;

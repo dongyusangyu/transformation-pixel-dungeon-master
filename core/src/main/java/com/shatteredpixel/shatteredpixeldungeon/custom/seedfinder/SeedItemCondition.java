@@ -23,7 +23,7 @@ final class SeedItemCondition {
     final String name;
     final int minimumLevel;
     final int minimumQuantity;
-    private final boolean quoted;
+    final boolean quoted;
 
     SeedItemCondition(String text) {
         String value = SeedQueryMatcher.normalize(text);
@@ -41,14 +41,22 @@ final class SeedItemCondition {
         return minimumLevel > 2;
     }
 
+    int titleQuantity() {
+        Matcher quantity = QUANTITY.matcher(name);
+        return quoted && quantity.find() ? number(quantity.group(1)) : minimumQuantity;
+    }
+
     boolean matches(Entry item) {
         return matchesIdentity(item) && item.quantity >= minimumQuantity;
     }
 
     boolean matchesIdentity(Entry item) {
         if (quoted) return item.title.equals(name);
-        boolean named = item.name.contains(name) || matchesCategory(name, item.type);
-        return named && item.level >= minimumLevel;
+        return item.level >= minimumLevel && matchesName(item.name, item.type);
+    }
+
+    boolean matchesName(String normalized, Class<?> type) {
+        return normalized.contains(name) || matchesCategory(name, type);
     }
 
     static boolean matchesCategory(String name, Class<?> type) {
@@ -99,7 +107,13 @@ final class SeedItemCondition {
         }
 
         private static String displayName(GenerationPlan.Drop drop) {
-            Class<?> nameType = drop.type;
+            GenerationPlan.Equipment attributes = drop.attributes;
+            Class<?> effect = attributes == null ? null : Weapon.class.isAssignableFrom(drop.type)
+                    ? attributes.enchantment : Armor.class.isAssignableFrom(drop.type) ? attributes.glyph : null;
+            return displayName(drop.type, effect);
+        }
+
+        static String displayName(Class<?> nameType, Class<?> effect) {
             Class<?> plant = nameType.getEnclosingClass();
             // Garden-only seeds describe planted resources and have no collectible item name.
             if (Plant.Seed.class.isAssignableFrom(nameType)
@@ -108,15 +122,7 @@ final class SeedItemCondition {
                 nameType = plant;
             }
             String name = Messages.get(nameType, "name");
-            GenerationPlan.Equipment attributes = drop.attributes;
-            if (attributes != null) {
-                if (Weapon.class.isAssignableFrom(drop.type) && attributes.enchantment != null) {
-                    name = Messages.get(attributes.enchantment, "name", name);
-                } else if (Armor.class.isAssignableFrom(drop.type) && attributes.glyph != null) {
-                    name = Messages.get(attributes.glyph, "name", name);
-                }
-            }
-            return name;
+            return effect == null ? name : Messages.get(effect, "name", name);
         }
 
         Entry(Item item, Weapon.Enchantment rewardEnchant, Armor.Glyph rewardGlyph) {

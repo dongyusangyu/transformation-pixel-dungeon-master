@@ -41,8 +41,10 @@ public class DungeonWallsTilemap extends DungeonTilemap {
 
 		if (flat) return -1;
 
+		tile = visualTerrain(pos, tile);
+		int below = pos + mapWidth < size ? visualTerrain(pos + mapWidth) : -1;
 		if (DungeonTileSheet.wallStitcheable(tile)) {
-			if (pos + mapWidth < size && !DungeonTileSheet.wallStitcheable(map[pos + mapWidth])){
+			if (pos + mapWidth < size && !DungeonTileSheet.wallStitcheable(below)){
 
 				if (map[pos + mapWidth] == Terrain.DOOR){
 					return DungeonTileSheet.DOOR_SIDEWAYS;
@@ -59,11 +61,11 @@ public class DungeonWallsTilemap extends DungeonTilemap {
 			} else {
 				return DungeonTileSheet.stitchInternalWallTile(
 						tile,
-						(pos+1) % mapWidth != 0 ?                           map[pos + 1] : -1,
-						(pos+1) % mapWidth != 0 && pos + mapWidth < size ?  map[pos + 1 + mapWidth] : -1,
-						pos + mapWidth < size ?                             map[pos + mapWidth] : -1,
-						pos % mapWidth != 0 && pos + mapWidth < size ?      map[pos - 1 + mapWidth] : -1,
-						pos % mapWidth != 0 ?                               map[pos - 1] : -1
+						(pos+1) % mapWidth != 0 ?                           visualTerrain(pos + 1) : -1,
+						(pos+1) % mapWidth != 0 && pos + mapWidth < size ?  visualTerrain(pos + 1 + mapWidth) : -1,
+						below,
+						pos % mapWidth != 0 && pos + mapWidth < size ?      visualTerrain(pos - 1 + mapWidth) : -1,
+						pos % mapWidth != 0 ?                               visualTerrain(pos - 1) : -1
 				);
 			}
 
@@ -75,13 +77,13 @@ public class DungeonWallsTilemap extends DungeonTilemap {
 
 		if (map[pos] == Terrain.LOCKED_EXIT || map[pos] == Terrain.UNLOCKED_EXIT){
 			return DungeonTileSheet.EXIT_UNDERHANG;
-		} else if (pos + mapWidth < size && DungeonTileSheet.wallStitcheable(map[pos+mapWidth])) {
+		} else if (pos + mapWidth < size && DungeonTileSheet.wallStitcheable(below)) {
 
 			return DungeonTileSheet.stitchWallOverhangTile(
 					tile,
-					(pos+1) % mapWidth != 0 ?   map[pos + 1 + mapWidth] : -1,
-												map[pos + mapWidth],
-					pos % mapWidth != 0 ?       map[pos - 1 + mapWidth] : -1
+					(pos+1) % mapWidth != 0 ?   visualTerrain(pos + 1 + mapWidth) : -1,
+												below,
+					pos % mapWidth != 0 ?       visualTerrain(pos - 1 + mapWidth) : -1
 			);
 
 		} else if (Dungeon.level.insideMap(pos) && map[pos+mapWidth] == Terrain.DOOR ) {

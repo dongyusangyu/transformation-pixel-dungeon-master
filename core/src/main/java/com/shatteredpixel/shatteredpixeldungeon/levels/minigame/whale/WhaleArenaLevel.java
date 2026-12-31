@@ -98,7 +98,7 @@ public final class WhaleArenaLevel extends Level implements WhaleEncounter {
     public boolean isRegisteredParticipant(Char ch) {
         return ch != null && encounterActive()
                 && (ch instanceof LittleWhale ? isSchoolMember(ch)
-                : session.ownsParticipant(ch.id()) || ch instanceof Mob && session.ledger().ownsParticipant(ch.id()));
+                : session.ownsParticipant(ch.id()) || ch instanceof Mob && mobs.contains(ch));
     }
 
     /** The Boss and the exact admitted fish belong to the same enemy school. */
@@ -190,12 +190,14 @@ public final class WhaleArenaLevel extends Level implements WhaleEncounter {
         school = bound; // A used slot with no saved fish represents a casualty, not a vacancy.
     }
 
-    /** Runtime spawn sites cannot add unrelated enemies or borrow another scene's actors. */
+    /** Ordinary creatures can enter the active arena; the encounter's own fish keep their identity checks. */
     public boolean acceptRuntimeMob(Mob mob) {
         if (!encounterActive() || mob == null) return false;
         if (mob instanceof DeepSeekWhale) return mob == liveBoss;
         if (mob instanceof LittleWhale) return mob.isAlive() && isSchoolMember(mob) && !mobs.contains(mob);
-        return WhaleChallengeRun.ownsAlly(mob) || WhaleChallengeRun.registerSummon(mob);
+        // Asset bookkeeping is for genuine player allies, not an admission requirement.
+        if (!WhaleChallengeRun.ownsAlly(mob)) WhaleChallengeRun.registerSummon(mob);
+        return true;
     }
 
     @Override public Heap drop(Item item, int cell) {

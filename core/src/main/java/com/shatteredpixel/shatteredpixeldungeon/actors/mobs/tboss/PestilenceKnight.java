@@ -236,7 +236,7 @@ public class PestilenceKnight extends TowerBoss implements MagicalRangedAttack {
 
     @Override
     public float attackDelay() {
-        return 1f;
+        return stagnationDelay(1f);
     }
 
     @Override

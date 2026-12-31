@@ -25,6 +25,14 @@ public class v0_3_X {
         ChangeInfo changes = new ChangeInfo("v0.3.2fix", true, "");
         changes.hardlight(Window.TITLE_COLOR);
         changeInfos.add(changes);
+        changes = new ChangeInfo("fix2", false, null);
+        changes.hardlight(Window.TITLE_COLOR);
+        changeInfos.add(changes);
+        addButton(changes, Icons.get(Icons.CATALOG), "v0_3_0.button_1.title", "v0_3_2.button_7.text");
+        changes.addButton(new ChangeButton(Icons.get(Icons.PREFS), Messages.get(v0_3_X.class, "v0_3_0.button_3.title"),
+                Messages.get(v0_3_X.class, "v0_3_2.button_8.text"), Messages.get(v0_3_X.class, "v0_3_2.button_8.text_2")));
+        changes.addButton(new ChangeButton(Icons.get(Icons.WARNING), Messages.get(v0_3_X.class, "v0_3_0.button_5.title"),
+                Messages.get(v0_3_X.class, "v0_3_2.button_9.text"), Messages.get(v0_3_X.class, "v0_3_2.button_9.text_2")));
         changes = new ChangeInfo("fix1", false, null);
         changes.hardlight(Window.TITLE_COLOR);
         changeInfos.add(changes);

@@ -213,7 +213,12 @@ public class TestMelee extends TestGenerator {
 
     private static Class<? extends Weapon>[] weaponList(int t) {
         int tierIndex = Math.max(0, Math.min(t - 1, Generator.wepTiers.length - 1));
-        return (Class<? extends Weapon>[]) Generator.wepTiers[tierIndex].classes.clone();
+        Class<?>[] pool = Generator.wepTiers[tierIndex].classes;
+        if (Generator.wepTiers[tierIndex] == Generator.Category.WEP_T6) {
+            pool = java.util.Arrays.copyOf(pool, pool.length + 1);
+            pool[pool.length - 1] = com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.HolyCavalryLance.class;
+        }
+        return (Class<? extends Weapon>[]) pool.clone();
     }
 
     private String currentEnchName(Class<? extends Weapon.Enchantment> ench) {

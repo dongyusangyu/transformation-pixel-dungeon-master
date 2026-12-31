@@ -41,6 +41,7 @@ public class DungeonTerrainTilemap extends DungeonTilemap {
 
 	@Override
 	protected int getTileVisual(int pos, int tile, boolean flat) {
+		tile = visualTerrain(pos, tile);
 		int visual = DungeonTileSheet.directVisuals.get(tile, -1);
 		if (visual != -1) {
 			visual = mineFloorVisual(visual, pos, map, mapWidth, Dungeon.level.tilesTex());
@@ -66,9 +67,9 @@ public class DungeonTerrainTilemap extends DungeonTilemap {
 				return DungeonTileSheet.getRaisedWallTile(
 						tile,
 						pos,
-						(pos+1) % mapWidth != 0 ?   map[pos + 1] : -1,
-						pos + mapWidth < size ?     map[pos + mapWidth] : -1,
-						pos % mapWidth != 0 ?       map[pos - 1] : -1
+						(pos+1) % mapWidth != 0 ?   visualTerrain(pos + 1) : -1,
+						pos + mapWidth < size ?     visualTerrain(pos + mapWidth) : -1,
+						pos % mapWidth != 0 ?       visualTerrain(pos - 1) : -1
 						);
 			} else if (tile == Terrain.STATUE) {
 				return DungeonTileSheet.RAISED_STATUE;

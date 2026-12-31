@@ -44,9 +44,11 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.BodyForm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.HolyWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Resurrection;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEvasion;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.SpeedLance;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WornShortsword;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
@@ -155,7 +157,15 @@ public class MirrorImage extends NPC {
 
 	@Override
 	public float attackDelay() {
-		return hero.attackDelay(); //handles ring of furor
+		float delay = stagnationDelay(hero.attackDelay()); // handles the original hero's ring of furor
+		KindOfWeapon weapon = primaryWeapon();
+		if (!(weapon instanceof SpeedLance)) return delay;
+		// Keep the copied attack speed but use the image's own target distance and charge.
+		return delay * (weaponAttackDelay(weapon) / weapon.delayFactor(this));
+	}
+
+	@Override public KindOfWeapon primaryWeapon() {
+		return hero == null ? null : hero.belongings.weapon();
 	}
 
 	@Override

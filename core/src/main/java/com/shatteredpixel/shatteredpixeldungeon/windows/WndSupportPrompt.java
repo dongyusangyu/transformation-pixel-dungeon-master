@@ -54,7 +54,7 @@ public class WndSupportPrompt extends Window {
 		}
 
 		 */
-		message += "\n- 东隅桑榆";
+		message += "\n" + Messages.get(WndSupportPrompt.class, "signature");
 
 		RenderedTextBlock text = PixelScene.renderTextBlock( 6 );
 		text.text( message, width );

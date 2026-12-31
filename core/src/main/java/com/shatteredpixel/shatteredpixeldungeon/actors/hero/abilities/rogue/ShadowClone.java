@@ -39,6 +39,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Monk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Warlock;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.DirectableAlly;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SmokeParticle;
+import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.AntiMagic;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Brimstone;
@@ -63,6 +64,11 @@ import com.watabou.utils.Random;
 import java.util.ArrayList;
 
 public class ShadowClone extends ArmorAbility {
+
+	@Override
+	protected Char commandAlly() {
+		return getShadowAlly();
+	}
 
 	@Override
 	public String targetingPrompt() {
@@ -177,8 +183,21 @@ public class ShadowClone extends ArmorAbility {
 			defenseSkill = heroLevel + 5; //equal to base hero defense skill
 		}
 
+		private boolean useWeaponReach;
+
+		@Override
+		protected boolean canAttack(Char enemy) {
+			if (super.canAttack(enemy)) return true;
+			if (!useWeaponReach) return false;
+			KindOfWeapon weapon = Dungeon.hero.belongings.weapon();
+			return weapon != null && weapon.canReach(this, enemy.pos);
+		}
+
 		@Override
 		protected boolean act() {
+			// All target and path checks in this action must agree.
+			int points = Dungeon.hero.pointsInTalent(Talent.SHADOW_BLADE);
+			useWeaponReach = points > 0 && Random.Int(4) < points;
 			int oldPos = pos;
 			boolean result = super.act();
 			//partially simulates how the hero switches to idle animation

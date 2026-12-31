@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.InventoryScroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.Trinket;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.MagicDice;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
@@ -216,7 +217,7 @@ public class ScrollOfUpTier extends ExoticScroll {
 
             //all rings, wands, trinkets, seeds, and runestones
         } else {
-            return (item instanceof Ring && !(item instanceof RingOfKing)) || item instanceof Wand || item instanceof Trinket
+            return (item instanceof Ring && !(item instanceof RingOfKing)) || item instanceof Wand || (item instanceof Trinket && !(item instanceof MagicDice))
                     || item instanceof Plant.Seed || item instanceof Runestone;
         }
     }
@@ -283,6 +284,7 @@ public class ScrollOfUpTier extends ExoticScroll {
     }
 
     public static Item changeItem( Item item ){
+        if (item instanceof MagicDice) return null;
         if (item instanceof MagesStaff) {
             return changeStaff((MagesStaff) item);
         }else if (item instanceof TippedDart){

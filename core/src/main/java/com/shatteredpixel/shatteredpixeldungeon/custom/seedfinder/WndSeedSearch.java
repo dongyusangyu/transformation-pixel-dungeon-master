@@ -23,11 +23,14 @@ public class WndSeedSearch extends Window {
     }
     private final ScrollPane pane;
     private final RenderedTextBlock body;
+    private WndSeedResult illustratedBy;
+    private String report;
+    private Component illustratedBody;
     private final RedButton action;
     private final RedButton copy;
     private boolean running = true;
     private String seedCode;
-    private SeedFinder.SearchState lastState;
+    SeedFinder.SearchState lastState;
 
     public WndSeedSearch(String initial, Runnable stop) {
         int w = Math.min(260, Camera.main.width - 16);
@@ -78,7 +81,7 @@ public class WndSeedSearch extends Window {
             pane.setRect(3, 3, w - 6, h - 27);
             action.setRect(3, h - 21, (w - 8) / 2f, 18);
             copy.setRect(action.right() + 2, h - 21, (w - 8) / 2f, 18);
-            showText(body.text());
+            showText(illustratedBy == null ? body.text() : report);
             pane.scrollTo(0, scroll);
         }
         super.onSafeInsetsChanged(insets);
@@ -97,10 +100,18 @@ public class WndSeedSearch extends Window {
 
     public void progress(SeedFinder.SearchState state) {
         if (!running || !exists) return;
-        lastState = state;
+        if (state.currentSeed == null) {
+            lastState = state; // finish() renders the final totals and report together.
+            return;
+        }
         seedCode = state.bestCode;
         copy.enable(seedCode != null);
         showText(state.summary());
+    }
+
+    void finish(String result, WndSeedResult owner) {
+        illustratedBy = owner;
+        finish(result);
     }
 
     public void finish(String result) {
@@ -110,7 +121,7 @@ public class WndSeedSearch extends Window {
         copy.enable(seedCode != null);
         action.text(message("close"));
         action.enable(true);
-        String statistics = lastState == null ? "" : message("fast_searched") + lastState.fastSearched
+        String statistics = lastState == null ? "" : Messages.get(SeedFinder.class, "searched") + lastState.searched
                 + "\n" + message("precise_searched") + lastState.preciseSearched
                 + "\n" + message("query_time") + lastState.elapsedMillis / 1000f
                 + message("seconds") + "\n\n";
@@ -120,11 +131,30 @@ public class WndSeedSearch extends Window {
 
     public boolean running() { return running; }
 
+    void complete() {
+        running = false;
+        hide();
+    }
+
     private void showText(String text) {
-        body.maxWidth((int) pane.width() - 6);
-        body.text(text);
-        body.setPos(3, 3);
-        pane.content().setSize(pane.width(), Math.max(pane.height(), body.bottom() + 6));
+        float bottom;
+        if (illustratedBy == null) {
+            body.maxWidth((int) pane.width() - 6);
+            body.text(text);
+            body.setPos(3, 3);
+            bottom = body.bottom();
+        } else {
+            if (illustratedBody != null) {
+                pane.content().erase(illustratedBody);
+                illustratedBody.destroy();
+            }
+            body.visible = false;
+            report = text;
+            illustratedBody = new Component();
+            pane.content().add(illustratedBody);
+            bottom = illustratedBy.drawReport(illustratedBody, (int)pane.width() - 6, text);
+        }
+        pane.content().setSize(pane.width(), Math.max(pane.height(), bottom + 6));
         pane.setSize(pane.width(), pane.height());
     }
 

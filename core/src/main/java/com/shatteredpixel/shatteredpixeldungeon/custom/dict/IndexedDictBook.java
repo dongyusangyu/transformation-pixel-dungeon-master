@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.dict;
 
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
@@ -21,12 +22,12 @@ public class IndexedDictBook extends DictBook {
 
     @Override
     public String name() {
-        return "资料索引";
+        return Messages.get(IndexedDictBook.class, "name");
     }
 
     @Override
     public String desc() {
-        return "按分类、章节或关键词查阅资料。";
+        return Messages.get(IndexedDictBook.class, "desc");
     }
 
     @Override

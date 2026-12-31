@@ -404,6 +404,9 @@ public class EscapeCrystal extends Item {
 		}
 		hero.updateHT(false);
 		if (preserve != null && !preserve.collect(hero.belongings.backpack)) Imp.Quest.pendingReward = preserve;
+		if (Dungeon.level instanceof VaultLevel) {
+			for (DriedRose rose : hero.belongings.getAllItems(DriedRose.class)) rose.fillBattleCharge();
+		}
 		storedItems = null;
 	}
 

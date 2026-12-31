@@ -83,7 +83,11 @@ public class DM100 extends Mob implements Callback, MagicalRangedAttack {
 	}
 
 	//used so resistances can differentiate between melee and magical attacks
-	public static class LightningBolt{}
+	public static class LightningBolt extends MagicalRangedAttack.SpellDamage {
+		public LightningBolt() { this(null); }
+
+		public LightningBolt(Char caster) { super(caster); }
+	}
 	
 	@Override
 	public boolean doRangedAttack(Char enemy) {
@@ -93,7 +97,7 @@ public class DM100 extends Mob implements Callback, MagicalRangedAttack {
 		if (rangedHit(enemy)) {
 			int dmg = templateDamageRoll(3, 10);
 			dmg = Math.round(dmg * AscensionChallenge.statModifier(this));
-			enemy.damage( dmg, new LightningBolt() , DamageTag.MAGICAL);
+			enemy.damage( dmg, new LightningBolt(this) , DamageTag.MAGICAL);
 
 			if (enemy.sprite.visible) {
 				enemy.sprite.centerEmitter().burst(SparkParticle.FACTORY, 3);

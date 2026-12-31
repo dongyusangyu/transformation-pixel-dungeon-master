@@ -9,6 +9,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWea
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.TowerEquipmentRules;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WeaponSpecialAction;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -395,7 +396,7 @@ public class AlchemyCarbine extends Crossbow implements WeaponSpecialAction {
 
 		@Override
 		public int buffedLvl() {
-			return AlchemyCarbine.this.buffedLvl();
+			return TowerEquipmentRules.readLinkedLevel(this, AlchemyCarbine.this);
 		}
 
 		@Override

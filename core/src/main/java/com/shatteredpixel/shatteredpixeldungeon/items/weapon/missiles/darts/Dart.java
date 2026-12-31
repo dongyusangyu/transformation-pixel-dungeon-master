@@ -30,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightE
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.TowerEquipmentRules;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
@@ -93,22 +94,23 @@ public class Dart extends MissileWeapon {
 		Crossbow bow = sourceBow();
 		Blowpipe pipe = sourcePipe();
 		if (bow != null){
+			int bowLevel = TowerEquipmentRules.readLinkedLevel(this, bow);
 			if (!(this instanceof TippedDart) && Dungeon.hero.buff(Crossbow.ChargedShot.class) != null){
-				return bow.dartMin()            //crossbow dart damage
-						+ 4 + bow.buffedLvl()   //ability increases base dmg by 50%, scaling by 50%
+				return bow.dartMin(bowLevel)    //crossbow dart damage
+						+ 4 + bowLevel          //ability increases base dmg by 50%, scaling by 50%
 						+ lvl;                  //another +1 per level (ring of sharpshooting)
 			} else {
-				return bow.dartMin()            //crossbow dart damage
+				return bow.dartMin(bowLevel)    //crossbow dart damage
 						+ lvl;                  //another +1 per level (ring of sharpshooting)
 			}
 		}else if (pipe != null){
             if (!(this instanceof TippedDart) && Dungeon.hero.buff(Blowpipe.WeakChargedShot.class) != null) {
                 //ability increases base dmg by 50%, scaling by 50%
                 return  6 +                       //16 base
-                        2 * pipe.buffedLvl() + lvl; //+4 per bow level, +2 per level
+                        2 * TowerEquipmentRules.readLinkedLevel(this, pipe) + lvl;
             }else {
                 return  4 +                     //4 base
-                        pipe.buffedLvl() + lvl;  //+1 per level or bow level
+                        TowerEquipmentRules.readLinkedLevel(this, pipe) + lvl;
             }
         } else {
 			return  1 +     //1 base, down from 2
@@ -121,23 +123,24 @@ public class Dart extends MissileWeapon {
 		Crossbow bow = sourceBow();
 		Blowpipe pipe = sourcePipe();
 		if (bow != null){
+			int bowLevel = TowerEquipmentRules.readLinkedLevel(this, bow);
 			if (!(this instanceof TippedDart) && Dungeon.hero.buff(Crossbow.ChargedShot.class) != null){
-				return bow.dartMax()            //crossbow dart damage
-						+ 4 + bow.buffedLvl()   //ability increases base dmg by 50%, scaling by 50%
+				return bow.dartMax(bowLevel)    //crossbow dart damage
+						+ 4 + bowLevel          //ability increases base dmg by 50%, scaling by 50%
 						+ 2*lvl;                //another +2 per level (ring of sharpshooting)
 			} else {
-				return bow.dartMax()            //crossbow dart damage
+				return bow.dartMax(bowLevel)    //crossbow dart damage
 						+ 2*lvl;                //another +2 per level (ring of sharpshooting)
 			}
 		}else if( pipe != null){
             if (!(this instanceof TippedDart) && Dungeon.hero.buff(Blowpipe.WeakChargedShot.class) != null) {
                 //ability increases base dmg by 50%, scaling by 50%
                 return 12 +                       //16 base
-                        3 * pipe.buffedLvl() + 2 * lvl; //+4 per bow level, +2 per level
+                        3 * TowerEquipmentRules.readLinkedLevel(this, pipe) + 2 * lvl;
             }
             else{
                 return 10 +                       //12 base
-                        2 * pipe.buffedLvl() + 2 * lvl; //+3 per bow level, +2 per level
+                        2 * TowerEquipmentRules.readLinkedLevel(this, pipe) + 2 * lvl;
             }
         } else {
 			return  2 +     //2 base, down from 5

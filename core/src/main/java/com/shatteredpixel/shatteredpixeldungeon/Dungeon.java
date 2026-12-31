@@ -33,9 +33,11 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicEnergy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Dread;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PlantPower;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicalSight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MindVision;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.NewCycleHungerProtection;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TowerArmorWear;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RevealedArea;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
@@ -108,6 +110,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChall
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChampionSpawner;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerDarkness;
 import com.shatteredpixel.shatteredpixeldungeon.levels.BossDeathAttribution;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerStyleSchedule;
@@ -127,6 +131,7 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndResurrect;
 import com.watabou.noosa.Game;
 import com.watabou.utils.BArray;
 import com.watabou.utils.Bundlable;
+import com.shatteredpixel.shatteredpixeldungeon.services.cloud.BalanceTelemetry;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Callback;
 import com.watabou.utils.PathFinder;
@@ -139,6 +144,7 @@ import java.io.IOException;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Date;
@@ -288,6 +294,9 @@ public class Dungeon {
 	public static long lastPlayed;
     public static boolean droneVison;
 	public static boolean newCycle;
+	public static volatile NewCycleChallenges newCycleChallenges = NewCycleChallenges.unconfigured();
+	private static TowerChampionSpawner towerChampions = new TowerChampionSpawner();
+	private static Bundle towerChallengeState = new Bundle();
 	public static String newCycleSourceGameID;
 	private static boolean deathReportSubmitted;
 
@@ -318,6 +327,9 @@ public class Dungeon {
 		negativeTalentOrder = Collections.unmodifiableList(
 				Talent.getNegativeTalent(seed, Talent.currentNegativeTalentPool()));
 		newCycle = false;
+		newCycleChallenges = NewCycleChallenges.unconfigured();
+		towerChampions = new TowerChampionSpawner();
+		towerChallengeState = new Bundle();
 		newCycleSourceGameID = null;
 		challenges = SPDSettings.challenges();
 		mobsToChampion = -1;
@@ -371,10 +383,18 @@ public class Dungeon {
 			contentProfile = new ContentPlan.Profile(seed, challenges, GamesInProgress.selectedClass, hero.randomMode);
 		}
 		GamesInProgress.selectedClass.initHero( hero );
+		BalanceTelemetry.start();
 	}
 
 	public static void reinit() {
+		reinit(false, null);
+	}
 
+	static void reinitForNewCycle(String sourceGameID) {
+		reinit(true, sourceGameID);
+	}
+
+	private static void reinit(boolean newCycleRun, String sourceGameID) {
 		initialVersion = version = Game.versionCode;
 		rulesVersion = CURRENT_RULES_VERSION;
 		generationVersion = GenerationPlan.CURRENT_VERSION;
@@ -382,9 +402,12 @@ public class Dungeon {
 		generatedSupplyFloors = 0;
 		negativeTalentOrder = Collections.unmodifiableList(
 				Talent.getNegativeTalent(seed, Talent.currentNegativeTalentPool()));
-		newCycle = false;
-		newCycleSourceGameID = null;
-		challenges = SPDSettings.challenges();
+		newCycle = newCycleRun;
+		newCycleChallenges = NewCycleChallenges.unconfigured();
+		towerChampions = new TowerChampionSpawner();
+		towerChallengeState = new Bundle();
+		newCycleSourceGameID = sourceGameID;
+		challenges = newCycleRun ? 0 : SPDSettings.challenges();
 		mobsToChampion = -1;
 		deathReportSubmitted = false;
 		Hero heroCopy=hero;
@@ -442,6 +465,7 @@ public class Dungeon {
         //HeroClass.doChallengeSpawn(hero);
 
 		Badges.reset();
+		BalanceTelemetry.start();
 
 
 	}
@@ -455,7 +479,53 @@ public class Dungeon {
 	}
 
 	public static boolean isChallenged( int mask ) {
-		return (challenges & mask) != 0;
+		return !newCycle && (challenges & mask) != 0;
+	}
+
+	private static boolean supportsTowerChallenges(boolean newCycleRun, int dungeonChallenges) {
+		return newCycleRun || (dungeonChallenges & Challenges.TEST_MODE) != 0;
+	}
+
+	public static boolean canOpenTowerChallengesAtSurface() {
+		return supportsTowerChallenges(newCycle, challenges) && depth == 0 && branch == 0
+				&& level instanceof SurfaceTownLevel && hero != null && hero.isAlive()
+				&& (newCycle || newCycleChallenges.confirmed()
+				|| (Statistics.deepestTowerFloor == 0 && !levelHasBeenGenerated(1, TowerLevel.BRANCH)));
+	}
+
+	public static void onTowerMobPlaced(Mob mob, boolean openSpace) {
+		if (isTowerChallenged(NewCycleChallenges.Option.CHAMPION_ENEMIES)) {
+			towerChampions.onSpawn(mob, openSpace);
+		}
+	}
+
+	public static boolean isTowerChallenged(NewCycleChallenges.Option option) {
+		return isTowerChallenged(option, depth, branch);
+	}
+
+	public static boolean isTowerChallenged(NewCycleChallenges.Option option, int floor, int floorBranch) {
+		return floorBranch == TowerLevel.BRANCH && floor >= 1
+				&& supportsTowerChallenges(newCycle, challenges) && newCycleChallenges.active(option);
+	}
+
+	public static synchronized boolean confirmNewCycleChallenges(Collection<String> ids) {
+		if (!canOpenTowerChallengesAtSurface() || newCycleChallenges.confirmed()) {
+			return false;
+		}
+		NewCycleChallenges selection = newCycleChallenges.confirm(ids);
+		try {
+			Actor.fixTime();
+			updateLevelExplored();
+			Bundle snapshot = gameBundle();
+			selection.store(snapshot);
+			SaveManager.saveGame(GamesInProgress.curSlot, snapshot);
+		} catch (IOException error) {
+			ShatteredPixelDungeon.reportException(error);
+			return false;
+		}
+		newCycleChallenges = selection;
+		GamesInProgress.set(GamesInProgress.curSlot);
+		return true;
 	}
 
 	public static boolean levelHasBeenGenerated(int depth, int branch){
@@ -951,6 +1021,55 @@ public class Dungeon {
 		switchLevel(level, pos, true, true);
 	}
 
+	public static final class LevelDeparture {
+		private final int sourceDepth;
+		private final int sourceBranch;
+		private final Bundle sourceSnapshot;
+
+		private LevelDeparture(int sourceDepth, int sourceBranch, Bundle sourceSnapshot) {
+			this.sourceDepth = sourceDepth;
+			this.sourceBranch = sourceBranch;
+			this.sourceSnapshot = sourceSnapshot;
+		}
+	}
+
+	/** Capture changed source state after its baseline save and before loading the destination. */
+	public static synchronized LevelDeparture prepareLevelDeparture(int destinationDepth, int destinationBranch) {
+		if (sameLocation(depth, branch, destinationDepth, destinationBranch) || !(level instanceof TowerLevel)) {
+			return null;
+		}
+		boolean darkness = isTowerChallenged(NewCycleChallenges.Option.DARKNESS);
+		boolean swarm = isTowerChallenged(NewCycleChallenges.Option.SWARM_INTELLIGENCE);
+		if (!darkness && !swarm) return null;
+
+		TowerLevel source = (TowerLevel) level;
+		if (swarm) source.resetChallengeSwarm();
+		Bundle sourceSnapshot;
+		if (darkness) {
+			sourceSnapshot = TowerDarkness.sourceSnapshot(source, hero);
+		} else {
+			sourceSnapshot = new Bundle();
+			sourceSnapshot.put(LEVEL, source);
+		}
+		return new LevelDeparture(depth, branch, sourceSnapshot);
+	}
+
+	public static synchronized void switchLevel(Level destination, int pos, LevelDeparture departure) throws IOException {
+		if (departure == null) {
+			switchLevel(destination, pos);
+			return;
+		}
+
+		// Publish the destination only when its save also references the updated source shard.
+		switchLevel(destination, pos, true, false);
+		Actor.fixTime();
+		updateLevelExplored();
+		Bundle game = gameBundle();
+		SaveManager.putLevel(game, departure.sourceDepth, departure.sourceBranch, departure.sourceSnapshot);
+		SaveManager.saveGame(GamesInProgress.curSlot, game);
+		GamesInProgress.set(GamesInProgress.curSlot);
+	}
+
 	/** Installs a committed whale floor without ordinary ally transfer or an implicit save. */
 	public static void installWhaleLevel(final Level destination, int pos, int targetDepth, int targetBranch) {
 		if (destination == null || !((targetDepth == 0 && targetBranch == 0)
@@ -990,6 +1109,7 @@ public class Dungeon {
 			Badges.validateTowerProgress(depth, branch);
 		}
 		NewCycleHungerProtection.updateForCurrentFloor(hero);
+		TowerArmorWear.updateForCurrentFloor(hero);
 
 		if (restoreHeldAllies && hero.buff(AscensionChallenge.class) != null){
 			hero.buff(AscensionChallenge.class).onLevelSwitch();
@@ -1243,6 +1363,7 @@ public class Dungeon {
 	private static final String SKIN = "skin";
     private static final String DRONEVISON = "dronevison";
 	private static final String NEW_CYCLE = "new_cycle";
+	private static final String TOWER_CHALLENGE_STATE = "new_cycle_challenge_state";
 	private static final String NEW_CYCLE_SOURCE_GAME_ID = "new_cycle_source_game_id";
 	
 	public static void saveGame( int save ) {
@@ -1254,12 +1375,12 @@ public class Dungeon {
 		}
 	}
 
-	private static SaveManager.SaveCommit saveGameOrThrow( int save ) throws IOException {
+	private static synchronized SaveManager.SaveCommit saveGameOrThrow( int save ) throws IOException {
 		return SaveManager.saveGame(save, gameBundle());
 	}
 
 	/** Commits the source and destination floor shards with the current global receipt. */
-	public static SaveManager.SaveCommit saveWhaleState(Level town, Level arena) throws IOException {
+	public static synchronized SaveManager.SaveCommit saveWhaleState(Level town, Level arena) throws IOException {
 		if (town == null || !(arena instanceof WhaleArenaLevel) || hero == null) {
 			throw new IllegalArgumentException("Incomplete whale save state");
 		}
@@ -1369,12 +1490,13 @@ public class Dungeon {
 
 			bundle.put( INIT_VER, initialVersion );
 			bundle.put( VERSION, version = Game.versionCode );
+			BalanceTelemetry.save(bundle);
 			storeRulesVersion(bundle);
 			bundle.put( SEED, seed );
 			bundle.put( CUSTOM_SEED, customSeedText );
 			bundle.put( DAILY, daily );
 			bundle.put( DAILY_REPLAY, dailyReplay );
-			bundle.put( CHALLENGES, challenges );
+			bundle.put( CHALLENGES, newCycle ? 0 : challenges );
 			bundle.put( MOBS_TO_CHAMPION, mobsToChampion );
 			bundle.put( HERO, hero );
 			bundle.put( DEPTH, depth );
@@ -1391,6 +1513,18 @@ public class Dungeon {
 			bundle.put( LAST_PLAYED, lastPlayed = Game.realTime);
             bundle.put( DRONEVISON, droneVison);
 			bundle.put( NEW_CYCLE, newCycle );
+			if (supportsTowerChallenges(newCycle, challenges)) {
+				newCycleChallenges.store(bundle);
+				Bundle challengeState = new Bundle();
+				String champions = NewCycleChallenges.Option.CHAMPION_ENEMIES.id();
+				for (String id : towerChallengeState.getKeys()) {
+					challengeState.put(id, towerChallengeState.getBundle(id));
+				}
+				if (newCycleChallenges.active(NewCycleChallenges.Option.CHAMPION_ENEMIES)) {
+					challengeState.put(champions, towerChampions.snapshot());
+				}
+				if (!challengeState.getKeys().isEmpty()) bundle.put(TOWER_CHALLENGE_STATE, challengeState);
+			}
 			if (newCycleSourceGameID != null && !newCycleSourceGameID.isEmpty()) {
 				bundle.put( NEW_CYCLE_SOURCE_GAME_ID, newCycleSourceGameID );
 			}
@@ -1458,6 +1592,17 @@ public class Dungeon {
 			return bundle;
 	}
 	
+	static void verifyNewCycleSave(int slot, String sourceGameID) throws IOException {
+		Bundle saved = SaveManager.loadGame(slot);
+		if (!saved.getBoolean(NEW_CYCLE) || !sourceGameID.equals(saved.getString(NEW_CYCLE_SOURCE_GAME_ID))
+				|| saved.getBundle(HERO).isNull()) {
+			throw new IOException("Saved new cycle does not match its source victory");
+		}
+		if (SaveManager.loadLevel(slot, saved.getInt(DEPTH), saved.getInt(BRANCH)).getBundle(LEVEL).isNull()) {
+			throw new IOException("Saved new cycle has no starting level");
+		}
+	}
+
 	public static void saveLevel( int save ) throws IOException {
 		Bundle bundle = new Bundle();
 		bundle.put( LEVEL, level );
@@ -1477,7 +1622,7 @@ public class Dungeon {
 		return null;
 	}
 
-	public static void saveCheckpoint() throws IOException {
+	public static synchronized void saveCheckpoint() throws IOException {
 		if (hero != null && (hero.isAlive() || WndResurrect.instance != null)) {
 			Actor.fixTime();
 			updateLevelExplored();
@@ -1486,7 +1631,7 @@ public class Dungeon {
 		}
 	}
 
-	public static void queueCheckpoint() {
+	public static synchronized void queueCheckpoint() {
 		if (hero != null && (hero.isAlive() || WndResurrect.instance != null)) {
 			Actor.fixTime();
 			updateLevelExplored();
@@ -1504,11 +1649,33 @@ public class Dungeon {
 	public static void loadGame( int save, boolean fullLoad ) throws IOException {
 
 		Bundle bundle = SaveManager.loadGame(save);
+		boolean savedNewCycle = bundle.getBoolean(NEW_CYCLE);
+		int savedDungeonChallenges = savedNewCycle ? 0 : bundle.getInt(CHALLENGES);
+		boolean savedSupportsTowerChallenges = supportsTowerChallenges(savedNewCycle, savedDungeonChallenges);
+		NewCycleChallenges savedNewCycleChallenges;
+		Bundle savedTowerChallengeState;
+		TowerChampionSpawner savedTowerChampions;
+		try {
+			savedNewCycleChallenges = savedSupportsTowerChallenges
+					? NewCycleChallenges.restore(bundle) : NewCycleChallenges.unconfigured();
+			savedTowerChallengeState = savedSupportsTowerChallenges && bundle.contains(TOWER_CHALLENGE_STATE)
+					? bundle.getBundle(TOWER_CHALLENGE_STATE) : new Bundle();
+			if (savedTowerChallengeState.isNull()) throw new IllegalArgumentException("Invalid tower challenge state");
+			NewCycleChallenges.Option champions = NewCycleChallenges.Option.CHAMPION_ENEMIES;
+			savedTowerChampions = savedNewCycleChallenges.active(champions)
+					? TowerChampionSpawner.restore(savedTowerChallengeState.getBundle(champions.id()))
+					: new TowerChampionSpawner();
+		} catch (IllegalArgumentException | IllegalStateException invalid) {
+			throw new IOException("Invalid saved tower challenge metadata", invalid);
+		}
 		try {
 			restoreRulesVersion(bundle, true);
 		} catch (IllegalArgumentException | IllegalStateException invalid) {
 			throw new IOException("Invalid saved generation metadata", invalid);
 		}
+		applyChallengeSelection(savedNewCycle, savedDungeonChallenges, savedNewCycleChallenges);
+		towerChallengeState = savedTowerChallengeState;
+		towerChampions = savedTowerChampions;
 		deathReportSubmitted = false;
 
 		//pre-1.3.0 saves
@@ -1535,10 +1702,7 @@ public class Dungeon {
 		QuickSlotButton.reset();
 		Toolbar.swappedQuickslots = false;
 
-		Dungeon.challenges = bundle.getInt( CHALLENGES );
 		Dungeon.mobsToChampion = bundle.getInt( MOBS_TO_CHAMPION );
-		// Hero talent restoration needs this state before the hero is deserialized.
-		newCycle = bundle.contains(NEW_CYCLE) && bundle.getBoolean(NEW_CYCLE);
 		newCycleSourceGameID = newCycle && bundle.contains(NEW_CYCLE_SOURCE_GAME_ID)
 				? bundle.getString(NEW_CYCLE_SOURCE_GAME_ID) : null;
 		
@@ -1594,6 +1758,7 @@ public class Dungeon {
 		
 		hero = null;
 		hero = (Hero)bundle.get( HERO );
+		BalanceTelemetry.load(bundle);
 		
 		depth = bundle.getInt( DEPTH );
 		branch = bundle.getInt( BRANCH );
@@ -1778,16 +1943,30 @@ public class Dungeon {
 		}
 	}
 	
+	static void restoreChallenges(Bundle bundle, boolean newCycleRun) {
+		int dungeonChallenges = newCycleRun ? 0 : bundle.getInt(CHALLENGES);
+		applyChallengeSelection(newCycleRun, dungeonChallenges, supportsTowerChallenges(newCycleRun, dungeonChallenges)
+				? NewCycleChallenges.restore(bundle) : NewCycleChallenges.unconfigured());
+	}
+
+	private static void applyChallengeSelection(boolean newCycleRun, int dungeonChallenges, NewCycleChallenges selection) {
+		newCycle = newCycleRun;
+		challenges = dungeonChallenges;
+		newCycleChallenges = selection;
+	}
+
 	public static void preview( GamesInProgress.Info info, Bundle bundle ) {
 		info.depth = bundle.getInt( DEPTH );
 		info.branch = bundle.getInt( BRANCH );
 		info.version = bundle.getInt( VERSION );
-		info.challenges = bundle.getInt( CHALLENGES );
 		info.seed = bundle.getLong( SEED );
 		info.customSeed = bundle.getString( CUSTOM_SEED );
 		info.daily = bundle.getBoolean( DAILY );
 		info.dailyReplay = bundle.getBoolean( DAILY_REPLAY );
 		info.newCycle = bundle.contains(NEW_CYCLE) && bundle.getBoolean(NEW_CYCLE);
+		info.challenges = info.newCycle ? 0 : bundle.getInt(CHALLENGES);
+		info.newCycleChallenges = supportsTowerChallenges(info.newCycle, info.challenges)
+				? NewCycleChallenges.restore(bundle) : NewCycleChallenges.unconfigured();
 		info.newCycleSourceGameID = info.newCycle && bundle.contains(NEW_CYCLE_SOURCE_GAME_ID)
 				? bundle.getString(NEW_CYCLE_SOURCE_GAME_ID) : null;
 
@@ -1852,7 +2031,7 @@ public class Dungeon {
 		if (Dungeon.hero == null){
 			return;
 		}
-		int dist = Math.max(Dungeon.hero.viewDistance, 8);
+		int dist = Math.max(Dungeon.hero.viewDistance + PlantPower.extraSight(hero), 8);
 		dist *= 1f + 0.25f*Dungeon.hero.pointsInTalent(Talent.FARSIGHT);
 		//dist *= 1f - 0.2f*Dungeon.hero.pointsNegative(Talent.SHORTSIGHTED);
 		if (Dungeon.hero.buff(MagicalSight.class) != null){

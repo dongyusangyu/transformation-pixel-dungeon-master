@@ -50,7 +50,7 @@ public class ToxicGas extends Blob implements Hero.Doom {
 				if (cur[cell] > 0 && (ch = Actor.findChar( cell )) != null) {
 					if (!ch.isImmune(this.getClass())) {
 						if(this.getClass()== ToxicGas.class){
-							ch.damage(damage, this, DamageTag.PHYSICAL, DamageTag.TOXIC);
+							ch.damageFromDebuff(damage, this, DamageTag.PHYSICAL, DamageTag.TOXIC);
 						}
 
 					}

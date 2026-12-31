@@ -22,6 +22,8 @@
 package com.shatteredpixel.shatteredpixeldungeon.items;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.SlimeArmor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -108,6 +110,10 @@ public class KingsCrown extends Item {
 			if (hero.belongings.armor == armor) {
 
 				hero.belongings.armor = classArmor;
+				if (armor instanceof SlimeArmor && Dungeon.quickslot.contains(armor)) {
+					Dungeon.quickslot.setSlot(Dungeon.quickslot.getSlot(armor), classArmor);
+					updateQuickslot();
+				}
 				((HeroSprite) hero.sprite).updateArmor();
 				classArmor.activate(hero);
 

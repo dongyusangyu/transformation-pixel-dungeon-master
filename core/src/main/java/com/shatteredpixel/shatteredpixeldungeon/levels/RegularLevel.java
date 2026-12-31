@@ -40,6 +40,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.TransformMimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.ContentPlan;
+import com.shatteredpixel.shatteredpixeldungeon.items.ContentRewards;
 import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -411,7 +413,10 @@ public abstract class RegularLevel extends Level {
 					|| mob.pos == exit()
 					|| traps.get(mob.pos) != null || plants.get(mob.pos) != null
 					|| (!openSpace[mob.pos] && mob.properties().contains(Char.Property.LARGE))),
-				mobs::add, null);
+				mob -> {
+					mobs.add(mob);
+					onNaturalMobPlaced(mob);
+				}, null);
 
 		for (Mob m : mobs){
 			if (map[m.pos] == Terrain.HIGH_GRASS || map[m.pos] == Terrain.FURROWED_GRASS) {
@@ -826,28 +831,34 @@ public abstract class RegularLevel extends Level {
 			}
 		Random.popGenerator();
 
-		//ebony mimics >:)
-		Random.pushGenerator(Random.Long());
-			createEbonyMimic(MimicTooth::ebonyMimicChance, () -> heaps.valueList(),
-					heap -> heap.type == Heap.Type.HEAP && !(room(heap.pos) instanceof SpecialRoom)
-							&& findMob(heap.pos) == null, heap -> heap.pos,
-					this::exit, cell -> findMob(cell) != null, this::length, cell -> map[cell],
-					cell -> {
-						if (itemGenerationRandom() == null) {
-							mobs.add(Mimic.spawnAt(cell, EbonyMimic.class, false, this));
-						} else {
-							Generator.State base = Generator.snapshot();
-							Mimic mimic = Mimic.spawnAt(cell, EbonyMimic.class, false,
-									GenerationPlan.Context.capture(), MimicTooth.stealthyMimics(),
-									Dungeon.challenges, base.copy(), Random.seeded(Random.Long()));
-							for (Item item : mimic.items) if (item instanceof Artifact) {
-								Generator.claimArtifact(item.getClass().asSubclass(Artifact.class), base);
+		// Keep the legacy draw so other placements retain their original stream.
+		long ebonySeed = Random.Long();
+		if (contentBuild == null) {
+			Random.pushGenerator(ebonySeed);
+			try {
+				createEbonyMimic(MimicTooth::ebonyMimicChance, () -> heaps.valueList(),
+						heap -> heap.type == Heap.Type.HEAP && !(room(heap.pos) instanceof SpecialRoom)
+								&& findMob(heap.pos) == null, heap -> heap.pos,
+						this::exit, cell -> findMob(cell) != null, this::length, cell -> map[cell],
+						cell -> {
+							if (itemGenerationRandom() == null) {
+								mobs.add(Mimic.spawnAt(cell, EbonyMimic.class, false, this));
+							} else {
+								Generator.State base = Generator.snapshot();
+								Mimic mimic = Mimic.spawnAt(cell, EbonyMimic.class, false,
+										GenerationPlan.Context.capture(), MimicTooth.stealthyMimics(),
+										Dungeon.challenges, base.copy(), Random.seeded(Random.Long()));
+								for (Item item : mimic.items) if (item instanceof Artifact) {
+									Generator.claimArtifact(item.getClass().asSubclass(Artifact.class), base);
+								}
+								Generator.restore(base);
+								mobs.add(mimic);
 							}
-							Generator.restore(base);
-							mobs.add(mimic);
-						}
-					}, null);
-		Random.popGenerator();
+						}, null);
+			} finally {
+				Random.popGenerator();
+			}
+		}
 		//extra spyglass loot
 		java.util.Random source = Dungeon.generationVersion >= GenerationPlan.SEPARATE_ITEM_RANDOM_VERSION
 				? itemGenerationRandom() : null;
@@ -872,7 +883,24 @@ public abstract class RegularLevel extends Level {
 
 	}
 
+	// The seed plan normally predates talent selection. Leave all planned drops in place.
+	void placeWantAllKeys() {
+		int points = Dungeon.hero == null ? 0 : Dungeon.hero.pointsInTalent(Talent.WANT_ALL);
+		if (points <= contentBuild.floor.context.wantAllPoints) return;
+		java.util.Random random = Random.seeded(levelSeed() ^ 0x57414E54414C4CL);
+		for (ContentPlan.Source source : contentBuild.floor.sources) {
+			if (!ContentRewards.extraCrystalKey(source.carrier, points)
+					|| ContentRewards.extraCrystalKey(source.carrier, contentBuild.floor.context.wantAllPoints)) continue;
+			int cell = randomDropCell(StandardRoom.class, null, random);
+			if (cell >= 0) {
+				clearDropCellGrass(cell);
+				drop(new CrystalKey(Dungeon.depth), cell);
+			}
+		}
+	}
+
 	void createExoticCrystalsLoot() {
+		if (Dungeon.bossLevel()) return;
 		float chance = ExoticCrystals.extraConsumableChance();
 		if (chance <= 0f) return;
 
@@ -904,6 +932,20 @@ public abstract class RegularLevel extends Level {
 		}
 	}
 
+	void placeContentEbonyMimic() {
+		if (Dungeon.bossLevel()) return;
+		float chance = MimicTooth.ebonyMimicChance();
+		if (chance <= 0) return;
+		java.util.Random random = Random.seeded(levelSeed() ^ 0x45424f4e59544f4fL);
+		createEbonyMimic(() -> chance, () -> heaps.valueList(),
+				heap -> heap.type == Heap.Type.HEAP && !(room(heap.pos) instanceof SpecialRoom)
+						&& !solid[heap.pos] && !pit[heap.pos] && traps.get(heap.pos) == null
+						&& findMob(heap.pos) == null, heap -> heap.pos,
+				this::exit, cell -> cell < 0 || cell >= length() || traps.get(cell) != null
+						|| findMob(cell) != null, this::length, cell -> map[cell],
+				cell -> contentBuild.placeToothEbonyMimic(this, cell, random), random);
+	}
+
 	/** Heap traversal order and dynamic exit/map reads match the live selection. */
 	public static <H> void createEbonyMimic(Supplier<Float> chance, Supplier<? extends Iterable<H>> heaps,
 			Predicate<H> eligible, ToIntFunction<H> position, IntSupplier exit, IntPredicate occupied,
@@ -919,8 +961,8 @@ public abstract class RegularLevel extends Level {
 					if (terrain.applyAsInt(i) == Terrain.DOOR && !occupied.test(i)) candidates.add(i);
 				}
 			}
-			int cell = Random.element(candidates, generator);
-			spawn.accept(cell);
+			Integer cell = Random.element(candidates, generator);
+			if (cell != null) spawn.accept(cell);
 		}
 	}
 
@@ -1011,6 +1053,14 @@ public abstract class RegularLevel extends Level {
 	public static Heap.Type naturalItemHeap(NaturalItemMimicDecision decision, BooleanSupplier occupied,
 			IntSupplier depth, boolean artifact, BooleanSupplier upgradable, IntSupplier level,
 			Supplier<Float> mimicMultiplier, Consumer<Class<? extends Mimic>> spawn, java.util.Random common) {
+		return naturalItemHeap(decision, occupied, depth, artifact, upgradable, level,
+				mimicMultiplier, spawn, () -> {}, common);
+	}
+
+	public static Heap.Type naturalItemHeap(NaturalItemMimicDecision decision, BooleanSupplier occupied,
+			IntSupplier depth, boolean artifact, BooleanSupplier upgradable, IntSupplier level,
+			Supplier<Float> mimicMultiplier, Consumer<Class<? extends Mimic>> spawn,
+			Runnable ordinaryChestRoll, java.util.Random common) {
 		if (decision == NaturalItemMimicDecision.MIMIC && !occupied.getAsBoolean()) {
 			spawn.accept(Mimic.class);
 			return null;
@@ -1022,6 +1072,7 @@ public abstract class RegularLevel extends Level {
 			type = Heap.Type.SKELETON;
 			break;
 		case 1: case 2: case 3: case 4:
+			ordinaryChestRoll.run();
 			if (allowBase && Random.Float(common) < (mimicMultiplier.get() - 1f) / 4f
 					&& !occupied.getAsBoolean()) {
 				spawn.accept(Mimic.class);

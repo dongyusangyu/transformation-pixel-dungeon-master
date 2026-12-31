@@ -55,12 +55,14 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.ArcaneBomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.CursedFlameBomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Firebomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.SmokeBomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.FrostBomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.HolyBomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Noisemaker;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.RegrowthBomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.RimeBomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.FlashBangBomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.ShrapnelBomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.WoollyBomb;
@@ -159,6 +161,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.treasures.RuWareBowl;
 import com.shatteredpixel.shatteredpixeldungeon.items.treasures.SuttonHooHelmet;
 import com.shatteredpixel.shatteredpixeldungeon.items.treasures.TurquoiseSerpent;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.MagicDice;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki;
@@ -166,10 +169,13 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.TippedDart;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCursedFlame;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrostbinding;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.watabou.utils.Bundle;
 
 import java.util.ArrayList;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.HolyCavalryLance;
+
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -247,6 +253,7 @@ public enum Catalog {
 		MELEE_WEAPONS.addItems(Generator.Category.WEP_T4.classes);
 		MELEE_WEAPONS.addItems(Generator.Category.WEP_T5.classes);
 		MELEE_WEAPONS.addItems(Generator.Category.WEP_T6.classes);
+		MELEE_WEAPONS.addItems(HolyCavalryLance.class);
 
 		ARMOR.addItems(Generator.Category.ARMOR.classes);
 
@@ -268,7 +275,7 @@ public enum Catalog {
 		GLYPHS.addItems(Armor.Glyph.curses);
 
 		WANDS.addItems(Generator.Category.WAND.classes);
-		WANDS.addItems(WandOfCursedFlame.class);
+		WANDS.addItems(WandOfCursedFlame.class, WandOfFrostbinding.class);
 
 		RINGS.addItems(Generator.Category.RING.classes);
         RINGS.addItems(RingOfKing.class);
@@ -278,8 +285,9 @@ public enum Catalog {
 		ARTIFACTS.addItems(Necronomicon.class);
 
 		TRINKETS.addItems(Generator.Category.TRINKET.classes);
+		TRINKETS.addItems(MagicDice.class);
 
-		MISC_EQUIPMENT.addItems(BrokenSeal.class, SpiritBow.class, Tatteki.class, SprayGun.class, RitualDagger.class, Waterskin.class, VelvetPouch.class,
+		MISC_EQUIPMENT.addItems(BrokenSeal.class, SpiritBow.class, SpecialPackage.class, Tatteki.class, SprayGun.class, RitualDagger.class, Waterskin.class, VelvetPouch.class,
 				PotionBandolier.class, ScrollHolder.class, MagicalHolster.class, HikingBackpack.class, Amulet.class);
 
 
@@ -287,6 +295,7 @@ public enum Catalog {
 		POTIONS.addItems(Generator.Category.POTION.classes);
 
 		SCROLLS.addItems(Generator.Category.SCROLL.classes);
+		SCROLLS.addItems(ScrollOfMetamorphosis.class);
 
 		SEEDS.addItems(Generator.Category.SEED.classes);
 
@@ -300,8 +309,10 @@ public enum Catalog {
 		EXOTIC_POTIONS.addItems(ExoticPotion.exoToReg.keySet().toArray(new Class[0]));
 
 		EXOTIC_SCROLLS.addItems(ExoticScroll.exoToReg.keySet().toArray(new Class[0]));
+		EXOTIC_SCROLLS.addItems(ScrollOfSublimation.class);
 
-		BOMBS.addItems( Bomb.class, FrostBomb.class, Firebomb.class, SmokeBomb.class, RegrowthBomb.class,
+		BOMBS.addItems( Bomb.class, FrostBomb.class, RimeBomb.class, Firebomb.class, CursedFlameBomb.class,
+				SmokeBomb.class, RegrowthBomb.class,
 				WoollyBomb.class, Noisemaker.class, FlashBangBomb.class, HolyBomb.class, ArcaneBomb.class, ShrapnelBomb.class);
 
 		TIPPED_DARTS.addItems(TippedDart.types.values().toArray(new Class[0]));
@@ -326,7 +337,7 @@ public enum Catalog {
 				LiquidMetal.class, ArcaneResin.class,
 				SealShard.class, BrokenStaff.class, CloakScrap.class, BowFragment.class, BrokenHilt.class,
 				TornPage.class,BrokenPackage.class, MatchaPudding.class, MetalFragment.class, BrokenTool.class, RoyalJewelry.class, BottledEnergy.class,
-				ScrollOfMetamorphosis.class,ScrollOfSublimation.class, RedEnvelope.class, SpecialPackage.class, RubbingsTome.class,
+				RedEnvelope.class, RubbingsTome.class,
 				ScrollOfExtraction.class, SourWineAroma.class);
 
 		TREASURES.addItems(
@@ -522,6 +533,8 @@ public enum Catalog {
 		for (Catalog cat : values()){
 			if (Badges.isUnlocked(catalogBadges.get(cat))){
 				for (Class<?> item : cat.items()){
+					// The legacy scroll badge covered only the regular scroll pool.
+					if (cat == SCROLLS && item == ScrollOfMetamorphosis.class) continue;
 					cat.seen.put(item, true);
 				}
 			}

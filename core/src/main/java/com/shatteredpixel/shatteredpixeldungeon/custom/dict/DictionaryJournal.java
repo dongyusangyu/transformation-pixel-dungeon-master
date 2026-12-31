@@ -67,7 +67,9 @@ public enum DictionaryJournal {
         //bomb
         ALCHEMY.d.put("bomb",               ItemSpriteSheet.BOMB);
         ALCHEMY.d.put("bomb_frost",         ItemSpriteSheet.FROST_BOMB);
+        ALCHEMY.d.put("bomb_rime",          EXItemSpriteSheet.RIME_BOMB);
         ALCHEMY.d.put("bomb_flame",         ItemSpriteSheet.FIRE_BOMB);
+        ALCHEMY.d.put("bomb_cursedflame",   EXItemSpriteSheet.CURSED_FLAME_BOMB);
         ALCHEMY.d.put("bomb_wool",          ItemSpriteSheet.WOOLY_BOMB);
         ALCHEMY.d.put("bomb_noise",         ItemSpriteSheet.NOISEMAKER);
         ALCHEMY.d.put("bomb_flash",         ItemSpriteSheet.FLASHBANG);
@@ -276,6 +278,10 @@ public enum DictionaryJournal {
         MOBS.d.put("tower_plague_guard",               DictSpriteSheet.STATUE);
         MOBS.d.put("tower_death_knight",               DictSpriteSheet.TOWER_DEATH_KNIGHT);
         MOBS.d.put("tower_gentleman_elf",              DictSpriteSheet.TOWER_GENTLEMAN_ELF);
+        MOBS.d.put("tower_enticed_gnoll",              DictSpriteSheet.GNOLL_DARTER);
+        MOBS.d.put("tower_enticed_spinner",            DictSpriteSheet.SPINNER);
+        MOBS.d.put("tower_enticed_ripper",             DictSpriteSheet.RIPPER);
+        MOBS.d.put("tower_meditation_boss",            DictSpriteSheet.TOWER_MEDITATION_BOSS);
         MOBS.d.put("tower_elf_wine_cup",               DictSpriteSheet.TOWER_ELF_WINECUP);
         MOBS.d.put("tower_gentleman_elf_illusion",      DictSpriteSheet.TOWER_GENTLEMAN_ELF);
         MOBS.d.put("tower_hunger_knight",              DictSpriteSheet.TOWER_HUNGER_KNIGHT);
@@ -318,6 +324,7 @@ public enum DictionaryJournal {
         WANDS.d.put("wand_transfusion",     ItemSpriteSheet.WAND_TRANSFUSION);
         WANDS.d.put("wand_warding",         ItemSpriteSheet.WAND_WARDING);
         WANDS.d.put("wand_cursedflame",     EXItemSpriteSheet.WAND_CURSED_FLAME);
+        WANDS.d.put("wand_frostbinding",    EXItemSpriteSheet.WAND_FROSTBINDING);
         //weapon, melee
         WEAPONS.d.put("melee_wornsword",    ItemSpriteSheet.WORN_SHORTSWORD);
         WEAPONS.d.put("melee_gloves",       ItemSpriteSheet.GLOVES);
@@ -344,6 +351,7 @@ public enum DictionaryJournal {
         WEAPONS.d.put("melee_roundshield",  ItemSpriteSheet.ROUND_SHIELD);
         WEAPONS.d.put("melee_sai",          ItemSpriteSheet.SAI);
         WEAPONS.d.put("melee_whip",         ItemSpriteSheet.WHIP);
+        WEAPONS.d.put("melee_cavalrylance", EXItemSpriteSheet.CAVALRY_LANCE);
         WEAPONS.d.put("melee_katana",       ItemSpriteSheet.KATANA);
         WEAPONS.d.put("melee_longsword",    ItemSpriteSheet.LONGSWORD);
         WEAPONS.d.put("melee_battleaxe",    ItemSpriteSheet.BATTLE_AXE);
@@ -351,6 +359,7 @@ public enum DictionaryJournal {
         WEAPONS.d.put("melee_runicblade",   ItemSpriteSheet.RUNIC_BLADE);
         WEAPONS.d.put("melee_assassin",     ItemSpriteSheet.ASSASSINS_BLADE);
         WEAPONS.d.put("melee_bow",          ItemSpriteSheet.CROSSBOW);
+        WEAPONS.d.put("melee_shadowcavalrylance", EXItemSpriteSheet.SHADOW_CAVALRY_LANCE);
         WEAPONS.d.put("melee_war_scythe",   ItemSpriteSheet.WAR_SCYTHE);
         WEAPONS.d.put("melee_greatsword",   ItemSpriteSheet.GREATSWORD);
         WEAPONS.d.put("melee_hammer",       ItemSpriteSheet.WAR_HAMMER);
@@ -376,6 +385,7 @@ public enum DictionaryJournal {
         WEAPONS.d.put("melee_mountainguard",         EXItemSpriteSheet.MOUNTAIN_GUARD);
         WEAPONS.d.put("melee_divinewoodstaff",       EXItemSpriteSheet.DIVINE_WOOD_STAFF);
         WEAPONS.d.put("melee_heavyblade",            EXItemSpriteSheet.HEAVY_BLADE);
+        WEAPONS.d.put("melee_holycavalrylance",       EXItemSpriteSheet.HOLY_CAVALRY_LANCE);
         WEAPONS.d.put("melee_alchemycarbine",       EXItemSpriteSheet.ALCHEMY_CARBINE);
         //duelist ability
         WEAPONS.d.put("duelist_ability",    ItemSpriteSheet.WEAPON_HOLDER);
@@ -439,6 +449,8 @@ public enum DictionaryJournal {
         TRINKETS.d.put("trinket_magicweather",ItemSpriteSheet.MAGIC_FEATHER);
         TRINKETS.d.put("trinket_spearshield",ItemSpriteSheet.SPEAR_SHIELD);
         TRINKETS.d.put("trinket_twin_demon_eyes", EXItemSpriteSheet.TWIN_DEMON_EYES);
+        TRINKETS.d.put("trinket_catalytic_reagent", EXItemSpriteSheet.CATALYTIC_REAGENT);
+        TRINKETS.d.put("trinket_magic_dice", EXItemSpriteSheet.MAGIC_DICE);
         //Documents
         DOCUMENTS.d.put("info_intro",       ItemSpriteSheet.EBONY_CHEST);
         DOCUMENTS.d.put("info_tier",        ItemSpriteSheet.GLAIVE);

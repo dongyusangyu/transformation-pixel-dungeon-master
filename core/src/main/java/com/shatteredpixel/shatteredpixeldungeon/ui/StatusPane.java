@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.MeditationKarma;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CircleArc;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
@@ -361,10 +362,17 @@ public class StatusPane extends Component {
 			hunger_float = 450-hunger2.level;
 		}
 
+		float healthPercent = health/(float)max;
+		float warningHealth = healthPercent;
+		MeditationKarma karma = hero.buff(MeditationKarma.class);
+		if (karma != null && karma.exceedsWarningThreshold()) {
+			// Pulse at least as fast as the portrait does at 10% HP.
+			warningHealth = Math.min(warningHealth, 0.1f);
+		}
 		if (!Dungeon.hero.isAlive()) {
 			avatar.tint(0x000000, 0.5f);
-		} else if ((health/(float)max) < 0.334f) {
-			warning += Game.elapsed * 5f *(0.4f - (health/(float)max));
+		} else if (warningHealth < 0.334f) {
+			warning += Game.elapsed * 5f *(0.4f - warningHealth);
 			warning %= 1f;
 			avatar.tint(ColorMath.interpolate(warning, warningColors), 0.5f );
 		} else if (talentBlink > 0.33f){ //stops early so it doesn't end in the middle of a blink
@@ -374,7 +382,6 @@ public class StatusPane extends Component {
 			avatar.resetColor();
 		}
 
-		float healthPercent = health/(float)max;
 		float shieldPercent = shield/(float)max;
 
 		if (healthPercent + shieldPercent > 1f){
@@ -445,7 +452,7 @@ public class StatusPane extends Component {
 			lastLvl = Dungeon.hero.lvl;
 
 			if (large){
-				level.text( "lv. " + lastLvl );
+				level.text( Messages.get(StatusPane.class, "level", lastLvl) );
 				level.measure();
 				level.x = x + (30f - level.width()) / 2f;
 				level.y = y + 33f - level.baseLine() / 2f;

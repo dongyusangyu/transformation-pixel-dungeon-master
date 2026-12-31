@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Brute;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.MagicalRangedAttack;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Shaman;
 import com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.returnboss.ReturnBlacksmithSprite;
@@ -166,10 +167,11 @@ public class GnollChieftain extends ParticipantSupport implements Char.DeathList
         }
     }
 
-    public static class SpellSource implements Hero.Doom {
+    public static class SpellSource extends MagicalRangedAttack.SpellDamage implements Hero.Doom {
         public final int casterId;
         public final long encounterId;
         public SpellSource(GnollChieftain caster) {
+            super(caster);
             casterId = caster.id();
             encounterId = caster.encounterId;
         }

@@ -40,6 +40,7 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndJournalItem;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTextInput;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndInfoItem;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndUseItem;
 import com.watabou.utils.Reflection;
 
@@ -340,6 +341,10 @@ public class CustomNoteButton extends IconButton {
 									WndUseItem newParent = new WndUseItem(((WndUseItem) parentWindow).owner, ((WndUseItem) parentWindow).item);
 									GameScene.show(newParent);
 									reopen(newParent);
+								} else if (parentWindow instanceof WndInfoItem) {
+									WndInfoItem newParent = ((WndInfoItem) parentWindow).refreshGroundItem();
+									GameScene.show(newParent);
+									reopen(newParent);
 								} else {
 									reopen(parentWindow);
 								}
@@ -397,6 +402,8 @@ public class CustomNoteButton extends IconButton {
 									GameScene.show(new WndJournal());
 								} else if (parentWindow instanceof WndUseItem){
 									GameScene.show(new WndUseItem(((WndUseItem) parentWindow).owner, ((WndUseItem) parentWindow).item));
+								} else if (parentWindow instanceof WndInfoItem) {
+									GameScene.show(((WndInfoItem) parentWindow).refreshGroundItem());
 								}
 							}
 						}

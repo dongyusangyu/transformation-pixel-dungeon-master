@@ -35,6 +35,14 @@ public class SnowParticle extends PixelParticle {
 		}
 	};
 	
+	public static final Emitter.Factory RIME = new Factory() {
+		@Override public void emit(Emitter emitter, int index, float x, float y) {
+			SnowParticle p = (SnowParticle) emitter.recycle(SnowParticle.class);
+			p.reset(x, y);
+			p.color(0x00E5FF);
+		}
+	};
+
 	public SnowParticle() {
 		super();
 		speed.set( 0, Random.Float( 5, 8 ) );
@@ -46,6 +54,7 @@ public class SnowParticle extends PixelParticle {
 		
 		this.x = x;
 		this.y = y - speed.y * lifespan;
+		color(0xFFFFFF);
 		
 		left = lifespan;
 	}

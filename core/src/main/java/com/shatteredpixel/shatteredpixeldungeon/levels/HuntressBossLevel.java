@@ -74,11 +74,15 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
         for (CustomTilemap tile : customTiles)
             if (tile instanceof CityFence) ((CityFence) tile).updateState(this);
     }
+    @Override public Rect ironGate() { return arenaOffset() == 0 ? null : CITY_GATE; }
     @Override public int[] returnGateCells() {
         int lowerGate = arenaCell(GATE_X, GATE_Y);
-        if (arenaOffset() == 0) return new int[]{lowerGate};
-        return new int[]{lowerGate, 13 + 12 * width(), 14 + 12 * width(),
-                15 + 12 * width(), 16 + 12 * width(), 17 + 12 * width()};
+        Rect gate = ironGate();
+        if (gate == null) return new int[]{lowerGate};
+        int[] cells = new int[1 + gate.width()];
+        cells[0] = lowerGate;
+        for (int i = 0; i < gate.width(); i++) cells[i + 1] = gate.left + i + gate.top * width();
+        return cells;
     }
 	private boolean bossPlantClaimInProgress;
 
@@ -93,6 +97,7 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 	private static final int TRIGGER_Y = 22;
 	private static final int GATE_X = 15;
 	private static final int GATE_Y = 23;
+	private static final Rect CITY_GATE = new Rect(13, 12, 18, 13);
 	private static final int BOSS_X = 15;
 	private static final int BOSS_Y = 5;
 	static final int MIN_OPENING_SPAWN_DISTANCE = 6;
@@ -625,7 +630,7 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 		statueOverhang.setRect(0, 0, width(), height());
 		customWalls.add(statueOverhang);
 		CityFence fence = new CityFence();
-		fence.setRect(13, 12, 5, 1);
+		fence.setRect(CITY_GATE.left, CITY_GATE.top, CITY_GATE.width(), CITY_GATE.height());
 		customTiles.add(fence);
 	}
 
@@ -853,8 +858,7 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 			if (level == null) return null;
 			int cell = this.tileX + tileX + (this.tileY + tileY) * level.width();
 			if (cell < 0 || cell >= level.length()) return null;
-			return Messages.get(HuntressBossLevel.class,
-					level.solid[cell] ? "gate_desc" : "gate_desc_broken");
+			return CavesBossLevel.gateDescription(level, cell, HuntressBossLevel.class);
 		}
 
 		@Override public Tilemap create() {
@@ -1819,8 +1823,8 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 		set(gate, Terrain.EMPTY, this);
 		GameScene.updateMap(gate);
 		if (arenaOffset() > 0) {
-			for (int x = 13; x <= 17; x++) {
-				int cell = x + 12 * width();
+			for (int x = CITY_GATE.left; x < CITY_GATE.right; x++) {
+				int cell = x + CITY_GATE.top * width();
 				set(cell, Terrain.EMPTY, this);
 				GameScene.updateMap(cell);
 			}

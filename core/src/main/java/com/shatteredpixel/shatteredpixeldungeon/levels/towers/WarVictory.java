@@ -184,12 +184,10 @@ public final class WarVictory {
         }
     }
 
-    static void clearEntryCharges(WarBattleController battle, Hero hero) {
+    static void clearEntryCharges(Hero hero) {
         Set<Item> seen = Collections.newSetFromMap(new IdentityHashMap<Item, Boolean>());
         for (Item item : new Item[]{hero.belongings.artifact, hero.belongings.misc}) {
-            if (item instanceof Artifact && seen.add(item)) {
-                if (item instanceof AlchemistsToolkit)
-                    ((AlchemistsToolkit) item).captureWarChargeFloor(battle.encounterToken());
+            if (item instanceof Artifact && !(item instanceof AlchemistsToolkit) && seen.add(item)) {
                 ((Artifact) item).clearBattleCharge();
             }
         }

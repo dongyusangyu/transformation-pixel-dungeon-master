@@ -52,6 +52,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.HolyWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.TowerEquipmentRules;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRecharging;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
@@ -92,7 +93,9 @@ public class MeleeWeapon extends Weapon {
 
 	@Override
 	public String defaultAction() {
-		if (canUseWeaponAbility(hero)){
+		// The unequipped ability action only attempts a ready Swift Equip.
+		if (canUseWeaponAbilityAction(hero)
+				|| (hero != null && !isEquipped(hero) && hero.hasTalent(Talent.SWIFT_EQUIP))) {
 			return AC_ABILITY;
 		}else {
 			return super.defaultAction();
@@ -176,10 +179,9 @@ public class MeleeWeapon extends Weapon {
 	}
 	public void onThrow( int cell) {
 
-		throwSound();
 		Char enemy = Actor.findChar( cell );
 		if(hero.pointsInTalent(Talent.STRONG_THROW)>0 && enemy!=null && enemy!=hero ){
-			enemy.damage(this.tier*hero.pointsInTalent(Talent.STRONG_THROW)*2,hero, DamageTag.PHYSICAL);
+			enemy.damage(this.tier*hero.pointsInTalent(Talent.STRONG_THROW)*2, hero, DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
 		}
 		if(hero.pointsInTalent(Talent.WEIRD_THROW)>0 && enemy!=null && enemy!=hero){
 			Buff.affect(enemy, Terror.class,hero.pointsInTalent(Talent.WEIRD_THROW));
@@ -199,6 +201,11 @@ public class MeleeWeapon extends Weapon {
 
 	/** Scoped ability strikes may skip evasion without also becoming surprise attacks. */
 	public boolean guaranteesHit(Hero hero, Char target) {
+		return false;
+	}
+
+	/** Allows a scoped weapon strike to bypass armor without bypassing other defenses. */
+	public boolean ignoresArmor(Hero hero, Char target) {
 		return false;
 	}
 
@@ -446,9 +453,10 @@ public class MeleeWeapon extends Weapon {
 
 	private static boolean evaluatingTwinUpgrades = false;
 	@Override
-	public int buffedLvl() {
-		if (hasNativeExecutionContext()) return super.buffedLvl();
+	public int buffedLvlFor(Item recipient) {
+		if (hasNativeExecutionContext()) return super.buffedLvlFor(recipient);
 		if (isCrystalEffectExhausted(hero)) return 0;
+		int ownLevel = super.buffedLvlFor(recipient);
 		if (!evaluatingTwinUpgrades && hero != null && isEquipped(hero) && hero.hasTalent(Talent.TWIN_UPGRADES)){
 			KindOfWeapon other = null;
 			if (hero.belongings.weapon() != this) other = hero.belongings.weapon();
@@ -456,18 +464,22 @@ public class MeleeWeapon extends Weapon {
 
 			if (other instanceof MeleeWeapon) {
 				evaluatingTwinUpgrades = true;
-				int otherLevel = other.buffedLvl();
-				evaluatingTwinUpgrades = false;
+				int otherLevel;
+				try {
+					otherLevel = TowerEquipmentRules.readLinkedLevel(this, other);
+				} finally {
+					evaluatingTwinUpgrades = false;
+				}
 
 				//weaker weapon needs to be 2/1/0 tiers lower, based on talent level
 				if ((tier + (3 - hero.pointsInTalent(Talent.TWIN_UPGRADES))) <= ((MeleeWeapon) other).tier
-						&& otherLevel > super.buffedLvl()) {
+						&& otherLevel > ownLevel) {
 					return effectiveWeaponLevel(otherLevel);
 				}
 
 			}
 		}
-		return effectiveWeaponLevel(super.buffedLvl());
+		return effectiveWeaponLevel(ownLevel);
 	}
 
 	@Override

@@ -44,6 +44,19 @@ public class ArtifactRecharge extends Buff {
 	@Override
 	public boolean act() {
 
+		chargeTurn();
+		left--;
+		if (left < 0){ // we expire after 0 to be more consistent with wand recharging visually
+			detach();
+		} else {
+			spend(TICK);
+		}
+
+		return true;
+	}
+
+	// The first turn of meditation uses the same rules as later recharge ticks.
+	void chargeTurn() {
 		if (target instanceof Hero) {
 			float chargeAmount = Math.min(1, left);
 			if (chargeAmount > 0){
@@ -59,17 +72,8 @@ public class ArtifactRecharge extends Buff {
 				}
 			}
 		}
-
-		left--;
-		if (left < 0){ // we expire after 0 to be more consistent with wand recharging visually
-			detach();
-		} else {
-			spend(TICK);
-		}
-		
-		return true;
 	}
-	
+
 	public ArtifactRecharge set( float amount ){
 		return setUnadjusted(BronzeWatch.adjustDuration(target, amount));
 	}

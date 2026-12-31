@@ -199,6 +199,14 @@ public class LittleWhale extends Mob implements MagicalRangedAttack, AllyBuff.No
         dieWithoutRewards(cause);
     }
 
+    @Override protected void destroyForRewardFreeDeath() {
+        WhaleArenaLevel arena = Dungeon.level instanceof WhaleArenaLevel ? (WhaleArenaLevel) Dungeon.level : null;
+        boolean defeatedInBattle = arena != null && arena.encounterActive()
+                && arena.isSchoolMember(this) && arena.mobs.contains(this) && alignment == Alignment.ENEMY;
+        super.destroyForRewardFreeDeath();
+        if (defeatedInBattle) WhaleChallengeRun.awardMonkEnergy(this);
+    }
+
     @Override protected boolean act() {
         if (activeArena() == null) {
             spendConstant(TICK);

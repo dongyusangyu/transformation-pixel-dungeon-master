@@ -96,7 +96,7 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 	protected float shadowOffset    = 0.25f;
 
 	public enum State {
-		BURNING, CURSED_BURNING, LEVITATING, INVISIBLE, ETHEREAL, PARALYSED, FROZEN, ILLUMINATED, CHILLED, DARKENED, MARKED, HEALING, SHIELDED,
+		BURNING, CURSED_BURNING, LEVITATING, INVISIBLE, ETHEREAL, PARALYSED, FROZEN, ILLUMINATED, CHILLED, RIMED, DARKENED, MARKED, HEALING, SHIELDED,
 		HEARTS, GLOWING, AURA, COIN, RUNEMARK, ENEMY_RED, ENEMY_YELLOW, ENEMY_BLUE, ENEMY_GREEN
 	}
 	
@@ -114,6 +114,7 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 	protected Emitter burning;
 	protected Emitter cursedBurning;
 	protected Emitter chilled;
+	protected Emitter rimed;
 	protected Emitter marked;
 	protected Emitter levitation;
 	protected Emitter healing;
@@ -659,6 +660,11 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 				chilled = emitter();
 				chilled.pour(SnowParticle.FACTORY, 0.1f);
 				break;
+			case RIMED:
+				if (rimed != null) rimed.on = false;
+				rimed = emitter();
+				if (rimed != null) rimed.pour(SnowParticle.RIME, 0.1f);
+				break;
 			case DARKENED:
 				if (darkBlock != null) darkBlock.killAndErase();
 				darkBlock = DarkBlock.darken(this);
@@ -803,6 +809,10 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 					chilled = null;
 				}
 				break;
+			case RIMED:
+				if (rimed != null) rimed.on = false;
+				rimed = null;
+				break;
 			case DARKENED:
 				if (darkBlock != null) {
 					darkBlock.lighten();
@@ -929,6 +939,7 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 		if (chilled != null) {
 			chilled.visible = effectsVisible;
 		}
+		if (rimed != null) rimed.visible = effectsVisible;
 		if (darkBlock != null) {
 			darkBlock.visible = effectsVisible;
 		}

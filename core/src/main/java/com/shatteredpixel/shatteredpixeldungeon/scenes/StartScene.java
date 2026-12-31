@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Archs;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ExitButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TitleBackground;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
@@ -42,11 +43,14 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.IconTitle;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndGameInProgress;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.BitmapText;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.NinePatch;
+import com.watabou.utils.DeviceCompat;
 import com.watabou.utils.RectF;
 
 import java.util.ArrayList;
@@ -80,6 +84,21 @@ public class StartScene extends PixelScene {
 		btnExit.agentMinControlId("menu.back");
 		btnExit.setPos( insets.left + w - btnExit.width(), insets.top );
 		add( btnExit );
+
+		if (GamesInProgress.hasSavesToClear()) {
+			IconButton btnClear = new IconButton(Icons.CLOSE.get()) {
+				@Override protected String hoverText() {
+					return Messages.get(StartScene.class, "clear_title");
+				}
+
+				@Override protected void onClick() {
+					showClearSavesWarning();
+				}
+			};
+			float left = insets.left + (landscape() && !DeviceCompat.isDesktop() ? 10 : 0);
+			btnClear.setRect(left, insets.top, 16, 20);
+			add(btnClear);
+		}
 
 		IconTitle title = new IconTitle(
 				Icons.get(showsNewCycleSaves() ? Icons.STAIRS : Icons.ENTER),
@@ -253,6 +272,28 @@ public class StartScene extends PixelScene {
 
 	}
 
+	private void showClearSavesWarning() {
+		addToFront(new WndOptions(Icons.get(Icons.WARNING),
+				Messages.get(StartScene.class, "clear_title"),
+				Messages.get(StartScene.class, "clear_confirm"),
+				Messages.get(StartScene.class, "clear_yes"),
+				Messages.get(StartScene.class, "clear_no")) {
+			@Override protected void onSelect(int index) {
+				if (index != 0) return;
+				boolean complete = GamesInProgress.clearAll();
+				ShatteredPixelDungeon.switchNoFade(StartScene.this.getClass(), new Game.SceneChangeCallback() {
+					@Override public void beforeCreate() {}
+
+					@Override public void afterCreate() {
+						if (!complete) {
+							Game.scene().addToFront(new WndMessage(Messages.get(StartScene.class, "clear_failed")));
+						}
+					}
+				});
+			}
+		});
+	}
+
 	@Override
 	protected void onBackPressed() {
 		ShatteredPixelDungeon.switchNoFade( TitleScene.class );
@@ -363,7 +404,7 @@ public class StartScene extends PixelScene {
 				level.text(Integer.toString(info.level));
 				level.measure();
 
-				if (info.challenges > 0){
+				if (info.newCycle ? info.newCycleChallenges.activeCount() > 0 : info.challenges > 0){
 					name.hardlight(Window.TITLE_COLOR);
 					lastPlayed.hardlight(Window.TITLE_COLOR);
 					depth.hardlight(Window.TITLE_COLOR);

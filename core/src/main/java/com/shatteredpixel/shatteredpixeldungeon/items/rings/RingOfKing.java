@@ -107,9 +107,9 @@ public class RingOfKing extends Ring{
     }
 
     @Override
-    public int buffedLvl() {
+    protected int levelWithBonuses(int persistentLevel) {
         if (isCrystalExhausted()) return 0;
-        int lvl = super.buffedLvl();
+        int lvl = super.levelWithBonuses(persistentLevel);
         if(hero!=null && hero.buff(Talent.RoyalMeal.class) != null){
             lvl+=hero.pointsInTalent(Talent.ROYAL_MEAL);
         }
@@ -396,7 +396,7 @@ public class RingOfKing extends Ring{
     }
 
 	public int normalCrystalLevel() {
-		int buffedLevel = super.buffedLvl();
+		int buffedLevel = super.levelWithBonuses(level());
 		if (hero != null && hero.buff(Talent.RoyalMeal.class) != null) {
 			buffedLevel += hero.pointsInTalent(Talent.ROYAL_MEAL);
 		}

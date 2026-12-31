@@ -39,6 +39,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.CorpseDust;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion;
@@ -212,6 +213,7 @@ public class Belongings implements Iterable<Item> {
 
 	public void onSecondaryWeaponChanged() {
 		if (backpack != null) backpack.rebalanceFallbackStorage();
+		com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.HolyCavalryLance.syncCharge(owner);
 		LakeSword.MagicTracker.sync(owner);
 		MountainGuard.syncEnergyTracker(owner);
 		DivineWoodStaff.WoodPower.sync(owner);
@@ -259,6 +261,8 @@ public class Belongings implements Iterable<Item> {
 		for (EquipableItem item : equippedItems) {
 			if (item != null) item.onInventoryAvailabilityChanged(owner);
 		}
+		// Retaining or recovering the dust does not call collect().
+		if (CorpseDust.hasDustSource(owner)) CorpseDust.syncGhostSpawner(owner);
 	}
 
 	public boolean lostInventory(){
@@ -464,6 +468,7 @@ public class Belongings implements Iterable<Item> {
 		secondWep = (KindOfWeapon) bundle.get(SECOND_WEP);
 		if (secondWep() != null)    secondWep().activate(owner);
 		onSecondaryWeaponChanged();
+		if (CorpseDust.hasDustSource(owner)) CorpseDust.syncGhostSpawner(owner);
 	}
 	
 	public static void preview( GamesInProgress.Info info, Bundle bundle ) {

@@ -1021,7 +1021,7 @@ public class ScrollOfDebug extends TestItem {
     }
 
     private boolean changeChallenges(String text) throws IOException {
-        if (!SPDSettings.isInternalTestRun() || hero == null || !hero.isAlive() || !hero.ready || level == null) {
+        if (Dungeon.newCycle || !SPDSettings.isInternalTestRun() || hero == null || !hero.isAlive() || !hero.ready || level == null) {
             return denyAccess("restricted_access");
         }
         int next = normalizeChallengeMask(text);

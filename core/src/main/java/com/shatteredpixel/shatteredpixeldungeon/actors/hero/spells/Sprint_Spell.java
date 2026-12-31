@@ -36,8 +36,13 @@ public class Sprint_Spell extends ClericSpell {
         return 2;
     }
 
+    private int duration(Hero hero) {
+        return 2 + 3 * hero.pointsInTalent(Talent.SPRINT_SPELL);
+    }
+
+    @Override
     public String desc(){
-        return Messages.get(this, "desc",1+2*hero.pointsInTalent(Talent.SPRINT_SPELL)) + "\n\n" + Messages.get(this, "charge_cost", (int)chargeUse(hero));
+        return Messages.get(this, "desc", duration(hero)) + "\n\n" + Messages.get(this, "charge_cost", (int)chargeUse(hero));
     }
 
     @Override
@@ -52,7 +57,7 @@ public class Sprint_Spell extends ClericSpell {
         hero.busy();
         hero.sprite.operate(hero.pos);
         Sample.INSTANCE.play(Assets.Sounds.READ);
-        Buff.affect(hero, Haste.class,1+2*hero.pointsInTalent(Talent.SPRINT_SPELL));
+        Buff.affect(hero, Haste.class, duration(hero));
         onSpellCast(tome, hero);
 
     }

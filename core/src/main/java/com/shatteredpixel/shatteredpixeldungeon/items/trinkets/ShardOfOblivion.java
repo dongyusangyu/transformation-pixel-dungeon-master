@@ -80,7 +80,8 @@ public class ShardOfOblivion extends Trinket {
 	@Override
 	public void execute(Hero hero, String action) {
 		if (action.equals(AC_IDENTIFY)){
-			if (hero != Dungeon.hero || !hero.isAlive() || !hero.belongings.contains(this)) return;
+			if (hero != Dungeon.hero || !hero.isAlive()
+					|| TrinketEffects.activeSource(hero, ShardOfOblivion.class) != this) return;
 			GameScene.selectItem(new IdentifySelector(hero));
 		} else {
 			super.execute(hero, action);
@@ -109,7 +110,8 @@ public class ShardOfOblivion extends Trinket {
 		@Override
 		public boolean itemSelectable(Item item) {
 			return !settled && user != null && user == Dungeon.hero && user.isAlive()
-					&& level == Dungeon.level && quantity() > 0 && user.belongings.contains(ShardOfOblivion.this)
+					&& level == Dungeon.level
+					&& TrinketEffects.activeSource(user, ShardOfOblivion.class) == ShardOfOblivion.this
 					&& item != null && user.belongings.contains(item)
 					&& !item.isIdentified() && item.isUpgradable();
 		}

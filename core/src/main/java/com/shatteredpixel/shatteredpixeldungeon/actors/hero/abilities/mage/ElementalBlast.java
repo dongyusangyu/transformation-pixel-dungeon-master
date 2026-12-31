@@ -41,6 +41,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Rime;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
@@ -69,6 +70,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCursedFlame;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfDisintegration;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrostbinding;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
@@ -108,6 +110,7 @@ public class ElementalBlast extends ArmorAbility {
 		effectTypes.put(WandOfBlastWave.class,      MagicMissile.FORCE_CONE);
 		effectTypes.put(WandOfLivingEarth.class,    MagicMissile.EARTH_CONE);
 		effectTypes.put(WandOfFrost.class,          MagicMissile.FROST_CONE);
+		effectTypes.put(WandOfFrostbinding.class,   MagicMissile.FROSTBINDING_CONE);
 		effectTypes.put(WandOfPrismaticLight.class, MagicMissile.RAINBOW_CONE);
 		effectTypes.put(WandOfWarding.class,        MagicMissile.WARD_CONE);
 		effectTypes.put(WandOfTransfusion.class,    MagicMissile.BLOOD_CONE);
@@ -126,6 +129,7 @@ public class ElementalBlast extends ArmorAbility {
 		damageFactors.put(WandOfBlastWave.class,        0.67f);
 		damageFactors.put(WandOfLivingEarth.class,      0.5f);
 		damageFactors.put(WandOfFrost.class,            1f);
+		damageFactors.put(WandOfFrostbinding.class,     0.5f);
 		damageFactors.put(WandOfPrismaticLight.class,   0.67f);
 		damageFactors.put(WandOfWarding.class,          0f);
 		damageFactors.put(WandOfTransfusion.class,      0f);
@@ -213,6 +217,9 @@ public class ElementalBlast extends ArmorAbility {
 					public void call() {
 
 						int charsHit = 0;
+						boolean frostbinding = finalWandCls == WandOfFrostbinding.class;
+						WandOfFrostbinding.FrozenGuardian guardian = frostbinding ? WandOfFrostbinding.guardianOf(hero) : null;
+						int healingTargets = 0;
 						Freezing freeze = (Freezing)Dungeon.level.blobs.get( Freezing.class );
 						Fire fire = (Fire)Dungeon.level.blobs.get( Fire.class );
 						CursedFlame cursedFlame = (CursedFlame)Dungeon.level.blobs.get( CursedFlame.class );
@@ -244,7 +251,7 @@ public class ElementalBlast extends ArmorAbility {
 										cursedFlameDuration(hero.pointsInTalent(Talent.ELEMENTAL_POWER)));
 
 							//*** Wand of Frost ***
-							} else if (finalWandCls == WandOfFrost.class){
+							} else if (finalWandCls == WandOfFrost.class || frostbinding){
 								if (fire != null){
 									fire.clear(cell);
 								}
@@ -290,7 +297,9 @@ public class ElementalBlast extends ArmorAbility {
 									* effectMulti
 									* damageFactors.get(finalWandCls));
 
-							if (mob != null && damage > 0 && mob.alignment != Char.Alignment.ALLY){
+							if (guardian != null && mob != null && mob != guardian) healingTargets++;
+							boolean hostile = frostbinding && Actor.isHostile(hero, mob);
+							if (mob != null && damage > 0 && (frostbinding ? hostile : mob.alignment != Char.Alignment.ALLY)){
 								mob.damageFromHeroCast(hero, damage, Reflection.newInstance(finalWandCls), DamageTag.MAGICAL);
 								charsHit++;
 							}
@@ -330,7 +339,9 @@ public class ElementalBlast extends ArmorAbility {
 												ElementalBlast.this);
 									}
 
-								//*** Wand of Frost ***
+								//*** Wands of Frostbinding and Frost ***
+								} else if (frostbinding){
+									if (mob.isAlive() && hostile) Buff.affect(mob, Rime.class, 5f * effectMulti);
 								} else if (finalWandCls == WandOfFrost.class){
 									if (mob.isAlive() && mob.alignment != Char.Alignment.ALLY) {
 										Buff.affect( mob, Frost.class, effectMulti*Frost.DURATION );
@@ -416,7 +427,9 @@ public class ElementalBlast extends ArmorAbility {
 								}
 							}
 
-						//*** Wand of Frost ***
+						//*** Wands of Frostbinding and Frost ***
+						} else if (guardian != null){
+							guardian.restoreHealth(Math.round(5f * effectMulti * healingTargets));
 						} else if (finalWandCls == WandOfFrost.class){
 							if ((hero.buff(Burning.class)) != null) {
 								hero.buff(Burning.class).detach();

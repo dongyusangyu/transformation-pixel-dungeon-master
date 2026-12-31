@@ -109,7 +109,9 @@ public abstract class ShamanH extends MobHard implements MagicalRangedAttack {
         }
     }
 
-    public static class ShamanMagic{}
+    public static class ShamanMagic extends MagicalRangedAttack.SpellDamage {
+        public ShamanMagic(Char caster) { super(caster); }
+    }
 
     protected void zap() {
         spend(1f);
@@ -117,7 +119,7 @@ public abstract class ShamanH extends MobHard implements MagicalRangedAttack {
         if (rangedHit(enemy)) {
 
             int dmg = executeProc();
-        enemy.damage(dmg, new ShamanMagic(), DamageTag.MAGICAL);
+        enemy.damage(dmg, new ShamanMagic(this), DamageTag.MAGICAL);
 
             if (!enemy.isAlive() && enemy == Dungeon.hero) {
                 Dungeon.fail(getClass());

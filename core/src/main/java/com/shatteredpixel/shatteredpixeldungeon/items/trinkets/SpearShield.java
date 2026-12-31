@@ -29,6 +29,10 @@ public class SpearShield extends Trinket{
 
     private int mode = 0;
 
+    void initializeRollMode(java.util.Random random) {
+        mode = 1 + random.nextInt(2);
+    }
+
     protected Class<? extends Plant> plantClass;
 
     @Override
@@ -44,6 +48,7 @@ public class SpearShield extends Trinket{
         super.execute (hero, action );
 
         if (action.equals( AC_SWITCH_MODE )) {
+            if (TrinketEffects.activeSource(hero, SpearShield.class) != this) return;
             switchMode();
         }
     }

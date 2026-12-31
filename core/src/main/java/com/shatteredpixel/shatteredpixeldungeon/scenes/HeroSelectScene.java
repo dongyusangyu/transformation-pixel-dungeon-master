@@ -507,9 +507,9 @@ public class HeroSelectScene extends PixelScene {
 			optionsPane.setPos(heroBtns.get(0).left(), startBtn.top() - optionsPane.height() - 2);
 			align(optionsPane);
 		}
-        if(optionsPane.visible && optionsPane.SkinButton!=null){
-            optionsPane.SkinButton.icon(Icons.get(GamesInProgress.skin > 0 ? Icons.SKIN_COLOR : Icons.SKIN_GREY));
-        }
+		if (optionsPane.SkinButton != null) {
+			optionsPane.SkinButton.icon(Icons.get(GamesInProgress.skin > 0 ? Icons.SKIN_COLOR : Icons.SKIN_GREY));
+		}
 
 		updateOptionsColor();
 	}
@@ -883,7 +883,7 @@ public class HeroSelectScene extends PixelScene {
 				};
 				SkinButton.agentMinControlId("hero.skins");
 				SkinButton.leftJustify = true;
-				SkinButton.icon(Icons.get(SPDSettings.Skin(GamesInProgress.selectedClass)>0 ? Icons.SKIN_COLOR : Icons.SKIN_GREY));
+				SkinButton.icon(Icons.get(Icons.SKIN_GREY));
 				add(SkinButton);
 				buttons.add(SkinButton);
 			}

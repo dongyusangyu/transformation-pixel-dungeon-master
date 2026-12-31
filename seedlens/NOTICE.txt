@@ -1,0 +1,16 @@
+SeedLens 1.1.0 (GPL-3.0-or-later), JIUBlE and contributors
+https://github.com/JIUBlE/SeedLens/tree/94ec3062c700f7a5c02610fec59f41a8195313c0
+Source: SeedLens-1.1.0-source.zip, src/native/src.
+Challenge rules and search pruning adapted from SeedLens 1.1.1
+(src/native/src/challenges.rs, guard.rs, deck.rs, rooms.rs, run.rs,
+protocol.rs, offers.rs and rewards.rs), JIUBlE and contributors.
+Based on Transformation Pixel Dungeon (DongyuSangyu and contributors),
+Shattered Pixel Dungeon (Evan Debenham) and Pixel Dungeon (Oleg Dolya).
+
+Modified for Transformation Pixel Dungeon: v6 generator tables exported from
+the current game, capacity-aware decks, SIMD stream setup, query scoring,
+batch JNI integration and game-side scheduling. The standalone application,
+web UI, assets and fixture index are not included. See the repository license.
+
+JNI bindings: jni-sys 0.3.0, MIT OR Apache-2.0.
+https://crates.io/crates/jni-sys/0.3.0

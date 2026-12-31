@@ -24,11 +24,11 @@ package com.shatteredpixel.shatteredpixeldungeon.plants;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.NewCycleChallenges;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barkskin;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PlantPower;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
@@ -37,14 +37,17 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.SpellSprite;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.LeafParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundlable;
 import com.watabou.utils.Bundle;
@@ -149,12 +152,9 @@ public abstract class Plant implements Bundlable {
 	public static class Seed extends Item {
 
 		public static final String AC_PLANT	= "PLANT";
-		//史莱姆
-		public static final String AC_PLANT_IN_BODY	= "PLANT_IN_BODY";
 		public static final String AC_EAT	= "eat";
 		
 		private static final float TIME_TO_PLANT = 1f;
-		private static final float TIME_TO_PLANT_IN_BODY = 1f;
 		
 		{
 			stackable = true;
@@ -167,11 +167,7 @@ public abstract class Plant implements Bundlable {
 		public ArrayList<String> actions( Hero hero ) {
 			ArrayList<String> actions = super.actions( hero );
 			actions.add( AC_PLANT );
-			//史莱姆
-			if(hero.heroClass == HeroClass.SLIMEGIRL){
-				actions.add( AC_PLANT_IN_BODY );
-			}
-			if(hero.heroClass !=HeroClass.SLIMEGIRL && hero.hasTalent(Talent.SLIME_GREENHOUSE)){
+			if (hero.heroClass != HeroClass.SLIMEGIRL && hero.hasTalent(Talent.SLIME_GREENHOUSE)) {
 				actions.add( AC_EAT );
 			}
 			return actions;
@@ -184,19 +180,28 @@ public abstract class Plant implements Bundlable {
 					|| Dungeon.level.traps.get(cell) != null
 					|| Dungeon.isChallenged(Challenges.NO_HERBALISM)) {
 				super.onThrow( cell );
+			} else if (Dungeon.level instanceof TowerLevel
+					&& Dungeon.isTowerChallenged(NewCycleChallenges.Option.NO_HERBALISM)) {
+				Heap heap = ((TowerLevel) Dungeon.level).sowSeed(this, cell);
+				if (!heap.isEmpty() && heap.sprite != null) heap.sprite.drop(heap.pos);
 			} else {
-				Catalog.countUse(getClass());
-				Dungeon.level.plant( this, cell );
-				if (Dungeon.hero.subClass.is(HeroSubClass.WARDEN)) {
-					for (int i : PathFinder.NEIGHBOURS8) {
-						int c = Dungeon.level.map[cell + i];
-						if ( c == Terrain.EMPTY || c == Terrain.EMPTY_DECO
-								|| c == Terrain.EMBERS || c == Terrain.GRASS){
-							Level.set(cell + i, Terrain.FURROWED_GRASS);
-							GameScene.updateMap(cell + i);
-							CellEmitter.get( cell + i ).burst( LeafParticle.LEVEL_SPECIFIC, 4 );
-						}
-					}
+				sproutSownSeed(Dungeon.level, cell);
+			}
+		}
+
+		public void sproutSownSeed(Level level, int cell) {
+			Catalog.countUse(getClass());
+			level.plant(this, cell);
+			if (!Dungeon.hero.subClass.is(HeroSubClass.WARDEN)) return;
+			for (int offset : PathFinder.NEIGHBOURS8) {
+				int neighbor = cell + offset;
+				if (neighbor < 0 || neighbor >= level.length() || !level.adjacent(cell, neighbor)) continue;
+				int terrain = level.map[neighbor];
+				if (terrain == Terrain.EMPTY || terrain == Terrain.EMPTY_DECO
+						|| terrain == Terrain.EMBERS || terrain == Terrain.GRASS) {
+					Level.set(neighbor, Terrain.FURROWED_GRASS, level);
+					GameScene.updateMap(neighbor);
+					CellEmitter.get(neighbor).burst(LeafParticle.LEVEL_SPECIFIC, 4);
 				}
 			}
 		}
@@ -214,52 +219,17 @@ public abstract class Plant implements Bundlable {
 
 				hero.sprite.operate( hero.pos );
 				
-			}else if (action.equals( AC_PLANT_IN_BODY )) {//史莱姆
-
-				hero.busy();
-				detach( hero.belongings.backpack );
-
-				if(!hero.hasTalent(Talent.SLIME_GREENHOUSE)){
-					if(Dungeon.isChallenged(Challenges.NO_HERBALISM)){
-						hero.spend( TIME_TO_PLANT_IN_BODY*20 );
-					}else{
-						hero.spend( TIME_TO_PLANT_IN_BODY );
-					}
-
-				}else{
-					if(Dungeon.isChallenged(Challenges.NO_HERBALISM)){
-						hero.spend( TIME_TO_PLANT_IN_BODY*15 );
-					}
+			} else if (action.equals(AC_EAT) && hero.heroClass != HeroClass.SLIMEGIRL
+					&& hero.hasTalent(Talent.SLIME_GREENHOUSE) && hero.belongings.backpack.contains(this)
+					&& detach(hero.belongings.backpack) != null) {
+				PlantPower.nourish(hero);
+				GLog.i(Messages.get(Seed.class, "eaten"));
+				if (hero.sprite != null) {
+					hero.busy();
+					hero.sprite.operate(hero.pos);
+					SpellSprite.show(hero, SpellSprite.FOOD);
+					Sample.INSTANCE.play(Assets.Sounds.EAT);
 				}
-				if(hero.pointsInTalent(Talent.SLIME_GREENHOUSE) == 2){
-					Buff.affect(hero, Hunger.class).satisfy(30);
-
-				}
-
-				//不知道什么原因但是成功达到效果
-				Plant plant = this.couch( hero.pos, null );
-				plant.activate(hero);
-				//Reflection.newInstance(plantClass).activate(hero);
-
-				hero.sprite.operate(hero.pos);
-			}else if(action.equals( AC_EAT)){
-				detach( hero.belongings.backpack );
-				Buff.affect(hero, Hunger.class).satisfy(30);
-				if(Dungeon.isChallenged(Challenges.NO_HERBALISM) && hero.pointsInTalent(Talent.SLIME_GREENHOUSE) ==2 ){
-					hero.spend( TIME_TO_PLANT_IN_BODY*20 );
-				}else{
-					hero.spend( TIME_TO_PLANT_IN_BODY );
-				}
-				hero.busy();
-				if(hero.pointsInTalent(Talent.SLIME_GREENHOUSE) ==2 ){
-					//不知道什么原因但是成功达到效果
-					Plant plant = this.couch( hero.pos, null );
-					plant.activate(hero);
-				}
-				hero.sprite.operate( hero.pos );
-				SpellSprite.show( hero, SpellSprite.FOOD );
-				Sample.INSTANCE.play( Assets.Sounds.EAT );
-
 			}
 		}
 		
@@ -315,7 +285,12 @@ public abstract class Plant implements Bundlable {
 
 		@Override
 		public String info() {
-			return Messages.get( Seed.class, "info", super.info() );
+			String info = Messages.get(Seed.class, "info", super.info());
+			if (Dungeon.hero != null && Dungeon.hero.heroClass == HeroClass.SLIMEGIRL
+					&& PlantPower.Kind.of(this) != null) {
+				info = Messages.format("%s%n%n%s", info, Messages.get(plantClass, "slime_seed"));
+			}
+			return info;
 		}
 		
 		public static class PlaceHolder extends Seed {

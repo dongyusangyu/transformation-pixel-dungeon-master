@@ -66,7 +66,6 @@ import com.watabou.noosa.audio.Music;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.noosa.particles.Emitter;
 import com.watabou.utils.Callback;
-import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -161,14 +160,18 @@ public class TalentButton extends Button {
 				&& Dungeon.hero.canUpgradeTalent(talent)){
 			toAdd = new Upgrade(Dungeon.hero, tier, talent).window(this::upgradeTalent);
 		} else if (mode == Mode.METAMORPH_CHOOSE && Dungeon.hero != null && Dungeon.hero.isAlive()) {
-			ScrollOfMetamorphosis.WndMetamorphChoose owner = ScrollOfMetamorphosis.WndMetamorphChoose.INSTANCE;
+			Window ancestor = enclosingWindow();
+			ScrollOfMetamorphosis.WndMetamorphChoose owner = ancestor instanceof ScrollOfMetamorphosis.WndMetamorphChoose
+					? (ScrollOfMetamorphosis.WndMetamorphChoose) ancestor : null;
 			toAdd = new WndInfoTalent(talent, pointsInTalent, new WndInfoTalent.TalentButtonCallback() {
 
 				@Override public String agentMinCliControlId() {
 					return owner != null && agentMinControlId() != null ? "selection.metamorph.confirm_source" : null;
 				}
 
-				@Override public boolean agentMinCliEnabled() { return owner.agentMinCliOptionEnabled(TalentButton.this); }
+				@Override public boolean agentMinCliEnabled() {
+					return owner != null && owner.agentMinCliOptionEnabled(TalentButton.this);
+				}
 
 				@Override
 				public String prompt() {
@@ -182,15 +185,7 @@ public class TalentButton extends Button {
 
 				@Override
 				public void call() {
-					if (ScrollOfMetamorphosis.WndMetamorphChoose.INSTANCE != null){
-						ScrollOfMetamorphosis.WndMetamorphChoose.INSTANCE.hide();
-					}
-					if (Dungeon.hero.randomMode){
-						GameScene.show(new ScrollOfMetamorphosis.WndMetamorphReplace(talent, tier, Random.element(ScrollOfMetamorphosis.commonTypes())));
-					} else {
-						GameScene.show(new ScrollOfMetamorphosis.WndType(tier,talent));
-					}
-
+					if (owner != null) owner.chooseTalent(talent, tier);
 				}
 			});
 		}else if (mode == Mode.METAMORPH_ALL && Dungeon.hero != null && Dungeon.hero.isAlive()) {
@@ -237,8 +232,7 @@ public class TalentButton extends Button {
 				}
 
 				@Override public boolean agentMinCliEnabled() {
-					return owner != null ? owner == ScrollOfMetamorphosis.WndMetamorphReplace.INSTANCE
-							&& owner.agentMinCliOptionEnabled(TalentButton.this)
+					return owner != null ? owner.agentMinCliOptionEnabled(TalentButton.this)
 							: transform != null && transform.agentMinCliOptionEnabled(TalentButton.this);
 				}
 
@@ -255,7 +249,7 @@ public class TalentButton extends Button {
 				public void call() {
 					Talent replacing;
 					int slot;
-					if (owner != null && owner == ScrollOfMetamorphosis.WndMetamorphReplace.INSTANCE) {
+					if (owner != null && owner.agentMinCliOptionEnabled(TalentButton.this)) {
 						replacing = owner.replacing;
 						slot = owner.tier;
 					} else if (transform != null && transform == TestTalent.WndMetamorphReplace.INSTANCE) {
@@ -300,9 +294,9 @@ public class TalentButton extends Button {
 						}
 					}
 
-					ScrollOfMetamorphosis.TalentSource source = owner != null ? ScrollOfMetamorphosis.TalentSource.METAMORPHOSIS
-							: ScrollOfMetamorphosis.TalentSource.TRANSFORM_SPELL;
-					ScrollOfMetamorphosis.onMetamorph(replacing, talent, source);
+					if (owner != null) owner.applyMetamorphEffects(talent);
+					else ScrollOfMetamorphosis.onMetamorph(replacing, talent,
+							ScrollOfMetamorphosis.TalentSource.TRANSFORM_SPELL);
 
 					Statistics.metamorphosis++;
 					Badges.validateFreemanUnlock();

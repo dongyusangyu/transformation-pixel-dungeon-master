@@ -42,6 +42,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Pushing;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
@@ -125,6 +126,20 @@ public class EtherealChains extends Artifact {
 		charge = 5+(level()*2); //sets charge to soft cap
 	}
 
+	public static boolean canReach(Level level, int from, int to) {
+		if (level instanceof MiningLevel) return true;
+		PathFinder.buildDistanceMap(to, BArray.or(level.passable, level.avoid, null));
+		return PathFinder.distance[from] != Integer.MAX_VALUE;
+	}
+
+	public static boolean hasAnchor(Level level, int cell) {
+		if (!level.insideMap(cell)) return false;
+		for (int i : PathFinder.NEIGHBOURS8) {
+			if (level.solid[cell + i]) return true;
+		}
+		return false;
+	}
+
 	public CellSelector.Listener caster = new CellSelector.Listener(){
 
 		@Override
@@ -133,8 +148,7 @@ public class EtherealChains extends Artifact {
 			if (target != null && (Dungeon.level.visited[target] || Dungeon.level.mapped[target])){
 
 				//chains cannot be used to go where it is impossible to walk to
-				PathFinder.buildDistanceMap(target, BArray.or(Dungeon.level.passable, Dungeon.level.avoid, null));
-				if (!(Dungeon.level instanceof MiningLevel) && PathFinder.distance[curUser.pos] == Integer.MAX_VALUE){
+				if (!canReach(Dungeon.level, curUser.pos, target)){
 					GLog.w( Messages.get(EtherealChains.class, "cant_reach") );
 					return;
 				}
@@ -249,14 +263,7 @@ public class EtherealChains extends Artifact {
 		}
 		
 		//don't pull if there are no solid objects next to the pull location
-		boolean solidFound = false;
-		for (int i : PathFinder.NEIGHBOURS8){
-			if (Dungeon.level.solid[chain.collisionPos + i]){
-				solidFound = true;
-				break;
-			}
-		}
-		if (!solidFound){
+		if (!hasAnchor(Dungeon.level, chain.collisionPos)){
 			GLog.i( Messages.get(EtherealChains.class, "nothing_to_grab") );
 			return;
 		}

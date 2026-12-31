@@ -40,6 +40,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.NewCycleChallenges;
 import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
 
@@ -74,6 +75,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShieldBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Sleep;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulMark;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwarmIntelTracker;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
@@ -110,6 +112,8 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShadowParticle
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.HolyCavalryLance;
 import com.shatteredpixel.shatteredpixeldungeon.items.RedEnvelope;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
@@ -138,6 +142,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Lucky;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
@@ -298,6 +303,11 @@ public abstract class Mob extends Char {
 	private static final String WANDER_POSITIONS = "wander_positions";
 	private static final String WANDER_POS_IDX = "wander_pos_idx";
 	private static final String STEALTH_PREV_POS = "stealth_prev_pos";
+	private static final String TOWER_SWARM_ENEMY = "tower_swarm_enemy";
+	private static final String TOWER_SWARM_SEEN_AT = "tower_swarm_seen_at";
+	private int towerSwarmEnemy = -1;
+	private float towerSwarmSeenAt;
+	private float towerSwarmSentAt = Float.NEGATIVE_INFINITY;
 	
 	@Override
 	public void storeInBundle( Bundle bundle ) {
@@ -327,6 +337,10 @@ public abstract class Mob extends Char {
 
 		if (enemy != null) {
 			bundle.put(ENEMY_ID, enemy.id() );
+		}
+		if (towerSwarmEnemy != -1) {
+			bundle.put(TOWER_SWARM_ENEMY, towerSwarmEnemy);
+			bundle.put(TOWER_SWARM_SEEN_AT, towerSwarmSeenAt);
 		}
 
 		if (usingStealthGamePlay) {
@@ -383,6 +397,12 @@ public abstract class Mob extends Char {
 		if (bundle.contains(ENEMY_ID)) {
 			enemyID = bundle.getInt(ENEMY_ID);
 		}
+		resetTowerSwarmTracking();
+		towerSwarmSentAt = Float.NEGATIVE_INFINITY;
+		if (bundle.contains(TOWER_SWARM_ENEMY)) {
+			towerSwarmEnemy = bundle.getInt(TOWER_SWARM_ENEMY);
+			towerSwarmSeenAt = bundle.getFloat(TOWER_SWARM_SEEN_AT);
+		}
 
 		//no need to actually save this, must be false
 		firstAdded = false;
@@ -423,6 +443,7 @@ public abstract class Mob extends Char {
 		
 		if (paralysed > 0) {
 			enemySeen = false;
+			resetTowerSwarmTracking();
 			spend( TICK );
 			return true;
 		}
@@ -439,16 +460,22 @@ public abstract class Mob extends Char {
 		
 		enemy = admittedEnemy();
 		
-		boolean enemyInFOV = enemy != null && enemy.isAlive() && (canSeeTarget(enemy)
-				|| (WarCommander.protects(enemy) && fleeingFrom(enemy) && visibleForTargeting(enemy)));
+		Char observed = enemy;
+		boolean personallySeen = enemy != null && enemy.isAlive() && canSeeTarget(enemy);
+		boolean enemyInFOV = personallySeen || (enemy != null && enemy.isAlive()
+				&& WarCommander.protects(enemy) && fleeingFrom(enemy) && visibleForTargeting(enemy));
 
 		//prevents action, but still updates enemy seen status
 		if (buff(Feint.AfterImage.FeintConfusion.class) != null){
 			enemySeen = enemyInFOV;
+			resetTowerSwarmTracking();
 			spend( TICK );
 			return true;
 		}
 		boolean result = state.act( enemyInFOV, justAlerted );
+		if (Dungeon.isTowerChallenged(NewCycleChallenges.Option.SWARM_INTELLIGENCE)) {
+			updateTowerSwarm(personallySeen && observed == enemy ? observed : null);
+		}
 
 		//for updating hero FOV
 		if (buff(PowerOfMany.PowerBuff.class) != null){
@@ -457,6 +484,44 @@ public abstract class Mob extends Char {
 		}
 
 		return result;
+	}
+
+	public void resetTowerSwarmTracking() {
+		towerSwarmEnemy = -1;
+	}
+
+	int trackTowerSwarm(int targetId, float now) {
+		if (towerSwarmEnemy != targetId) {
+			towerSwarmEnemy = targetId;
+			towerSwarmSeenAt = now;
+		}
+		return towerSwarmRange(now);
+	}
+
+	public int towerSwarmRange(float now) {
+		if (towerSwarmEnemy == -1) return 0;
+		int fullTurns = (int) Math.max(0, now - towerSwarmSeenAt);
+		return 2 + 2 * Math.min(5, fullTurns);
+	}
+
+	private void updateTowerSwarm(Char observed) {
+		if (!isAlive() || paralysed > 0 || alignment != Alignment.ENEMY || state != HUNTING
+				|| observed == null || !observed.isAlive() || observed.alignment != Alignment.ALLY) {
+			resetTowerSwarmTracking();
+			return;
+		}
+		float now = Actor.absoluteTime();
+		int range = trackTowerSwarm(observed.id(), now);
+		if (towerSwarmSentAt == now) return;
+		towerSwarmSentAt = now;
+		if (hero != null && hero.isAlive()) Buff.affect(hero, SwarmIntelTracker.class);
+		for (Mob recipient : Dungeon.level.mobs.toArray(new Mob[0])) {
+			if (recipient != this && recipient.alignment == Alignment.ENEMY && recipient.isAlive()
+					&& recipient.paralysed == 0 && recipient.state != recipient.HUNTING
+					&& Dungeon.level.distance(pos, recipient.pos) <= range) {
+				recipient.beckon(observed.pos);
+			}
+		}
 	}
 	
 	//FIXME this is sort of a band-aid correction for allies needing more intelligent behaviour
@@ -732,16 +797,20 @@ public abstract class Mob extends Char {
 		if (super.remove( buff )) {
 			if (state == FLEEING && ((buff instanceof Terror && buff(Dread.class) == null)
 					|| (buff instanceof Dread && buff(Terror.class) == null))) {
-				if (enemySeen) {
-					sprite.showStatus(CharSprite.WARNING, Messages.get(this, "rage"));
-					state = HUNTING;
-				} else {
-					state = WANDERING;
-				}
+				stopFleeing(getClass());
 			}
 			return true;
 		}
 		return false;
+	}
+
+	private void stopFleeing(Class<? extends Mob> messageSource) {
+		state = enemySeen ? HUNTING : WANDERING;
+		// Sealed-floor resets can remove the source of fear after scene teardown.
+		CharSprite currentSprite = sprite;
+		if (enemySeen && currentSprite != null) {
+			currentSprite.showStatus(CharSprite.WARNING, Messages.get(messageSource, "rage"));
+		}
 	}
 	
 	protected boolean canAttack( Char enemy ) {
@@ -987,10 +1056,35 @@ public abstract class Mob extends Char {
 		for (ChampionEnemy buff : buffs(ChampionEnemy.class)){
 			delay /= buff.attackSpeedFactor();
 		}
-		return delay;
+		return stagnationDelay(delay);
+	}
+
+	protected final float stagnationDelay(float delay) {
+		return SlimeBall.SlimeOoze.stagnation(this) > 0 ? delay / 0.75f : delay;
 	}
 	
 	private RangedAttack.Type pendingAttackType = RangedAttack.Type.MELEE;
+	private int attackTimingDistance = -1;
+
+	protected final float weaponAttackDelay(KindOfWeapon weapon) {
+		return weapon.delayFactor(this, attackTimingDistance);
+	}
+
+	private int normalAttackDistance(Char target) {
+		return pendingAttackType == RangedAttack.Type.MELEE && Dungeon.level != null && target != null
+				? Dungeon.level.distance(pos, target.pos) : -1;
+	}
+
+	private void spendPhysicalAttackDelay(int distance) {
+		int previous = attackTimingDistance;
+		attackTimingDistance = distance;
+		try {
+			spend(attackDelay());
+			HolyCavalryLance.afterAttack(this);
+		} finally {
+			attackTimingDistance = previous;
+		}
+	}
 
 	@Override
 	protected DamageTag physicalAttackDeliveryTag() {
@@ -1001,6 +1095,7 @@ public abstract class Mob extends Char {
 
 	protected void spendOrdinaryMovement(int from, boolean wasFlying) {
 		if (from == pos || !MeditationEncounter.consumeFreeMove(this)) spend(1 / speed());
+		if (from != pos) HolyCavalryLance.onOrdinaryStep(this);
 		float foam = com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleFoamTrap
 				.onLiveOrdinaryStep(this, from, wasFlying);
 		if (foam > 0f) spendConstant(foam);
@@ -1043,10 +1138,11 @@ public abstract class Mob extends Char {
 			return false;
 			
 		} else {
+			int distance = normalAttackDistance(enemy);
 			boolean hit = attack( enemy );
 			completePhysicalAttack(enemy, hit);
 			dispelAfterPhysicalAttack();
-			spend( attackDelay() );
+			spendPhysicalAttackDelay(distance);
 			return true;
 		}
 	}
@@ -1080,10 +1176,11 @@ public abstract class Mob extends Char {
 
 	/** Existing physical completion block, with the opt-in caller's captured target. */
 	protected void onPhysicalAttackComplete(Char committedTarget) {
+		int distance = normalAttackDistance(committedTarget);
 		boolean hit = attack( committedTarget );
 		completePhysicalAttack(committedTarget, hit);
 		dispelAfterPhysicalAttack();
-		spend( attackDelay() );
+		spendPhysicalAttackDelay(distance);
 		super.onAttackComplete();
 	}
 	
@@ -2101,12 +2198,7 @@ public abstract class Mob extends Char {
 		//enemies will turn and fight if they have nowhere to run and aren't affect by terror
 		protected void nowhereToRun() {
 			if (buff( Terror.class ) == null && buff( Dread.class ) == null) {
-				if (enemySeen) {
-					sprite.showStatus(CharSprite.WARNING, Messages.get(Mob.class, "rage"));
-					state = HUNTING;
-				} else {
-					state = WANDERING;
-				}
+				stopFleeing(Mob.class);
 			}
 		}
 	}

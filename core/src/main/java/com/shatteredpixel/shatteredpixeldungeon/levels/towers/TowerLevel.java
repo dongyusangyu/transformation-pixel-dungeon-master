@@ -24,14 +24,17 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.towers;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.NewCycleChallenges;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicEnergy;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwarmIntelTracker;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.MobSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Piranha;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Blandfruit;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
@@ -55,6 +58,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.entrance.L
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.exit.LibraryHallExitRoom;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Music;
 import com.watabou.utils.Random;
@@ -67,6 +71,8 @@ public class TowerLevel extends RegularLevel {
 
 	private TowerChaosController chaosController;
 	private TowerConstructionController constructionController;
+	private TowerSeedbeds seedbeds;
+	private static final String TOWER_SEEDBEDS = "tower_seedbeds";
 
 	public TowerChaosController chaosController() { return chaosController; }
 	public TowerConstructionController constructionController() { return constructionController; }
@@ -108,6 +114,7 @@ public class TowerLevel extends RegularLevel {
 		super.storeInBundle(bundle);
 		bundle.put("tower_chaos", chaosController);
 		bundle.put("tower_construction", constructionController);
+		if (seedbeds != null) bundle.put(TOWER_SEEDBEDS, seedbeds.store());
 	}
 
 	@Override
@@ -117,6 +124,42 @@ public class TowerLevel extends RegularLevel {
 				? (TowerChaosController) bundle.get("tower_chaos") : null;
 		constructionController = bundle.contains("tower_construction")
 				? (TowerConstructionController) bundle.get("tower_construction") : null;
+		if (bundle.contains(TOWER_SEEDBEDS)) {
+			seedbeds = new TowerSeedbeds(this);
+			seedbeds.restore(bundle.getBundle(TOWER_SEEDBEDS));
+		}
+	}
+
+	public void resetChallengeSwarm() {
+		for (Mob mob : mobs) mob.resetTowerSwarmTracking();
+	}
+
+	@Override public void onBeforeActorInit() {
+		super.onBeforeActorInit();
+		if (Dungeon.isTowerChallenged(NewCycleChallenges.Option.NO_HERBALISM)) {
+			if (seedbeds == null) seedbeds = new TowerSeedbeds(this);
+			seedbeds.resume();
+		}
+	}
+
+	@Override public void onBeforeLevelLeave() {
+		SwarmIntelTracker tracker = Dungeon.hero == null ? null : Dungeon.hero.buff(SwarmIntelTracker.class);
+		if (tracker != null) tracker.detach();
+		if (seedbeds != null) seedbeds.pause();
+		super.onBeforeLevelLeave();
+	}
+
+	public Heap sowSeed(Plant.Seed seed, int cell) {
+		return drop(seed, cell, true);
+	}
+
+	public void seedHeapChanged(int cell, boolean deposited, boolean sown) {
+		if (seedbeds != null) seedbeds.heapChanged(cell, deposited, sown);
+	}
+
+	@Override public void occupyCell(Char ch) {
+		super.occupyCell(ch);
+		if (seedbeds != null && ch == Dungeon.hero) seedbeds.heroEntered(ch.pos);
 	}
 
 	@Override
@@ -407,6 +450,13 @@ public class TowerLevel extends RegularLevel {
 		return TowerMobRules.createNaturalSpawn(feeling == Feeling.SKY_ISLAND
 				? TowerMobRules.NaturalSpawnTheme.FLYING_ONLY
 				: TowerMobRules.NaturalSpawnTheme.DEFAULT);
+	}
+
+	@Override
+	protected void onNaturalMobPlaced(Mob mob) {
+		if (!(this instanceof TowerBossLevel)) {
+			Dungeon.onTowerMobPlaced(mob, openSpace[mob.pos]);
+		}
 	}
 
 	@Override

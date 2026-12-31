@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.returnboss;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
@@ -17,6 +18,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Warlock;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
 import com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter;
 import com.watabou.utils.Bundle;
 
@@ -119,8 +121,15 @@ public class BlacksmithBossMob extends Mob implements Char.DamagePreviewModifier
         if (finalDeathReported) return;
         finalDeathReported = true;
         BlacksmithEncounter battle = encounter();
+        boolean registered = Actor.findById(id()) == this;
         dieWithoutRewards(cause);
         if (battle != null) battle.participantDied(this);
+        // Reward-free death bypasses Mob.destroy's bestiary updates.
+        if (registered && Actor.findById(id()) != this && alignment == Alignment.ENEMY
+                && Dungeon.hero != null && Dungeon.hero.isAlive()) {
+            Bestiary.setSeen(getClass());
+            Bestiary.countEncounter(getClass());
+        }
     }
 
     @Override public boolean add(Buff buff) {

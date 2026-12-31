@@ -19,19 +19,10 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 /** A persistent green fire, independent from ordinary Fire and Burning. */
 public class CursedFlame extends Blob implements Hero.Doom {
 
-    /** Matches the lifetime ordinary fire assigns when it spreads to combustible terrain. */
-    public static final int COMBUSTIBLE_TERRAIN_DURATION = 4;
-
     /** Cursed flame may occupy open terrain and combustible obstacles, but not inert solid terrain. */
     public static boolean canIgnite(Level level, int cell) {
         return level != null && level.insideMap(cell)
                 && (!level.solid[cell] || level.flamable[cell]);
-    }
-
-    /** Returns the shared terrain lifetime while preserving the caller's open-cell duration. */
-    public static int ignitionDuration(Level level, int cell, int openCellDuration) {
-        return level != null && level.insideMap(cell) && level.flamable[cell]
-                ? COMBUSTIBLE_TERRAIN_DURATION : openCellDuration;
     }
 
     @Override protected void evolve() {
@@ -67,7 +58,7 @@ public class CursedFlame extends Blob implements Hero.Doom {
                 } else if (!freezing && Dungeon.level.flamable[cell]
                         && (hasFlame(x - 1, y) || hasFlame(x + 1, y)
                         || hasFlame(x, y - 1) || hasFlame(x, y + 1))) {
-                    remaining = COMBUSTIBLE_TERRAIN_DURATION;
+                    remaining = Fire.SPREAD_DURATION;
                     burn(cell);
                     area.union(x, y);
                 } else {

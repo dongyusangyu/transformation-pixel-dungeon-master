@@ -340,6 +340,18 @@ public class WndUpgrade extends Window {
 						((Wand) wand).upgradeStat3(levelTo),
 						bottom);
 			}
+			if (((Wand) wand).upgradeStat4(levelFrom) != null){
+				bottom = fillFields(Messages.get(wand, "upgrade_stat_name_4"),
+						((Wand) wand).upgradeStat4(levelFrom),
+						((Wand) wand).upgradeStat4(levelTo),
+						bottom);
+			}
+			if (((Wand) wand).upgradeStat5(levelFrom) != null){
+				bottom = fillFields(Messages.get(wand, "upgrade_stat_name_5"),
+						((Wand) wand).upgradeStat5(levelFrom),
+						((Wand) wand).upgradeStat5(levelTo),
+						bottom);
+			}
 		}
 
 		//max charges

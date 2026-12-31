@@ -173,7 +173,7 @@ public class Chasm implements Hero.Doom {
 			b.processFall();
 		}
 		if (shouldApplyPotentialEnergy(featherFallActive, hero.hasTalent(Talent.POTENTIAL_ENERGY))){
-			Buff.affect(hero, Haste.class,1+2*hero.pointsInTalent(Talent.POTENTIAL_ENERGY));
+			Buff.affect(hero, Haste.class, 5 * hero.pointsInTalent(Talent.POTENTIAL_ENERGY));
 		}
 		if (featherFallActive){
 			return;

@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.NewCycleChallenges;
 import com.shatteredpixel.shatteredpixeldungeon.SaveManager;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.Rankings;
@@ -43,6 +44,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Ghoul;
@@ -684,7 +686,8 @@ public class GameScene extends PixelScene {
 						((Potion) item).shatter(pos);
 					}
 
-				} else if (item instanceof Plant.Seed && !Dungeon.isChallenged(Challenges.NO_HERBALISM)) {
+				} else if (item instanceof Plant.Seed && !Dungeon.isChallenged(Challenges.NO_HERBALISM)
+						&& !Dungeon.isTowerChallenged(NewCycleChallenges.Option.NO_HERBALISM)) {
 					level.plant((Plant.Seed) item, pos);
 				} else if (item instanceof Honeypot) {
 					level.drop(((Honeypot) item).shatter(null, pos), pos);
@@ -753,6 +756,18 @@ public class GameScene extends PixelScene {
 					&& (InterlevelScene.mode == InterlevelScene.Mode.DESCEND || InterlevelScene.mode == InterlevelScene.Mode.FALL)) {
 				GLog.h(Messages.get(this, "descend"), Dungeon.depth);
 				Sample.INSTANCE.play(Assets.Sounds.DESCEND);
+
+				if (InterlevelScene.mode == InterlevelScene.Mode.DESCEND && Dungeon.branch == 0
+						&& Dungeon.depth == 1 && Dungeon.hero.heroClass == HeroClass.WARRIOR
+						&& !Badges.isUnlocked(Badges.Badge.UNLOCK_WARRIOR)) {
+					Badges.Badge badge = Badges.Badge.UNLOCK_WARRIOR;
+					Badges.unlock(badge);
+					if (Badges.isUnlocked(badge)) {
+						GLog.h(Messages.get(Badges.class, "new", badge.title() + " (" + badge.desc() + ")"));
+						GLog.newLine();
+						showBadge(badge);
+					}
+				}
 
 				int spawnersAbove = Statistics.spawnersAlive;
 				if (spawnersAbove > 0 && Dungeon.depth <= 25) {
@@ -1513,8 +1528,20 @@ public class GameScene extends PixelScene {
 	}
 
 	public static TargetedCell targetedCell( int pos, int color, float delay ) {
-		TargetedCell cell = targetedCell(pos, delay);
-		return cell == null ? null : cell.warningColor(color);
+		GameScene current = scene;
+		if (current == null || current.targetedCells == null) return null;
+		Group warnings = current.targetedCells;
+		// Group.update holds the group lock when expiring a cell. Use the same order here.
+		synchronized (warnings) {
+			if (current != scene) return null;
+			TargetedCell cell;
+			synchronized (TargetedCell.cells) {
+				cell = TargetedCell.cells.get(pos);
+			}
+			if (cell == null) cell = (TargetedCell) warnings.recycle(TargetedCell.class);
+			cell.reset(pos, Actor.now() + delay);
+			return cell.warningColor(color);
+		}
 	}
 
 	public static TargetedCell targetedCell(Actor owner, int pos, int color, float delay) {
@@ -1522,27 +1549,18 @@ public class GameScene extends PixelScene {
 	}
 
 	public static TargetedCell targetedCell(Actor owner, String group, int pos, int color, float delay) {
-		if (scene == null || scene.targetedCells == null) return null;
-		TargetedCell cell = new TargetedCell(pos, color, delay).ownedBy(owner, group);
-		scene.targetedCells.add(cell);
-		return cell;
+		GameScene current = scene;
+		if (current == null || current.targetedCells == null) return null;
+		synchronized (current.targetedCells) {
+			if (current != scene) return null;
+			TargetedCell cell = new TargetedCell(pos, color, delay).ownedBy(owner, group);
+			current.targetedCells.add(cell);
+			return cell;
+		}
 	}
 
 	public static TargetedCell targetedCell( int pos, float delay ) {
-		if (scene != null) {
-			TargetedCell cell;
-			synchronized (TargetedCell.cells) {
-				if (TargetedCell.cells.containsKey(pos)) {
-					cell = TargetedCell.cells.get(pos);
-					cell.reset(pos, Actor.now() + delay);
-					return cell;
-				}
-			}
-			cell = (TargetedCell) scene.targetedCells.recycle(TargetedCell.class);
-			cell.reset(pos, Actor.now() + delay);
-			return cell;
-		}
-		return null;
+		return targetedCell(pos, TargetedCell.DEFAULT_COLOR, delay);
 	}
 
 	public static Ripple ripple( int pos ) {
@@ -1651,6 +1669,10 @@ public class GameScene extends PixelScene {
 
 	public static void updateKeyDisplay(){
 		if (scene != null && scene.menu != null) scene.menu.updateKeys();
+	}
+
+	public static void updateChallengeDisplay() {
+		if (scene != null && scene.menu != null) scene.menu.refreshChallengeDisplay();
 	}
 
 	public static void showlevelUpStars(){
@@ -1916,17 +1938,18 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void flash( int color, boolean lightmode ) {
-		if (scene != null) {
+		GameScene sourceScene = scene;
+		if (sourceScene != null) {
 			//don't want to do this on the actor thread
 			ShatteredPixelDungeon.runOnRenderThread(new Callback() {
 				@Override
 				public void call() {
 					//greater than 0 to account for negative values (which have the first bit set to 1)
-					if (scene != null) {
+					if (scene == sourceScene) {
 						if (color > 0 && color < 0x01000000) {
-							scene.fadeIn(0xFF000000 | color, lightmode);
+							sourceScene.fadeIn(0xFF000000 | color, lightmode);
 						} else {
-							scene.fadeIn(color, lightmode);
+							sourceScene.fadeIn(color, lightmode);
 						}
 					}
 				}
@@ -2004,6 +2027,32 @@ public class GameScene extends PixelScene {
 
 	public static void handleCell( int cell ) {
 		cellSelector.select( cell, PointerEvent.LEFT );
+	}
+
+	/** Only take over the camera for a command that targets an offscreen ally. */
+	public static void selectAllyCommand(Char ally, CellSelector.Listener command) {
+		if (ally == null || ally.sprite == null || Camera.main == null || ally.sprite.isVisible()) {
+			selectCell(command);
+			return;
+		}
+		CharSprite sprite = ally.sprite;
+		Hero hero = Dungeon.hero;
+		Level level = Dungeon.level;
+		Camera camera = Camera.main;
+		selectCell(new CellSelector.Listener() {
+			@Override public String prompt() { return command.prompt(); }
+
+			@Override public void onSelect(Integer cell) {
+				if (hero != Dungeon.hero || level != Dungeon.level || camera != Camera.main) return;
+				if (camera.followTarget() == sprite && hero.sprite != null) {
+					camera.panFollow(hero.sprite, 5f);
+				}
+				if (cell != null && ally.isActive() && ally.sprite == sprite && Actor.findById(ally.id()) == ally) {
+					command.onSelect(cell);
+				}
+			}
+		});
+		camera.panFollow(sprite, 5f);
 	}
 
 	public static void selectCell( CellSelector.Listener listener ) {
@@ -2694,7 +2743,7 @@ public class GameScene extends PixelScene {
 
 		} else if (level.heroFOV[cell]) {
 			Char character = Actor.findChar(cell);
-			if (character instanceof Mob) objects.add(character);
+			if (character instanceof Mob && !(character instanceof Feint.AfterImage)) objects.add(character);
 		}
 
 		Heap heap = level.heaps.get(cell);

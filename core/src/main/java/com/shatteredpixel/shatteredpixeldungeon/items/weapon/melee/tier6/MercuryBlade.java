@@ -22,6 +22,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.items.LiquidMetal;
+import com.shatteredpixel.shatteredpixeldungeon.items.TowerEquipmentRules;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
@@ -32,7 +33,6 @@ import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
-import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Sample;
@@ -275,7 +275,7 @@ public class MercuryBlade extends MeleeWeapon implements WeaponSpecialAction {
 
 		@Override
 		public int buffedLvl() {
-			return MercuryBlade.this.buffedLvl();
+			return TowerEquipmentRules.readLinkedLevel(this, MercuryBlade.this);
 		}
 
 		@Override
@@ -304,10 +304,6 @@ public class MercuryBlade extends MeleeWeapon implements WeaponSpecialAction {
 			int result = MercuryBlade.this.proc(attacker, defender, damage);
 			boolean solidified = attacker.buff(MercurySolidification.class) != null;
 			Buff.affect(defender, SlimeBall.SlimeOoze.class, oozeDuration(solidified));
-			if (defender.sprite != null) {
-				defender.sprite.showStatus(CharSprite.WARNING,
-						Messages.get(SlimeBall.SlimeOoze.class, "name"));
-			}
 			return result;
 		}
 

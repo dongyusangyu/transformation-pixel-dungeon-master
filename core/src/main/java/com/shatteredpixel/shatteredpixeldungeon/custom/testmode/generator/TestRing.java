@@ -23,6 +23,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCorrosion;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCorruption;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCursedFlame;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrostbinding;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfDisintegration;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost;
@@ -203,6 +204,8 @@ public class TestRing extends TestGenerator {
                 return WandOfWarding.class;
             case 13:
                 return WandOfCursedFlame.class;
+            case 14:
+                return WandOfFrostbinding.class;
             default:
                 return WandOfWarding.class;
         }
@@ -221,14 +224,14 @@ public class TestRing extends TestGenerator {
 
     private void buildWandList() {
         if (!wandList.isEmpty()) return;
-        for (int i = 0; i < 14; ++i) {
+        for (int i = 0; i < total(WAND_CAT); ++i) {
             wandList.add(idToWand(i));
         }
     }
 
     private int total(int category){
         if (category == RING_CAT) return 13;
-        if (category == WAND_CAT) return 14;
+        if (category == WAND_CAT) return 15;
         return 0;
     }
 

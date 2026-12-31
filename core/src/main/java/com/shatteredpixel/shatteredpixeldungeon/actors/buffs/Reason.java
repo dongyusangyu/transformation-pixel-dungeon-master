@@ -121,7 +121,7 @@ public class Reason extends Buff implements ActionIndicator.Action {
         } else if (reason < 101){
             desc+=Messages.get(this, "desc_full");
         }else{
-            desc+="_你这理智不对啊_\n\n";
+            desc += Messages.get(this, "desc_overflow") + "\n\n";
         }
         desc+=Messages.get(this, "desc_simple", reason);
         return desc;

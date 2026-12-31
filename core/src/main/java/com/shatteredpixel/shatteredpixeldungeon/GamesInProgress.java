@@ -33,7 +33,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.Set;
 
 public class GamesInProgress {
@@ -156,7 +155,8 @@ public class GamesInProgress {
 
 		info.depth = Dungeon.depth;
 		info.branch = Dungeon.branch;
-		info.challenges = Dungeon.challenges;
+		info.challenges = Dungeon.newCycle ? 0 : Dungeon.challenges;
+		info.newCycleChallenges = Dungeon.newCycleChallenges;
 
 		info.seed = Dungeon.seed;
 		info.customSeed = Dungeon.customSeedText;
@@ -191,11 +191,38 @@ public class GamesInProgress {
 		slotStates.put( slot, null );
 	}
 
+	public static boolean hasSavesToClear() {
+		for (int slot = 1; slot <= MAX_SLOTS; slot++) {
+			if (SaveManager.hasSaveFiles(slot)) return true;
+		}
+		return false;
+	}
+
+	public static boolean clearAll() {
+		boolean complete = true;
+		for (int slot = 1; slot <= MAX_SLOTS; slot++) {
+			if (!SaveManager.hasSaveFiles(slot)) continue;
+			int saveSlot = slot;
+			try {
+				if (!Dungeon.deleteGameChecked(saveSlot, check(saveSlot),
+						() -> !SaveManager.hasSaveFiles(saveSlot), GamesInProgress::hasSaveBoundTo)) {
+					complete = false;
+				}
+			} catch (RuntimeException e) {
+				setUnknown(saveSlot);
+				ShatteredPixelDungeon.reportException(e);
+				complete = false;
+			}
+		}
+		return complete;
+	}
+
 	static boolean hasSaveBoundTo(String sourceGameID) {
 		if (sourceGameID == null || sourceGameID.isEmpty()) {
 			return false;
 		}
 		for (int slot = 1; slot <= MAX_SLOTS; slot++) {
+			if (!gameExists(slot)) continue;
 			Info info = check(slot);
 			if (info != null && info.newCycle
 					&& sourceGameID.equals(info.newCycleSourceGameID)) {
@@ -205,16 +232,22 @@ public class GamesInProgress {
 		return false;
 	}
 
-	static Set<String> activeNewCycleSourceGameIDs() {
-		LinkedHashSet<String> sourceGameIDs = new LinkedHashSet<>();
+	static boolean scanNewCycleBindings(Set<String> sourceGameIDs) {
+		boolean complete = true;
 		for (int slot = 1; slot <= MAX_SLOTS; slot++) {
+			if (!gameExists(slot)) continue;
 			Info info = check(slot);
-			if (info != null && info.newCycle && info.newCycleSourceGameID != null
-					&& !info.newCycleSourceGameID.isEmpty()) {
-				sourceGameIDs.add(info.newCycleSourceGameID);
+			if (info == null) {
+				complete = false;
+			} else if (info.newCycle) {
+				if (info.newCycleSourceGameID == null || info.newCycleSourceGameID.isEmpty()) {
+					complete = false;
+				} else {
+					sourceGameIDs.add(info.newCycleSourceGameID);
+				}
 			}
 		}
-		return sourceGameIDs;
+		return complete;
 	}
 
 	/**
@@ -266,6 +299,7 @@ public class GamesInProgress {
 		public int maxDepth;
 		public int skin;
 		public boolean newCycle;
+		public NewCycleChallenges newCycleChallenges = NewCycleChallenges.unconfigured();
 		public String newCycleSourceGameID;
 	}
 

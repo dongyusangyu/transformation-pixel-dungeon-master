@@ -26,13 +26,9 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
-import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
-import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
@@ -166,6 +162,11 @@ public abstract class Scroll extends Item {
 	//and their sprite is replaced by a placeholder if they are not known,
 	//useful for items that appear in UIs, or which are only spawned for their effects
 	protected boolean anonymous = false;
+
+	@Override
+	public boolean canNoteOnGround() {
+		return !anonymous;
+	}
 	public void anonymize(){
 		if (!isKnown()) image = ItemSpriteSheet.SCROLL_HOLDER;
 		anonymous = true;
@@ -356,11 +357,7 @@ public abstract class Scroll extends Item {
 	public void onThrow( int cell) {
 
 		throwSound();
-		Char enemy = Actor.findChar( cell );
-		if(hero.pointsInTalent(Talent.WORD_STUN)>0 && enemy!=null && hero.buffs(Talent.WordStunCooldown.class).isEmpty()){
-			Buff.affect(enemy, Paralysis.class,1+hero.pointsInTalent(Talent.WORD_STUN));
-			Buff.affect(hero,Talent.WordStunCooldown.class,50);
-		}
+		Talent.onScrollThrown(hero, cell);
 
 		super.onThrow(cell);
 	}

@@ -109,9 +109,9 @@ public class CorpseDust extends Item {
 	}
 
 	public static boolean hasDustSource(Hero hero) {
-		return hero != null && hero.belongings != null
-				&& hero.belongings.getItem(CorpseDust.class) != null
-				&& hero.belongings.getItem(CorpseDust.class).quantity() > 0;
+		if (hero == null || hero.belongings == null) return false;
+		CorpseDust dust = hero.belongings.getItem(CorpseDust.class);
+		return dust != null && dust.quantity() > 0;
 	}
 
 	public static boolean hasCursedBookSource(Hero hero) {

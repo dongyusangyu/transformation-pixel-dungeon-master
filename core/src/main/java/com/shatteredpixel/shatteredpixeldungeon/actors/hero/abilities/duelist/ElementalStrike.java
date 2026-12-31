@@ -688,7 +688,8 @@ public class ElementalStrike extends ArmorAbility {
 			//*** Sweeping ***
 		else if (ench instanceof Sweeping) {
 			for (Char ch : affected) {
-				ch.damageFromHeroCast(hero, Math.round(powerMulti * Hero.heroDamageIntRange(6, 12)), ench, DamageTag.PHYSICAL);
+				ch.damageFromHeroCast(hero, Math.round(powerMulti * Hero.heroDamageIntRange(6, 12)), ench,
+						DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
 			}
 		}else if (ench instanceof CorrosionEnchanted){
             for (Char ch : affected){

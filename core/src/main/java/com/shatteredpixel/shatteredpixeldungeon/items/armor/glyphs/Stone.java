@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.FerretTuft;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.watabou.utils.GameMath;
 
@@ -52,6 +53,7 @@ public class Stone extends Armor.Glyph {
 		if (attacker.buff(Bless.class) != null) accuracy *= 1.25f;
 		if (attacker.buff(  Hex.class) != null) accuracy *= 0.8f;
 		if (attacker.buff( Daze.class) != null) accuracy *= 0.5f;
+		accuracy *= SlimeBall.SlimeOoze.accuracyFactor(attacker);
 		for (ChampionEnemy buff : attacker.buffs(ChampionEnemy.class)){
 			accuracy *= buff.evasionAndAccuracyFactor();
 		}
@@ -61,6 +63,7 @@ public class Stone extends Armor.Glyph {
 		if (defender.buff(Bless.class) != null) evasion *= 1.25f;
 		if (defender.buff(  Hex.class) != null) evasion *= 0.8f;
 		if (defender.buff( Daze.class) != null) evasion *= 0.5f;
+		evasion *= SlimeBall.SlimeOoze.evasionFactor(defender);
 		for (ChampionEnemy buff : defender.buffs(ChampionEnemy.class)){
 			evasion *= buff.evasionAndAccuracyFactor();
 		}

@@ -141,7 +141,7 @@ public class HDKSummon {
 
         @Override
         public float attackDelay() {
-            return 1/3f;
+            return stagnationDelay(1/3f);
         }
 
         @Override
@@ -188,7 +188,7 @@ public class HDKSummon {
 
         @Override
         public float attackDelay() {
-            return 1f;
+            return stagnationDelay(1f);
         }
 
         @Override

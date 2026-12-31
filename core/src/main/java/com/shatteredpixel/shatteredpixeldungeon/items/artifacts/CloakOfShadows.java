@@ -120,14 +120,15 @@ public class CloakOfShadows extends Artifact {
 							}
 						}
 						if(respawnPoints.size() > 0){
-						int index = Random.index( respawnPoints );
-						MirrorImage mob = new MirrorImage();
-						mob.duplicate( hero );
-						//Monk mob = new Monk();
-						GameScene.add( mob );
-						Buff.prolong(mob, StoneOfAggression.Aggression.class, StoneOfAggression.Aggression.DURATION);
-						ScrollOfTeleportation.appear( mob, respawnPoints.get( index ) );
-						Buff.affect(hero,Talent.InvShaCooldown.class,50-hero.pointsInTalent(Talent.INVISIBILITY_SHADOWS)*10);}
+							int index = Random.index( respawnPoints );
+							MirrorImage mob = new MirrorImage();
+							mob.duplicate( hero );
+							//Monk mob = new Monk();
+							GameScene.add( mob );
+							Buff.prolong(mob, StoneOfAggression.Aggression.class, StoneOfAggression.Aggression.DURATION);
+							ScrollOfTeleportation.appear( mob, respawnPoints.get( index ) );
+							Talent.InvShaCooldown.start(hero);
+						}
 					}
 					Talent.onArtifactUsed(Dungeon.hero);
 					hero.sprite.operate(hero.pos);

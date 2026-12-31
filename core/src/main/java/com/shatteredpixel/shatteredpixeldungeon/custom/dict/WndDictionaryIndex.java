@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.dict;
 
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.watabou.utils.DeviceCompat;
@@ -40,21 +41,7 @@ public class WndDictionaryIndex extends Window {
     }
 
     public static String categoryLabel(DictionaryJournal category) {
-        if (category == null) {
-            return "全部类";
-        }
-        switch (category) {
-            case ARMORS: return "护甲";
-            case ARTIFACTS: return "神器";
-            case ALCHEMY: return "炼金";
-            case WEAPONS: return "武器";
-            case WANDS: return "法杖";
-            case RINGS: return "戒指";
-            case TRINKETS: return "饰物";
-            case MOBS: return "生物";
-            case DOCUMENTS: return "机制";
-            default: return "其他";
-        }
+        return Messages.get(DictionaryPane.class, "category_" + (category == null ? "all" : category.name()));
     }
 
     public static LayoutSpec layoutSpec(boolean landscape) {

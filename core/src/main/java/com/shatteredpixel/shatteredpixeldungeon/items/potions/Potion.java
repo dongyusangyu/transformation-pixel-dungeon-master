@@ -220,6 +220,11 @@ public class Potion extends Item {
 	//and their sprite is replaced by a placeholder if they are not known,
 	//useful for items that appear in UIs, or which are only spawned for their effects
 	protected boolean anonymous = false;
+
+	@Override
+	public boolean canNoteOnGround() {
+		return !anonymous;
+	}
 	public void anonymize(){
 		if (!isKnown()) image = ItemSpriteSheet.POTION_HOLDER;
 		anonymous = true;
@@ -336,6 +341,12 @@ public class Potion extends Item {
 		}
 	}
 	
+	protected static void applyBackfired(Hero hero) {
+		if (hero.hasTalent(Talent.BACKFIRED)) {
+			Buff.affect(hero, FireImbue.class).set(2 + hero.pointsInTalent(Talent.BACKFIRED) * 3);
+		}
+	}
+
 	protected void drink( Hero hero ) {
 		boolean challengeAlreadyPoisons = !anonymous
 				&& Dungeon.isChallenged(Challenges.NO_HEALING)
@@ -359,9 +370,7 @@ public class Potion extends Item {
 
 		if (!anonymous) {
 			Catalog.countUse(getClass());
-			if((this instanceof PotionOfLiquidFlame) && hero.hasTalent(Talent.BACKFIRED)){
-				Buff.affect(hero,FireImbue.class).set(2+hero.pointsInTalent(Talent.BACKFIRED)*3);
-			}
+			if (this instanceof PotionOfLiquidFlame) applyBackfired(hero);
 			if(hero.hasTalent(Talent.BOOZY)){
 				Buff.affect(hero, Healing.class).setHeal(5*hero.pointsInTalent(Talent.BOOZY),0.2f,1);
 				Barkskin.conditionallyAppend(hero, 5*hero.pointsInTalent(Talent.BOOZY), 1 );
@@ -383,6 +392,9 @@ public class Potion extends Item {
 	
 	@Override
 	protected void onThrow( int cell ) {
+		// A trap or the potion itself may move the target before the shatter finishes.
+		Hero thrower = curUser;
+		Char directHit = anonymous ? null : Actor.findChar(cell);
 		if (Dungeon.level.map[cell] == Terrain.WELL || Dungeon.level.pit[cell]) {
 			
 			super.onThrow( cell );
@@ -404,6 +416,7 @@ public class Potion extends Item {
 			}
 			
 		}
+		Talent.onPotionThrown(thrower, directHit);
 	}
 	
 	public void apply( Hero hero ) {

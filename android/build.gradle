@@ -53,6 +53,9 @@ android {
     sourceSets {
         main {
             jniLibs.srcDirs = ['libs']
+            if (rootProject.seedLensAndroid || project.findProperty('seedLens') == 'required') {
+                jniLibs.srcDir rootProject.file('core/build/seedlens/android')
+            }
         }
     }
 }
@@ -111,4 +114,7 @@ task copyAndroidNatives() {
 
 tasks.matching { it.name.contains("merge") && it.name.contains("JniLibFolders") }.configureEach { packageTask ->
     packageTask.dependsOn 'copyAndroidNatives'
+    if (rootProject.seedLensAndroid || project.findProperty('seedLens') == 'required') {
+        packageTask.dependsOn ':core:seedLensAndroid'
+    }
 }

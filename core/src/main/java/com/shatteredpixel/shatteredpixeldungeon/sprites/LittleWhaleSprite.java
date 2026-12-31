@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.sprites;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
@@ -72,6 +73,12 @@ public final class LittleWhaleSprite extends CharSprite {
     }
 
     @Override protected Animation noAnimationAnim() { return still; }
+
+    @Override public synchronized void update() {
+        // Resume breathing without replaying a salute or a shot from before the pause.
+        if (curAnim == still && SPDSettings.charAnimations()) idle();
+        super.update();
+    }
 
     @Override public synchronized void idle() {
         if ((curAnim == release || curAnim == salute) && !finished) return;

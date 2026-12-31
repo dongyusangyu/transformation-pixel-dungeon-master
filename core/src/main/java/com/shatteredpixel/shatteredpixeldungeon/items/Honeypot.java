@@ -80,13 +80,14 @@ public class Honeypot extends Item {
 		super.execute( hero, action );
 
 		if (action.equals( AC_SHATTER )) {
+			Honeypot pot = (Honeypot) detach( hero.belongings.backpack );
+			if (pot == null) return;
 			
 			hero.sprite.zap( hero.pos );
 			
-			detach( hero.belongings.backpack );
 			Catalog.countUse(getClass());
 
-			Item item = shatter( hero, hero.pos );
+			Item item = pot.shatter( hero, hero.pos );
 			if (!item.collect()){
 				Dungeon.level.drop(item, hero.pos);
 				if (item instanceof ShatteredPot){
@@ -148,13 +149,18 @@ public class Honeypot extends Item {
 				bee.pos = newPos;
 
 				GameScene.add(bee);
-				if (newPos != pos) Actor.add(new Pushing(bee, pos, newPos));
-
-				bee.sprite.alpha(0);
-				bee.sprite.parent.add(new AlphaTweener(bee.sprite, 1, 0.15f));
+				if (!Dungeon.level.mobs.contains(bee)) return this;
+				if (bee.sprite != null && bee.sprite.parent != null) {
+					if (newPos != pos) Actor.add(new Pushing(bee, pos, newPos));
+					bee.sprite.alpha(0);
+					bee.sprite.parent.add(new AlphaTweener(bee.sprite, 1, 0.15f));
+				}
 			}
 			Sample.INSTANCE.play( Assets.Sounds.BEE );
-			return new ShatteredPot();
+			ShatteredPot broken = new ShatteredPot();
+			// In the arena the fragments replace one unit of the original, owned stack.
+			broken.markWhaleOwner(whaleOwner(), whaleAssetId());
+			return broken;
 		} else {
 			return this;
 		}

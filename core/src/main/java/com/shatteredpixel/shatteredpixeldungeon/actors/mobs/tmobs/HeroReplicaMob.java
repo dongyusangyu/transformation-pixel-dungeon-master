@@ -4,7 +4,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DeceptiveHeroTarget;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.TowerEquipmentRules;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingBonusProvider;
@@ -19,6 +21,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWea
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MirrorSprite;
 import com.watabou.utils.Random;
 
+import java.util.function.Supplier;
+
 /** Shared combat implementation for hostile creatures which copy hero equipment. */
 public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget, RingBonusProvider {
 
@@ -28,6 +32,10 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	protected HeroEquipmentReplica.EquipmentSource equipmentSource() {
 		return HeroEquipmentReplica.dungeonHeroSource();
+	}
+
+	@Override public KindOfWeapon primaryWeapon() {
+		return replica.weapon();
 	}
 
 	protected void refreshReplica() {
@@ -55,9 +63,9 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 				MissileWeapon missile = (MissileWeapon) weapon;
 				int aimBonus = replicaScope() == HeroEquipmentReplica.Scope.GUARD
 						? replica.ringBonus(RingOfSharpshooting.Aim.class, true) : 0;
-				return missile.damageRollWithLevelBonus(this, aimBonus);
+				return readEquipment(weapon, () -> missile.damageRollWithLevelBonus(this, aimBonus));
 			}
-			return weapon.damageRoll(this) + armedForceDamageBonus();
+			return readEquipment(weapon, () -> weapon.damageRoll(this)) + armedForceDamageBonus();
 		}
 		return unarmedDamageRoll();
 	}
@@ -86,8 +94,8 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	@Override
 	public int attackSkill(Char target) {
-		float weaponAccuracy = replica.weapon() == null
-				? 1f : replica.weapon().accuracyFactor(this, target);
+		KindOfWeapon weapon = replica.weapon();
+		float weaponAccuracy = weapon == null ? 1f : readEquipment(weapon, () -> weapon.accuracyFactor(this, target));
 		return Math.round(40f * weaponAccuracy * accuracyRingMultiplier());
 	}
 
@@ -97,11 +105,10 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	@Override
 	public int defenseSkill(Char enemy) {
-		float defense = 20f;
+		if (surprisedBy(enemy)) return 0;
+
 		Armor armor = replica.armor();
-		if (armor != null) {
-			defense = armor.replicaEvasionFactor(this, defense);
-		}
+		float defense = armor == null ? 20f : readEquipment(armor, () -> armor.replicaEvasionFactor(this, 20f));
 		return Math.round(defense * evasionRingMultiplier());
 	}
 
@@ -112,8 +119,9 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 	@Override
 	public float attackDelay() {
 		float delay = super.attackDelay();
-		if (replica.weapon() != null) {
-			delay *= replica.weapon().delayFactor(this);
+		KindOfWeapon weapon = replica.weapon();
+		if (weapon != null) {
+			delay *= readEquipment(weapon, () -> weaponAttackDelay(weapon));
 		}
 		return delay / furorRingMultiplier();
 	}
@@ -136,7 +144,7 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 	@Override
 	protected boolean canAttack(Char target) {
 		KindOfWeapon weapon = replica.weapon();
-		return weapon != null && weapon.canReach(this, target.pos, 0) || super.canAttack(target);
+		return weapon != null && readEquipment(weapon, () -> weapon.canReach(this, target.pos, 0)) || super.canAttack(target);
 	}
 
 	@Override
@@ -144,11 +152,11 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 		int dr = baseDrRoll();
 		Armor armor = replica.armor();
 		if (armor != null) {
-			dr += Random.NormalIntRange(armor.replicaDRMin(), armor.replicaDRMax());
+			dr += readEquipment(armor, () -> Random.NormalIntRange(armor.replicaDRMin(), armor.replicaDRMax()));
 		}
 		KindOfWeapon weapon = replica.weapon();
 		if (weapon != null) {
-			dr += rollWeaponDefense(Math.max(0, weapon.defenseFactor(this)));
+			dr += rollWeaponDefense(Math.max(0, readEquipment(weapon, () -> weapon.defenseFactor(this))));
 		}
 		return dr;
 	}
@@ -163,9 +171,9 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	@Override
 	public int attackProc(Char target, int damage, DamageTag... tags) {
-		damage = processBaseAttackProc(target, damage, tags);
+		int processed = processBaseAttackProc(target, damage, tags);
 		KindOfWeapon weapon = replica.weapon();
-		return weapon == null ? damage : weapon.proc(this, target, damage);
+		return weapon == null ? processed : readEquipment(weapon, () -> weapon.proc(this, target, processed));
 	}
 
 	protected int processBaseAttackProc(Char target, int damage, DamageTag... tags) {
@@ -174,12 +182,9 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	@Override
 	public int defenseProc(Char enemy, int damage, DamageTag... tags) {
-		damage = processBaseDefenseProc(enemy, damage, tags);
+		int processed = processBaseDefenseProc(enemy, damage, tags);
 		Armor armor = replica.armor();
-		if (armor != null) {
-			damage = armor.proc(enemy, this, damage);
-		}
-		return damage;
+		return armor == null ? processed : readEquipment(armor, () -> armor.proc(enemy, this, processed));
 	}
 
 	protected int processBaseDefenseProc(Char enemy, int damage, DamageTag... tags) {
@@ -190,7 +195,7 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 	public int glyphLevel(Class<? extends Armor.Glyph> glyph) {
 		Armor armor = replica.armor();
 		if (armor != null && armor.hasGlyph(glyph, this)) {
-			return Math.max(super.glyphLevel(glyph), armor.buffedLvl());
+			return Math.max(super.glyphLevel(glyph), readEquipment(armor, armor::buffedLvl));
 		}
 		return super.glyphLevel(glyph);
 	}
@@ -217,5 +222,9 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 	@Override
 	public int copiedRingBonus(Class<? extends Ring.RingBuff> type, boolean buffed) {
 		return replica.ringBonus(type, buffed);
+	}
+
+	private <T> T readEquipment(Item item, Supplier<T> read) {
+		return TowerEquipmentRules.readCopiedEquipment(this, item, read);
 	}
 }

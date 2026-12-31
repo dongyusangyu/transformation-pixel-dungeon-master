@@ -53,7 +53,10 @@ public class PitfallTrap extends Trap {
 
 	@Override
 	public void activate() {
-		
+		activate(null);
+	}
+
+	public void activate(String collapseWarning) {
 		boolean towerFloor = Dungeon.branch == TowerLevel.BRANCH && Dungeon.depth > 1
 				&& Dungeon.level instanceof TowerLevel && !(Dungeon.level instanceof TowerBossLevel);
 		if (!towerFloor && (Dungeon.bossLevel() || Dungeon.depth <= 0
@@ -76,10 +79,10 @@ public class PitfallTrap extends Trap {
 		}
 		p.setPositions(positions);
 
-		if (pos == Dungeon.hero.pos){
-			GLog.n(Messages.get(this, "triggered_hero"));
-		} else if (Dungeon.level.heroFOV[pos]){
-			GLog.n(Messages.get(this, "triggered"));
+		boolean onHero = pos == Dungeon.hero.pos;
+		if (onHero || Dungeon.level.heroFOV[pos]){
+			GLog.n(collapseWarning != null ? collapseWarning
+					: Messages.get(this, onHero ? "triggered_hero" : "triggered"));
 		}
 
 	}

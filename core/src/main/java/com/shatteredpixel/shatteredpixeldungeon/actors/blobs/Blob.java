@@ -59,14 +59,15 @@ public class Blob extends Actor {
 		
 		if (volume > 0) {
 		
+			// The saved floor may not be Dungeon.level during a multi-floor save.
 			int start;
-			for (start=0; start < Dungeon.level.length(); start++) {
+			for (start=0; start < cur.length; start++) {
 				if (cur[start] > 0) {
 					break;
 				}
 			}
 			int end;
-			for (end=Dungeon.level.length()-1; end > start; end--) {
+			for (end=cur.length-1; end > start; end--) {
 				if (cur[end] > 0) {
 					break;
 				}

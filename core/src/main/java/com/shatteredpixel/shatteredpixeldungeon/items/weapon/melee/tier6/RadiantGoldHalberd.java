@@ -61,7 +61,7 @@ public class RadiantGoldHalberd extends MeleeWeapon {
 
 	public static int strengthRequirementForLevel(int level) {
 		int requirement = 22;
-		if (effectiveLevel(level) >= 9) requirement--;
+		if (effectiveLevel(level) >= 10) requirement--;
 		if (effectiveLevel(level) >= 15) requirement--;
 		return requirement;
 	}

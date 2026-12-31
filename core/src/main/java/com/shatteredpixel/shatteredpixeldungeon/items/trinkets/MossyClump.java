@@ -64,7 +64,7 @@ public class MossyClump extends Trinket {
 	public final LevelFeelings levelFeelings = new LevelFeelings();
 
 	public static Level.Feeling getNextFeeling(){
-		MossyClump clump = Dungeon.hero.belongings.getItem(MossyClump.class);
+		MossyClump clump = TrinketEffects.activeSource(Dungeon.hero, MossyClump.class);
 		if (clump == null) {
 			return Level.Feeling.NONE;
 		}

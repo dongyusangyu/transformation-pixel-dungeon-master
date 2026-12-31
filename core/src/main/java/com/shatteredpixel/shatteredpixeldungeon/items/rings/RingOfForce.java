@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items.rings;
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -37,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketEffects;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger;
@@ -71,13 +73,25 @@ public class RingOfForce extends Ring {
 	}
 
 	public static int armedDamageBonus(Char ch, KindOfWeapon weapon) {
+		return armedDamageBonus(ch, weapon, false);
+	}
+
+	public static int armedDamageBonus(Char ch, KindOfWeapon weapon, boolean maxRoll) {
 		int level = armedDamageBonus(ch);
 		if (level <= 0) return weapon instanceof MissileWeapon ? 0 : level;
 
 		int tier = armedDamageTier(weapon);
 		if (tier == 0) return 0;
-		int max = armedDamageAtTier(level, tier);
-		int bonus = max == level ? level : Random.NormalIntRange(level, max);
+		int min = level;
+		int max = armedDamageMax(level, tier);
+		if (max > level && ch instanceof Hero) {
+			SpearShield trinket = TrinketEffects.activeSource((Hero) ch, SpearShield.class);
+			if (trinket != null) {
+				min = trinket.changeDmgMin(level, max);
+				max = trinket.changeDmgMax(level, max);
+			}
+		}
+		int bonus = maxRoll || min == max ? max : Random.NormalIntRange(min, max);
 		return applyArmedDamageAugment(weapon, bonus);
 	}
 
@@ -112,10 +126,10 @@ public class RingOfForce extends Ring {
 		if (level <= 0 || tier == 0) return "";
 		return " " + Messages.get(Weapon.class, "ring_of_force_bonus",
 				applyArmedDamageAugment(weapon, level),
-				applyArmedDamageAugment(weapon, armedDamageAtTier(level, tier)));
+				applyArmedDamageAugment(weapon, armedDamageMax(level, tier)));
 	}
 
-	private static int armedDamageAtTier(int level, int tier) {
+	private static int armedDamageMax(int level, int tier) {
 		int cappedTier = Math.max(1, Math.min(MAX_ARMED_DAMAGE_TIER, tier));
 		return level * ((cappedTier + 1) / 2);
 	}
@@ -145,13 +159,15 @@ public class RingOfForce extends Ring {
 	}
 
 	public static int damageRoll( Hero hero ){
+		return damageRoll(hero, false);
+	}
+
+	public static int damageRoll(Hero hero, boolean maxRoll) {
+		int minimum, maximum;
 		if (hero.buff(Force.class) != null
 				&& hero.buff(MonkEnergy.MonkAbility.UnarmedAbilityTracker.class) == null) {
 			int level = getBuffedBonus(hero, Force.class);
 			float tier = tier(hero.STR());
-			//int dmg = Hero.heroDamageIntRange(min(level, tier), max(level, tier));
-
-			//Spsh2
 
 			int boost = 0;
 			if (hero.buff(BrawlersStance.class) != null
@@ -160,35 +176,27 @@ public class RingOfForce extends Ring {
 				// lvl*((4+2*tier)/8) scaling, +50% dmg
 				boost = Math.round(3+tier+(level*((4+2*tier)/8f)));
 			}
-			int dmg = Hero.heroDamageIntRange(min(level, tier) + boost, max(level, tier) + boost);
+			minimum = min(level, tier) + boost;
+			maximum = max(level, tier) + boost;
 
-			//GLog.i("(" + (min(level, tier)+boost) + "-" + (max(level, tier)+boost) + ")");
-			SpearShield spsh = Dungeon.hero.belongings.getItem(SpearShield.class);
+			SpearShield spsh = TrinketEffects.activeSource(Dungeon.hero, SpearShield.class);
 
 			if (spsh != null) {
-				//GLog.i("->("+spsh.changeDmgMin(min(level, tier) + boost, max(level, tier) + boost)+"-"+spsh.changeDmgMax(min(level, tier) + boost, max(level, tier) + boost)+")");
-				dmg = Hero.heroDamageIntRange(
-						spsh.changeDmgMin(
-								min(level, tier) + boost,
-								max(level, tier) + boost),
-						spsh.changeDmgMax(
-								min(level, tier) + boost,
-								max(level, tier) + boost));
+				// The set replaces the first roll, which still advances the random stream.
+				if (!maxRoll) Hero.heroDamageIntRange(minimum, maximum);
+				int adjustedMin = spsh.changeDmgMin(minimum, maximum);
+				maximum = spsh.changeDmgMax(minimum, maximum);
+				minimum = adjustedMin;
 			}
-			return dmg;
+		} else if (hero.hasTalent(Talent.BIG_FIST)) {
+			minimum = 2 + hero.pointsInTalent(Talent.BIG_FIST);
+			maximum = 15 + 5 * hero.pointsInTalent(Talent.BIG_FIST);
 		} else {
-			if(hero.hasTalent(Talent.BIG_FIST)){
-				return Hero.heroDamageIntRange(2+hero.pointsInTalent(Talent.BIG_FIST), 15+5*hero.pointsInTalent(Talent.BIG_FIST));
-			}
-			//attack without any ring of force influence
-			if(hero.heroClass == HeroClass.DM400){
-				return Hero.heroDamageIntRange(1, 8);
-
-			}else{
-				return Hero.heroDamageIntRange(1, Math.max(hero.STR()-8, 1));
-			}
-
+			minimum = 1;
+			maximum = hero.heroClass == HeroClass.DM400 ? 8 : Math.max(hero.STR() - 8, 1);
 		}
+		maximum = Hunger.towerDamageMaximum(hero, minimum, maximum);
+		return maxRoll ? maximum : Hero.heroDamageIntRange(minimum, maximum);
 	}
 
 	//same as equivalent tier weapon

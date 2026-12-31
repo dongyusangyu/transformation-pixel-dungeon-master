@@ -25,7 +25,7 @@ public class Zhuanyu_Spell extends ClericSpell {
 
     @Override
     public float chargeUse(Hero hero) {
-        return 2;
+        return 1;
     }
 
     public String desc(){

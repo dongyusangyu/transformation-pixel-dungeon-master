@@ -33,6 +33,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Berserk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
@@ -44,13 +45,18 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PinCushion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RevealedArea;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.cleric.AscendedForm;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.KnightsLance;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.AgentMinDatasetRecorder;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.TowerEquipmentRules;
 import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
@@ -60,6 +66,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ParchmentScrap;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfDisintegration;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.CrystalState;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
@@ -67,6 +75,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Projecting;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.TwoHandedGreatsword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -554,12 +563,11 @@ abstract public class MissileWeapon extends Weapon {
 	}
 
 	public static int phantomShooterChance(int talentPoints) {
-		return Math.min(3, Math.max(0, talentPoints)) * 10;
+		return Math.min(3, Math.max(0, talentPoints)) * 15;
 	}
 
 	public static boolean shouldTriggerPhantomShooter(int talentPoints, int roll) {
-		return roll >= 0 && roll < 10
-				&& roll < phantomShooterChance(talentPoints) / 10;
+		return roll >= 0 && roll < phantomShooterChance(talentPoints);
 	}
 
 	protected final MissileWeapon markAsPhantom(MissileWeapon projectile) {
@@ -690,7 +698,8 @@ abstract public class MissileWeapon extends Weapon {
 		if (charExecution != null) return charExecution.effectiveLevel;
 		if (hasNativeExecutionContext()) return super.buffedLvl();
 		if (isCrystalExhausted()) return 0;
-		int level = parent != null && !hasCrystalEnchantment() ? parent.buffedLvl() : super.buffedLvl();
+		int level = parent != null && !hasCrystalEnchantment()
+				? TowerEquipmentRules.readLinkedLevel(this, parent) : super.buffedLvl();
 		if (hero != null && hero.hasTalent(Talent.LIGHT_BOX) && hero.buff(Talent.LightBox.class) != null) {
 			level += hero.pointsInTalent(Talent.LIGHT_BOX);
 		}
@@ -822,25 +831,38 @@ abstract public class MissileWeapon extends Weapon {
 	@Override
 	public int throwPos(Hero user, int dst) {
 
-		int projecting = 0;
-		if (hasEnchant(Projecting.class, user)){
-			projecting += 4;
-		}
-		if(user.pointsInTalent(Talent.ARROW_PENETRATION)==2 && (Dungeon.level.passable[dst] || Dungeon.level.avoid[dst] || Actor.findChar(dst) != null)
-				&& Dungeon.level.distance(user.pos, dst) <=12){
-			return dst;
-		}else if(user.pointsInTalent(Talent.ARROW_PENETRATION)==1 && (Dungeon.level.passable[dst] || Dungeon.level.avoid[dst] || Actor.findChar(dst) != null)
-				&& Dungeon.level.distance(user.pos, dst) <=8){
-			return dst;
+		int penetration = user.pointsInTalent(Talent.ARROW_PENETRATION);
+		int reach = penetration >= 2 ? 12 : penetration == 1 ? 8 : 0;
+		if (user.pointsInTalent(Talent.HUNTING_TECHNIQUE) >= 2) {
+			int extraReach = user.hasAccumulatedReach() ? 1 : 0;
+			extraReach += KnightsLance.reachBonus(user);
+			if (user.buff(AscendedForm.AscendBuff.class) != null) extraReach += 2;
+			Berserk rage = user.buff(Berserk.class);
+			if (rage != null && rage.isBerserking() && user.hasTalent(Talent.BLOODTHIRSTY_BERSERK)) extraReach++;
+
+			KindOfWeapon staff = user.belongings.weapon();
+			if (!(staff instanceof MagesStaff)) staff = user.belongings.secondWep();
+			if (staff instanceof MagesStaff) {
+				MagesStaff equipped = (MagesStaff) staff;
+				if (user.hasTalent(Talent.LONG_ARM)) {
+					extraReach += MagesStaff.longArmReachBonus(user.STR() - equipped.STRReq(),
+							user.pointsInTalent(Talent.LONG_ARM));
+				}
+				if (user.subClass.is(HeroSubClass.BATTLEMAGE) && equipped.wand() instanceof WandOfDisintegration) {
+					extraReach += Math.round(Wand.procChanceMultiplier(user));
+				}
+			}
+			reach = Math.max(reach, 4 * extraReach);
 		}
 
-		if (projecting > 0
-				&& (Dungeon.level.passable[dst] || Dungeon.level.avoid[dst] || Actor.findChar(dst) != null)
-				&& Dungeon.level.distance(user.pos, dst) <= Math.round(projecting * Enchantment.genericProcChanceMultiplier(user))){
-			return dst;
-		} else {
-			return super.throwPos(user, dst);
+		boolean projecting = hasEnchant(Projecting.class, user);
+		if ((reach > 0 || projecting)
+				&& (Dungeon.level.passable[dst] || Dungeon.level.avoid[dst] || Actor.findChar(dst) != null)) {
+			int distance = Dungeon.level.distance(user.pos, dst);
+			if (reach > 0 && distance <= reach) return dst;
+			if (projecting && distance <= Math.round(4 * Enchantment.genericProcChanceMultiplier(user))) return dst;
 		}
+		return super.throwPos(user, dst);
 	}
 
 	@Override
@@ -1107,7 +1129,7 @@ abstract public class MissileWeapon extends Weapon {
 
 		int talentPoints = user.pointsInTalent(Talent.PHANTOM_SHOOTER);
 		if (talentPoints <= 0
-				|| !shouldTriggerPhantomShooter(talentPoints, Random.Int(10))) {
+				|| !shouldTriggerPhantomShooter(talentPoints, Random.Int(100))) {
 			return;
 		}
 		if (!canPerformTriggeredThrow(user, enemy, true)) {
@@ -1465,6 +1487,9 @@ abstract public class MissileWeapon extends Weapon {
 
 		//at 100 uses, items just last forever.
 		if (usages >= 100f) return 0;
+
+		// Cursed rings can bring a dart below one use, even before rounding.
+		if (usages < 1f) return MAX_DURABILITY;
 
 		if (useRoundingInDurabilityCalc){
 			usages = Math.round(usages);

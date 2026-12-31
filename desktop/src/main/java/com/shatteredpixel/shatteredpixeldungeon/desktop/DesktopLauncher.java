@@ -30,6 +30,7 @@ import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Preferences;
 import com.badlogic.gdx.utils.SharedLibraryLoader;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.custom.seedfinder.SeedMap;
 import com.shatteredpixel.shatteredpixeldungeon.desktop.cli.AgentMinCliApplication;
 import com.shatteredpixel.shatteredpixeldungeon.desktop.cli.AgentMinCliOptions;
 import com.shatteredpixel.shatteredpixeldungeon.desktop.cli.AgentMinCliRuntime;
@@ -40,8 +41,6 @@ import com.shatteredpixel.shatteredpixeldungeon.services.updates.Updates;
 import com.watabou.noosa.Game;
 import com.watabou.utils.FileUtils;
 import com.watabou.utils.Point;
-
-import org.lwjgl.util.tinyfd.TinyFileDialogs;
 
 import java.io.File;
 import java.io.FileWriter;
@@ -87,6 +86,7 @@ public class DesktopLauncher {
 	}
 
 	public static void main (String[] args) {
+		SeedMap.loader = new DesktopSeedMap();
 		final AgentMinCliOptions cliOptions;
 		try {
 			cliOptions = AgentMinCliOptions.parse(args);
@@ -96,32 +96,7 @@ public class DesktopLauncher {
 			return;
 		}
 
-		if (!DesktopLaunchValidator.verifyValidJVMState(args)){
-			return;
-		}
-
-		//detection for FreeBSD (which is equivalent to linux for us)
-		//TODO might want to merge request this to libGDX
-		if (System.getProperty("os.name").contains("FreeBSD")) {
-			SharedLibraryLoader.isLinux = true;
-			//this overrides incorrect values set in SharedLibraryLoader's static initializer
-			SharedLibraryLoader.isIos = false;
-			SharedLibraryLoader.is64Bit = System.getProperty("os.arch").contains("64") || System.getProperty("os.arch").startsWith("armv8");
-		}
-		
 		final String title = appTitle();
-		if (!cliOptions.enabled || cliOptions.player) {
-			try {
-				Path directory = playerDataDirectory();
-				if (directory == null) throw new IOException("PLAYER_DIRECTORY_UNAVAILABLE");
-				playerLock = DesktopProfileLock.acquire(directory);
-			} catch (IOException failure) {
-				System.err.println("游戏资料目录被占用或不可用：" + failure.getMessage());
-				System.exit(1);
-				return;
-			}
-		}
-		
 		Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
 			@Override
 			public void uncaughtException(Thread thread, Throwable throwable) {
@@ -129,7 +104,11 @@ public class DesktopLauncher {
 					System.exit(0);
 					return;
 				}
-				Game.reportException(throwable);
+				try {
+					Game.reportException(throwable);
+				} catch (RuntimeException | LinkageError loggingFailure) {
+					throwable.printStackTrace(System.err);
+				}
 				StringWriter sw = new StringWriter();
 				PrintWriter pw = new PrintWriter(sw);
 				throwable.printStackTrace(pw);
@@ -144,40 +123,35 @@ public class DesktopLauncher {
 					System.exit(1);
 				}
 
-				//shorten/simplify exception message to make it easier to fit into a message box
-				exceptionMsg = exceptionMsg.replaceAll("\\(.*:([0-9]*)\\)", "($1)");
-				exceptionMsg = exceptionMsg.replace("com.shatteredpixel.shatteredpixeldungeon.", "");
-				exceptionMsg = exceptionMsg.replace("com.watabou.", "");
-				exceptionMsg = exceptionMsg.replace("com.badlogic.gdx.", "");
-				exceptionMsg = exceptionMsg.replace("\t", "  "); //shortens length of tabs
-
-				//replace ' and " with similar equivalents as tinyfd hates them for some reason
-				exceptionMsg = exceptionMsg.replace('\'', '’');
-				exceptionMsg = exceptionMsg.replace('"', '”');
-
-				if (exceptionMsg.length() > 1000){
-					exceptionMsg = exceptionMsg.substring(0, 1000) + "...";
-				}
-
-				if (exceptionMsg.contains("Couldn’t create window")){
-					TinyFileDialogs.tinyfd_messageBox(title + " Has Crashed!",
-							title + " was not able to initialize its graphics display, sorry about that!\n\n" +
-									"This usually happens when your graphics card has misconfigured drivers or does not support openGL 2.0+.\n\n" +
-									"If you are certain the game should work on your computer, please message the developer (Evan@ShatteredPixel.com)\n\n" +
-									"version: " + Game.version + "\n" +
-									exceptionMsg,
-							"ok", "error", false);
-				} else {
-					TinyFileDialogs.tinyfd_messageBox(title + " Has Crashed!",
-							title + " has run into an error it cannot recover from and has crashed, sorry about that!\n\n" +
-									"If you could, please email this error message to the developer (Evan@ShatteredPixel.com):\n\n" +
-									"version: " + Game.version + "\n" +
-									exceptionMsg,
-							"ok", "error", false);
-				}
+				DesktopCrashHandler.show(title, exceptionMsg);
 				System.exit(1);
 			}
 		});
+
+		if (!DesktopLaunchValidator.verifyValidJVMState(args)){
+			return;
+		}
+
+		//detection for FreeBSD (which is equivalent to linux for us)
+		//TODO might want to merge request this to libGDX
+		if (System.getProperty("os.name").contains("FreeBSD")) {
+			SharedLibraryLoader.isLinux = true;
+			//this overrides incorrect values set in SharedLibraryLoader's static initializer
+			SharedLibraryLoader.isIos = false;
+			SharedLibraryLoader.is64Bit = System.getProperty("os.arch").contains("64") || System.getProperty("os.arch").startsWith("armv8");
+		}
+
+		if (!cliOptions.enabled || cliOptions.player) {
+			try {
+				Path directory = playerDataDirectory();
+				if (directory == null) throw new IOException("PLAYER_DIRECTORY_UNAVAILABLE");
+				playerLock = DesktopProfileLock.acquire(directory);
+			} catch (IOException failure) {
+				System.err.println("游戏资料目录被占用或不可用：" + failure.getMessage());
+				System.exit(1);
+				return;
+			}
+		}
 		
 		Game.version = DesktopLauncher.class.getPackage().getSpecificationVersion();
 		if (Game.version == null) {

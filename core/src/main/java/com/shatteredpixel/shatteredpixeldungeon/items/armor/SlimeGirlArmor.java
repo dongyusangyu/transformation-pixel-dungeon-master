@@ -2,7 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items.armor;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.watabou.utils.Bundle;
@@ -16,6 +16,13 @@ public class SlimeGirlArmor extends ClassArmor {
         //image = ItemSpriteSheet.ARMOR_CLOTH;
         unique = true;
     }
+
+    @Override
+    public String defaultAction() {
+        return SlimeArmor.canUse(hero, this) ? BrokenSeal.AC_INFO : super.defaultAction();
+    }
+
+    @Override
     public int level() {
         if(hero != null){
             return super.level() + Math.min((hero.lvl+3)/6,5);

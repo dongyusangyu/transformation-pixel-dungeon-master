@@ -21,7 +21,6 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.effects;
 
-import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.watabou.gltextures.SmartTexture;
 import com.watabou.gltextures.TextureCache;
 import com.watabou.glwrap.Blending;
@@ -111,12 +110,11 @@ public class Flare extends Visual {
 		return this;
 	}
 	
+	private Visual target;
+
 	public Flare show( Visual visual, float duration ) {
-		if (visual instanceof CharSprite){
-			point(((CharSprite) visual).destinationCenter());
-		} else {
-			point(visual.center());
-		}
+		target = visual;
+		point(visual.center());
 		visual.parent.addToBack( this );
 		
 		lifespan = this.duration = duration;
@@ -126,6 +124,7 @@ public class Flare extends Visual {
 	}
 
 	public Flare show( Group parent, PointF pos, float duration ) {
+		target = null;
 		point( pos );
 		parent.add( this );
 
@@ -141,6 +140,7 @@ public class Flare extends Visual {
 		
 		if (duration > 0) {
 			if ((lifespan -= Game.elapsed) > 0) {
+				if (target != null && target.parent == parent) point(target.center());
 				
 				float p = 1 - lifespan / duration;	// 0 -> 1
 				p =  p < 0.25f ? p * 4 : (1 - p) * 1.333f;

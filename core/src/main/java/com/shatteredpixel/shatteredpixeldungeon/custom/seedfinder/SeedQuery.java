@@ -16,6 +16,13 @@ public final class SeedQuery {
     }
 
     private boolean randomMode;
+    private int challenges;
+
+    public int challenges() { return challenges; }
+    public void challenges(int value) {
+        if ((value & ~0xffff) != 0) throw new IllegalArgumentException("challenge mask");
+        challenges = value;
+    }
     private int floorLimit = 25;
     private BaseClassMode baseClassMode = BaseClassMode.SPECIFIC;
     private HeroClass specificClass = HeroClass.WARRIOR;
@@ -119,6 +126,7 @@ public final class SeedQuery {
 
     public SeedQuery copy() {
         SeedQuery copy = new SeedQuery();
+        copy.challenges(challenges);
         copy.randomMode(randomMode);
         copy.floorLimit(floorLimit);
         copy.baseClassMode(baseClassMode);

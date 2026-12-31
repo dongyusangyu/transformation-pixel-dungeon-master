@@ -94,8 +94,7 @@ public class ScrollOfRemoveCurse extends InventoryScroll {
 				}
 
 			}else{
-				GLog.w("负面天赋过强，无法祛邪。");
-				//GLog.i( Messages.get(Talent.ETERNAL_CURSE, "unremove") );
+				GLog.w(Messages.get(Talent.class, "eternal_curse.unremove"));
 			}
 		}
 	}

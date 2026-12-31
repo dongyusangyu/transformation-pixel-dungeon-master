@@ -70,11 +70,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.remains.CloakScrap;
 import com.shatteredpixel.shatteredpixeldungeon.items.remains.MatchaPudding;
 import com.shatteredpixel.shatteredpixeldungeon.items.remains.MetalFragment;
 import com.shatteredpixel.shatteredpixeldungeon.items.remains.RemainsItem;
-import com.shatteredpixel.shatteredpixeldungeon.items.remains.SealShard;
 import com.shatteredpixel.shatteredpixeldungeon.items.remains.TornPage;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
-import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScroll;
-import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.BeaconOfReturning;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.CurseInfusion;
@@ -91,6 +88,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.spells.UnstableSpell;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.WildEnergy;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.MagicDice;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.AdrenalineDart;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.BlindingDart;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.ChillingDart;
@@ -130,7 +128,6 @@ import com.watabou.utils.RectF;
 import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -271,7 +268,7 @@ public class TestPotion extends TestGenerator {
     private static ArrayList<Class<? extends ExoticPotion>> exoticPotionList = new ArrayList<>();
     private static ArrayList<Class<? extends Plant.Seed>> seedList = new ArrayList<>();
     private static ArrayList<Class<? extends Scroll>> scrollList = new ArrayList<>();
-    private static ArrayList<Class<? extends ExoticScroll>> exoticScrollList = new ArrayList<>();
+    private static ArrayList<Class<? extends Item>> exoticScrollList = new ArrayList<>();
     private static ArrayList<Class<? extends Runestone>> stoneList = new ArrayList<>();
     private static ArrayList<Class<? extends TippedDart>> dartList = new ArrayList<>();
     private static ArrayList<Class<? extends Item>> bombList = new ArrayList<>();
@@ -307,12 +304,11 @@ public class TestPotion extends TestGenerator {
             }
         }
 
-        if (scrollList.isEmpty() || exoticScrollList.isEmpty()) {
-            Class<?>[] classes = Generator.Category.SCROLL.classes;
-            for (Class<?> t : classes) {
-                scrollList.add((Class<? extends Scroll>) t);
-                exoticScrollList.add(ExoticScroll.regToExo.get((Class<? extends Scroll>) t));
-            }
+        if (scrollList.isEmpty()) {
+            for (Class<?> t : Catalog.SCROLLS.items()) scrollList.add(t.asSubclass(Scroll.class));
+        }
+        if (exoticScrollList.isEmpty()) {
+            for (Class<?> t : Catalog.EXOTIC_SCROLLS.items()) exoticScrollList.add(t.asSubclass(Item.class));
         }
 
         if (stoneList.isEmpty()) {
@@ -351,12 +347,12 @@ public class TestPotion extends TestGenerator {
         }
 
         if(miscList.isEmpty() || remainList.isEmpty()){
-            Class<?>[] classes = Catalog.MISC_CONSUMABLES.items().toArray(new Class[0]);
-            splitMiscCatalogItems(Arrays.asList(classes), miscList, remainList);
+            splitMiscCatalogItems(Catalog.MISC_CONSUMABLES.items(), miscList, remainList);
         }
 
         if(trinketList.isEmpty()){
             trinketList.add(TrinketCatalyst.class);
+            trinketList.add(MagicDice.class);
             // 假设在某个静态初始化块或方法中
             Class<?>[] classes = Generator.Category.TRINKET.classes;
             for (Class<?> t : classes) {
@@ -403,22 +399,14 @@ public class TestPotion extends TestGenerator {
         return ITEM_PANE_HEIGHT;
     }
 
-    @SuppressWarnings("unchecked")
     static void splitMiscCatalogItems(Collection<Class<?>> classes,
                                       List<Class<? extends Item>> miscItems,
                                       List<Class<? extends Item>> remainsItems) {
-        boolean remainsSection = false;
         for (Class<?> itemClass : classes) {
-            if (itemClass == SealShard.class) {
-                remainsSection = true;
-            } else if (itemClass == ScrollOfMetamorphosis.class) {
-                remainsSection = false;
-            }
-
-            if (remainsSection) {
-                remainsItems.add((Class<? extends Item>) itemClass);
+            if (RemainsItem.class.isAssignableFrom(itemClass)) {
+                remainsItems.add(itemClass.asSubclass(Item.class));
             } else {
-                miscItems.add((Class<? extends Item>) itemClass);
+                miscItems.add(itemClass.asSubclass(Item.class));
             }
         }
     }
@@ -440,6 +428,7 @@ public class TestPotion extends TestGenerator {
 
         public SettingsWindow() {
             buildList();
+            selected = clampSelection(selected, currentItemCount());
 
             createCategoryImage();
 
@@ -677,9 +666,6 @@ public class TestPotion extends TestGenerator {
         private void updateText() {
             Class<? extends Item> item = idToItem(selected);
             String s = Messages.get(item, "name");
-            if (item == Pasty.class) {
-                s = "馅饼";
-            }
             t_select.text(Messages.get(TestPotion.class, "select", s));
             layout();
         }

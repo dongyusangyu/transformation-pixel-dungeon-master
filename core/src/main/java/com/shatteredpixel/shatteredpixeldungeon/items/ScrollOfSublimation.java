@@ -48,6 +48,12 @@ public class ScrollOfSublimation extends Item{
     }
 
 
+    @Override
+    protected void onThrow(int cell) {
+        Talent.onScrollThrown(hero, cell);
+        super.onThrow(cell);
+    }
+
     public static final String AC_READ	= "READ";
     protected static final float TIME_TO_READ	= 1f;
     public void execute(Hero hero, String action ) {
@@ -95,35 +101,17 @@ public class ScrollOfSublimation extends Item{
         return bossNameFor(type);
     }
 
-    static String bossNameFor(String type) {
-        String name ="";
-        switch(type){
-            case "GOO" : default:
-                name="粘咕";
-                break;
-            case "WARRIOR":
-                name="战士？";
-                break;
-            case "TENGU" :
-                name="天狗";
-                break;
-            case "ROGUE":
-                name="盗贼？";
-                break;
-            case "DM300":
-                name="DM-300";
-                break;
-            case "HUNTRESS":
-                name="女猎手？";
-                break;
-            case "DWARFKING":
-                name="矮人国王";
-                break;
-            case "YOG":
-                name="Yog-Dzewa";
-                break;
+    public static String bossNameFor(String type) {
+        switch (type) {
+            case "WARRIOR": return Messages.get("actors.mobs.warriorboss.name");
+            case "TENGU": return Messages.get("actors.mobs.tengu.name");
+            case "ROGUE": return Messages.get("actors.mobs.rogueboss.name");
+            case "DM300": return Messages.get("actors.mobs.dm300.name");
+            case "HUNTRESS": return Messages.get("actors.mobs.huntressboss.name");
+            case "DWARFKING": return Messages.get("actors.mobs.dwarfking.name");
+            case "YOG": return Messages.get("actors.mobs.yogdzewa.name");
+            case "GOO": default: return Messages.get("actors.mobs.goo.name");
         }
-        return name;
     }
     public static void onSublimation( Talent newTalent ){
         Invisibility.dispel();

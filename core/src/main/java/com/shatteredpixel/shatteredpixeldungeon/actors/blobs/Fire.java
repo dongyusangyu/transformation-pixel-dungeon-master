@@ -41,6 +41,8 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 
 public class Fire extends Blob {
 
+	static final int SPREAD_DURATION = 4;
+
 	@Override
 	protected void evolve() {
 
@@ -91,7 +93,7 @@ public class Fire extends Blob {
 							|| cur[cell+1] > 0
 							|| cur[cell-Dungeon.level.width()] > 0
 							|| cur[cell+Dungeon.level.width()] > 0)) {
-						fire = 4;
+						fire = SPREAD_DURATION;
 						burn( cell );
 						area.union(i, j);
 					} else {

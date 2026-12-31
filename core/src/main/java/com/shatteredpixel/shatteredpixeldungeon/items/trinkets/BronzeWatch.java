@@ -28,11 +28,9 @@ public class BronzeWatch extends Trinket {
     }
 
     public static float adjustDuration( Char target, float duration ){
-        if (target instanceof Hero && duration > 1 && ((Hero)target).belongings.getItem(BronzeWatch.class) != null){
-            return Math.max(1, duration - watchMultiplier());
-        } else {
-            return duration;
-        }
+        if (!(target instanceof Hero) || duration <= 1) return duration;
+        int level = TrinketEffects.level((Hero) target, BronzeWatch.class);
+        return level < 0 ? duration : Math.max(1, duration - watchGainMultiplier(level));
     }
 
     public static int adjustDuration( Char target, int duration ){

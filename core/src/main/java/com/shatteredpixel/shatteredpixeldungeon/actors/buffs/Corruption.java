@@ -69,7 +69,7 @@ public class Corruption extends AllyBuff implements Buff.TotalDamage {
 		buildToDamage -= damage;
 
 		if (damage > 0)
-			target.damage(damage, this, DamageTag.PHYSICAL, DamageTag.CORRUPTION);
+			target.damageFromDebuff(damage, this, DamageTag.PHYSICAL, DamageTag.CORRUPTION);
 
 		spend(TICK);
 

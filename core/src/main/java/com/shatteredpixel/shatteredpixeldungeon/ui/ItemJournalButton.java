@@ -30,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTextInput;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndInfoItem;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndUseItem;
 
 public class ItemJournalButton extends IconButton {
@@ -66,14 +67,12 @@ public class ItemJournalButton extends IconButton {
 
 				if (item instanceof EquipableItem || item instanceof Wand || item instanceof Trinket) {
 					note = new Notes.CustomRecord(item, "", "");
-					note.assignID();
-					item.customNoteID = note.ID();
 				} else {
 					note = new Notes.CustomRecord(item.getClass(), "", "");
-					note.assignID();
 				}
 
-				addNote(parentWnd, note, Messages.get(CustomNoteButton.class, "new_inv"),
+				String title = parentWnd instanceof WndUseItem ? "new_inv" : item instanceof EquipableItem ? "title" : "new_type";
+				addNote(parentWnd, note, Messages.get(CustomNoteButton.class, title),
 						Messages.get(CustomNoteButton.class, "new_item_title", Messages.titleCase(item.name())));
 			}
 		} else {
@@ -81,7 +80,7 @@ public class ItemJournalButton extends IconButton {
 		}
 	}
 
-	private static void addNote(Window parentWindow, Notes.CustomRecord note, String promptTitle, String prompttext){
+	private void addNote(Window parentWindow, Notes.CustomRecord note, String promptTitle, String prompttext){
 		GameScene.show(new WndTextInput(promptTitle,
 				prompttext,
 				"",
@@ -93,6 +92,9 @@ public class ItemJournalButton extends IconButton {
 			public void onSelect(boolean positive, String text) {
 				if (positive && !text.isEmpty()){
 					Notes.add(note);
+					if (item instanceof EquipableItem || item instanceof Wand || item instanceof Trinket) {
+						item.customNoteID = note.ID();
+					}
 					note.editText(text, "");
 					if (parentWindow != null) {
 						parentWindow.hide();
@@ -101,6 +103,8 @@ public class ItemJournalButton extends IconButton {
 					hide();
 					if (parentWindow instanceof WndUseItem){
 						GameScene.show(new WndUseItem(((WndUseItem) parentWindow).owner, ((WndUseItem) parentWindow).item));
+					} else if (parentWindow instanceof WndInfoItem) {
+						GameScene.show(((WndInfoItem) parentWindow).refreshGroundItem());
 					}
 				}
 			}

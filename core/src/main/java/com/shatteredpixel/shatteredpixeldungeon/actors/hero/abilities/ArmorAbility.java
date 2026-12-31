@@ -41,7 +41,7 @@ public abstract class ArmorAbility implements Bundlable {
 		if (targetingPrompt() == null){
 			activate(armor, hero, hero.pos);
 		} else {
-			GameScene.selectCell(new CellSelector.Listener() {
+			GameScene.selectAllyCommand(commandAlly(), new CellSelector.Listener() {
 				@Override
 				public void onSelect(Integer cell) {
 					activate(armor, hero, cell);
@@ -53,6 +53,10 @@ public abstract class ArmorAbility implements Bundlable {
 				}
 			});
 		}
+	}
+
+	protected Char commandAlly() {
+		return null;
 	}
 
 	//leave null for no targeting

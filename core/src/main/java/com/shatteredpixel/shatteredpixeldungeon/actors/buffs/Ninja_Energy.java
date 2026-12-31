@@ -20,6 +20,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfSirensSong;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -59,12 +60,11 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
 
     @Override
     public int icon() {
-        return BuffIndicator.THROW_SKILL;
-    }
-
-    @Override
-    public void tintIcon(Image icon) {
-        icon.hardlight(0.3f, 0.3f, 0.3f);
+        switch (actionIcon()) {
+            case HeroIcon.NINJA_GRASS: return BuffIndicator.NINJA_GRASS;
+            case HeroIcon.NINJA_WATER: return BuffIndicator.NINJA_WATER;
+            default: return BuffIndicator.NINJA_NORMAL;
+        }
     }
 
     @Override
@@ -79,10 +79,21 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
                 partenergy=0;
             }
         }
-        ActionIndicator.setAction(this);
+        refreshAction();
         spend(TICK);
         return true;
     }
+
+    private void refreshAction() {
+        if (!usable()) {
+            ActionIndicator.clearAction(this);
+        } else if (ActionIndicator.action == this) {
+            ActionIndicator.refresh();
+        } else {
+            ActionIndicator.ensureAction(this);
+        }
+    }
+
     public static String ENERGY = "energy";
     public static String PARTENERGY = "partenergy";
 
@@ -125,20 +136,14 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
                 partenergy=0;
             }
         }
-        if (energy >= 1){
-            ActionIndicator.setAction(this);
-        }
+        refreshAction();
         BuffIndicator.refreshHero();
     }
 
     public void abilityUsed( NinjaAbility abil ){
         energy -= abil.energyCost(this);
 
-        if (energy < 1){
-            ActionIndicator.clearAction(this);
-        } else {
-            ActionIndicator.refresh();
-        }
+        refreshAction();
         BuffIndicator.refreshHero();
     }
 
@@ -154,20 +159,18 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
 
     @Override
     public int actionIcon() {
-        if(target==null){
+        Level level = Dungeon.level;
+        int pos = target == null ? -1 : target.pos;
+        if (level == null || level.map == null || pos < 0 || pos >= level.map.length) {
             return HeroIcon.NINJA_NORMAL;
-        }else{
-            if(Dungeon.level.map[target.pos] == Terrain.GRASS || Dungeon.level.map[target.pos] == Terrain.EMBERS
-            || Dungeon.level.map[target.pos] == Terrain.HIGH_GRASS || Dungeon.level.map[target.pos] == Terrain.FURROWED_GRASS){
-                return HeroIcon.NINJA_GRASS;
-            }else if(Dungeon.level.water[target.pos]){
-                return HeroIcon.NINJA_WATER;
-            }else{
-                return HeroIcon.NINJA_NORMAL;
-            }
-
         }
-
+        int tile = level.map[pos];
+        if (tile == Terrain.GRASS || tile == Terrain.EMBERS
+                || tile == Terrain.HIGH_GRASS || tile == Terrain.FURROWED_GRASS) {
+            return HeroIcon.NINJA_GRASS;
+        }
+        return level.water != null && pos < level.water.length && level.water[pos]
+                ? HeroIcon.NINJA_WATER : HeroIcon.NINJA_NORMAL;
     }
     @Override
     public Visual secondaryVisual() {
@@ -179,7 +182,11 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
     }
     @Override
     public int indicatorColor() {
-        return 0xFFFFFF;
+        switch (actionIcon()) {
+            case HeroIcon.NINJA_WATER: return 0x6BB3B3;
+            case HeroIcon.NINJA_GRASS: return 0x005826;
+            default: return 0x333333;
+        }
     }
     @Override
     public void doAction() {
@@ -291,6 +298,7 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
                         respawnPoints.remove( index );
                         spawned++;
                     }
+                    if (hero.sprite != null) hero.sprite.operate(hero.pos, hero.sprite::finishOperateAnimation);
                     Buff.affect(hero,Ninja_Energy.class).abilityUsed(this);
                     if(hero.hasTalent(Talent.USE_ENVIRONMENT)){
                         Use_Environmet();
@@ -343,10 +351,6 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
                     CellEmitter.get( p ).burst( Speck.factory( Speck.STEAM ), 10 );
                 }
             }
-            Ninja_Energy ninja_energy=hero.buff(Ninja_Energy.class);
-            if(ninja_energy!=null){
-                ActionIndicator.setAction(ninja_energy);
-            }
             if(water>0){
                 for (int i = 0; i < PathFinder.NEIGHBOURS9.length; i++) {
                     int p = defenser + PathFinder.NEIGHBOURS9[i];
@@ -355,6 +359,11 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
                         Dungeon.level.setCellToWater(true, p);
                         GameScene.updateMap( p );
                     }
+                }
+                Ninja_Energy ninja = hero.buff(Ninja_Energy.class);
+                if (ninja != null) {
+                    ninja.refreshAction();
+                    BuffIndicator.refreshHero();
                 }
             }
         }
@@ -555,6 +564,7 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
             public void doAbility(Hero hero, Integer target) {
                 if(hero.buff(Throw_Skill.class)==null){
                     Buff.affect(hero,Throw_Skill.class);
+                    if (hero.sprite != null) hero.sprite.operate(hero.pos, hero.sprite::finishOperateAnimation);
                     Buff.affect(hero, Ninja_Energy.class).abilityUsed(this);
                 }else{
                     GLog.w(Messages.get(this,"hive_throw"));
@@ -566,6 +576,11 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
     }
 
     public static class WaterSmooth extends FlavourBuff {
+        {
+            type = buffType.POSITIVE;
+            announced = true;
+        }
+
         public int icon() { return BuffIndicator.WATER_SMOOTH; }
         @Override
         public float iconFadePercent() {
@@ -577,6 +592,7 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
 
         {
             type = buffType.POSITIVE;
+            announced = true;
         }
         @Override
         public int icon() {
@@ -602,10 +618,11 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
             type = buffType.POSITIVE;
         }
         public HashMap<Class<? extends Blob>,Blob> blobs=new HashMap<Class<? extends Blob>,Blob>();
-        public void tintIcon(Image icon) { icon.hardlight(0f, 0.6f, 0f); }
+        @Override
+        public void tintIcon(Image icon) { icon.hardlight(0.486f, 0.486f, 0.486f); }
         @Override
         public int icon() {
-            return BuffIndicator.DAZE;
+            return BuffIndicator.VERTIGO;
         }
         @Override
         public String iconTextDisplay() {

@@ -57,6 +57,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArcaneArmor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barkskin;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Berserk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
@@ -83,6 +84,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ErodingSoul;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FightStance;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FireImbue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TargetActTriggerBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostImbue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GreaterHaste;
@@ -101,6 +103,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MindVision;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Neurotoxin;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WaterSolidification;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Panic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PhysicalEmpower;
@@ -261,6 +264,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.SakuraBlossomBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.Gungnir;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingStone;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -429,8 +433,10 @@ public enum Talent {
 	ORIGINAL_MONSTER(425, 3, 3, TalentType.ASSIST),EMPOWERING_LIFE(426, 3, 3, TalentType.MAGIC),
 	//WaterSlime T3
 	WATER_BODY(427, 3, 3, TalentType.SUBCLASS), WATER_REVIVAL(428, 3, 3, TalentType.SUBCLASS), WATER_REGENERATION(429, 3, 3, TalentType.SUBCLASS),
+	WATER_SOLIDIFICATION(710, 3, 3, TalentType.SUBCLASS), WATER_SPLASH(711, 3, 3, TalentType.SUBCLASS), WATER_STAGNATION(712, 3, 3, TalentType.SUBCLASS),
 	//DarkSlime T3
 	POTENT_OOZE(430, 3, 3, TalentType.SUBCLASS), DARK_GAS(431, 3, 3, TalentType.SUBCLASS), DARK_LIQUID(432, 3, 3, TalentType.SUBCLASS),
+	ABYSSAL_CORROSION(713, 3, 3, TalentType.SUBCLASS), PHANTOM_LIQUID_BODY(714, 3, 3, TalentType.SUBCLASS), OOZE_SPLASH(715, 3, 3, TalentType.SUBCLASS),
 	//SpringSpell T4
 	POTENT_HEALING(433, 4, 4, TalentType.ARMOR), EFFICIENT_HEALING(434, 4, 4, TalentType.ARMOR), MASS_HEALING(435, 4, 4, TalentType.ARMOR),
 	//RapidWaterfall T4
@@ -845,11 +851,7 @@ public enum Talent {
 		}
 		@Override
 		public int icon() {
-			return BuffIndicator.ARMOR;
-		}
-		@Override
-		public void tintIcon(Image icon) {
-			icon.hardlight(1, 1, 0);
+			return BuffIndicator.SOLID_ARMOR;
 		}
 		@Override
 		public float iconFadePercent() {
@@ -1128,11 +1130,11 @@ public enum Talent {
 		public float iconFadePercent() { return Math.max(0, visualcooldown() / 100); }
 		@Override
 		public void detach(){
-			if(hero.subClass.is(HeroSubClass.DARKSLIME)){
+			super.detach();
+			if (target == hero && hero != null && hero.subClass.is(HeroSubClass.DARKSLIME)){
 				ActionIndicator.setAction(hero.buff(DarkHook.class));
 				BuffIndicator.refreshHero();
 			}
-			if (target.remove( this ) && target.sprite != null) fx( false );
 		}
 	};
 	public static class XiaDef extends FlavourBuff{
@@ -1250,11 +1252,30 @@ public enum Talent {
 		}
 	};
 	public static class InvShaCooldown extends FlavourBuff{
+		public static void start(Hero hero) {
+			Buff.affect(hero, InvShaCooldown.class, duration(hero));
+		}
+
+		private static int duration(Hero hero) {
+			return hero != null && hero.pointsInTalent(INVISIBILITY_SHADOWS) >= 2 ? 15 : 20;
+		}
+
 		public int icon() { return BuffIndicator.TIME; }
 		public void tintIcon(Image icon) { icon.hardlight(0.071f, 0.063f, 0.424f);
         }
-		public float iconFadePercent() { return Math.max(0, visualcooldown() / 40); }
+		public float iconFadePercent() {
+			return Math.min(1, Math.max(0, visualcooldown() / duration(target instanceof Hero ? (Hero) target : null)));
+		}
 	};
+	public static void onScrollThrown(Hero hero, int cell) {
+		if (hero == null || !hero.hasTalent(WORD_STUN) || hero.buff(WordStunCooldown.class) != null) return;
+		Char target = Actor.findChar(cell);
+		if (target != null) {
+			Buff.affect(target, Paralysis.class, 1 + hero.pointsInTalent(WORD_STUN));
+			Buff.affect(hero, WordStunCooldown.class, 50);
+		}
+	}
+
 	public static class WordStunCooldown extends FlavourBuff{
 		public int icon() { return BuffIndicator.TIME; }
 		public void tintIcon(Image icon) { icon.hardlight(1.0f, 0.859f, 0.396f);
@@ -1441,12 +1462,7 @@ public enum Talent {
 		public void tintIcon(Image icon) { icon.hardlight(0.35f, 0f, 0.7f); }
 		public float iconFadePercent() { return Math.max(0, visualcooldown() / 50); }
 	};
-	public static class LiquidAgilEVATracker extends FlavourBuff{
-		{
-			//detaches after hero acts, not after mobs act
-			actPriority = HERO_PRIO+1;
-		}
-	};
+	public static class LiquidAgilEVATracker extends TargetActTriggerBuff {}
 	public static class LiquidAgilACCTracker extends FlavourBuff{
 		public int uses;
 
@@ -1979,7 +1995,7 @@ public enum Talent {
         }
 		if(Dungeon.talent_item==max_item){
 			Dungeon.talent_item+=1;
-			GLog.w("超出资源限制，无法通过升级天赋获取资源。");
+			GLog.w(Messages.get(Talent.class, "resource_limit"));
 			if(talent == USURY && !hero.hasTalent(USURY)){
 				GLog.w(Messages.get(USURY,USURY.name()+".nomoney"));
 			}
@@ -2440,9 +2456,7 @@ public enum Talent {
 			Buff.affect(hero, Levitation.class,5+10*hero.pointsInTalent(DELICIOUS_FLYING));
 		}
 		if (hero.hasTalent(IRON_STOMACH)){
-			if (hero.cooldown() > 0) {
-				Buff.affect(hero, WarriorFoodImmunity.class, hero.cooldown());
-			}
+			Buff.prolong(hero, WarriorFoodImmunity.class, Math.max(0, hero.cooldown())).untilNextAction(0);
 		}
 		if(hero.hasTalent(TREAT_MEAL)){
 			Buff.affect(hero, Healing.class).setHeal(1+2*hero.pointsInTalent(TREAT_MEAL),0.25f,0);
@@ -2568,7 +2582,7 @@ public enum Talent {
 			}
 		}
 		if(Dungeon.eat_item>=maxeat && eat_item>oldeat){
-			GLog.i("受限进食天赋此后不再触发。");
+			GLog.i(Messages.get(Talent.class, "meal_limit"));
 		}
 		/*
 		if(hero.hasTalent(SMOKE_MASK) && hero.buffs(SmokeCooldown.class).isEmpty() && hero.buffs(SmokeMask.class).isEmpty()){
@@ -2620,10 +2634,7 @@ public enum Talent {
 
 	}
 
-	public static class WarriorFoodImmunity extends FlavourBuff{
-		{ actPriority = HERO_PRIO+1; }
-	}
-
+	public static class WarriorFoodImmunity extends TargetActTriggerBuff {}
 
 	public static float itemIDSpeedFactor( Hero hero, Item item ){
 		// 1.75x/2.5x speed with Huntress talent
@@ -2665,16 +2676,16 @@ public enum Talent {
 		return factor;
 	}
 
-	public static void onPotionUsed( Hero hero, int cell, float factor ){
-		if(hero.hasTalent(WITCH_POTION)){
-			Char mob = Actor.findChar(cell);
-			if(mob !=null && !(mob instanceof  Hero)){
-				Buff.affect( mob, Charm.class, 15 ).object = hero.id();
-				if(hero.pointsInTalent(WITCH_POTION)==2){
-					Buff.affect( mob, Poison.class).set(5);
-				}
-			}
+	public static void onPotionThrown(Hero hero, Char target) {
+		if (hero == null || target == null || !target.isAlive() || target.alignment != Char.Alignment.ENEMY) return;
+		int points = hero.pointsInTalent(WITCH_POTION);
+		if (points > 0) {
+			Buff.affect(target, Charm.class, 15).object = hero.id();
+			if (points >= 2) Buff.affect(target, Poison.class).set(5);
 		}
+	}
+
+	public static void onPotionUsed( Hero hero, int cell, float factor ){
 		if (hero.hasTalent(LIQUID_WILLPOWER)){
 			int shieldToGive = Math.round( factor * hero.HT * (0.035f * (hero.pointsInTalent(LIQUID_WILLPOWER)) + 0.03f));
 				hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shieldToGive), FloatingText.SHIELDING);
@@ -2717,7 +2728,8 @@ public enum Talent {
 			Dungeon.observe();
 		}
 		if (hero.hasTalent(LIQUID_AGILITY)){
-			Buff.prolong(hero, LiquidAgilEVATracker.class, hero.cooldown() + Math.max(0, factor-1));
+			float extra = Math.max(0, factor - 1);
+			Buff.prolong(hero, LiquidAgilEVATracker.class, hero.cooldown() + extra).untilNextAction(extra);
 			if (factor >= 0.5f){
 				Buff.prolong(hero, LiquidAgilACCTracker.class, 5f).uses = Math.round(factor);
 			}
@@ -3258,6 +3270,10 @@ public enum Talent {
 	}
 
 	public static int onAttackProcMult(Hero hero, Char enemy, int dmg, AttackProcContext context) {
+		if (WaterSolidification.bladeMode(hero) && context.allows(AttackProcChannel.MELEE_DAMAGE)) {
+			float bonus = WaterSolidification.bonus(hero);
+			if (bonus > 0f) dmg = Math.round(dmg * (1f + bonus));
+		}
 		if (hero.hasTalent(SADIST) && context.delivery() != DamageTag.Delivery.NONE) {
 			int debuffs = 0;
 			for (Buff buff : enemy.buffs()) {
@@ -3267,7 +3283,7 @@ public enum Talent {
 		}
 		if(hero.pointsInTalent(PUMP_ATTACK)>0 && Random.Int(5)==1 && context.allows(AttackProcChannel.MELEE_DAMAGE)){
 			dmg = Math.round(dmg * (1.0f + 1.0f*hero.pointsInTalent(PUMP_ATTACK)));
-			GLog.i("此一击积蓄了很强的力量，造成多倍伤害");
+			GLog.i(Messages.get(Talent.class, "pump_attack.glog"));
 		}
 		if (hero.pointsInTalent(Talent.OVERLOAD_CHARGE)==1 && context.allows(AttackProcChannel.MELEE_DAMAGE) && (hero.hasBuffOfType(Recharging.class) || hero.hasBuffOfType(ArtifactRecharge.class))){
 			dmg*=1.3;
@@ -3345,7 +3361,8 @@ public enum Talent {
 		if(hero.hasTalent(KONO_FUKUSA) && enemy instanceof Hero){
 			dmg*=1+0.2*hero.pointsInTalent(KONO_FUKUSA);
 		}
-		if(hero.buff(OneSword.OKU_OneSword.class)!=null && context.isActualMeleeWeapon()){
+		if (hero.buff(OneSword.OKU_OneSword.class) != null
+				&& (context.isActualMeleeWeapon() || context.inherits(AttackProcChannel.MELEE_SPECIAL))) {
 			float onesword = 1.3f;
 			if(MeleeWeapon.hasTrait(context.weapon(), MeleeWeapon.WeaponTrait.ONE_SWORD_BLADE, hero)){
 				onesword+=0.2f;
@@ -3369,7 +3386,7 @@ public enum Talent {
             dmg*=1.0f + 0.05f * hero.stealth();
         }
         FightStance fightStance = hero.buff(FightStance.class);
-        if(fightStance!=null){
+        if (fightStance != null && context.allows(AttackProcChannel.MELEE_DAMAGE)) {
             if(fightStance.stance==fightStance.balance){
                 dmg*=1.1f+Math.min(1,hero.pointsInTalent(Talent.STANCE_MASTERY))*0.05f;
             }else if(fightStance.stance==fightStance.invasion){
@@ -3386,7 +3403,7 @@ public enum Talent {
             }
         }
 		if (hero.hasTalent(DEADLY_FOLLOWUP) && enemy.alignment == Char.Alignment.ENEMY
-				&& !(context.weapon() instanceof MissileWeapon)
+				&& context.allows(AttackProcChannel.MELEE_DAMAGE)
 				&& hero.buff(DeadlyFollowupTracker.class) != null
 				&& hero.buff(DeadlyFollowupTracker.class).object == enemy.id()){
 			dmg = Math.round(dmg * (1.0f + .1f*hero.pointsInTalent(DEADLY_FOLLOWUP)));
@@ -3434,12 +3451,13 @@ public enum Talent {
 		}
 
 		if (hero.hasTalent(Talent.FOLLOWUP_STRIKE) && enemy.isAlive() && enemy.alignment == Char.Alignment.ENEMY) {
-			if (context.weapon() instanceof MissileWeapon) {
-				Buff.prolong(hero, FollowupStrikeTracker.class, 5f).object = enemy.id();
-			} else if (hero.buff(FollowupStrikeTracker.class) != null
-					&& hero.buff(FollowupStrikeTracker.class).object == enemy.id()){
+			FollowupStrikeTracker followup = hero.buff(FollowupStrikeTracker.class);
+			if (context.allows(AttackProcChannel.MELEE_DAMAGE) && followup != null
+					&& followup.object == enemy.id()) {
 				dmg += 1 + hero.pointsInTalent(FOLLOWUP_STRIKE);
-				hero.buff(FollowupStrikeTracker.class).detach();
+				followup.detach();
+			} else if (context.weapon() instanceof MissileWeapon) {
+				Buff.prolong(hero, FollowupStrikeTracker.class, 5f).object = enemy.id();
 			}
 		}
 
@@ -3508,6 +3526,12 @@ public enum Talent {
 			dmg = onAttackProcMult(hero, enemy, dmg, context)
 					+ onAttackProcBonus(hero, enemy, context);
 
+			int stagnation = hero.pointsInTalent(WATER_STAGNATION);
+			if (stagnation > 0 && attackDelivery != null && Actor.isHostile(hero, enemy)
+					&& Random.Int(100) < 5 + 15 * stagnation) {
+				Buff.prolong(enemy, SlimeBall.SlimeOoze.class, 3f);
+			}
+
 			SpiritBow bow = hero.belongings.getItem(SpiritBow.class);
 			boolean physicalRanged = context.delivery() == DamageTag.Delivery.RANGED
 					&& (context.weapon() instanceof MissileWeapon || context.weapon() instanceof SpiritBow);
@@ -3561,12 +3585,12 @@ public enum Talent {
 			if (toxinRank == 3) Buff.affect(enemy, Corrosion.class).set(duration, 1);
 			Buff.affect(attacker, ToxicBurstCooldown.class, 25f);
 		}
-		if(hero.buff(OneSword.OKU_OneSword.class)!=null && context.isActualMeleeWeapon()){
+		if (hero.buff(OneSword.OKU_OneSword.class) != null
+				&& (context.isActualMeleeWeapon() || context.inherits(AttackProcChannel.MELEE_SPECIAL))) {
 			Buff.affect(enemy,OneSword.Kill.class);
 		}
 		if (hero.hasTalent(DEADLY_FOLLOWUP) && enemy.alignment == Char.Alignment.ENEMY
-				&& context.weapon() instanceof MissileWeapon
-				&& !(context.weapon() instanceof SpiritBow.SpiritArrow)) {
+				&& context.weapon() instanceof MissileWeapon) {
 			Buff.prolong(hero, DeadlyFollowupTracker.class, 5f).object = enemy.id();
 		}
 		if(hero.hasTalent(OOZE_ATTACK)&& Random.Int(4)<=hero.pointsInTalent(OOZE_ATTACK) && context.allows(AttackProcChannel.MELEE_SPECIAL)){
@@ -3806,7 +3830,8 @@ public enum Talent {
 
             }
         }
-		if(hero.glyphLevel(Potential.class)>=0 && hero.subClass.is(HeroSubClass.COMBATMASTER) && context.isActualMeleeWeapon()){
+		if (hero.glyphLevel(Potential.class) >= 0 && hero.subClass.is(HeroSubClass.COMBATMASTER)
+				&& (context.isActualMeleeWeapon() || context.inherits(AttackProcChannel.MELEE_SPECIAL))) {
             int wands = hero.belongings.charge( 0.5f );
             if (wands > 0) {
                 hero.sprite.centerEmitter().burst(EnergyParticle.FACTORY, 10);
@@ -4029,57 +4054,21 @@ public enum Talent {
 				hero.buff(ResilientArmor.class).detach();
 			}
 		}
-		if(hero.subClass.is(HeroSubClass.DARKSLIME) && Random.Int(20)<3){
-			Buff.affect(enemy,Ooze.class).set(20);
+		EnumSet<DamageTag> hit = DamageTag.of(damageTags);
+		if (hit.contains(DamageTag.PHYSICAL) && !hit.contains(DamageTag.MAGICAL)) {
+			if (!WaterSolidification.bladeMode(hero)) {
+				float reduction = WaterSolidification.bonus(hero);
+				if (reduction > 0f) damage = Math.round(damage * (1f - reduction));
+			}
+			if (hero.subClass.is(HeroSubClass.DARKSLIME) && enemy != null) {
+				int points = hero.pointsInTalent(ABYSSAL_CORROSION);
+				int chance = points == 0 ? 6 : 5 * (points + 1); // out of 40
+				if (hit.contains(DamageTag.RANGED)) chance *= 2;
+				if (Random.Int(40) < chance) Buff.affect(enemy, Ooze.class).set(Ooze.DURATION);
+			}
 		}
-		//史莱姆娘7.22
-		if (hero.subClass.is(HeroSubClass.WATERSLIME) && hero.buff(Talent.SlimeMucusCooldown.class) == null){
-			ArrayList<Integer> pos = new ArrayList<>();
-			PathFinder.buildDistanceMap( hero.pos, BArray.not( Dungeon.level.solid, null ), 4 );
-			for (int i = 0; i < PathFinder.distance.length; i++) {
-				if (PathFinder.distance[i] < Integer.MAX_VALUE) {
-					if (Dungeon.level.traps.get(i) == null	//无陷阱
-							&& Actor.findChar( i) == null	//无单位
-							&& Dungeon.level.passable[i]		//可通过
-							&& Dungeon.level.map[i] != Terrain.EMPTY_SP){	//不为悬崖
-						pos.add(i);
-					}
-				}
-			}
-			/*
-			for(int i : PathFinder.NEIGHBOURS8){//循环判定角色周围八格
-				if (Dungeon.level.traps.get(hero.pos + i) == null	//无陷阱
-						&& Actor.findChar(hero.pos + i) == null	//无单位
-						&& Dungeon.level.passable[hero.pos + i]		//？
-						&& Dungeon.level.map[hero.pos + i] != Terrain.EMPTY_SP){	//不为悬崖
-					pos.add(i);
-				}
-			}
-
-			 */
-
-			if(!pos.isEmpty()){
-				int HPtoReduce = Math.max((int)(0.1 * hero.HP),1);
-				if (hero.pointsInTalent(Talent.WATER_REVIVAL) == 3) {
-					HPtoReduce = Math.max((int)(0.05 * hero.HP),1);
-				}
-				if (hero.HP > HPtoReduce){
-					Buff.affect(hero, Talent.SlimeMucusCooldown.class, 30f);
-					hero.HP -= HPtoReduce;
-					hero.sprite.showStatusWithIcon(CharSprite.NEGATIVE, Integer.toString(HPtoReduce), FloatingText.PHYS_DMG);
-					if(hero.HP<0){
-						hero.die(hero);
-					}
-				}
-				SlimeMucus slime = new SlimeMucus();
-				Collections.shuffle(pos);	//打乱pos
-				slime.pos = pos.get(0);
-				GameScene.add(slime, 1f);
-				Dungeon.level.occupyCell(slime);
-				Dungeon.level.pressCell(slime.pos);
-				//Buff.affect(slime, Bleeding.class).set(6);
-				//Buff.affect(slime, Barrier.class).setShield( hero.HT/2 );
-			}
+		if (hero.subClass.is(HeroSubClass.WATERSLIME) && hero.buff(SlimeMucusCooldown.class) == null) {
+			SlimeMucus.split(hero);
 		}
 		if(hero.hasTalent(SPIDER_SENSE) && !Dungeon.level.heroFOV[enemy.pos]){
 			Buff.affect(hero,Swiftthistle.TimeBubble.class).reset1(hero.pointsInTalent(SPIDER_SENSE));
@@ -4499,7 +4488,7 @@ public enum Talent {
 	}
 
 	static float afraidDeathDamageMultiplier(int points) {
-		return 0.8f - 0.1f * points;
+		return 0.4f + 0.1f * points;
 	}
 
 	static int magicGirlWandDamage(int damage, int points, boolean disguised) {
@@ -4520,20 +4509,12 @@ public enum Talent {
 			int spawned = 0;
 			while (spawned < hero.pointsInTalent(Talent.SUMMON_FOLLOWER) && respawnPoints.size() > 0) {
 				int index = Random.index( respawnPoints );
-				if (Random.Int(2)==0){
-					Monk mob = new Monk();
-					Buff.affect( mob, ScrollOfSirensSong.Enthralled.class);
-					mob.state= mob.HUNTING;
-					GameScene.add( mob );
-					ScrollOfTeleportation.appear( mob, respawnPoints.get( index ) );
-
-				}else {
-					Warlock mob = new Warlock();
-					Buff.affect( mob, ScrollOfSirensSong.Enthralled.class);
-					mob.state= mob.HUNTING;
-					GameScene.add( mob );
-					ScrollOfTeleportation.appear( mob, respawnPoints.get( index ) );
-				}
+				Mob mob = Random.Int(2) == 0 ? new Monk() : new Warlock();
+				Buff.affect(mob, ScrollOfSirensSong.Enthralled.class);
+				Buff.affect(mob, AscensionChallenge.AscensionBuffBlocker.class);
+				mob.state = mob.HUNTING;
+				GameScene.add(mob);
+				ScrollOfTeleportation.appear(mob, respawnPoints.get(index));
 				respawnPoints.remove( index );
 
 				spawned++;
@@ -4541,6 +4522,7 @@ public enum Talent {
 		}
 	}
 	public static void onEmenyDie(Char emeny,  Object cause ){
+		if (cause instanceof Ooze) ((Ooze) cause).onBurstKill(emeny);
 		if (hero != null && hero.subClass.is(HeroSubClass.AU400)
 				&& hero.hasTalent(FLESH_PARTS)
 				&& isFleshPartsKillSource(hero, cause)) {
@@ -4590,8 +4572,9 @@ public enum Talent {
 			elemental.HP = elemental.HT;
 			ScrollOfTeleportation.appear( elemental, emeny.pos );
 		}
-		if(hero.hasTalent(Talent.KILL_CONTINUE) && hero.buff(OneSword.OKU_OneSword.class)!=null
-				&& cause==hero  && hero.belongings.attackingWeapon() instanceof MeleeWeapon){
+		if (hero.hasTalent(Talent.KILL_CONTINUE) && hero.buff(OneSword.OKU_OneSword.class) != null
+				&& cause == hero && (hero.belongings.attackingWeapon() instanceof MeleeWeapon
+				|| hero.belongings.thrownWeapon instanceof MissileWeapon && hero.pointsInTalent(HUNTING_TECHNIQUE) >= 2)) {
 			Buff.affect(hero, OneSword.OKU_OneSword.class, hero.pointsInTalent(Talent.KILL_CONTINUE));
 		}
 		if(hero.hasTalent(Talent.BURNING_BLOOD)){
@@ -4606,17 +4589,7 @@ public enum Talent {
 				CellEmitter.center( emeny.pos ).start( Speck.factory( Speck.SCREAM ), 0.3f, 3 );
 			}
 			Sample.INSTANCE.play( Assets.Sounds.ALERT );
-			switch (Random.Int(3)){
-				case 0:
-					GLog.n("战斗，爽！");
-					break;
-				case 1:
-					GLog.n("我的武器已经饥渴难耐。");
-					break;
-				case 2:
-					GLog.n("我要打十个！");
-					break;
-			}
+			GLog.n(Messages.get(Talent.class, "fullfighting.yell_" + Random.Int(3)));
 		}
 		if(cause instanceof Hero && hero.hasTalent(NINJA_SOCIAL)){
 			Buff.affect(hero, NinjaSocial.class).set(1+2*hero.pointsInTalent(NINJA_SOCIAL));
@@ -5620,8 +5593,8 @@ public enum Talent {
 				NATURAL_WAY, INNER_PEACE, YIN_YANG_BALANCE);
 		registerSubclassPool(pools, HeroSubClass.PRIEST, DIVINE_BODY, MADE_IN_HEAVEN, EVERLASTING_RADIANCE);
 		registerSubclassPool(pools, HeroSubClass.PALADIN, KNIGHTS_LANCE, SACRED_RUNES, PURGE_EVIL);
-		registerSubclassPool(pools, HeroSubClass.WATERSLIME);
-		registerSubclassPool(pools, HeroSubClass.DARKSLIME);
+		registerSubclassPool(pools, HeroSubClass.WATERSLIME, WATER_SOLIDIFICATION, WATER_SPLASH, WATER_STAGNATION);
+		registerSubclassPool(pools, HeroSubClass.DARKSLIME, ABYSSAL_CORROSION, PHANTOM_LIQUID_BODY, OOZE_SPLASH);
 		registerSubclassPool(pools, HeroSubClass.TATTEKI_NINJA);
 		registerSubclassPool(pools, HeroSubClass.NINJA_MASTER);
 		registerSubclassPool(pools, HeroSubClass.AT400,

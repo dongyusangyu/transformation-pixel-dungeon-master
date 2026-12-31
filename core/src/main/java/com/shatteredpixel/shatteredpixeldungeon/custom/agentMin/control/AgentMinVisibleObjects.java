@@ -6,6 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalMimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.EbonyMimic;
@@ -19,6 +20,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
@@ -57,7 +59,9 @@ public final class AgentMinVisibleObjects {
         if (level != null && hero != null && level.heroFOV != null) {
             addVisiblePlants(level, result);
             JsonValue hazards = new JsonValue(JsonValue.ValueType.array);
-            addVisibleFire(level, hazards);
+            addVisibleBlob(level, hazards, Fire.class, "fire");
+            addVisibleBlob(level, hazards, ToxicGas.class, "toxic_gas");
+            addVisibleMagicalFire(level, hazards);
             addVisibleTraps(level, hazards);
             if (level == Dungeon.level) addVisibleWarnings(level, hazards);
             TreeMap<Integer, JsonValue> observedHeaps = new TreeMap<>();
@@ -124,14 +128,42 @@ public final class AgentMinVisibleObjects {
         if (plants.size > 0) result.addChild("plants", plants);
     }
 
-    private static void addVisibleFire(Level level, JsonValue hazards) {
+    private static void addVisibleBlob(Level level, JsonValue hazards, Class<? extends Blob> effect, String type) {
+        forEachVisibleBlobCell(level, effect, pos -> hazards.addChild(hazard(pos, type)));
+    }
+
+    private static void forEachVisibleBlobCell(Level level, Class<? extends Blob> effect, IntConsumer visit) {
         if (level.blobs == null) return;
-        Blob fire = level.blobs.get(Fire.class);
-        if (fire == null || fire.volume <= 0 || fire.cur == null) return;
-        int count = Math.min(level.length(), Math.min(level.heroFOV.length, fire.cur.length));
+        Blob blob = level.blobs.get(effect);
+        if (blob == null || blob.volume <= 0 || blob.cur == null) return;
+        int count = Math.min(level.length(), Math.min(level.heroFOV.length, blob.cur.length));
         for (int pos = 0; pos < count; pos++) {
-            if (level.heroFOV[pos] && fire.cur[pos] > 0) {
-                hazards.addChild(hazard(pos, "fire"));
+            if (level.heroFOV[pos] && blob.cur[pos] > 0) {
+                visit.accept(pos);
+            }
+        }
+    }
+
+    private static void addVisibleMagicalFire(Level level, JsonValue hazards) {
+        TreeSet<Integer> flames = new TreeSet<>();
+        forEachVisibleBlobCell(level, EternalFire.class, flames::add);
+        int width = level.width();
+        if (flames.isEmpty() || width <= 0) return;
+
+        // Only visible flames can explain the risk on adjacent visible cells.
+        TreeSet<Integer> edges = new TreeSet<>();
+        for (int pos : flames) {
+            hazards.addChild(hazard(pos, "magical_fire"));
+            if (pos % width > 0) edges.add(pos - 1);
+            if (pos % width < width - 1) edges.add(pos + 1);
+            edges.add(pos - width);
+            edges.add(pos + width);
+        }
+        edges.removeAll(flames);
+        int count = Math.min(level.length(), level.heroFOV.length);
+        for (int pos : edges) {
+            if (pos >= 0 && pos < count && level.heroFOV[pos]) {
+                hazards.addChild(hazard(pos, "magical_fire_edge"));
             }
         }
     }

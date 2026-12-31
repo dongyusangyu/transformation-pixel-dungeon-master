@@ -107,7 +107,9 @@ public class CrystalWisp extends Mob implements MagicalRangedAttack {
 	}
 
 	//used so resistances can differentiate between melee and magical attacks
-	public static class LightBeam {}
+	public static class LightBeam extends MagicalRangedAttack.SpellDamage {
+		public LightBeam(Char caster) { super(caster); }
+	}
 
 	private void zap() {
 		spend( 1f );
@@ -117,7 +119,7 @@ public class CrystalWisp extends Mob implements MagicalRangedAttack {
 		if (rangedHit(enemy)) {
 
 			int dmg = Random.NormalIntRange( 5, 10 );
-			enemy.damage( dmg, new LightBeam() , DamageTag.MAGICAL);
+			enemy.damage( dmg, new LightBeam(this) , DamageTag.MAGICAL);
 
 			if (!enemy.isAlive() && enemy == Dungeon.hero) {
 				Badges.validateDeathFromEnemyMagic();

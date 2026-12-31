@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.MagicFeather;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketEffects;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
@@ -82,7 +83,7 @@ public class RingOfElements extends Ring {
 
 		float magicFeatherMultiplier = 1f;
 		if (hero != null && target == hero) {
-			MagicFeather feather = Dungeon.hero.belongings.getItem(MagicFeather.class);
+			MagicFeather feather = TrinketEffects.activeSource(Dungeon.hero, MagicFeather.class);
 			if (feather != null) {
 				magicFeatherMultiplier =
 						ElementalResistance.magicFeatherMultiplier(effect, feather.buffedLvl(), magical);

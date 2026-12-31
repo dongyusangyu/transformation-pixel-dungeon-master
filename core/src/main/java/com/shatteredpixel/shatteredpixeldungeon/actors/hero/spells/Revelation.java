@@ -27,11 +27,13 @@ public class Revelation  extends ClericSpell {
         return HeroIcon.REVELATION;
     }
 
+    private int duration(Hero hero) {
+        return 5 * hero.pointsInTalent(Talent.REVELATION);
+    }
+
     @Override
     public String desc() {
-        int turns = 1 + 2*hero.pointsInTalent(Talent.REVELATION);
-
-        return Messages.get(this, "desc", turns) + "\n\n" + Messages.get(this, "charge_cost", (int)chargeUse(hero));
+        return Messages.get(this, "desc", duration(hero)) + "\n\n" + Messages.get(this, "charge_cost", (int)chargeUse(hero));
     }
 
     @Override
@@ -46,11 +48,10 @@ public class Revelation  extends ClericSpell {
 
     @Override
     public void onCast(HolyTome tome, Hero hero) {
-        if(hero.buff(RevelationBuff.class) == null){
-            Buff.affect(hero, RevelationBuff.class, 2*hero.pointsInTalent(Talent.REVELATION));
-        }else{
-            Buff.affect(hero, RevelationBuff.class, 1 + 2*hero.pointsInTalent(Talent.REVELATION));
-        }
+        int duration = duration(hero);
+        // A new FlavourBuff already counts the current turn in its displayed duration.
+        int addedTime = hero.buff(RevelationBuff.class) == null ? duration - 1 : duration;
+        Buff.affect(hero, RevelationBuff.class, addedTime).setDisplayDuration(duration);
 
 
         Sample.INSTANCE.play(Assets.Sounds.READ);

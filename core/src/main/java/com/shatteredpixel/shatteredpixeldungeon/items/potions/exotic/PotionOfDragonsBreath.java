@@ -191,6 +191,7 @@ public class PotionOfDragonsBreath extends ExoticPotion {
 				}
 			}
 
+			if (!anonymous) applyBackfired(hero);
 			hero.spendAndNext(1f);
 			if (!anonymous) {
 				Catalog.countUse(PotionOfDragonsBreath.class);

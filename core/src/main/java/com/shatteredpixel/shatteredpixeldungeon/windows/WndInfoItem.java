@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ItemJournalButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ItemSlot;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
@@ -45,6 +46,11 @@ public class WndInfoItem extends Window {
 	private static WndInfoItem INSTANCE;
 	private ScrollPane infoPane;
 	private IconTitle infoTitle;
+	private Heap groundHeap;
+
+	public WndInfoItem refreshGroundItem() {
+		return new WndInfoItem(groundHeap);
+	}
 
 	public IconTitle agentMinCliTitlebar() { return infoTitle; }
 	public ScrollPane agentMinCliScrollPane() { return infoPane; }
@@ -63,6 +69,7 @@ public class WndInfoItem extends Window {
 		INSTANCE = this;
 
 		if (heap.type == Heap.Type.HEAP) {
+			groundHeap = heap;
 			fillFields( heap.peek() );
 
 		} else {
@@ -133,12 +140,13 @@ public class WndInfoItem extends Window {
 			info.maxWidth(infoWidth(width, scrollable));
 		}
 
-		//leaves some space to add the journal button in WndUseItem. This is messy I know.
-		if (this instanceof WndUseItem){
-			title.setRect( 0, 0, width-16, 0 );
-		} else {
-			title.setRect( 0, 0, width, 0 );
+		boolean groundNote = groundHeap != null && groundHeap.peek().canNoteOnGround();
+		if (groundNote) {
+			ItemJournalButton button = new ItemJournalButton(groundHeap.peek(), this);
+			button.setRect(width - 16, 0, 16, 16);
+			add(button);
 		}
+		title.setRect(0, 0, groundNote || this instanceof WndUseItem ? width - 16 : width, 0);
 		add( title );
 
 		if (scrollable){

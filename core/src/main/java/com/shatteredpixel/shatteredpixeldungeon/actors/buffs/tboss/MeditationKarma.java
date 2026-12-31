@@ -1,10 +1,11 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.MeditationEncounter;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
-import com.watabou.noosa.Image;
 import com.watabou.utils.Bundle;
 
 /** The encounter owns all changes to this persistent status, including removal. */
@@ -21,10 +22,16 @@ public class MeditationKarma extends Buff {
 
     public int ownerId() { return ownerId; }
     public int stacks() { return stacks; }
+    public boolean exceedsWarningThreshold() { return stacks > FULL_ICON_STACKS; }
 
     public void setStacks(int ownerId, int stacks) {
+        boolean wasAboveThreshold = exceedsWarningThreshold();
         this.ownerId = ownerId;
         this.stacks = Math.max(0, stacks);
+        if (!wasAboveThreshold && exceedsWarningThreshold() && target != null && target == Dungeon.hero) {
+            // Match the strongest low-health flash without applying damage or interrupting the hero.
+            GameScene.flash(0x550000);
+        }
         if (this.stacks == 0) super.detach();
         BuffIndicator.refreshHero();
         BuffIndicator.refreshBoss();
@@ -41,10 +48,7 @@ public class MeditationKarma extends Buff {
         }
     }
 
-    @Override public int icon() { return stacks > 0 ? BuffIndicator.FIRE : BuffIndicator.NONE; }
-    @Override public void tintIcon(Image icon) {
-        icon.tint(stacks > FULL_ICON_STACKS ? 0xE93838 : 0x1568F0, 0.72f);
-    }
+    @Override public int icon() { return stacks > 0 ? BuffIndicator.MEDITATION_KARMA : BuffIndicator.NONE; }
     @Override public float iconFadePercent() {
         return Math.max(0f, (FULL_ICON_STACKS - stacks) / (float) FULL_ICON_STACKS);
     }

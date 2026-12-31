@@ -322,7 +322,7 @@ public class WarKnight extends TowerBoss implements Char.DeathListener {
         }
         return super.speed();
     }
-    @Override public float attackDelay() { return 1; }
+    @Override public float attackDelay() { return stagnationDelay(1f); }
     @Override public boolean prepareArena(TowerBossLevel level, int spawnCell) {
         return controller != null && controller.prepare(level, this);
     }

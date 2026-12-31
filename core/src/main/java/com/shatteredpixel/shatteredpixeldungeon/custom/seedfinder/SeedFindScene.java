@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.seedfinder;
 
 import com.badlogic.gdx.Gdx;
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
@@ -41,6 +42,7 @@ public class SeedFindScene extends PixelScene {
     private RedButton queryButton;
     private RedButton itemButton;
     private RedButton negativeButton;
+    private RedButton challengesButton;
     private WndSeedSearch searchWindow;
     private OptionSlider floorSlider, thresholdSlider, timeSlider;
     private ExitButton btnExit;
@@ -142,6 +144,11 @@ public class SeedFindScene extends PixelScene {
         form.add(negativeButton);
         itemButton.setRect(0, armorAbilityButton.bottom() + 2, width, 17);
         negativeButton.setRect(0, itemButton.bottom() + 2, width, 17);
+        challengesButton = new ScrollableButton("") {
+            @Override protected void onClick() { showChallenges(); }
+        };
+        form.add(challengesButton);
+        challengesButton.setRect(0, negativeButton.bottom() + 2, width, 17);
         thresholdSlider = new OptionSlider(text("threshold", SPDSettings.seedFinderThreshold()),
                 text("threshold_min"), text("threshold_max"), 1, 10) {
             @Override protected void onChange() {
@@ -162,7 +169,7 @@ public class SeedFindScene extends PixelScene {
         timeSlider.setSelectedValue(index);
         form.add(thresholdSlider);
         form.add(timeSlider);
-        thresholdSlider.setRect(0, negativeButton.bottom() + 2, half, 29);
+        thresholdSlider.setRect(0, challengesButton.bottom() + 2, half, 29);
         timeSlider.setRect(half + 2, thresholdSlider.top(), half, 29);
         queryButton = new RedButton(text("search"), 7) {
             @Override protected void onClick() { startSearch(); }
@@ -194,7 +201,8 @@ public class SeedFindScene extends PixelScene {
                 landscape ? subclassButton.top() : subclassButton.bottom() + 2, landscape ? half : width, 17);
         itemButton.setRect(0, armorAbilityButton.bottom() + 2, width, 17);
         negativeButton.setRect(0, itemButton.bottom() + 2, width, 17);
-        thresholdSlider.setRect(0, negativeButton.bottom() + 2, half, 29);
+        challengesButton.setRect(0, negativeButton.bottom() + 2, width, 17);
+        thresholdSlider.setRect(0, challengesButton.bottom() + 2, half, 29);
         timeSlider.setRect(half + 2, thresholdSlider.top(), half, 29);
         list.content().setSize(width, timeSlider.bottom() + 3);
         list.setSize(width, list.height());
@@ -214,7 +222,24 @@ public class SeedFindScene extends PixelScene {
         }
     }
 
+    private void showChallenges() {
+        List<String> names = new ArrayList<>(), selected = new ArrayList<>();
+        for (int i = 0; i < Challenges.MASKS.length; i++) {
+            String name = Messages.get(Challenges.class, Challenges.NAME_IDS[i]);
+            names.add(name);
+            if ((query.challenges() & Challenges.MASKS[i]) != 0) selected.add(name);
+        }
+        addToFront(new WndSeedSelection(text("choose_challenges"), names, selected, values -> {
+            int mask = 0;
+            for (int i = 0; i < names.size(); i++) if (values.contains(names.get(i))) mask |= Challenges.MASKS[i];
+            if ((mask & Challenges.EXTREME_ENVIRONMENT) != 0) mask |= Challenges.HARSH_ENVIRONMENT;
+            query.challenges(mask);
+            updateConditionLabels();
+        }));
+    }
+
     private void updateConditionLabels() {
+        challengesButton.text(text("challenges", Integer.bitCount(query.challenges())));
         baseClassButton.text(text("base_class", baseClassLabel()));
         subclassButton.text(text("select_subclass") + emphasizeSelection(summarizeSelection(query.randomSubclassConditions())));
         armorAbilityButton.text(text("select_ability") + emphasizeSelection(summarizeSelection(query.randomArmorAbilityConditions())));
@@ -388,6 +413,7 @@ public class SeedFindScene extends PixelScene {
 
     private void runQuery(SeedQuery request, boolean view) {
         final SeedFinder finder = new SeedFinder();
+        finder.details = new SeedResult();
         activeFinder = finder;
         searchWindow = new WndSeedSearch(view ? text("viewing_seed") : text("searching_seed"),
                 finder::cancel);
@@ -403,7 +429,15 @@ public class SeedFindScene extends PixelScene {
                 result = text("query_failed");
             }
             final String output = result;
-            Gdx.app.postRunnable(() -> window.finish(output));
+            Gdx.app.postRunnable(() -> {
+                if (window.parent != this || activeFinder != finder || !exists) return;
+                if (finder.details.profiles.isEmpty() || WndSeedSearch.extractSeedCode(output) == null) {
+                    window.finish(output);
+                    return;
+                }
+                window.complete();
+                addToFront(new WndSeedResult(request, finder.details, output, window.lastState, this::startSearch));
+            });
         }, "seed-query-controller");
         thread.start();
     }
@@ -413,13 +447,9 @@ public class SeedFindScene extends PixelScene {
         ShatteredPixelDungeon.switchNoFade(TitleScene.class);
     }
 
-    @Override public void update() {
-        super.update();
-        if (activeFinder != null) activeFinder.recordFrame(Gdx.graphics.getDeltaTime());
-    }
-
     @Override public void destroy() {
         if (activeFinder != null) activeFinder.cancel();
+        activeFinder = null;
         SeedFinder.findingStatus = SeedFinder.FINDING.STOP;
         super.destroy();
     }

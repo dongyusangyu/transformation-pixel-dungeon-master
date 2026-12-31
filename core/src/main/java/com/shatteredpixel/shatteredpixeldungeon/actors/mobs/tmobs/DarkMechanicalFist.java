@@ -9,6 +9,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Beam;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.MetalShard;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAggression;
@@ -95,7 +96,8 @@ public class DarkMechanicalFist extends MechanicalFist {
 				|| !candidate.isAlive() || !candidate.isActive()
 				|| candidate.invisible > 0 || Dungeon.level == null || fieldOfView == null
 				|| candidate.pos < 0 || candidate.pos >= fieldOfView.length || !fieldOfView[candidate.pos]
-				|| !isMiniLaserHostile(candidate) || isCharmedBy(candidate)) {
+				|| !isMiniLaserHostile(candidate) || isCharmedBy(candidate)
+				|| soulMarkBlocksRangedAttack(candidate)) {
 			return false;
 		}
 		return new Ballistica(pos, candidate.pos, Ballistica.MAGIC_BOLT).collisionPos == candidate.pos;
@@ -135,6 +137,7 @@ public class DarkMechanicalFist extends MechanicalFist {
 	protected void fireMiniLaser(Char target) {
 		showMiniLaser(target);
 		if (target.rejectsAttackDelivery(this)) return;
+		Talent.onRangedAttackHit(this, target);
 		target.damage(miniLaserDamageRoll(), this, DamageTag.MAGICAL);
 		if (!target.isAlive() && target == Dungeon.hero) {
 			Badges.validateDeathFromEnemyMagic();

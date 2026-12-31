@@ -1,161 +1,155 @@
-# Gradle
-.gradle/
-**/.gradle/
-.gradle-codex-verification/
-.gradle-test-home/
-build/
-**/build/
+# Default deny. Traverse directories only inside the game modules below.
+# Review new modules, asset formats and build inputs before adding exceptions.
+*
+!*/
+/*
+!/.gitignore
+!/.gitattributes
+!/LICENSE.txt
+!/build.gradle
+!/settings.gradle
+!/gradle.properties
+!/gradlew
+!/gradlew.bat
+!/gradle/
+!/gradle/wrapper/gradle-wrapper.jar
+!/gradle/wrapper/gradle-wrapper.properties
 
-# Android/local configuration
-local.properties
-*.keystore
-*.jks
+# Existing repository privacy checks (never bundled with the game).
+!/.githooks/
+!/.githooks/pre-commit
+!/.githooks/pre-push
+!/.github/
+!/.github/workflows/privacy.yml
+!/scripts/
+!/scripts/privacy_guard.py
+!/scripts/install_privacy_hooks.ps1
 
-# Compiled/generated binaries
-*.apk
-*.aab
-*.ap_
-*.dex
-*.class
-*.jar
-!gradle/wrapper/gradle-wrapper.jar
-*.war
-*.ear
-*.nar
-*.so
-*.dll
-*.dylib
-*.exe
+# Shared game and engine. Keep the required encoding check, not local test suites.
+!/SPD-classes/
+!/SPD-classes/build.gradle
+!/SPD-classes/src/main/java/**/*.java
+!/core/
+!/core/build.gradle
+!/core/src/main/java/**/*.java
+!/core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/messages/MessageEncodingRegressionTest.java
+!/core/src/main/assets/effects/**/*.png
+!/core/src/main/assets/environment/**/*.png
+!/core/src/main/assets/fonts/*.png
+!/core/src/main/assets/fonts/*.ttf
+!/core/src/main/assets/gdx/**/*.png
+!/core/src/main/assets/gdx/*.atlas
+!/core/src/main/assets/gdx/textfield.json
+!/core/src/main/assets/interfaces/**/*.png
+!/core/src/main/assets/messages/**/*.properties
+!/core/src/main/assets/music/*.mp3
+!/core/src/main/assets/music/*.ogg
+!/core/src/main/assets/sounds/*.mp3
+!/core/src/main/assets/sounds/*.ogg
+!/core/src/main/assets/splashes/**/*.jpg
+!/core/src/main/assets/splashes/**/*.png
+!/core/src/main/assets/sprites/**/*.png
+!/core/src/main/assets/quiz/dungeon_doctor_questions.txt
+/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/custom/agentMin/training/
 
-# Build output folders
-out/
-bin/
-obj/
-target/
-dist/
-release/
-debug/
-capture/
-.codex-tmp/
-.codex-build-*/
+# Platform sources and packaging resources. Android debug artwork is source.
+!/android/
+!/android/build.gradle
+!/android/proguard-rules.pro
+!/android/src/main/AndroidManifest.xml
+!/android/src/main/java/**/*.java
+!/android/src/main/res/**/*.xml
+!/android/src/main/res/**/*.png
+!/android/src/debug/res/**/*.xml
+!/android/src/debug/res/**/*.png
+!/desktop/
+!/desktop/build.gradle
+!/desktop/src/main/java/**/*.java
+!/desktop/src/main/assets/fonts/*.ttf
+!/desktop/src/main/assets/icons/*.png
+!/desktop/src/main/assets/icons/*.ico
+!/desktop/src/main/assets/icons/*.icns
+!/desktop/src/main/jpackage/tpd-cli.properties
+!/desktop/src/main/jpackage/windows/overrides.wxi
+!/desktop/macos-entitlements.plist
+!/desktop/notarize.sh
+!/ios/
+!/ios/build.gradle
+!/ios/Info.plist
+!/ios/robovm.xml
+!/ios/src/main/java/**/*.java
+!/ios/assets/Assets.xcassets/**/*.png
+!/ios/assets/Assets.xcassets/**/Contents.json
+!/ios/assets/LaunchScreen.storyboard
+!/ios/assets/PrivacyInfo.xcprivacy
+!/ios/assets/music/*.mp3
 
-# Codex/Superpowers working files
+# Client services from settings.gradle, not the separately deployed backend.
+!/services/
+!/services/build.gradle
+!/services/src/main/java/**/*.java
+!/services/news/*/build.gradle
+!/services/news/*/src/main/java/**/*.java
+!/services/updates/*/build.gradle
+!/services/updates/*/src/main/java/**/*.java
+
+# SeedLens builds native libraries and tables from these inputs.
+!/seedlens/
+!/seedlens/Cargo.toml
+!/seedlens/Cargo.lock
+!/seedlens/NOTICE.txt
+!/seedlens/seedlens.gradle
+!/seedlens/export/*.java
+!/seedlens/src/**/*.rs
+
+# Keep AGENT.md, AGENTS.md and all other Markdown local at any depth.
+*.[mM][dD]
+
+# Local-only, even below a source or asset directory. Never whitelist credentials.
+.agents/
+.codex/
+.private/
+.idea/
+.playwright-cli/
 .superpowers/
-docs/superpowers/
-tools/*_test.init.gradle
-
-# Local design, tooling, and browser artifacts
 docs/
 pixel-art/
 tools/
-.idea/
-.playwright-cli/
-
-# Python bytecode caches
-__pycache__/
-*.py[cod]
-
-# Logs and temporary files
-*.log
-*.tmp
-*.temp
-*.bak
-*.swp
-*.swo
-*.orig
-
-# IDE user state
-.idea/shelf/
-.idea/workspace.xml
-*.iml
-
-# OS metadata
-.DS_Store
-Thumbs.db
-desktop.ini
-
-# Private administration, player records, and local operations
-/.private/
-.env
-.env.*
-!.env.example
-**/admin_console.py
-**/challenge_analysis.json
-**/cumulative_win_rate_analysis.json
-/server/deploy_*.py
-/server/deploy_*.ps1
-/server/analyze_*.py
-/server/fetch_cloud_db_readonly.py
-/server/inspect_cloud_rankings.py
-/server/*challenge_excel.mjs
-/server/talent-cloud-admin.service
-/server/talent-cloud-snapshot.service
-/server/talent-cloud-snapshot.timer
-/server/deployment_reports/
+tool/
+server/
+ops/
 cloud_data/
 cloud_snapshots/
-*.sqlite
-*.sqlite3
-*.sqlite3-*
+.env*
+local.properties
+*.keystore
+*.jks
+*.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+*.sqlite*
 *.db
 *.db-*
 
-# Dependencies, training output, and temporary workspaces
+# Prune generated trees, scratch work and archives.
+.gradle/
+.gradle-*/
+build/
+build-codex*/
+target/
 node_modules/
-/.codex-artifacts/
-/tmp/
-/pw_stage/
-/output/
-/.gradle-local/
-/.gradle-check/
-**/build-codex*/
-/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/custom/agentMin/training/logs/
-
-# Local translation and audit scratch files
-/.tmp*
-/%tmp
-/TRANSLATION_PROGRESS.md
-/customkeys.txt
-/items_changed_*.txt
-/items_missing_*.txt
-/missing.json
-/scripts/SyncRaidGrassAtlas.java
-/server/CLOUD_SYNC_PROTOCOL.md
-
-# Repository cleanup: generated designs, verification workspaces, and retired tests
-/*.md
-!/AGENTS.md
-!/README.md
-!/PRIVACY.md
-/.gradle-*/
-/tool/
-**/src/test/**
-!**/src/test/**/
-!/core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/messages/MessageEncodingRegressionTest.java
-/server/test_*.py
-/scripts/test_*.py
-/scripts/RepackFloorSmallIcons.java
-*.hprof
+__pycache__/
+out/
+tmp/
+output/
+backups/
+*.rar
+*.zip
+*.7z
+*.log
+*.tmp
+*.bak
 *.dmp
-
-# Local-only source drafts, backups, and generated workspaces.
-/art-backups/
-/.content-validation-build/
-/.lwjgl/
-/.agents/
-/.codex/
-
-# Local credentials, private keys, and database sidecars.
-*.pem
-*.key
-*.ppk
-*.p12
-*.pfx
-.netrc
-_netrc
-.pypirc
-id_rsa
-id_dsa
-id_ecdsa
-id_ed25519
-*.sqlite-*
+*.hprof

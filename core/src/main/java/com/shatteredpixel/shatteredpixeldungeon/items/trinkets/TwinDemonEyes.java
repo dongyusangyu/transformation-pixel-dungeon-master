@@ -136,12 +136,16 @@ public class TwinDemonEyes extends Trinket {
     public boolean tryBeginLock(Hero owner, Char survivor) {
         if (owner == null || owner != Dungeon.hero || owner.belongings == null
                 || owner.belongings.backpack == null
-                || !owner.belongings.backpack.contains(this)
+                || TrinketEffects.activeSource(owner, TwinDemonEyes.class) != this
                 || finishingLock || survivor == null || survivor == owner
                 || survivor.alignment != Char.Alignment.ENEMY || !survivor.isAlive()) {
             return false;
         }
 
+        EyeLock existing = owner.buff(EyeLock.class);
+        if (existing != null && existing.bound != null && existing.bound != this) {
+            existing.bound.cancelSourceLock(owner);
+        }
         if (lockActive) {
             if (owner.buff(EyeLock.class) != null) return false;
             // Older saves can retain the item's target after losing its turn driver.
@@ -155,10 +159,12 @@ public class TwinDemonEyes extends Trinket {
         elapsedLockTurns = 0;
         lockDepth = Dungeon.depth;
         lockBranch = Dungeon.branch;
-        if (Buff.affect(owner, EyeLock.class).target != owner) {
+        EyeLock driver = Buff.affect(owner, EyeLock.class);
+        if (driver.target != owner) {
             clearLockState();
             return false;
         }
+        driver.bound = this;
         refreshAwareness(owner, lockTargetId);
         applyLockBlindness(owner);
         return true;
@@ -169,9 +175,8 @@ public class TwinDemonEyes extends Trinket {
         if (owner == null || owner.belongings == null || owner.belongings.backpack == null) {
             return false;
         }
-        TwinDemonEyes eyes = owner.belongings.getItem(TwinDemonEyes.class);
-        return eyes != null && owner.belongings.backpack.contains(eyes)
-                && eyes.tryBeginLock(owner, survivor);
+        TwinDemonEyes eyes = TrinketEffects.activeSource(owner, TwinDemonEyes.class);
+        return eyes != null && eyes.tryBeginLock(owner, survivor);
     }
 
     /** Prevents a secondary area target from being mistaken for the aimed wand target. */
@@ -307,11 +312,25 @@ public class TwinDemonEyes extends Trinket {
         lockBranch = -1;
     }
 
+    void cancelSourceLock(Hero owner) {
+        if (!lockActive) return;
+        clearLockState();
+        EyeLock driver = owner.buff(EyeLock.class);
+        if (driver != null && (driver.bound == null || driver.bound == this)) {
+            driver.detach();
+            clearAwareness(owner);
+        }
+    }
+
     /** Inventory transitions end the old lock without firing or changing mode. */
     public static void cancelLockForTransition(Hero owner) {
         // Read actual storage: LostInventory can hide the trinket from getItem().
         for (Item item : owner.belongings.backpack) {
             if (item instanceof TwinDemonEyes) ((TwinDemonEyes) item).clearLockState();
+        }
+        for (MagicDice.RolledEffect roll : owner.buffs(MagicDice.RolledEffect.class)) {
+            TwinDemonEyes eyes = roll.source(TwinDemonEyes.class);
+            if (eyes != null) eyes.clearLockState();
         }
         Buff.detach(owner, EyeLock.class);
         clearAwareness(owner);
@@ -320,12 +339,12 @@ public class TwinDemonEyes extends Trinket {
     /** Hero-attached heartbeat keeps target awareness alive and safely closes stale locks. */
     public static class EyeLock extends Buff {
 
+        private TwinDemonEyes bound;
+
         private TwinDemonEyes eyes() {
             if (!(target instanceof Hero)) return null;
-            Hero hero = (Hero) target;
-            TwinDemonEyes eyes = hero.belongings == null || hero.belongings.backpack == null
-                    ? null : hero.belongings.getItem(TwinDemonEyes.class);
-            return eyes != null && hero.belongings.backpack.contains(eyes) ? eyes : null;
+            TwinDemonEyes active = TrinketEffects.activeSource((Hero) target, TwinDemonEyes.class);
+            return bound == null || bound == active ? active : null;
         }
 
         @Override public String name() {
@@ -357,14 +376,14 @@ public class TwinDemonEyes extends Trinket {
                 return true;
             }
             Hero owner = (Hero) target;
-            TwinDemonEyes eyes = owner.belongings == null || owner.belongings.backpack == null
-                    ? null : owner.belongings.getItem(TwinDemonEyes.class);
-            if (eyes != null && !owner.belongings.backpack.contains(eyes)) eyes = null;
+            TwinDemonEyes eyes = eyes();
             if (eyes == null || !eyes.lockActive) {
+                if (bound != null) bound.clearLockState();
                 clearAwareness(owner);
                 detach();
                 return true;
             }
+            bound = eyes;
             if (eyes.lockDepth != Dungeon.depth || eyes.lockBranch != Dungeon.branch) {
                 eyes.finishLock(FinishReason.FLOOR_CHANGED);
                 detach();
@@ -477,9 +496,7 @@ public class TwinDemonEyes extends Trinket {
 
         if (expectedLevel.flamable[collisionCell]
                 && CursedFlame.canIgnite(expectedLevel, collisionCell)) {
-            GameScene.add(Blob.seed(collisionCell,
-                    CursedFlame.ignitionDuration(expectedLevel, collisionCell, 2),
-                    CursedFlame.class, expectedLevel));
+            GameScene.add(Blob.seed(collisionCell, 2, CursedFlame.class, expectedLevel));
             if (owner.sprite != null) CellEmitter.get(collisionCell).burst(CursedFlameParticle.FACTORY, 6);
         } else if (expectedLevel.solid[collisionCell]
                 && CursedFlame.canIgnite(expectedLevel, previousFreeCell)) {
@@ -531,6 +548,6 @@ public class TwinDemonEyes extends Trinket {
         return owner == Dungeon.hero && Dungeon.level == expectedLevel
                 && Dungeon.depth == expectedDepth && Dungeon.branch == expectedBranch
                 && owner.belongings != null && owner.belongings.backpack != null
-                && (allowRemovedItem || owner.belongings.backpack.contains(this));
+                && (allowRemovedItem || TrinketEffects.activeSource(owner, TwinDemonEyes.class) == this);
     }
 }

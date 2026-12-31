@@ -134,6 +134,12 @@ public class WndActionList extends Window {
         }
 
         @Override
+        protected void onPointerUp() {
+            super.onPointerUp();
+            hardlight(action.indicatorColor());
+        }
+
+        @Override
         public void update() {
             super.update();
 

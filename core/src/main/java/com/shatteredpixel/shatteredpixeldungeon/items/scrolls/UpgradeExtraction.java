@@ -5,7 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 
-final class UpgradeExtraction {
+public final class UpgradeExtraction {
 
 	private UpgradeExtraction() {
 	}
@@ -15,7 +15,7 @@ final class UpgradeExtraction {
 				&& item.isUpgradable() && item.upgradeScrollUses > 0;
 	}
 
-	static boolean canExtract(Item item, Hero hero) {
+	public static boolean canExtract(Item item, Hero hero) {
 		if (!item.isUpgradable()) return false;
 		if (item instanceof MissileWeapon) {
 			return MissileWeapon.UpgradedSetTracker.availableUpgradeScrollUses(

@@ -109,6 +109,7 @@ public class Assets {
 
 		public static final String BANNERS  = "interfaces/banners.png";
 		public static final String BADGES   = "interfaces/badges.png";
+		public static final String EX_BADGES = "interfaces/ex_badges.png";
 		public static final String LOCKED   = "interfaces/locked_badge.png";
 
 		public static final String SHADOW   = "interfaces/shadow.png";
@@ -143,6 +144,7 @@ public class Assets {
 
 		public static final String HUNGER_BAR      = "interfaces/hunger_bar.png";
 		public static final String CHALLENGES_ICONS      = "interfaces/Challenge_icons.png";
+		public static final String TOWER_CHALLENGE_ICONS = "interfaces/Tower_Challenge_icons.png";
 		public static final String HUNGER_MC      = "interfaces/hunger_MC.png";
 		public static final String HUNGER_TPD1      = "interfaces/hunger_tpd1.png";
 		public static final String HUNGER_TPD2      = "interfaces/hunger_tpd2.png";
@@ -206,6 +208,10 @@ public class Assets {
 		public static final String DEATH_KNIGHT_BOSS    = "music/death_knight_boss.ogg";
 		public static final String HUNGER_KNIGHT_BOSS_PHASE1 = "music/hunger_knight_boss_phase1.ogg";
 		public static final String HUNGER_KNIGHT_BOSS_PHASE2 = "music/hunger_knight_boss_phase2.ogg";
+		public static final String WAR_KNIGHT_BOSS_PHASE1 = "music/war_knight_boss_phase1.ogg";
+		public static final String WAR_KNIGHT_BOSS_PHASE2 = "music/war_knight_boss_phase2.ogg";
+		public static final String WAR_KNIGHT_BOSS_PHASE2_VICTORY = "music/war_knight_boss_phase2_victory.ogg";
+		public static final String WAR_KNIGHT_BOSS_PHASE2_DEFEAT = "music/war_knight_boss_phase2_defeat.ogg";
 		public static final String GENTLEMAN_ELF_BOSS   = "music/gentleman_elf_boss.ogg";
 		public static final String MEDITATION_BOSS      = "music/meditation_boss.ogg";
 		public static final String SURFACE_TOWN          = "music/surface_town.ogg";
@@ -441,6 +447,7 @@ public class Assets {
 		public static final String IMP      = "sprites/demon.png";
 		public static final String RATKING  = "sprites/ratking.png";
 		public static final String DONGYUSANGYU = "sprites/dongyusangyu.png";
+		public static final String QIUYE    = "sprites/qiuye.png";
 		public static final String BEE      = "sprites/bee.png";
 		public static final String MIMIC    = "sprites/mimic.png";
 		public static final String ROT_LASH = "sprites/rot_lasher.png";
@@ -448,6 +455,7 @@ public class Assets {
 		public static final String GUARD    = "sprites/guard.png";
 		public static final String WARDS    = "sprites/wards.png";
 		public static final String GUARDIAN = "sprites/guardian.png";
+		public static final String FROZEN_GUARDIAN = "sprites/frozen_guardian.png";
 		public static final String SLIME    = "sprites/slime.png";
 		public static final String SNAKE    = "sprites/snake.png";
 		public static final String MIMIC_CROCODILE = "sprites/mimic_crocodile.png";

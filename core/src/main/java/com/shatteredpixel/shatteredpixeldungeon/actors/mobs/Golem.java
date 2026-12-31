@@ -108,6 +108,9 @@ public class Golem extends Mob {
 	}
 
 	private boolean teleporting = false;
+	private int teleportDepth, teleportBranch;
+	private static final String TELEPORT_DEPTH = "teleport_depth";
+	private static final String TELEPORT_BRANCH = "teleport_branch";
 	private int selfTeleCooldown = 0;
 	private int enemyTeleCooldown = 0;
 
@@ -123,6 +126,10 @@ public class Golem extends Mob {
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
 		bundle.put(TELEPORTING, teleporting);
+		if (teleporting) {
+			bundle.put(TELEPORT_DEPTH, teleportDepth);
+			bundle.put(TELEPORT_BRANCH, teleportBranch);
+		}
 		bundle.put(SELF_COOLDOWN, selfTeleCooldown);
 		bundle.put(ENEMY_COOLDOWN, enemyTeleCooldown);
 	}
@@ -131,6 +138,8 @@ public class Golem extends Mob {
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
 		teleporting = bundle.getBoolean( TELEPORTING );
+		teleportDepth = bundle.contains(TELEPORT_DEPTH) ? bundle.getInt(TELEPORT_DEPTH) : Integer.MIN_VALUE;
+		teleportBranch = bundle.getInt(TELEPORT_BRANCH);
 		selfTeleCooldown = bundle.getInt( SELF_COOLDOWN );
 		enemyTeleCooldown = bundle.getInt( ENEMY_COOLDOWN );
 	}
@@ -141,7 +150,11 @@ public class Golem extends Mob {
 		enemyTeleCooldown--;
 		if (teleporting){
 			((GolemSprite)sprite).teleParticles(false);
-			if (Actor.findChar(target) == null && Dungeon.level.openSpace[target]) {
+			if (!Dungeon.sameLocation(teleportDepth, teleportBranch, Dungeon.depth, Dungeon.branch)
+					|| !Dungeon.level.insideMap(target)) {
+				target = Dungeon.level.randomDestination(this);
+			}
+			if (Dungeon.level.insideMap(target) && Actor.findChar(target) == null && Dungeon.level.openSpace[target]) {
 				ScrollOfTeleportation.appear(this, target);
 				selfTeleCooldown = 30;
 			} else {
@@ -212,6 +225,8 @@ public class Golem extends Mob {
 				return moveSprite( oldPos, pos );
 			} else if (!Dungeon.bossLevel() && target != -1 && target != pos && selfTeleCooldown <= 0) {
 				((GolemSprite)sprite).teleParticles(true);
+				teleportDepth = Dungeon.depth;
+				teleportBranch = Dungeon.branch;
 				teleporting = true;
 				spend( 2*TICK );
 			} else {

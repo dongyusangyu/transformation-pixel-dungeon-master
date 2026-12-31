@@ -39,6 +39,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.Infection;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.NewCycleChallenges;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
@@ -55,7 +56,7 @@ public class PotionOfHealing extends Potion {
 		identify();
 		cure( hero );
 		Infection.markHealingPotionRelief(hero);
-		heal( hero, PotionPotency.drunk(hero) );
+		heal(hero, PotionPotency.drunk(hero), true);
 	}
 
 	public static void heal( Char ch ){
@@ -63,13 +64,19 @@ public class PotionOfHealing extends Potion {
 	}
 
 	public static void heal(Char ch, boolean reducedByWine) {
+		heal(ch, reducedByWine, false);
+	}
+
+	private static void heal(Char ch, boolean reducedByWine, boolean ordinaryPotion) {
 		if (ch == Dungeon.hero && Dungeon.isChallenged(Challenges.NO_HEALING)){
 			pharmacophobiaProc(Dungeon.hero);
 		} else {
 			//starts out healing 30 hp, equalizes with hero health total at level 11
 			Healing healing = Buff.affect(ch, Healing.class);
-			healing.setHeal(PotionPotency.amount(reducedByWine,
-				(int) (0.8f * ch.HT + 14)), 0.25f, 0);
+			int amount = PotionPotency.amount(reducedByWine, (int) (0.8f * ch.HT + 14));
+			if (ordinaryPotion && ch == Dungeon.hero
+					&& Dungeon.isTowerChallenged(NewCycleChallenges.Option.NO_HEALING)) amount /= 2;
+			healing.setHeal(amount, 0.25f, 0);
 			healing.applyVialEffect();
 			if (ch == Dungeon.hero){
 				GLog.p( Messages.get(PotionOfHealing.class, "heal") );

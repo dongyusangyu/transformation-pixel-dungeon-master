@@ -66,6 +66,9 @@ import com.watabou.utils.Bundle;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -210,6 +213,21 @@ public abstract class ChampionEnemy extends Buff {
 				Dungeon.mobsToChampion, Dungeon.challenges, Dungeon::scalingDepth, null,
 				count -> Dungeon.mobsToChampion = count, type -> Buff.affect(m, type));
 		if (applied && m.state != m.PASSIVE) m.state = m.WANDERING;
+	}
+
+	public static boolean addTowerAffixes(Mob mob, int count, java.util.Random generator, boolean openSpace) {
+		if (mob == null || mob.alignment != Char.Alignment.ENEMY || mob.state == mob.PASSIVE
+				|| Char.hasProp(mob, Char.Property.BOSS) || Char.hasProp(mob, Char.Property.MINIBOSS)
+				|| mob.buff(RandomMiniBoss.class) != null) return false;
+		List<Class<? extends ChampionEnemy>> pool = new ArrayList<>(Arrays.asList(
+				Blazing.class, Projecting.class, AntiMagic.class, Giant.class, Blessed.class, Growing.class));
+		// The position is already fixed when natural spawns become champions.
+		if (!openSpace) pool.remove(Giant.class);
+		while (count > 0 && !pool.isEmpty()) {
+			Class<? extends ChampionEnemy> type = pool.remove(generator.nextInt(pool.size()));
+			if (mob.buff(type) == null && Buff.affect(mob, type).target == mob) count--;
+		}
+		return count == 0;
 	}
 
 	/** Shares the exact draw and counter transition without constructing a character or buff. */

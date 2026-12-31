@@ -180,9 +180,10 @@ public class InstructionTool extends Artifact {
                     for(Class s:scrolls){
                         Dronestext.add(Messages.titleCase(Messages.get(types.get(s), "name")));
                     }
-                    GameScene.show(new WndOptions(Messages.get(InstructionTool.class, "create"),
+                    GameScene.show(new WndOptions(new ItemSprite(ItemSpriteSheet.ARTIFACT_TOOL),
+                            Messages.get(InstructionTool.class, "create"),
                             Messages.get(InstructionTool.class, "create2"),
-                            Dronestext){
+                            Dronestext.toArray(new String[0])){
                         @Override
                         protected void onSelect(int index) {
                             ArrayList<Drone> drone = getDroneAlly();
@@ -1053,7 +1054,7 @@ public class InstructionTool extends Artifact {
                     Talent.onScrollUsed(hero,hero.pos,2,item.getClass());
                     item.detach(hero.belongings.backpack);
                     if(hero.hasTalent(Talent.RECOVER_CHARGE)){
-                        charging(hero.pointsInTalent(Talent.RECOVER_CHARGE));
+                        charging(2 * hero.pointsInTalent(Talent.RECOVER_CHARGE));
                     }
                     GLog.p( Messages.get(InstructionTool.class, "levelup") );
                 }else{
@@ -1082,7 +1083,7 @@ public class InstructionTool extends Artifact {
                     }
                     item.detach(hero.belongings.backpack);
                     if(hero.hasTalent(Talent.RECOVER_CHARGE)){
-                        charging(hero.pointsInTalent(Talent.RECOVER_CHARGE));
+                        charging(2 * hero.pointsInTalent(Talent.RECOVER_CHARGE));
                     }
                     String desc ="";
                     desc += Messages.get(InstructionTool.class, "desc_enter",Messages.titleCase(Messages.get(scroll, "name")),Messages.titleCase(Messages.get(types.get(scroll), "name")));
@@ -1099,6 +1100,7 @@ public class InstructionTool extends Artifact {
     @Override
     public String desc() {
         String desc = super.desc();
+        String levelDesc = levelKnown && level() == levelCap ? "desc_maxlvl" : "desc_equipped";
 
         if (hero!=null && (isEquipped( Dungeon.hero ) || hero.hasTalent(Talent.QUICK_TOOL))){
             desc += "\n\n";
@@ -1106,11 +1108,7 @@ public class InstructionTool extends Artifact {
                 desc += Messages.get(this, "desc_cursed");
             }else{
 
-                if(levelKnown && level()==levelCap){
-                    desc += Messages.get(this, "desc_maxlvl");
-                }else{
-                    desc += Messages.get(this, "desc_equipped");
-                }
+                desc += Messages.get(this, levelDesc);
                 if(scrolls.isEmpty()){
                     desc += Messages.get(this, "desc_noenter");
                 }else{
@@ -1142,7 +1140,8 @@ public class InstructionTool extends Artifact {
                     desc += Messages.get(this, "usecharge",activeCount,nextCharge);
                 }
             }
-
+        } else if (hero != null && hero.belongings.backpack.contains(this)) {
+            desc += "\n\n" + Messages.get(this, levelDesc);
         }
         return desc;
     }

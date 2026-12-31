@@ -34,6 +34,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.MagicDisruption;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -138,9 +140,14 @@ public class MonkEnergy extends Buff implements ActionIndicator.Action {
 	}
 
 	public void gainEnergy(Mob enemy ){
+		gainEnergy(enemy, false);
+	}
+
+	/** Finite encounter kills may award energy even after a floor's regeneration timer expires. */
+	public void gainEnergy(Mob enemy, boolean ignoreFloorLock) {
 		if (target == null) return;
 
-		if (!Regeneration.regenOn()){
+		if (!ignoreFloorLock && !Regeneration.regenOn()){
 			return; //to prevent farming boss minions
 		}
 
@@ -440,7 +447,7 @@ public class MonkEnergy extends Buff implements ActionIndicator.Action {
 						AttackIndicator.target(enemy);
 						hero.attack(enemy, 1.5f, 0, Char.INFINITE_ACCURACY);
 
-						if (enemy.isAlive()){
+						if (enemy.isActive()){
 							hero.chooseEnemy(enemy);
 							hero.sprite.attack(enemy.pos, new Callback() {
 								@Override
@@ -708,34 +715,31 @@ public class MonkEnergy extends Buff implements ActionIndicator.Action {
 					if (toHeal > 0) {
 						Buff.affect(hero, Healing.class).setHeal(toHeal, 0, 1);
 					}
-					Buff.affect(hero, MeditateResistance.class, hero.cooldown());
+					Buff.affect(hero, MeditateResistance.class, hero.cooldown()).untilNextAction(0);
 				}
 
-				Actor.addDelayed(new Actor() {
-
-					{
-						actPriority = VFX_PRIO;
-					}
-
-					@Override
-					protected boolean act() {
-						Buff.affect(hero, Recharging.class, 8f);
-						Buff.affect(hero, ArtifactRecharge.class).extend(8f).ignoreHornOfPlenty = false;
-						Actor.remove(this);
-						return true;
-					}
-				}, hero.cooldown()-1);
+				Buff.affect(hero, MeditateRecharge.class).untilNextAction(0);
 
 				hero.next();
 				hero.busy();
 				Buff.affect(hero, MonkEnergy.class).abilityUsed(this);
 			}
 
-			public static class MeditateResistance extends FlavourBuff{
-				{
-					actPriority = HERO_PRIO+1; //ends just before the hero acts
+			public static class MeditateResistance extends TargetActTriggerBuff {}
+
+			public static class MeditateRecharge extends TargetActTriggerBuff {
+				@Override protected void onActionStarted() {
+					Hero hero = (Hero) target;
+					// Apply the first tick now and leave the rest on the normal timers.
+					// Adjust the full duration once, including the Bronze Watch.
+					hero.belongings.charge(Wand.Charger.CHARGE_BUFF_BONUS * MagicDisruption.multiplier(hero));
+					Buff.affect(hero, Recharging.class, 8f).shortenDuration(1);
+					ArtifactRecharge artifacts = Buff.affect(hero, ArtifactRecharge.class).extend(8f);
+					artifacts.ignoreHornOfPlenty = false;
+					artifacts.chargeTurn();
+					artifacts.shortenDuration(1);
 				}
-			};
+			}
 		}
 
 	}

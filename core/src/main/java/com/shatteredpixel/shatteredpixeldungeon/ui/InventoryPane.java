@@ -196,6 +196,7 @@ public class InventoryPane extends Component {
 		}
 
 		crossB = Icons.TARGET.get();
+		crossB.hardlight(0xFFD400);
 		crossB.visible = false;
 		add( crossB );
 

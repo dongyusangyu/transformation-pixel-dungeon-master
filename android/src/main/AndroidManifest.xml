@@ -53,6 +53,11 @@
         android:excludeFromRecents="true">
     </activity>
     <provider
+        android:name="com.shatteredpixel.shatteredpixeldungeon.android.SeedMapProvider"
+        android:authorities="${applicationId}.seedmap"
+        android:process=":seedmap"
+        android:exported="false" />
+    <provider
         android:name="android.support.v4.content.FileProvider"
         android:authorities="${applicationId}.fileprovider"
         android:exported="false"

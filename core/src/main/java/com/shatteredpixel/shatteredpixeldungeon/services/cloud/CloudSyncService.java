@@ -27,13 +27,21 @@ import java.util.concurrent.atomic.AtomicLong;
 
 public class CloudSyncService {
 
-    private static final String SERVER_URL = "http://103.236.98.149:44141";
+    private static final String SERVER_URL = "http://103.236.96.124:44141";
     private static final String PENDING_RESTORE_FILE = "cloud_restore_pending.dat";
     private static final Charset UTF8 = Charset.forName("UTF-8");
     private static final AtomicLong restoreRequests = new AtomicLong();
     private static final AtomicLong uploadRequests = new AtomicLong();
     private static final AtomicLong aggregateRequests = new AtomicLong();
     private static CloudHttpClient http = CloudHttpClient.create();
+
+    static void sendBalanceBatch(String body, CloudHttpClient.Guard guard, CloudHttpClient.Listener listener) {
+        Net.HttpRequest request = new Net.HttpRequest(Net.HttpMethods.POST);
+        request.setUrl(SERVER_URL + "/api/balance/events");
+        request.setHeader("Content-Type", "application/json; charset=utf-8");
+        request.setContent(body);
+        http.send(request, true, guard, listener);
+    }
 
     public interface Callback {
         void onSuccess();
@@ -355,6 +363,7 @@ public class CloudSyncService {
                     callback.onFailure(RestoreFailure.STALE);
                     return;
                 }
+                SaveManager.validateCloudBadgeRestore(response.getBundle("global_data"), restoredUUID);
                 savePendingRestore(
                         response,
                         restoredUUID,
@@ -453,6 +462,7 @@ public class CloudSyncService {
                         callback
                 );
             } else {
+                SaveManager.validateCloudBadgeRestore(response.getBundle("global_data"), restoredUUID);
                 commitRestore(
                         response,
                         restoredUUID,
@@ -591,15 +601,14 @@ public class CloudSyncService {
                     return;
                 }
                 applying = true;
-                restoreLocalIdentity(restoredUUID, currentDeviceID);
-                applyRestoreResponse(response);
+                applyRestoreResponse(response, restoredUUID);
                 restoreLocalIdentity(restoredUUID, currentDeviceID);
 				FileUtils.deleteBundleFile(PENDING_RESTORE_FILE);
                 callback.onSuccess();
             } catch (Exception e){
                 ShatteredPixelDungeon.reportException(e);
                 if (applying) {
-                    restoreLocalIdentity(restoredUUID, currentDeviceID);
+                    SPDSettings.cloudDeviceID(currentDeviceID == null ? "" : currentDeviceID);
                     try {
                         savePendingRestore(response, restoredUUID, restoreDeviceKey, restoreToken, currentDeviceID,
                                 new RestoreContext(context.requestID, localDataFingerprint()), true);
@@ -617,17 +626,10 @@ public class CloudSyncService {
         SPDSettings.cloudPlayerUUID(playerUUID == null ? "" : playerUUID);
     }
 
-    private static void applyRestoreResponse(Bundle response) throws Exception {
+    private static void applyRestoreResponse(Bundle response, String restoredUUID) throws Exception {
         boolean journalChanged = false;
-        String restoredUUID = null;
-        if (response.contains("player_uuid")){
-            String uuid = response.getString("player_uuid");
-            if (uuid != null && !uuid.isEmpty()){
-                restoredUUID = uuid;
-            }
-        }
         if (response.contains("global_data")){
-            SaveManager.saveGlobal(response.getBundle("global_data"));
+            SaveManager.saveGlobal(response.getBundle("global_data"), restoredUUID);
             refreshGlobalState();
         }
         if (response.contains("talent_stats")){
@@ -641,13 +643,9 @@ public class CloudSyncService {
         if (journalChanged){
             Journal.saveGlobal(true);
         }
-        if (restoredUUID != null){
-            SPDSettings.cloudPlayerUUID(restoredUUID);
-        }
     }
 
     private static void refreshGlobalState(){
-        Badges.reloadGlobal();
         Rankings.INSTANCE.records = null;
         Rankings.INSTANCE.latestDaily = null;
         Rankings.INSTANCE.latestDailyReplay = null;

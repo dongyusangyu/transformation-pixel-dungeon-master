@@ -37,6 +37,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.SpiritForm;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.TowerEquipmentRules;
 import com.shatteredpixel.shatteredpixeldungeon.items.ItemStatusHandler;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindofMisc;
 import com.shatteredpixel.shatteredpixeldungeon.items.remains.RoyalJewelry;
@@ -125,6 +126,11 @@ public class Ring extends KindofMisc {
 	//and their sprite is replaced by a placeholder if they are not known,
 	//useful for items that appear in UIs, or which are only spawned for their effects
 	protected boolean anonymous = false;
+
+	@Override
+	public boolean canNoteOnGround() {
+		return !anonymous;
+	}
 	public void anonymize(){
 		if (!isKnown()) image = ItemSpriteSheet.RING_HOLDER;
 		anonymous = true;
@@ -374,7 +380,11 @@ public class Ring extends KindofMisc {
 
 	@Override
 	public int buffedLvl() {
-		int lvl = super.buffedLvl();
+		return levelWithBonuses(TowerEquipmentRules.levelForHeroItem(this, level()));
+	}
+
+	protected int levelWithBonuses(int persistentLevel) {
+		int lvl = super.buffedLvl(persistentLevel);
 		Hero currentHero = hero;
 		if (currentHero == null) {
 			return lvl;
@@ -415,7 +425,8 @@ public class Ring extends KindofMisc {
 				&& spiritForm != null
 				&& spiritForm.ring() != null
 				&& spiritForm.ring().buffClass == type){
-			bonus += spiritForm.ring().soloBonus();
+			Ring ring = spiritForm.ring();
+			bonus += ring.soloBonus(TowerEquipmentRules.levelForOwner(target, ring, ring.level()));
 		}
 		Hero currentHero = hero;
         if(currentHero != null && currentHero.hasTalent(Talent.RING_BOND) && currentHero.heroClass != HeroClass.PRINCESS && bonus>soloBonus){
@@ -438,7 +449,8 @@ public class Ring extends KindofMisc {
 				&& target.buff(SpiritForm.SpiritFormBuff.class) != null
 				&& target.buff(SpiritForm.SpiritFormBuff.class).ring() != null
 				&& target.buff(SpiritForm.SpiritFormBuff.class).ring().buffClass == type){
-			bonus += target.buff(SpiritForm.SpiritFormBuff.class).ring().soloBuffedBonus();
+			Ring ring = target.buff(SpiritForm.SpiritFormBuff.class).ring();
+			bonus += ring.bonusForLevel(ring.levelWithBonuses(TowerEquipmentRules.levelForOwner(target, ring, ring.level())));
 		}
         if(hero!=null && hero.hasTalent(Talent.RING_BOND) && hero.heroClass != HeroClass.PRINCESS && bonus>soloBonus){
             bonus += hero.pointsInTalent(Talent.RING_BOND);
@@ -448,23 +460,25 @@ public class Ring extends KindofMisc {
 
 	//just used for ring descriptions
 	public int soloBonus(){
+		return soloBonus(TowerEquipmentRules.levelForHeroItem(this, level()));
+	}
+
+	private int soloBonus(int level) {
 		if (cursed){
 			if(hero!=null && hero.pointsNegative(Talent.MAL_CURSE)>0){
-				return Math.min( 0, Ring.this.level()-2-hero.pointsNegative(Talent.MAL_CURSE) );
+				return Math.min( 0, level-2-hero.pointsNegative(Talent.MAL_CURSE) );
 			}
-			return Math.min( 0, Ring.this.level()-2 );
-		} else {
-			return Ring.this.level()+1;
 		}
+		return bonusForLevel(level);
 	}
 
 	//just used for ring descriptions
 	public int soloBuffedBonus(){
-		if (cursed){
-			return Math.min( 0, Ring.this.buffedLvl()-2 );
-		} else {
-			return Ring.this.buffedLvl()+1;
-		}
+		return bonusForLevel(buffedLvl());
+	}
+
+	private int bonusForLevel(int level) {
+		return cursed ? Math.min(0, level - 2) : level + 1;
 	}
 
 	//just used for ring descriptions
@@ -507,8 +521,8 @@ public class Ring extends KindofMisc {
 
 		/** The ring item's contribution without hero talents or proxy buffs. */
 		public int copiedEquipmentBonus(boolean buffed) {
-			int itemLevel = buffed ? Ring.this.buffedLvl() : Ring.this.level();
-			return Ring.this.cursed ? Math.min(0, itemLevel - 2) : itemLevel + 1;
+			int itemLevel = Ring.this.level();
+			return bonusForLevel(buffed ? levelWithBonuses(itemLevel) : itemLevel);
 		}
 
 		@Override
@@ -530,11 +544,11 @@ public class Ring extends KindofMisc {
 		}
 
 		public int level(){
-			return Ring.this.soloBonus();
+			return soloBonus(TowerEquipmentRules.levelForOwner(target, Ring.this, Ring.this.level()));
 		}
 
 		public int buffedLvl(){
-			return Ring.this.soloBuffedBonus();
+			return bonusForLevel(levelWithBonuses(TowerEquipmentRules.levelForOwner(target, Ring.this, Ring.this.level())));
 		}
 
 	}

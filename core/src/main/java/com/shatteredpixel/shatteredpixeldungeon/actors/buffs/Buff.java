@@ -265,7 +265,10 @@ public class Buff extends Actor {
 		}
 	}
 
-	/** Read-only damage events expected to resolve during the next game turn. */
+	/**
+	 * Read-only damage events expected to resolve during the next game turn.
+	 * Report raw debuff damage; use Char.damageFromDebuff to deliver the actual hit.
+	 */
 	public interface NextTurnDamage {
 		DamageEvent[] nextTurnDamage();
 	}

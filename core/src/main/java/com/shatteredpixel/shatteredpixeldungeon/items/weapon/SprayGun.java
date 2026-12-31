@@ -36,6 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedBurning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Dread;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
@@ -44,10 +45,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GreaterHaste;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hex;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MindVision;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Neurotoxin;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Rime;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
@@ -57,6 +60,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.KingBlade;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight;
@@ -81,6 +85,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom;
@@ -268,8 +273,8 @@ public class SprayGun extends Weapon {
 		}
 		info += "\n\n" + Messages.get(this, "charges", charges, maxCharges());
 
-        if(hero.subClass==HeroSubClass.ALCHEMIST) info += "\n\n" + Messages.get(this, "effect_" + loaded.name().toLowerCase()+"_alchemist",lvl);
-        else info += "\n\n" + Messages.get(this, "effect_" + loaded.name().toLowerCase(), lvl);
+		String effectKey = "effect_" + loaded.name().toLowerCase() + (isAlchemist() ? "_alchemist" : "");
+		info += "\n\n" + Messages.get(this, effectKey, lvl);
 		if (concentratedPotion) {
 			info += "\n\n" + Messages.get(this, "concentrated");
 		}
@@ -665,7 +670,7 @@ public class SprayGun extends Weapon {
 			case LIQUID_FLAME:
 				if (!Char.hasProp(ch, Char.Property.FIERY)) {
 					Buff.affect(ch, Burning.class).reignite(ch);
-					ch.damage(Hero.heroDamageIntRange(alchemist ? 4 + lvl : 1 + lvl, alchemist ? 10 + 5 * lvl : 3 + 2 * lvl), new Burning(), DamageTag.PHYSICAL, DamageTag.FIRE);
+					ch.damageFromDebuff(Hero.heroDamageIntRange(alchemist ? 4 + lvl : 1 + lvl, alchemist ? 10 + 5 * lvl : 3 + 2 * lvl), new Burning(), DamageTag.PHYSICAL, DamageTag.FIRE);
 				}
 				break;
 			case TOXIC_GAS:
@@ -695,12 +700,11 @@ public class SprayGun extends Weapon {
 				//Buff.prolong(ch, Paralysis.class, alchemist ? 3f : 1.5f);
 				break;
 			case PURITY:
-				if (ally && alchemist) {
+				if (!ally) {
+					extendNegativeBuffs(ch, alchemist ? 4 : 2);
+				} else if (alchemist) {
 					PotionOfCleansing.cleanse(ch, 10f);
 				}
-                //if (!ally) extendNegativeBuffs(ch, alchemist ? 4 + lvl : 2 + lvl);
-                if (!ally) extendNegativeBuffs(ch, alchemist ? 4  : 2 );
-
 				break;
 			case EXPERIENCE:
 				if (ally) {
@@ -820,20 +824,30 @@ public class SprayGun extends Weapon {
 		if (ch.buff(Corrosion.class) != null) ch.buff(Corrosion.class).extend(duration);
 		if (ch.buff(Bleeding.class) != null) ch.buff(Bleeding.class).extend(duration);
 		if (ch.buff(Burning.class) != null) ch.buff(Burning.class).extend(duration);
+		if (ch.buff(CursedBurning.class) != null) ch.buff(CursedBurning.class).extend(duration);
+		if (ch.buff(Neurotoxin.class) != null) ch.buff(Neurotoxin.class).extend(duration);
 		if (ch.buff(Ooze.class) != null) ch.buff(Ooze.class).extend(duration);
 		if (ch.buff(Dread.class) != null) ch.buff(Dread.class).extend(duration);
-		if (ch.buff(Chill.class) != null) Buff.prolong(ch, Chill.class, duration);
-		if (ch.buff(Weakness.class) != null) Buff.prolong(ch, Weakness.class, duration);
-		if (ch.buff(Vulnerable.class) != null) Buff.prolong(ch, Vulnerable.class, duration);
-		if (ch.buff(Hex.class) != null) Buff.prolong(ch, Hex.class, duration);
-		if (ch.buff(Degrade.class) != null) Buff.prolong(ch, Degrade.class, duration);
-		if (ch.buff(Cripple.class) != null) Buff.prolong(ch, Cripple.class, duration);
-		if (ch.buff(Slow.class) != null) Buff.prolong(ch, Slow.class, duration);
-		if (ch.buff(Blindness.class) != null) Buff.prolong(ch, Blindness.class, duration);
-		if (ch.buff(Terror.class) != null) Buff.prolong(ch, Terror.class, duration);
-		if (ch.buff(Vertigo.class) != null) Buff.prolong(ch, Vertigo.class, duration);
-		if (ch.buff(Roots.class) != null) Buff.prolong(ch, Roots.class, duration);
-		if (ch.buff(Paralysis.class) != null) Buff.prolong(ch, Paralysis.class, duration);
+		extendIfPresent(ch, Chill.class, duration);
+		extendIfPresent(ch, Weakness.class, duration);
+		extendIfPresent(ch, Vulnerable.class, duration);
+		extendIfPresent(ch, Hex.class, duration);
+		extendIfPresent(ch, Degrade.class, duration);
+		extendIfPresent(ch, Cripple.class, duration);
+		extendIfPresent(ch, Slow.class, duration);
+		extendIfPresent(ch, Blindness.class, duration);
+		extendIfPresent(ch, Terror.class, duration);
+		extendIfPresent(ch, Vertigo.class, duration);
+		extendIfPresent(ch, Roots.class, duration);
+		extendIfPresent(ch, Paralysis.class, duration);
+		extendIfPresent(ch, Rime.class, duration);
+		extendIfPresent(ch, KingBlade.Disarm.class, duration);
+		extendIfPresent(ch, SlimeBall.SlimeOoze.class, duration);
+	}
+
+	private static void extendIfPresent(Char ch, Class<? extends FlavourBuff> type, float duration) {
+		// affect adds time to the existing timer; prolong only raises its minimum.
+		if (ch.buff(type) != null) Buff.affect(ch, type, duration);
 	}
 
 	private int coneMissileType() {

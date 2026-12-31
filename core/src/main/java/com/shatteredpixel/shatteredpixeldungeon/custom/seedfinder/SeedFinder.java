@@ -60,9 +60,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class SeedFinder {
 
@@ -70,7 +68,7 @@ public class SeedFinder {
         return Messages.get(SeedFinder.class, key, args);
     }
 
-    private static String previewTitle(SeedItemCondition.Entry entry) {
+    static String previewTitle(SeedItemCondition.Entry entry) {
         String name = entry.name;
         if (entry.level != 0) name = Messages.format("%s %+d", name, entry.level);
         if (entry.quantity > 1) name = Messages.format("%s x%d", name, entry.quantity);
@@ -82,25 +80,22 @@ public class SeedFinder {
     public enum Algorithm {SEQUENTIAL, RANDOM, GENETIC, PARTICLE_SWARM, SIMULATED_ANNEALING, HILL_CLIMB}
 
     public static volatile FINDING findingStatus = FINDING.STOP;
+    private static final AtomicInteger activeSearches = new AtomicInteger();
+
+    public static boolean isSearching() {
+        return activeSearches.get() > 0 || findingStatus == FINDING.CONTINUE;
+    }
     private boolean fastEvaluation;
     private SeedQueryPlan queryPlan;
     private boolean generatedFloors;
     private volatile boolean cancelled;
     private boolean reportingBestResult;
     private SearchState finalSearchState;
-    private volatile SeedSearchBudget searchBudget;
-    private volatile int workerBudget = 1;
-    private volatile int maxWorkerBudget = 1;
-    private final AtomicLong fastSearched = new AtomicLong();
-    private final AtomicLong preciseSearched = new AtomicLong();
+    SeedResult details;
+    private int workers = 1;
     private SeedFinder searchOwner;
     public void cancel() {
         cancelled = true;
-    }
-
-    void recordFrame(float seconds) {
-        SeedSearchBudget budget = searchBudget;
-        if (budget != null) budget.recordFrame(seconds, System.nanoTime());
     }
 
     private boolean cancellationRequested() {
@@ -131,19 +126,13 @@ public class SeedFinder {
         public String bestCode;
         public String algorithm;
         public int workers = 1;
-        public int maxWorkers = 1;
 
         public String summary() {
             StringBuilder builder = new StringBuilder();
             builder.append(Messages.get(SeedFinder.class, "searching")).append("\n");
             builder.append(Messages.get(SeedFinder.class, "current_seed")).append(currentSeed == null ? "-" : currentSeed).append("\n");
             builder.append(Messages.get(SeedFinder.class, "algorithm")).append(algorithm == null ? "-" : Messages.get(SeedFinder.class, "algorithm_" + algorithm.toLowerCase())).append("\n");
-            builder.append(text("worker_budget", workers, maxWorkers)).append("\n");
-            builder.append(Messages.get(SeedFinder.class, "searched")).append(searched).append("\n");
-            builder.append(text("fast_searched")).append(fastSearched).append("\n");
-            builder.append(text("precise_searched")).append(preciseSearched).append("\n");
             builder.append(Messages.get(SeedFinder.class, "elapsed")).append(elapsedMillis / 1000f).append(Messages.get(SeedFinder.class, "seconds")).append("\n");
-            builder.append(Messages.get(SeedFinder.class, "qualified")).append(qualified).append("\n");
             builder.append(Messages.get(SeedFinder.class, "best_score")).append(bestScore).append("%\n");
             if (bestSeed != null) {
                 builder.append(Messages.get(SeedFinder.class, "candidate")).append(bestCode).append(" (").append(bestSeed).append(")");
@@ -191,20 +180,22 @@ public class SeedFinder {
             this.seed = seed;
             this.matched = matched;
             this.total = total;
-            this.score = total <= 0 ? 100 : Math.min(100, Math.round(100f * matched / total));
-            this.upperBoundScore = total <= 0 ? 100 : Math.min(100,
-                    Math.round(100f * (matched + deferred) / total));
+            this.score = percent(matched, total);
+            this.upperBoundScore = percent(matched + deferred, total);
             this.heroClass = heroClass == null ? HeroClass.WARRIOR : heroClass;
             this.fastOnly = fastOnly;
             this.deferred = deferred;
+        }
+
+        private static int percent(int matches, int total) {
+            return matches >= total ? 100 : Math.min(99, Math.round(100f * matches / total));
         }
     }
 
     private static class SearchMemory {
         final Algorithm algorithm;
         final PriorityQueue<MatchResult> elites = new PriorityQueue<>(Comparator.comparingInt(a -> a.score));
-        final Object elitesLock = new Object();
-        final AtomicLong sequential = new AtomicLong(Random.Long(DungeonSeed.TOTAL_SEEDS));
+        long sequential = Random.Long(DungeonSeed.TOTAL_SEEDS);
         final long[] currentSeed;
         final int[] currentScore;
         final long[] localBestSeed;
@@ -278,6 +269,7 @@ public class SeedFinder {
     ArrayList<String> itemLists;
     ArrayList<String> talentLists;
     private SeedQuery structuredQuery;
+    private Set<String> highlightedSources = Collections.emptySet();
     private final List<Talent> negativePool;
     public SeedFinder() {
         negativePool = Collections.unmodifiableList(new ArrayList<>(Talent.currentNegativeTalentPool()));
@@ -292,38 +284,51 @@ public class SeedFinder {
         queryPlan = owner.itemQueryPlan();
     }
 
+    private boolean isHighlighted(SeedItemCondition.Entry entry) {
+        for (Item.GenerationSource source : entry.sources) {
+            if (highlightedSources.contains(source.id)) return true;
+        }
+        return false;
+    }
+
+    private String reportTitle(SeedItemCondition.Entry entry) {
+        String title = previewTitle(entry);
+        return isHighlighted(entry) ? "_" + title + "_" : title;
+    }
+
     private void addTextItems(String caption, ArrayList<HeapItem> items, StringBuilder builder) {
         if (!items.isEmpty()) {
             builder.append(caption).append(":\n");
 
             for (HeapItem item : items) {
+                int line = builder.length();
                 builder.append("- ");
                 if (item.cursed) builder.append(Messages.get(this, "cursed"));
-                builder.append(previewTitle(item.entry));
+                builder.append(reportTitle(item.entry));
                 if (item.type == Type.FOR_SALE)
                     builder.append("(").append(item.price).append(Messages.get(this, "gold")).append(")");
                 else if (item.type != Type.HEAP)
                     builder.append(" (").append(Messages.get(Heap.class,
                             item.type.name().toLowerCase(Locale.ROOT)).toLowerCase(Locale.ROOT)).append(")");
 
+                if (details != null) details.reportIcons.put(builder.substring(line), item.entry.type);
                 builder.append("\n");
             }
 
             builder.append("\n");
         }
     }
-    private void addTextTalent( ArrayList<Talent> talents, StringBuilder builder) {
-        if (!talents.isEmpty()) {
 
-            for (Talent talent : talents) {
+    private static String optionTitle(List<String> wanted, String title, String... aliases) {
+        if (wanted.isEmpty()) return title;
+        List<String> names = new ArrayList<>(Arrays.asList(aliases));
+        names.add(title);
+        return SeedQueryMatcher.matchesSelected(names, wanted, false) ? "_" + title + "_" : title;
+    }
 
-                builder.append(talent.title());
-
-                builder.append("\n");
-            }
-
-            builder.append("\n");
-        }
+    static List<String> negativeSlot(List<String> wanted, int index) {
+        if (wanted.size() == 4) return Collections.singletonList(wanted.get(index / 2));
+        return wanted.size() == 1 && index >= 2 ? Collections.emptyList() : wanted;
     }
 
     public void findSeed(boolean stop){
@@ -359,11 +364,12 @@ public class SeedFinder {
         findingStatus = FINDING.CONTINUE;
         Options.condition = Condition.ALL;
         queryPlan = new SeedQueryPlan(itemList);
-        MatchResult result = searchSeeds(floor, listener);
-        if (result == null) {
-            return "NONE";
+        try {
+            MatchResult result = searchSeeds(floor, listener);
+            return result == null ? "NONE" : logMatchItems(result, floor, result.heroClass);
+        } finally {
+            findingStatus = FINDING.STOP;
         }
-        return logMatchItems(result, floor, result.heroClass);
     }
 
     public String findSeed(SeedQuery query) {
@@ -382,27 +388,26 @@ public class SeedFinder {
         itemList = new ArrayList<>(query.itemConditions());
         queryPlan = SeedQueryPlan.from(structuredQuery);
         talentLists = new ArrayList<>(query.negativeTalentConditions());
+        activeSearches.incrementAndGet();
         try {
             MatchResult result = searchStructuredSeeds(query.floorLimit(), listener);
             if (result == null || result.seed == null) {
                 return cancelled ? text("no_candidate") : text("no_match");
             }
             reportingBestResult = true;
-            if (result.fastOnly && !itemList.isEmpty()) {
-                long start = System.currentTimeMillis();
-                result = evaluateSeed(result.seed, query.floorLimit());
-                if (generatedFloors) preciseSearched.incrementAndGet();
-                if (listener != null) listener.onProgress(buildState(fastSearched.get(),
-                        finalSearchState.qualified + (result.score >= SPDSettings.seedFinderThreshold() ? 1 : 0),
-                        finalSearchState.elapsedMillis + System.currentTimeMillis() - start, -1, result, Algorithm.RANDOM));
-            }
             String prefix = cancelled ? text("cancelled_best") + "\n\n" : "";
+            if (details != null) {
+                details.score = result.score;
+                if (query.baseClassMode() == SeedQuery.BaseClassMode.ANY)
+                    details.profiles.keySet().retainAll(Collections.singleton(result.heroClass));
+            }
             if (query.baseClassMode() == SeedQuery.BaseClassMode.ALL) {
                 return prefix + logSeedProfiles(result.seed, query.floorLimit(), result.score, query, result);
             }
             return prefix + text("base_class") + result.heroClass.title() + "\n"
                     + logMatchItems(result, query.floorLimit(), result.heroClass);
         } finally {
+            activeSearches.decrementAndGet();
             reportingBestResult = false;
             structuredQuery = null;
         }
@@ -437,91 +442,87 @@ public class SeedFinder {
     }
 
     private MatchResult searchStructuredSeeds(int floors, ProgressListener listener) {
-        SeedSearchBudget budget = new SeedSearchBudget(SPDSettings.seedFinderThreads());
-        return searchStructuredSeeds(floors, listener, new java.util.Random(), budget.maximum(), Integer.MAX_VALUE, budget);
+        int width = SPDSettings.seedFinderThreads() ? Runtime.getRuntime().availableProcessors() : 1;
+        return searchStructuredSeeds(floors, listener, new java.util.Random(), width, -1);
     }
 
+    // The finite form is for replaying a fixed stream. Live searches never have a candidate quota.
     private MatchResult searchStructuredSeeds(int floors, ProgressListener listener,
-                                              java.util.Random seeds, int workers, int candidateLimit) {
-        return searchStructuredSeeds(floors, listener, seeds, workers, candidateLimit, null);
-    }
-
-    private MatchResult searchStructuredSeeds(int floors, ProgressListener listener,
-                                              java.util.Random seeds, int workers, int candidateLimit,
-                                              SeedSearchBudget budget) {
-        long start = System.currentTimeMillis();
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(Math.max(1, SPDSettings.seedFinderTimeLimit()));
+                                              java.util.Random seeds, int width, int remaining) {
+        long start = System.nanoTime();
+        long deadline = start + TimeUnit.SECONDS.toNanos(Math.max(1, SPDSettings.seedFinderTimeLimit()));
         int threshold = SPDSettings.seedFinderThreshold();
-        fastSearched.set(0);
-        preciseSearched.set(0);
-        AtomicReference<MatchResult> best = new AtomicReference<>();
-        long qualified = 0, lastUpdate = 0;
-        long committed = 0;
-        int submitted = 0;
-        int width = Math.max(1, Math.min(4, workers));
-        maxWorkerBudget = width;
-        workerBudget = budget == null ? width : 1;
-        searchBudget = budget;
-        ExecutorService executor = width == 1 ? null : Executors.newFixedThreadPool(width, task -> {
+        workers = Math.max(1, width);
+        SeedLens lens = SeedLens.compile(structuredQuery, itemQueryPlan(), classesForQuery(structuredQuery),
+                negativePool, threshold);
+        int batchSize = lens == null ? 1 : lens.batchSize();
+        int window = lens == null || workers == 1 ? workers : workers * 2;
+        // A random walk with a stride coprime to 26^9 visits every seed once, without a visited set.
+        final long space = DungeonSeed.TOTAL_SEEDS;
+        long cursor = 0, step = 0;
+        if (remaining < 0) {
+            cursor = (seeds.nextLong() & Long.MAX_VALUE) % space;
+            do {
+                step = ((seeds.nextLong() & Long.MAX_VALUE) % space) | 1;
+            } while (step % 13 == 0);
+        }
+        long checked = 0, qualified = 0, precise = 0, lastUpdate = start;
+        MatchResult best = null;
+        ExecutorService executor = workers == 1 ? null : Executors.newFixedThreadPool(workers, task -> {
             Thread thread = new Thread(task, "seed-finder-candidate");
             thread.setPriority(Thread.NORM_PRIORITY - 1);
             return thread;
         });
-        ArrayDeque<FutureTask<MatchResult>> pending = new ArrayDeque<>();
+        ArrayDeque<FutureTask<Batch>> pending = new ArrayDeque<>();
+        Batch recycle = null;
         try {
             while (!cancellationRequested() && System.nanoTime() < deadline) {
-                workerBudget = budget == null ? width : Math.min(width, budget.refresh());
-                if (budget != null && pending.isEmpty() && budget.pauseMillis() > 0) {
-                    Thread.sleep(budget.pauseMillis());
-                }
-                // Only one window of candidates can retain plans/reports, including out-of-order completions.
-                while (pending.size() < workerBudget && submitted < candidateLimit && !cancellationRequested()
+                // Only a bounded window of batches may be in flight. Consume in submission order
+                // so ties and the first full match are independent of scheduling.
+                while (pending.size() < window && remaining != 0 && !cancellationRequested()
                         && System.nanoTime() < deadline) {
-                    String seed = Long.toString(Math.floorMod(seeds.nextLong(), DungeonSeed.TOTAL_SEEDS));
-                    SeedFinder worker = new SeedFinder(this);
-                    FutureTask<MatchResult> task = new FutureTask<>(() -> {
-                        try {
-                            if (worker.cancellationRequested()) return null;
-                            MatchResult result = worker.evaluateSeedFast(seed, floors);
-                            fastSearched.incrementAndGet();
-                            if (!worker.cancellationRequested() && result.fastOnly && !worker.itemList.isEmpty()
-                                    && result.upperBoundScore >= threshold) {
-                                result = worker.evaluateSeed(seed, floors);
-                            }
-                            return result;
-                        } finally {
-                            preciseSearched.addAndGet(worker.preciseSearched.get());
+                    Batch batch = recycle == null ? new Batch(batchSize) : recycle;
+                    recycle = null;
+                    int count = remaining < 0 ? batchSize : Math.min(batchSize, remaining);
+                    if (remaining > 0) remaining -= count;
+                    for (int i = 0; i < count; i++) {
+                        if (remaining < 0) {
+                            batch.seeds[i] = cursor;
+                            cursor += step;
+                            if (cursor >= space) cursor -= space;
+                        } else {
+                            batch.seeds[i] = Math.floorMod(seeds.nextLong(), space);
                         }
-                    });
+                    }
+                    FutureTask<Batch> task = new FutureTask<>(() -> batch.evaluate(lens, count, floors, threshold));
                     pending.addLast(task);
-                    submitted++;
                     if (executor == null) task.run();
                     else executor.execute(task);
                 }
                 if (pending.isEmpty()) break;
-                MatchResult candidate;
+                Batch batch;
                 try {
-                    long remaining = deadline - System.nanoTime();
-                    if (remaining <= 0) break;
-                    candidate = pending.peekFirst().get(Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(100)),
+                    long wait = deadline - System.nanoTime();
+                    if (wait <= 0) break;
+                    batch = pending.peekFirst().get(Math.min(wait, TimeUnit.MILLISECONDS.toNanos(50)),
                             TimeUnit.NANOSECONDS);
                 } catch (TimeoutException waiting) {
                     continue;
                 }
                 pending.removeFirst();
-                if (candidate == null || cancellationRequested() || System.nanoTime() >= deadline) break;
-                // Commit in submission order: ties and the first exact match do not depend on completion timing.
-                committed++;
-                updateBest(best, candidate);
-                boolean verified = !candidate.fastOnly || itemList.isEmpty();
-                if (verified && candidate.score >= threshold) qualified++;
-                long now = System.currentTimeMillis();
-                if (listener != null && now - lastUpdate > 250) {
+                if (batch == null) break;
+                recycle = batch;
+                checked += batch.checked;
+                qualified += batch.qualified;
+                precise += batch.precise;
+                if (batch.best != null && better(batch.best, best)) best = batch.best;
+                if (best != null && !best.fastOnly && best.matched == best.total) break;
+                long now = System.nanoTime();
+                if (listener != null && batch.checked > 0 && now - lastUpdate >= TimeUnit.MILLISECONDS.toNanos(500)) {
                     lastUpdate = now;
-                    listener.onProgress(buildState(committed, qualified, now - start,
-                            Long.parseLong(candidate.seed), best.get(), Algorithm.RANDOM));
+                    listener.onProgress(buildState(0, 0, TimeUnit.NANOSECONDS.toMillis(now - start),
+                            batch.seeds[batch.checked - 1], best, Algorithm.RANDOM));
                 }
-                if (verified && candidate.score >= 100) break;
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -531,8 +532,7 @@ public class SeedFinder {
             if (cause instanceof Error) throw (Error) cause;
             throw new IllegalStateException("Candidate evaluation failed", cause);
         } finally {
-            searchBudget = null;
-            for (FutureTask<MatchResult> task : pending) task.cancel(true);
+            for (FutureTask<Batch> task : pending) task.cancel(true);
             if (executor != null) {
                 executor.shutdownNow();
                 boolean interrupted = Thread.interrupted();
@@ -549,10 +549,73 @@ public class SeedFinder {
                 }
             }
         }
-        finalSearchState = buildState(committed, qualified,
-                System.currentTimeMillis() - start, -1, best.get(), Algorithm.RANDOM);
+
+        // Render only the winner, and take the reported score from the current Java rules.
+        if (best != null) {
+            reportingBestResult = true;
+            try {
+                MatchResult verified = evaluateSeed(best.seed, floors);
+                if (best.fastOnly && generatedFloors) precise++;
+                if (!best.fastOnly && best.score >= threshold) qualified--;
+                if (verified.score >= threshold) qualified++;
+                best = verified;
+            } finally {
+                reportingBestResult = false;
+            }
+        }
+        finalSearchState = buildState(checked, qualified, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start),
+                -1, best, Algorithm.RANDOM);
+        finalSearchState.preciseSearched = precise;
         if (listener != null) listener.onProgress(finalSearchState);
-        return best.get();
+        return best;
+    }
+
+    private static boolean better(MatchResult candidate, MatchResult best) {
+        return best == null || (candidate.fastOnly != best.fastOnly ? !candidate.fastOnly : candidate.matched > best.matched);
+    }
+
+    private final class Batch {
+        final long[] seeds;
+        final long[] out = new long[SeedLens.RESULT_SIZE];
+        int checked, qualified, precise;
+        MatchResult best;
+        SeedFinder worker;
+
+        Batch(int size) {
+            seeds = new long[size];
+        }
+
+        Batch evaluate(SeedLens lens, int count, int floors, int threshold) {
+            if (cancellationRequested()) return null;
+            if (lens != null && lens.batch(seeds, count, out)) {
+                checked = (int) out[SeedLens.CHECKED];
+                qualified = (int) out[SeedLens.QUALIFIED];
+                precise = (int) out[SeedLens.PRECISE];
+                best = new MatchResult(Long.toString(seeds[(int) out[SeedLens.BEST]]),
+                        (int) out[SeedLens.MATCHED], (int) out[SeedLens.WEIGHT],
+                        HeroClass.values()[(int) out[SeedLens.HERO]], out[SeedLens.DEFERRED] != 0);
+                return this;
+            }
+
+            // Unsupported queries or a rejected native batch replay the very same seeds in Java.
+            if (worker == null) worker = new SeedFinder(SeedFinder.this);
+            checked = qualified = precise = 0;
+            best = null;
+            for (int i = 0; i < count && !cancellationRequested(); i++) {
+                String seed = Long.toString(seeds[i]);
+                MatchResult candidate = worker.evaluateSeedFast(seed, floors);
+                if (!itemList.isEmpty() && candidate.upperBoundScore >= threshold) {
+                    candidate = worker.evaluateSeed(seed, floors);
+                }
+                if (cancellationRequested()) break;
+                checked++;
+                if (worker.generatedFloors) precise++;
+                if (!candidate.fastOnly && candidate.score >= threshold) qualified++;
+                if (better(candidate, best)) best = candidate;
+                if (!candidate.fastOnly && candidate.matched == candidate.total) break;
+            }
+            return this;
+        }
     }
 
     public synchronized String viewSeed(SeedQuery query) {
@@ -633,105 +696,53 @@ public class SeedFinder {
     }
 
     private MatchResult searchSeeds(int floor, ProgressListener listener) {
-        final long start = System.currentTimeMillis();
-        final long timeLimit = Math.max(1, SPDSettings.seedFinderTimeLimit()) * 1000L;
-        final int threshold = SPDSettings.seedFinderThreshold();
-        // Legacy algorithms share one finder and a global lock; extra threads cannot evaluate concurrently.
-        final int threads = 1;
-        final SeedSearchBudget budget = new SeedSearchBudget(false);
-        searchBudget = budget;
-        workerBudget = maxWorkerBudget = 1;
-        final Algorithm algorithm = Algorithm.values()[SPDSettings.seedFinderAlgorithm()];
-        final AtomicBoolean done = new AtomicBoolean(false);
-        final AtomicLong searched = new AtomicLong();
-        final AtomicLong qualified = new AtomicLong();
-        final AtomicLong lastUpdate = new AtomicLong();
-        final AtomicReference<MatchResult> best = new AtomicReference<>(new MatchResult(null, 0, Math.max(1, itemList.size() + talentLists.size())));
-        final AtomicReference<MatchResult> exact = new AtomicReference<>();
-        final Set<Long> visited = Collections.synchronizedSet(new HashSet<Long>());
-        final SearchMemory memory = new SearchMemory(algorithm, threads);
-
-        ArrayList<Thread> workers = new ArrayList<>();
-        for (int t = 0; t < threads; t++) {
-            final int worker = t;
-            Thread thread = new Thread(() -> {
-                while (!cancelled && !done.get() && findingStatus == FINDING.CONTINUE && System.currentTimeMillis() - start < timeLimit) {
-                    if (Thread.currentThread().isInterrupted()) {
-                        done.set(true);
-                        break;
-                    }
-                    budget.refresh();
-                    if (budget.pauseMillis() > 0) {
-                        try { Thread.sleep(budget.pauseMillis()); }
-                        catch (InterruptedException interrupted) {
-                            Thread.currentThread().interrupt();
-                            break;
-                        }
-                    }
-                    if (cancelled || done.get() || findingStatus != FINDING.CONTINUE) break;
-                    long seed = nextSeed(memory, worker, visited, best);
-                    MatchResult result = evaluateSeed(Long.toString(seed), floor);
-                    long searchedNow = searched.incrementAndGet();
-                    if (result.score >= threshold) {
-                        qualified.incrementAndGet();
-                    }
-                    updateBest(best, result);
-                    updateSearchMemory(memory, worker, seed, result, best.get());
-                    if (result.score >= 100) {
-                        exact.set(result);
-                        done.set(true);
-                    }
-                    long now = System.currentTimeMillis();
-                    if (listener != null && now - lastUpdate.get() > 250 && lastUpdate.compareAndSet(lastUpdate.get(), now)) {
-                        listener.onProgress(buildState(searchedNow, qualified.get(), now - start, seed, best.get(), algorithm));
-                    }
-                }
-            }, "seed-finder-" + worker);
-            workers.add(thread);
-            thread.start();
-        }
-
-        boolean interrupted = false;
-        try {
-            for (Thread thread : workers) {
-                while (thread.isAlive()) {
-                    try { thread.join(); }
-                    catch (InterruptedException e) {
-                        interrupted = true;
-                        done.set(true);
-                        thread.interrupt();
-                    }
-                }
+        long start = System.nanoTime();
+        long deadline = start + TimeUnit.SECONDS.toNanos(Math.max(1, SPDSettings.seedFinderTimeLimit()));
+        int threshold = SPDSettings.seedFinderThreshold();
+        Algorithm algorithm = Algorithm.values()[SPDSettings.seedFinderAlgorithm()];
+        // The legacy algorithms update one shared search history in sequence.
+        workers = 1;
+        SearchMemory memory = new SearchMemory(algorithm, workers);
+        Set<Long> visited = new HashSet<>();
+        long qualified = 0, lastUpdate = start;
+        MatchResult best = null;
+        while (findingStatus == FINDING.CONTINUE && !cancellationRequested() && System.nanoTime() < deadline) {
+            long seed = nextSeed(memory, 0, visited, best);
+            MatchResult candidate = evaluateSeed(Long.toString(seed), floor);
+            if (cancellationRequested() || findingStatus != FINDING.CONTINUE) {
+                visited.remove(seed);
+                break;
             }
-        } finally {
-            searchBudget = null;
-            if (interrupted) Thread.currentThread().interrupt();
-        }
-
-        MatchResult result = exact.get();
-        if (result == null) {
-            result = best.get();
+            if (candidate.score >= threshold) qualified++;
+            if (best == null || candidate.score > best.score) best = candidate;
+            if (candidate.matched == candidate.total) break;
+            updateSearchMemory(memory, 0, seed, candidate, best);
+            long now = System.nanoTime();
+            if (listener != null && (visited.size() == 1 || now - lastUpdate >= TimeUnit.MILLISECONDS.toNanos(500))) {
+                lastUpdate = now;
+                listener.onProgress(buildState(0, 0, TimeUnit.NANOSECONDS.toMillis(now - start), seed, best, algorithm));
+            }
         }
         if (listener != null) {
-            listener.onProgress(buildState(searched.get(), qualified.get(), System.currentTimeMillis() - start,
-                    result == null || result.seed == null ? -1 : Long.parseLong(result.seed), result, algorithm));
+            listener.onProgress(buildState(visited.size(), qualified, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start),
+                    -1, best, algorithm));
         }
-        return result == null || result.seed == null ? null : result;
+        return best;
     }
 
-    private long nextSeed(SearchMemory memory, int worker, Set<Long> visited, AtomicReference<MatchResult> best) {
+    private long nextSeed(SearchMemory memory, int worker, Set<Long> visited, MatchResult best) {
         long seed;
         int attempts = 0;
         while (true) {
             switch (memory.algorithm) {
                 case SEQUENTIAL:
-                    seed = Math.floorMod(memory.sequential.getAndIncrement(), DungeonSeed.TOTAL_SEEDS);
+                    seed = Math.floorMod(memory.sequential++, DungeonSeed.TOTAL_SEEDS);
                     break;
                 case GENETIC:
                     seed = geneticSeed(memory);
                     break;
                 case PARTICLE_SWARM:
-                    seed = particleSeed(memory, worker, best.get());
+                    seed = particleSeed(memory, worker, best);
                     break;
                 case SIMULATED_ANNEALING:
                     seed = annealSeed(memory, worker);
@@ -780,9 +791,7 @@ public class SeedFinder {
     }
 
     private ArrayList<MatchResult> elites(SearchMemory memory) {
-        synchronized (memory.elitesLock) {
-            return new ArrayList<>(memory.elites);
-        }
+        return new ArrayList<>(memory.elites);
     }
 
     private MatchResult tournament(ArrayList<MatchResult> parents) {
@@ -882,39 +891,22 @@ public class SeedFinder {
     }
 
     private void rememberElite(SearchMemory memory, MatchResult result) {
-        synchronized (memory.elitesLock) {
-            if (memory.elites.size() < 32) {
-                memory.elites.add(result);
-            } else if (memory.elites.peek().score < result.score) {
-                memory.elites.poll();
-                memory.elites.add(result);
-            }
-        }
-    }
-
-    private void updateBest(AtomicReference<MatchResult> best, MatchResult result) {
-        while (true) {
-            MatchResult current = best.get();
-            if (current != null && ((!current.fastOnly && result.fastOnly)
-                    || current.fastOnly == result.fastOnly && current.score >= result.score)) {
-                return;
-            }
-            if (best.compareAndSet(current, result)) {
-                return;
-            }
+        if (memory.elites.size() < 32) {
+            memory.elites.add(result);
+        } else if (memory.elites.peek().score < result.score) {
+            memory.elites.poll();
+            memory.elites.add(result);
         }
     }
 
     private SearchState buildState(long searched, long qualified, long elapsed, long currentSeed, MatchResult best, Algorithm algorithm) {
         SearchState state = new SearchState();
-        state.fastSearched = fastSearched.get();
-        state.preciseSearched = preciseSearched.get();
+        state.fastSearched = searched;
         state.searched = searched;
         state.qualified = qualified;
         state.elapsedMillis = elapsed;
         state.algorithm = algorithm.name();
-        state.workers = workerBudget;
-        state.maxWorkers = maxWorkerBudget;
+        state.workers = workers;
         state.currentSeed = currentSeed >= 0 ? Long.toString(currentSeed) : null;
         if (best != null && best.seed != null) {
             state.bestScore = best.score;
@@ -963,13 +955,12 @@ public class SeedFinder {
                         combined.deferred + candidate.deferred);
                 combined.reports.putAll(previous.reports);
                 combined.reports.putAll(candidate.reports);
-            } else if (candidate.score > combined.score) {
+            } else if (candidate.matched > combined.matched) {
                 combined = candidate;
             }
             if (structuredQuery.baseClassMode() == SeedQuery.BaseClassMode.ANY
-                    && combined.score == 100 && (!combined.fastOnly || itemList.isEmpty())) break;
+                    && combined.matched == combined.total && !combined.fastOnly) break;
         }
-        if (generatedFloors && !reportingBestResult) preciseSearched.incrementAndGet();
         return combined == null ? new MatchResult(seed, 0, 1) : combined;
     }
 
@@ -978,36 +969,27 @@ public class SeedFinder {
         int matched = 0;
         int total = itemList.size() + (structuredQuery == null ? talentLists.size()
                 : SeedQueryMatcher.negativeConditionWeight(talentLists));
+        Long runSeed = parseSeedText(seed);
+        if (runSeed == null) throw new IllegalArgumentException("Invalid candidate seed: " + seed);
+        boolean mode = structuredQuery != null ? structuredQuery.randomMode() : Options.randomMode;
+        HeroRandomizer.Options profile = null;
         if (structuredQuery != null) {
             total += randomConditionWeight(structuredQuery.randomSubclassConditions(),
                     structuredQuery.requireAllRandomOptions());
             total += randomConditionWeight(structuredQuery.randomArmorAbilityConditions(),
                     structuredQuery.requireAllRandomOptions());
-            Long runSeed = parseSeedText(seed);
-            if (runSeed == null) throw new IllegalArgumentException("Invalid candidate seed: " + seed);
-            HeroRandomizer.Options profile = HeroRandomizer.optionsForRun(
-                    runSeed, evaluationClass, structuredQuery.randomMode(), false);
             if (!talentLists.isEmpty()) {
                 matched += SeedQueryMatcher.matchedNegativeConditionScore(negativeTalentNames(runSeed), talentLists);
             }
             if (structuredQuery.randomMode() && (!structuredQuery.randomSubclassConditions().isEmpty()
                     || !structuredQuery.randomArmorAbilityConditions().isEmpty())) {
+                profile = HeroRandomizer.optionsForRun(runSeed, evaluationClass, mode, false);
                 matched += matchRandomProfileConditions(structuredQuery, profile);
             }
-            boolean impossible = !reportingBestResult
-                    && Math.round(100f * (matched + itemList.size())
-                    / Math.max(1, total))
-                    < SPDSettings.seedFinderThreshold();
-            if (impossible || fastEvaluation) {
-                return new MatchResult(seed, matched, total, evaluationClass, true,
-                        impossible ? 0 : itemList.size());
-            }
             if (itemList.isEmpty()) return new MatchResult(seed, matched, total, evaluationClass);
+            if (fastEvaluation) return new MatchResult(seed, matched, total, evaluationClass, true, itemList.size());
         }
-        Long runSeed = parseSeedText(seed);
-        if (runSeed == null) throw new IllegalArgumentException("Invalid candidate seed: " + seed);
-        boolean mode = structuredQuery != null ? structuredQuery.randomMode() : Options.randomMode;
-        HeroRandomizer.Options profile = HeroRandomizer.optionsForRun(runSeed, evaluationClass, mode, false);
+        if (profile == null) profile = HeroRandomizer.optionsForRun(runSeed, evaluationClass, mode, false);
         mode = profile.randomMode;
         if (structuredQuery == null && !talentLists.isEmpty()) {
             if (mode) {
@@ -1037,39 +1019,48 @@ public class SeedFinder {
 
     private MatchResult evaluateContentSeed(long seed, int floors, HeroClass heroClass,
             HeroRandomizer.Options profile, int matched, int total, SeedQueryPlan plan) {
-        ContentPlan.Run run = new ContentPlan.Run(seed, 0, heroClass, profile.randomMode);
-        FloorGenerationTrace trace = new FloorGenerationTrace(plan);
-        StringBuilder report = new StringBuilder();
-        appendContentRunReport(report, seed, heroClass, profile);
-        Set<Class<? extends Mob>> questShown = new HashSet<>();
-        Set<Class<? extends Item>> knownTypes = new HashSet<>();
-        heroClass.startingKnownItems(knownTypes::add);
-        int matchedItems = 0, completedFloors = 0;
+        ContentPlan.Run run = new ContentPlan.Run(seed, challenges(), heroClass, profile.randomMode);
+        boolean scoringOnly = searchOwner != null && !reportingBestResult;
+        FloorGenerationTrace trace = new FloorGenerationTrace(plan, !scoringOnly);
+        if (scoringOnly) {
+            int hits = 0;
+            for (int depth = 1; depth <= floors && hits < itemList.size() && !cancellationRequested(); depth++) {
+                trace.recordFloor(run.nextFloor());
+                generatedFloors = true;
+                hits = trace.matchedItems();
+            }
+            return new MatchResult(Long.toString(seed), matched + hits, total, heroClass);
+        }
+        List<ContentPlan.Floor> planned = new ArrayList<>(floors);
+        boolean finishReport = reportingBestResult || matched + itemList.size() == total
+                && structuredQuery != null && structuredQuery.baseClassMode() != SeedQuery.BaseClassMode.ALL;
         for (int depth = 1; depth <= floors; depth++) {
             if (!reportingBestResult && (cancellationRequested()
                     || structuredQuery == null && findingStatus == FINDING.STOP)) break;
             ContentPlan.Floor floor = run.nextFloor();
             generatedFloors = true;
-            if (matchedItems < itemList.size()) {
-                trace.recordFloor(floor);
-                matchedItems = trace.matchedItems();
-            }
-            appendFloorReport(floor, report, questShown, knownTypes);
-            completedFloors++;
-            boolean finishReport = reportingBestResult || matched + matchedItems == total
-                    && structuredQuery != null && structuredQuery.baseClassMode() != SeedQuery.BaseClassMode.ALL;
-            if (matchedItems == itemList.size() && !finishReport) break;
+            planned.add(floor);
+            trace.recordFloor(floor);
+            if (!finishReport && trace.matchedItems() == itemList.size()) break;
         }
-        MatchResult result = new MatchResult(Long.toString(seed), matched + matchedItems, total, heroClass);
-        if (completedFloors == floors) result.reports.put(heroClass, new Report(floors, report.toString()));
+        StringBuilder report = new StringBuilder();
+        if (planned.size() == floors) {
+            SeedResult.Overview overview = appendContentRunReport(report, seed, heroClass, profile);
+            appendPlannedFloors(report, heroClass, planned, trace, seed, overview);
+        }
+        MatchResult result = new MatchResult(Long.toString(seed), matched + trace.matchedItems(), total, heroClass);
+        if (planned.size() == floors) result.reports.put(heroClass, new Report(floors, report.toString()));
         return result;
     }
 
-    private void appendContentRunReport(StringBuilder report, long seed, HeroClass heroClass,
+    private SeedResult.Overview appendContentRunReport(StringBuilder report, long seed, HeroClass heroClass,
             HeroRandomizer.Options profile) {
-        GenerationPlan.Run initial = GenerationPlan.initialRun(seed, 0, 0, ContentPlan.VERSION);
+        GenerationPlan.Run initial = GenerationPlan.initialRun(seed, challenges(), 0, ContentPlan.VERSION);
         initial.startingInventory(heroClass, 0);
-        appendRunReport(report, seed, heroClass, initial.items, profile);
+        SeedResult.Overview overview = new SeedResult.Overview(initial.items, profile,
+                Talent.getNegativeTalent(seed, negativePool));
+        appendRunReport(report, heroClass, overview);
+        return overview;
     }
 
     private SeedQueryPlan itemQueryPlan() {
@@ -1169,35 +1160,38 @@ public class SeedFinder {
             ArrayList<Talent> talents = options.classTalents(tier);
             if (!talents.isEmpty()) {
                 result.append(Messages.get(this, "random_talent_tier")).append(tier).append(":\n");
-                addTextTalent(talents, result);
+                for (Talent talent : talents) result.append(talent.title()).append("\n");
+                result.append("\n");
             }
         }
         if (!options.subClasses.isEmpty()) {
             result.append(Messages.get(this, "random_subclasses")).append(":\n");
+            List<String> wanted = structuredQuery == null ? Collections.emptyList() : structuredQuery.randomSubclassConditions();
             for (HeroSubClass subClass : options.subClasses) {
-                result.append(subClass.title()).append("\n");
+                result.append(optionTitle(wanted, subClass.title(), subClass.name())).append("\n");
             }
             result.append("\n");
         }
         if (!options.armorAbilities.isEmpty()) {
             result.append(Messages.get(this, "random_armor_abilities")).append(":\n");
+            List<String> wanted = structuredQuery == null ? Collections.emptyList() : structuredQuery.randomArmorAbilityConditions();
             for (String ability : options.armorAbilities) {
-                result.append(randomArmorAbilityName(ability)).append("\n");
+                result.append(optionTitle(wanted, randomArmorAbilityName(ability), simpleClassName(ability))).append("\n");
             }
             result.append("\n");
         }
     }
 
-    private void addGenerationOrderInfo(StringBuilder result, Generator.State items, boolean randomMode) {
+    private void addGenerationOrderInfo(StringBuilder result, SeedResult.Overview overview) {
         result.append("\n_----- ").append(text("generation_order")).append(" -----_\n\n");
         result.append(text("artifact_generation_order")).append("\n");
-        appendGenerationOrder(result, Generator.Category.ARTIFACT, items, randomMode);
+        appendGenerationOrder(result, overview.artifacts);
         result.append("\n").append(text("trinket_generation_order")).append("\n");
-        appendGenerationOrder(result, Generator.Category.TRINKET, items, randomMode);
+        appendGenerationOrder(result, overview.trinkets);
         result.append("\n");
     }
 
-    private String randomArmorAbilityName(String abilityName) {
+    static String randomArmorAbilityName(String abilityName) {
         try {
             Class<?> abilityClass = Class.forName(abilityName);
             if (ArmorAbility.class.isAssignableFrom(abilityClass)) {
@@ -1209,7 +1203,7 @@ public class SeedFinder {
         return simpleClassName(abilityName);
     }
 
-    private String simpleClassName(String name) {
+    static String simpleClassName(String name) {
         int lastDot = name.lastIndexOf('.');
         return lastDot == -1 ? name : name.substring(lastDot + 1);
     }
@@ -1259,45 +1253,71 @@ public class SeedFinder {
         return logContentSeedItems(runSeed, floors, matchScore, selectedClass, options);
     }
 
+    private int challenges() {
+        return structuredQuery == null ? 0 : structuredQuery.challenges();
+    }
+
     private String logContentSeedItems(long seed, int floors, int matchScore, HeroClass heroClass,
             HeroRandomizer.Options options) {
-        ContentPlan.Run run = new ContentPlan.Run(seed, 0, heroClass, options.randomMode);
+        ContentPlan.Run run = new ContentPlan.Run(seed, challenges(), heroClass, options.randomMode);
         StringBuilder result = reportHeader(seed, matchScore);
-        appendContentRunReport(result, seed, heroClass, options);
-        Set<Class<? extends Mob>> questShown = new HashSet<>();
-        Set<Class<? extends Item>> knownTypes = new HashSet<>();
-        heroClass.startingKnownItems(knownTypes::add);
+        SeedResult.Overview overview = appendContentRunReport(result, seed, heroClass, options);
+        SeedQueryPlan plan = structuredQuery == null && matchScore >= 0 ? queryPlan : SeedQueryPlan.from(structuredQuery);
+        FloorGenerationTrace trace = plan == null || plan.itemConditions.isEmpty()
+                ? null : new FloorGenerationTrace(plan, true);
+        List<ContentPlan.Floor> planned = new ArrayList<>(floors);
         for (int depth = 1; depth <= floors; depth++) {
-            if (cancellationRequested() && !reportingBestResult) {
-                result.append("\n").append(text("cancelled"));
-                break;
-            }
-            appendFloorReport(run.nextFloor(), result, questShown, knownTypes);
+            if (cancellationRequested() && !reportingBestResult) break;
+            ContentPlan.Floor floor = run.nextFloor();
+            planned.add(floor);
+            if (trace != null) trace.recordFloor(floor);
         }
+        appendPlannedFloors(result, heroClass, planned, trace, seed, overview);
+        if (planned.size() < floors) result.append("\n").append(text("cancelled"));
         return result.toString();
     }
 
-    private void appendRunReport(StringBuilder result, long seed, HeroClass heroClass,
-            Generator.State items, HeroRandomizer.Options options) {
+    private void appendPlannedFloors(StringBuilder result, HeroClass heroClass,
+            List<ContentPlan.Floor> floors, FloorGenerationTrace trace, long seed,
+            SeedResult.Overview overview) {
+        if (details != null && structuredQuery != null && floors.size() == structuredQuery.floorLimit()) {
+            details.seed = seed;
+            int negatives = SeedQueryMatcher.matchedNegativeConditionScore(negativeTalentNames(seed),
+                    structuredQuery.negativeTalentConditions());
+            details.profiles.put(heroClass, new SeedResult.Profile(overview, floors, trace,
+                    negatives, matchRandomProfileConditions(structuredQuery, overview.options)));
+        }
+        Set<Class<? extends Mob>> questShown = new HashSet<>();
+        Set<Class<? extends Item>> knownTypes = new HashSet<>();
+        heroClass.startingKnownItems(knownTypes::add);
+        highlightedSources = trace == null ? Collections.emptySet() : trace.matchedSources();
+        try {
+            for (ContentPlan.Floor floor : floors) appendFloorReport(floor, result, questShown, knownTypes);
+        } finally {
+            highlightedSources = Collections.emptySet();
+        }
+    }
+
+    private void appendRunReport(StringBuilder result, HeroClass heroClass, SeedResult.Overview overview) {
         blacklist = Arrays.asList(Gold.class, Dewdrop.class, IronKey.class, GoldenKey.class, CrystalKey.class, EnergyCrystal.class,
                 CorpseDust.class, Embers.class, CeremonialCandle.class, Pickaxe.class);
 
-        addGenerationOrderInfo(result, items, options.randomMode);
+        addGenerationOrderInfo(result, overview);
         result.append("\n_----- ").append(Messages.get(this, "talent") + " -----_\n\n");
 
-        ArrayList<Talent> getNegativeTalent = Talent.getNegativeTalent(seed, negativePool);
-        ArrayList<Talent> getNegativeTalents = new ArrayList<>();
-        for (int i = 0; i < 8; i++) {
-            getNegativeTalents.add(getNegativeTalent.get(i));
+        List<Talent> negatives = overview.negatives;
+        List<String> wanted = structuredQuery == null ? Collections.emptyList() : structuredQuery.negativeTalentConditions();
+        result.append("\n");
+        for (int i = 0; i < negatives.size(); i++) {
+            List<String> slot = negativeSlot(wanted, i);
+            result.append(optionTitle(slot, negatives.get(i).title())).append("\n");
         }
-        StringBuilder talentBuilder = new StringBuilder();
-        addTextTalent(getNegativeTalents, talentBuilder);
-        result.append("\n").append(talentBuilder);
-        addRandomModeInfo(result, heroClass, options);
+        result.append("\n");
+        addRandomModeInfo(result, heroClass, overview.options);
     }
 
     private void addPlannedItem(Class<? extends Item> type, HeapItem item, List<ArrayList<HeapItem>> groups) {
-        if (item.type != Type.FOR_SALE && blacklist.contains(type)) return;
+        if (item.type != Type.FOR_SALE && blacklist.contains(type) && !isHighlighted(item.entry)) return;
         int group = item.type == Type.FOR_SALE ? 6 : Scroll.class.isAssignableFrom(type) ? 0
                 : Potion.class.isAssignableFrom(type) ? 1
                 : MeleeWeapon.class.isAssignableFrom(type) || Armor.class.isAssignableFrom(type) ? 2
@@ -1310,23 +1330,23 @@ public class SeedFinder {
         if (rewards.isEmpty()) return;
         builder.append(caption).append(":\n");
         for (GenerationPlan.Drop drop : rewards) {
+            int line = builder.length();
             builder.append("- ");
             if (drop.attributes != null && drop.attributes.cursed) builder.append(text("cursed"));
-            builder.append(previewTitle(new SeedItemCondition.Entry(drop))).append("\n");
+            builder.append(reportTitle(new SeedItemCondition.Entry(drop)));
+            if (details != null) details.reportIcons.put(builder.substring(line), drop.type);
+            builder.append("\n");
         }
         builder.append("\n");
     }
 
-    private void appendGenerationOrder(StringBuilder result, Generator.Category category,
-            Generator.State items, boolean randomMode) {
-        List<String> order = Generator.seededGenerationOrder(category,
-                category == Generator.Category.ARTIFACT ? 19 : 22, items, randomMode);
+    private void appendGenerationOrder(StringBuilder result, List<Class<?>> order) {
         if (order.isEmpty()) {
             result.append(text("none")).append("\n");
             return;
         }
         for (int i = 0; i < order.size(); i++) {
-            result.append(i + 1).append(". ").append(order.get(i)).append("\n");
+            result.append(i + 1).append(". ").append(Messages.get(order.get(i), "name")).append("\n");
         }
     }
 

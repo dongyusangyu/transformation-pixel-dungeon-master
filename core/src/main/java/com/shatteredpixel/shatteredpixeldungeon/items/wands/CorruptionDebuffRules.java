@@ -44,6 +44,7 @@ public final class CorruptionDebuffRules {
 		MAJOR_DEBUFFS.put(Corrosion.class, 0f);
 		MAJOR_DEBUFFS.put(Frost.class, 0f);
 		MAJOR_DEBUFFS.put(CursedBurning.class, 0f);
+		MAJOR_DEBUFFS.put(Rime.class, 0f);
 		MAJOR_DEBUFFS.put(KingBlade.Disarm.class, 0f);
 		MAJOR_DEBUFFS.put(Neurotoxin.class, 0f);
 		MAJOR_DEBUFFS.put(Doom.class, 0f);

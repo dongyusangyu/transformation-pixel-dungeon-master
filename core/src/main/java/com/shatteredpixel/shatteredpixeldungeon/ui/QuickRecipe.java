@@ -29,8 +29,11 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.LiquidMetal;
 import com.shatteredpixel.shatteredpixeldungeon.items.Recipe;
 import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Necronomicon;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.CursedFlameBomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.RimeBomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Blandfruit;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MeatPie;
@@ -73,13 +76,15 @@ import com.shatteredpixel.shatteredpixeldungeon.items.spells.WildEnergy;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCursedFlame;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrostbinding;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.MetalShard;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.EternalPower;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.AlchemyCarbine;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.AlchemyScene;
@@ -398,6 +403,8 @@ public class QuickRecipe extends Component {
 
 	static ArrayList<GuideRecipe> weaponCraftingGuideRecipes() {
 		ArrayList<GuideRecipe> recipes = new ArrayList<>();
+		// 新式装备：特殊预览按产物类别在组末追加，同组内排在固定配方之后。
+		// 投掷
 		recipes.add(new GuideRecipe(new EternalPower.Recipe(), EternalPower.class,
 				EternalPower.Recipe.ThrowingHammerMaterial.class,
 				EternalPower.Recipe.KineticWeaponPlaceholder.class,
@@ -409,9 +416,8 @@ public class QuickRecipe extends Component {
 				.ingredientQuantities(EternalPower.Recipe.THROWING_HAMMER_QUANTITY, 1,
 						EternalPower.Recipe.STAMINA_POTION_QUANTITY)
 				.useRecipeSampleOutput());
-		recipes.add(new GuideRecipe(new Necronomicon.Recipe(), Necronomicon.class,
-				CorpseDust.class, RubbingsTome.class,
-				Necronomicon.AlchemyWandPlaceholder.class));
+
+		// 法杖
 		recipes.add(new GuideRecipe(new WandOfCursedFlame.Recipe(), WandOfCursedFlame.class,
 				WandOfMagicMissile.class, WandOfFireblast.class, MetalShard.class)
 				.randomModeDisplays(
@@ -420,6 +426,19 @@ public class QuickRecipe extends Component {
 						new GuideRecipe.IngredientDisplay(ItemSpriteSheet.WAND_HOLDER,
 								ItemSpriteSheet.Icons.WAND_FIREBOLT),
 						null));
+		recipes.add(new GuideRecipe(new WandOfFrostbinding.Recipe(), WandOfFrostbinding.class,
+				WandOfLivingEarth.class, WandOfFrost.class, MetalShard.class)
+				.randomModeDisplays(
+						new GuideRecipe.IngredientDisplay(ItemSpriteSheet.WAND_HOLDER,
+								ItemSpriteSheet.Icons.WAND_LIVING_EARTH),
+						new GuideRecipe.IngredientDisplay(ItemSpriteSheet.WAND_HOLDER,
+								ItemSpriteSheet.Icons.WAND_FROST),
+						null));
+
+		// 神器
+		recipes.add(new GuideRecipe(new Necronomicon.Recipe(), Necronomicon.class,
+				CorpseDust.class, RubbingsTome.class,
+				Necronomicon.AlchemyWandPlaceholder.class));
 		return recipes;
 	}
 	
@@ -610,6 +629,11 @@ public class QuickRecipe extends Component {
 					result.add(new QuickRecipe( r, in, r.sampleOutput(in)));
 					i++;
 				}
+				// End the last regular pair and leave a gap before the second upgrades.
+				result.add(null);
+				result.add(null);
+				result.add(new QuickRecipe(new RimeBomb.Recipe()));
+				result.add(new QuickRecipe(new CursedFlameBomb.Recipe()));
 				return result;
 			case 6:
 				for (GuideRecipe recipe : enhancedWeaponGuideRecipes()) {
@@ -657,16 +681,33 @@ public class QuickRecipe extends Component {
 				result.add(new QuickRecipe(new BeaconOfReturning.Recipe()));
 				return result;
 			case 9:
+				// 新式装备：近战、投掷、法杖、神器。组内保持登记顺序，不按配方下标分隔。
+				ArrayList<QuickRecipe> missiles = new ArrayList<>();
+				ArrayList<QuickRecipe> wands = new ArrayList<>();
+				ArrayList<QuickRecipe> artifacts = new ArrayList<>();
 				for (Recipe recipe : Recipe.allWeaponRecipes()) {
 					if (recipe instanceof EternalPower.Recipe) continue;
 					ArrayList<Item> inputs = recipe.getIngredients();
 					Item sampleOutput = recipe.sampleOutput(inputs);
 					QuickRecipe quickRecipe = new QuickRecipe(recipe, inputs, sampleOutput);
 					if (!enablesQuickAlchemyForWeaponRecipe(sampleOutput)) quickRecipe.disableQuickAlchemy();
-					result.add(quickRecipe);
+					if (sampleOutput instanceof MissileWeapon) missiles.add(quickRecipe);
+					else result.add(quickRecipe);
 				}
 				for (GuideRecipe recipe : weaponCraftingGuideRecipes()) {
-					result.add(recipe.create());
+					if (MissileWeapon.class.isAssignableFrom(recipe.outputType)) missiles.add(recipe.create());
+					else if (Wand.class.isAssignableFrom(recipe.outputType)) wands.add(recipe.create());
+					else if (Artifact.class.isAssignableFrom(recipe.outputType)) artifacts.add(recipe.create());
+					else result.add(recipe.create());
+				}
+				for (ArrayList<QuickRecipe> group : Arrays.asList(missiles, wands, artifacts)) {
+					if (group.isEmpty()) continue;
+					if (!result.isEmpty()) {
+						// 手册用第一个空位结束当前行，第二个空位留出组间距。
+						result.add(null);
+						result.add(null);
+					}
+					result.addAll(group);
 				}
 				return result;
 		}

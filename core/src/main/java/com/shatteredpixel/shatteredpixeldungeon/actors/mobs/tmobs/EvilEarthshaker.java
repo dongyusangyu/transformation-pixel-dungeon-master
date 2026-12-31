@@ -15,6 +15,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.PhantomMeat;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.RipperSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.tmobs.EvilEarthshakerSprite;
 import com.watabou.utils.Bundle;
@@ -164,7 +165,9 @@ public class EvilEarthshaker extends RipperDemon {
         Level level = Dungeon.level;
         if (Dungeon.hero != null && level == warningLevel
                 && Dungeon.depth == warnedDepth && Dungeon.branch == warnedBranch) {
-            new PitfallTrap().set(landing).activate();
+            PitfallTrap pit = new PitfallTrap();
+            pit.set(landing);
+            pit.activate(Messages.get(this, "collapse"));
         }
         warnedTargetId = -1;
         warningLevel = null;

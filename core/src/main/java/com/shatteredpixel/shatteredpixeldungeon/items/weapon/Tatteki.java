@@ -22,6 +22,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.LeafParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.TowerEquipmentRules;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SandalsOfNature;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
@@ -33,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScrol
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Blindweed;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Firebloom;
@@ -256,7 +258,7 @@ public class Tatteki extends Weapon {
             info += "\n\n" + Messages.get(this, "bomb",bomb.name(),bombnumber);
         }
 
-        info += "\n\n" + Messages.get(MissileWeapon.class, "distance");
+        info += "\n\n" + Messages.get(Messages.lang() == Languages.CHI_SMPL ? Tatteki.class : MissileWeapon.class, "distance");
 
         return info;
     }
@@ -328,11 +330,18 @@ public class Tatteki extends Weapon {
             if (hero.belongings.weapon() != this) other = hero.belongings.weapon();
             if (hero.belongings.secondWep() != this) other = hero.belongings.secondWep();
             if (other instanceof MeleeWeapon) {
-                int otherLevel = other.buffedLvl();
-                return otherLevel;
+                int otherLevel = TowerEquipmentRules.readLinkedLevel(this, other);
+                return curseInfusionBonus ? Math.max(super.buffedLvl(), otherLevel) : otherLevel;
             }
         }
         return effectiveWeaponLevel(super.buffedLvl());
+    }
+
+    @Override
+    public String title() {
+        if (!curseInfusionBonus || !isEquipped(hero)) return super.title();
+        int level = buffedVisiblyUpgraded();
+        return level == 0 ? name() : Messages.format(TXT_TO_STRING_LVL, name(), level);
     }
 
     @Override
@@ -492,29 +501,18 @@ public class Tatteki extends Weapon {
             if (enemy == null || enemy == curUser) {
                 parent = null;
                 triggerSeerShot(cell);
-                Splash.at( cell, 0x88FFFFFF, 1 );
-            } else {
-				if (!curUser.shoot( enemy, this )) {
-					Splash.at(cell, 0x88FFFFFF, 1);
-				} else {
-					consumeCrystalSource(crystalWear);
-					onSuccessfulThrow(enemy);
-				}
+            } else if (curUser.shoot(enemy, this)) {
+                hitSound(Random.Float(0.87f, 1.15f));
+                consumeCrystalSource(crystalWear);
+                onSuccessfulThrow(enemy);
+                return;
             }
+            Splash.at(cell, 0x88FFFFFF, 1);
         }
+
         @Override
         public void throwSound() {
-            Sample.INSTANCE.play( Tatteki.firingSoundAsset(), 1, Random.Float(0.87f, 1.15f) );
-        }
-
-        @Override
-        public void hitSound(float pitch) {
-            // The projectile-flight callback plays the impact sound on hit and miss.
-        }
-
-        @Override
-        protected void projectileImpactSound() {
-            Sample.INSTANCE.play(Assets.Sounds.HIT_ARROW, 1f, 1f, 1f);
+            Sample.INSTANCE.play(Tatteki.firingSoundAsset());
         }
 
 

@@ -21,16 +21,12 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic;
 
-import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
-import static com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.getClericTalent;
-
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
-import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
+import com.shatteredpixel.shatteredpixeldungeon.services.cloud.BalanceTelemetry;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Transmuting;
@@ -40,20 +36,18 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.InventoryScroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.journal.TalentCatalog;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
-import com.shatteredpixel.shatteredpixeldungeon.ui.CheckBox;
-import com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
-import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollingGridPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentChoiceWindow;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentIcon;
@@ -61,19 +55,16 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.TalentsPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.IconTitle;
-import com.shatteredpixel.shatteredpixeldungeon.windows.WndHeroInfo;
-import com.shatteredpixel.shatteredpixeldungeon.windows.WndJournalItem;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
-import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.noosa.ui.Component;
 import com.watabou.utils.Random;
-import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.concurrent.Callable;
 
 public class ScrollOfMetamorphosis extends Scroll {
 	
@@ -85,21 +76,25 @@ public class ScrollOfMetamorphosis extends Scroll {
 		unique = true;
 	}
 
-	protected static boolean identifiedByUse = true;
 	public boolean isIdentified() {
 		return true;
 	}
 	
 	@Override
 	public void doRead() {
-		if (!isKnown()) {
+		Hero reader = curUser;
+		boolean identifiedByUse = !isKnown();
+		if (identifiedByUse) {
 			identify();
-			curItem = detach(curUser.belongings.backpack);
-			identifiedByUse = true;
-		} else {
-			identifiedByUse = false;
+			curItem = detach(reader.belongings.backpack);
 		}
-		GameScene.show(new WndMetamorphChoose());
+		GameScene.show(new WndMetamorphChoose(new MetamorphContext(reader, curItem,
+				TalentSource.METAMORPHOSIS, identifiedByUse)));
+	}
+
+	public static void openCursedMetamorphosis(Hero user, Item origin) {
+		MetamorphContext context = new MetamorphContext(user, origin, TalentSource.CURSED_ZAP, false);
+		GameScene.showOnRenderThread(() -> context.isCurrent() ? new WndMetamorphChoose(context) : null);
 	}
 
 	public static Talent.TalentType[] commonTypes() {
@@ -109,24 +104,25 @@ public class ScrollOfMetamorphosis extends Scroll {
     public enum TalentSource {
         METAMORPHOSIS,
         TRANSFORM_SPELL,
-        OTHER
-    }
-
-	public static void onMetamorph( Talent oldTalent, Talent newTalent ){
-        onMetamorph(oldTalent, newTalent, TalentSource.METAMORPHOSIS);
+        CURSED_ZAP
     }
 
 	public static void onMetamorph( Talent oldTalent, Talent newTalent, TalentSource source ){
-		if (curItem instanceof ScrollOfMetamorphosis) {
-			((ScrollOfMetamorphosis) curItem).readAnimation();
+		onMetamorph(curUser, curItem, oldTalent, newTalent, source);
+	}
+
+	private static void onMetamorph(Hero hero, Item item, Talent oldTalent, Talent newTalent, TalentSource source) {
+		if (source == TalentSource.METAMORPHOSIS && item instanceof ScrollOfMetamorphosis) {
+			((ScrollOfMetamorphosis) item).readAnimation(hero);
 			Sample.INSTANCE.play(Assets.Sounds.READ);
 		}
-		curUser.sprite.emitter().start(Speck.factory(Speck.CHANGE), 0.2f, 10);
-		Transmuting.show(curUser, oldTalent, newTalent);
+		hero.sprite.emitter().start(Speck.factory(Speck.CHANGE), 0.2f, 10);
+		Transmuting.show(hero, oldTalent, newTalent);
         if (source == TalentSource.METAMORPHOSIS){
 		    TalentCatalog.countUse(newTalent);
         } else if (source == TalentSource.TRANSFORM_SPELL){
             TalentCatalog.countTransformSpellUse(newTalent);
+            BalanceTelemetry.target(newTalent);
         }
         Badges.validateTalent(newTalent);
         if (source == TalentSource.METAMORPHOSIS){
@@ -140,53 +136,88 @@ public class ScrollOfMetamorphosis extends Scroll {
         }
 	}
 
-	private void confirmCancelation( Window chooseWindow ) {
-		GameScene.show( new WndOptions(new ItemSprite(this),
-				Messages.titleCase(name()),
+	private static void confirmCancellation(MetamorphWindow window) {
+		MetamorphContext context = window.context;
+		GameScene.show( new WndOptions(new ItemSprite(context.item),
+				Messages.titleCase(context.item.name()),
 				Messages.get(ScrollOfMetamorphosis.class, "cancel_warn"),
 				Messages.get(InventoryScroll.class, "yes"),
 				Messages.get(InventoryScroll.class, "no") ) {
 			@Override
 			protected void onSelect( int index ) {
-				switch (index) {
-					case 0:
-						curUser.spendAndNext( TIME_TO_READ );
-						identifiedByUse = false;
-						chooseWindow.hide();
-						break;
-					case 1:
-						//do nothing
-						break;
+				if (index == 0 && window.agentMinCliCurrent()) {
+					BalanceTelemetry.decide(context.round, null);
+					window.hide();
+					context.owner.spendAndNext(TIME_TO_READ);
 				}
 			}
 			public void onBackPressed() {}
 		} );
 	}
 
+	private static final class MetamorphContext {
+		final Hero owner;
+		final Level level = Dungeon.level;
+		final Item item;
+		final TalentSource source;
+		final boolean identifiedByUse;
+		String round;
+
+		MetamorphContext(Hero owner, Item item, TalentSource source, boolean identifiedByUse) {
+			this.owner = owner;
+			this.item = item;
+			this.source = source;
+			this.identifiedByUse = identifiedByUse;
+		}
+
+		boolean isCurrent() {
+			return level != null && level == Dungeon.level && owner != null && owner == Dungeon.hero && owner.isAlive();
+		}
+
+		boolean isScrollRead() {
+			return source == TalentSource.METAMORPHOSIS;
+		}
+
+		boolean sourceAvailable() {
+			return !isScrollRead() || item instanceof ScrollOfMetamorphosis
+					&& (identifiedByUse || owner.belongings.backpack.contains(item));
+		}
+
+		IconTitle title() {
+			return item != null ? new IconTitle(item)
+					: new IconTitle(new ItemSprite(ItemSpriteSheet.SCROLL_META),
+							Messages.titleCase(Messages.get(ScrollOfMetamorphosis.class, "name")));
+		}
+	}
+
 	public abstract static class MetamorphWindow extends TalentChoiceWindow {
-		final Item scroll = curItem;
+		final MetamorphContext context;
+
+		private MetamorphWindow(MetamorphContext context) {
+			this.context = context;
+		}
 
 		@Override
 		public boolean agentMinCliCurrent() {
-			return super.agentMinCliCurrent() && curUser == talentOwner
-					&& scroll instanceof ScrollOfMetamorphosis && curItem == scroll;
+			return super.agentMinCliCurrent() && context.isCurrent();
+		}
+
+		boolean ownsTalent(Talent talent, int tier) {
+			return tier > 0 && tier <= context.owner.talents.size()
+					&& context.owner.talents.get(tier - 1).containsKey(talent);
 		}
 	}
 
 	public static class WndMetamorphChoose extends MetamorphWindow {
 
-		public static WndMetamorphChoose INSTANCE;
-
 		TalentsPane pane;
 
-		public WndMetamorphChoose() {
-			super();
-
-			INSTANCE = this;
+		private WndMetamorphChoose(MetamorphContext context) {
+			super(context);
 
 			float top = 0;
 
-			IconTitle title = new IconTitle(curItem);
+			IconTitle title = context.title();
 			title.color(TITLE_COLOR);
 			title.setRect(0, 0, 120, 0);
 			add(title);
@@ -200,10 +231,10 @@ public class ScrollOfMetamorphosis extends Scroll {
 
 			top = text.bottom() + 2;
 
-			ArrayList<LinkedHashMap<Talent, Integer>> talents = Talent.metamorphSources(hero);
+			ArrayList<LinkedHashMap<Talent, Integer>> talents = Talent.metamorphSources(context.owner);
 			if (Dungeon.isChallenged(Challenges.MAX_WHEAT)){
 				for (LinkedHashMap<Talent, Integer> tier : talents) {
-					for (Talent talent : Dungeon.hero.metamorphedTalents.values()) {
+					for (Talent talent : context.owner.metamorphedTalents.values()) {
 						if (tier.containsKey(talent)) {
 							tier.remove(talent);
 						}
@@ -222,8 +253,7 @@ public class ScrollOfMetamorphosis extends Scroll {
 
 		@Override
 		public boolean agentMinCliCurrent() {
-			return super.agentMinCliCurrent() && INSTANCE == this
-					&& (identifiedByUse || hero.belongings.backpack.contains(scroll));
+			return super.agentMinCliCurrent() && context.sourceAvailable();
 		}
 
 		@Override
@@ -231,10 +261,20 @@ public class ScrollOfMetamorphosis extends Scroll {
 			return super.agentMinCliOptionEnabled(button) && ((TalentButton) button).agentMinCliMetamorphTalentOwned();
 		}
 
+		public void chooseTalent(Talent talent, int tier) {
+			if (!agentMinCliCurrent() || !ownsTalent(talent, tier)) return;
+			hide();
+			if (context.owner.randomMode) {
+				GameScene.show(new WndMetamorphReplace(context, talent, tier, Random.element(commonTypes())));
+			} else {
+				GameScene.show(new WndType(context, tier, talent));
+			}
+		}
+
 		@Override
-		public void hide() {
-			super.hide();
-			INSTANCE = null;
+		protected Callable<? extends Window> sceneRestoreFactory() {
+			MetamorphContext source = context;
+			return () -> source.isCurrent() && source.sourceAvailable() ? new WndMetamorphChoose(source) : null;
 		}
 
 		@Override
@@ -245,8 +285,8 @@ public class ScrollOfMetamorphosis extends Scroll {
 		@Override
 		public void onBackPressed() {
 
-			if (curItem instanceof ScrollOfMetamorphosis && identifiedByUse){
-				((ScrollOfMetamorphosis)curItem).confirmCancelation(this);
+			if (context.isScrollRead() && context.identifiedByUse && agentMinCliCurrent()) {
+				confirmCancellation(this);
 			} else {
 				super.onBackPressed();
 			}
@@ -262,40 +302,31 @@ public class ScrollOfMetamorphosis extends Scroll {
 
 	public static class WndMetamorphReplace extends MetamorphWindow {
 
-		public static WndMetamorphReplace INSTANCE;
+		public final Talent replacing;
+		public final int tier;
+		private final LinkedHashMap<Talent, Integer> replaceOptions;
 
-		public Talent replacing;
-		public int tier;
-		LinkedHashMap<Talent, Integer> replaceOptions;
-
-		//for window restoring
-		public WndMetamorphReplace(){
-			super();
-
-			if (INSTANCE != null){
-				replacing = INSTANCE.replacing;
-				tier = INSTANCE.tier;
-				replaceOptions = INSTANCE.replaceOptions;
-				INSTANCE = this;
-				setup(replacing, tier, replaceOptions);
-			} else {
-				hide();
-			}
-		}
-
-		public WndMetamorphReplace(Talent replacing, int tier, Talent.TalentType preferredType){
-			super();
-
-
-			if (!identifiedByUse && curItem instanceof ScrollOfMetamorphosis && hero.pointsInTalent(Talent.MORE_CHANCE)<=Random.Int(10)) {
-				curItem.detach(curUser.belongings.backpack);
-			}
-			identifiedByUse = false;
-
-			INSTANCE = this;
-
+		private WndMetamorphReplace(MetamorphContext context, Talent replacing, int tier,
+									LinkedHashMap<Talent, Integer> options) {
+			super(context);
 			this.replacing = replacing;
 			this.tier = tier;
+			this.replaceOptions = options;
+			setup(tier);
+		}
+
+		private WndMetamorphReplace(MetamorphContext context, Talent replacing, int tier,
+									Talent.TalentType preferredType) {
+			this(context, replacing, tier, candidates(context, replacing, tier, preferredType));
+		}
+
+		private static LinkedHashMap<Talent, Integer> candidates(MetamorphContext context, Talent replacing,
+																 int tier, Talent.TalentType preferredType) {
+			Hero hero = context.owner;
+			if (context.isScrollRead() && !context.identifiedByUse
+					&& hero.pointsInTalent(Talent.MORE_CHANCE) <= Random.Int(10)) {
+				context.item.detach(hero.belongings.backpack);
+			}
 
 			LinkedHashMap<Talent, Integer> options = new LinkedHashMap<>();
 			HashSet<Talent> curTalentsAtTier = new HashSet<>(hero.talents.get(tier-1).keySet());
@@ -330,17 +361,19 @@ public class ScrollOfMetamorphosis extends Scroll {
 			}
 			for (Talent talent : selectedTalents) {
 				options.put(talent, hero.pointsInTalent(replacing));
-                TalentCatalog.countAppearance(talent);
+				if (context.isScrollRead()) TalentCatalog.countAppearance(talent);
+			}
+			if (context.isScrollRead()) {
+				context.round = BalanceTelemetry.offer(tier, options.keySet(), false);
 			}
 
-			replaceOptions = options;
-			setup(replacing, tier, options);
+			return options;
 		}
 
-		private void setup(Talent replacing, int tier, LinkedHashMap<Talent, Integer> replaceOptions){
+		private void setup(int tier){
 			float top = 0;
 
-			IconTitle title = new IconTitle( curItem );
+			IconTitle title = context.title();
 			title.color( TITLE_COLOR );
 			title.setRect(0, 0, 120, 0);
 			add(title);
@@ -367,8 +400,7 @@ public class ScrollOfMetamorphosis extends Scroll {
 
 		@Override
 		public boolean agentMinCliCurrent() {
-			return super.agentMinCliCurrent() && INSTANCE == this
-					&& tier > 0 && tier <= hero.talents.size() && hero.talents.get(tier - 1).containsKey(replacing);
+			return super.agentMinCliCurrent() && ownsTalent(replacing, tier);
 		}
 
 		@Override
@@ -376,13 +408,18 @@ public class ScrollOfMetamorphosis extends Scroll {
 			return super.agentMinCliOptionEnabled(button) && !((TalentButton) button).agentMinCliMetamorphTalentOwned();
 		}
 
-		@Override
-		public void hide() {
-			super.hide();
+		public void applyMetamorphEffects(Talent replacement) {
+			onMetamorph(context.owner, context.item, replacing, replacement, context.source);
+			BalanceTelemetry.decide(context.round, replacement);
+		}
 
-			if (INSTANCE == this) {
-				INSTANCE = null;
-			}
+		@Override
+		protected Callable<? extends Window> sceneRestoreFactory() {
+			MetamorphContext source = context;
+			Talent talent = replacing;
+			int slot = tier;
+			LinkedHashMap<Talent, Integer> options = replaceOptions;
+			return () -> source.isCurrent() ? new WndMetamorphReplace(source, talent, slot, options) : null;
 		}
 
 		@Override
@@ -392,8 +429,8 @@ public class ScrollOfMetamorphosis extends Scroll {
 
 		@Override
 		public void onBackPressed() {
-			if (curItem instanceof ScrollOfMetamorphosis) {
-				((ScrollOfMetamorphosis) curItem).confirmCancelation(this);
+			if (context.isScrollRead() && agentMinCliCurrent()) {
+				confirmCancellation(this);
 			} else {
 				super.onBackPressed();
 			}
@@ -414,9 +451,9 @@ public class ScrollOfMetamorphosis extends Scroll {
 		private final int tier;
 		private final Talent source;
 
-		public WndType( int tier,Talent talent ) {
+		private WndType(MetamorphContext context, int tier, Talent talent) {
 
-			super();
+			super(context);
 			this.tier = tier;
 			source = talent;
 
@@ -443,8 +480,9 @@ public class ScrollOfMetamorphosis extends Scroll {
 				RedButton cb = new RedButton(category){
 					@Override
 					protected void onClick() {
+						if (!agentMinCliCurrent()) return;
 						hide();
-						GameScene.show(new ScrollOfMetamorphosis.WndMetamorphReplace(talent, tier, type));
+						GameScene.show(new WndMetamorphReplace(context, talent, tier, type));
 					}
 				};
 
@@ -464,8 +502,9 @@ public class ScrollOfMetamorphosis extends Scroll {
 
 					@Override
 					protected void onClick() {
+						if (!agentMinCliCurrent()) return;
 						super.onClick();
-						GameScene.show(new ScrollOfMetamorphosis.WndShowTalent(tier, type, talent));
+						GameScene.show(new WndShowTalent(context, tier, type, talent));
 					}
 				};
 				info.setRect(cb.right(), pos, 16, BTN_HEIGHT);
@@ -481,9 +520,15 @@ public class ScrollOfMetamorphosis extends Scroll {
 
 		@Override
 		public boolean agentMinCliCurrent() {
-			return super.agentMinCliCurrent() && tier > 0 && tier <= hero.talents.size()
-					&& hero.talents.get(tier - 1).containsKey(source)
-					&& (identifiedByUse || hero.belongings.backpack.contains(scroll));
+			return super.agentMinCliCurrent() && ownsTalent(source, tier) && context.sourceAvailable();
+		}
+
+		@Override
+		protected Callable<? extends Window> sceneRestoreFactory() {
+			MetamorphContext context = this.context;
+			int slot = tier;
+			Talent talent = source;
+			return () -> context.isCurrent() && context.sourceAvailable() ? new WndType(context, slot, talent) : null;
 		}
 
 		@Override
@@ -523,8 +568,8 @@ public class ScrollOfMetamorphosis extends Scroll {
 		ScrollPane pane;
 
 
-		public WndShowTalent(int tier, Talent.TalentType type, Talent talent0){
-			super();
+		private WndShowTalent(MetamorphContext context, int tier, Talent.TalentType type, Talent talent0) {
+			super(context);
 
 			float pos = 0;
 

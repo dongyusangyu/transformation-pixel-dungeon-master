@@ -37,9 +37,14 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 		announced = true;
 	}
 
+	private static boolean canBurn(Char target) {
+		// A downed ghoul is still alive while its partner holds the life link.
+		return target != null && target.isAlive() && target.isActive()
+				&& !target.isImmune(CursedBurning.class);
+	}
+
 	public static CursedBurning apply(Char target, float turns) {
-		if (target == null || turns <= 0 || !target.isAlive()
-				|| target.isImmune(CursedBurning.class)) return null;
+		if (turns <= 0 || !canBurn(target)) return null;
 		float duration = BronzeWatch.adjustDuration(target, turns)
 				* target.resist(CursedBurning.class)
 				* CursedFlameDamage.protectionFactor(target);
@@ -53,9 +58,14 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 			burn.itemBurnIn = Random.IntRange(2, 3);
 			burn.burnItem();
 		}
+		Buff.detach(target, Rime.class);
 		burn.remaining = Math.max(burn.remaining, duration);
 		if (burn.remaining <= 0) burn.detach();
 		return burn;
+	}
+
+	public void extend(float duration) {
+		remaining += BronzeWatch.adjustDuration(target, duration);
 	}
 
 	@Override
@@ -73,13 +83,18 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 
 	@Override
 	public boolean act() {
-		if (target == null || !target.isAlive() || target.isImmune(CursedBurning.class)) {
-			detach();
+		if (!canBurn(target)) {
+			if (target != null && target.buff(CursedBurning.class) == this) detach();
 			return true;
 		}
 		if (remaining > 0) {
-			for (int i = 0; i < nextHits && target != null && target.isAlive(); i++) {
+			for (int i = 0; i < nextHits; i++) {
 				CursedFlameDamage.apply(target, CursedFlameDamage.rollBurning(target), this);
+				if (target == null || target.buff(CursedBurning.class) != this) return true;
+				if (!target.isAlive() || !target.isActive()) {
+					detach();
+					return true;
+				}
 			}
 			nextHits = nextHits == 2 ? 1 : 2;
 			if (--itemBurnIn <= 0) {
@@ -87,7 +102,6 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 				itemBurnIn = Random.IntRange(2, 3);
 			}
 		}
-		if (target == null || !target.isAlive()) return true;
 		remaining -= TICK;
 		if (remaining <= 0) detach();
 		else spend(TICK);
@@ -105,9 +119,7 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 
 	@Override
 	public Buff.DamageEvent[] nextTurnDamage() {
-		if (target == null || !target.isAlive() || remaining <= 0
-				|| target.isImmune(CursedBurning.class)
-				|| target.isImmune(CursedFlameDamage.class)) {
+		if (remaining <= 0 || !canBurn(target) || target.isImmune(CursedFlameDamage.class)) {
 			return new Buff.DamageEvent[0];
 		}
 		int floor = Dungeon.branch == com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH

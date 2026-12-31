@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedBurning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Resurrection;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
@@ -69,8 +70,7 @@ public class RotHeart extends Mob {
 
 	@Override
 	public void damage(int dmg, Object src, DamageTag... damageTags) {
-		//TODO: when effect properties are done, change this to FIRE
-		if (src instanceof Burning) {
+		if (src instanceof Burning || src instanceof CursedBurning) {
 			destroy();
 			sprite.die();
 		} else {

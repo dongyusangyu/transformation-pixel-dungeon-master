@@ -1153,8 +1153,10 @@ public class CursedWand {
 					Level level = Dungeon.level;
 					GameScene.showOnRenderThread(() -> {
 						if (Dungeon.hero != hero || Dungeon.level != level) return null;
-						return new WndOptions(Icons.get(Icons.WARNING), "CURSED WAND ERROR",
-								"this application will now self-destruct", "abort", "retry", "fail") {
+						return new WndOptions(Icons.get(Icons.WARNING), Messages.get(AbortRetryFail.class, "title"),
+								Messages.get(AbortRetryFail.class, "message"),
+								Messages.get(AbortRetryFail.class, "abort"), Messages.get(AbortRetryFail.class, "retry"),
+								Messages.get(AbortRetryFail.class, "fail")) {
 							{
 								optionControlId(0, "selection.cursed_wand.abort");
 								optionControlId(1, "selection.cursed_wand.retry");
@@ -1193,15 +1195,17 @@ public class CursedWand {
 
 		@Override
 		public boolean valid(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
-			return positiveOnly || (origin != null && !protectedOrigin(origin) && user == Dungeon.hero
-					&& Dungeon.hero != null && Dungeon.hero.belongings.contains(origin));
+			if (positiveOnly) return user instanceof Hero && user == Dungeon.hero && user.isAlive();
+			return origin != null && !protectedOrigin(origin) && user == Dungeon.hero
+					&& Dungeon.hero != null && Dungeon.hero.belongings.contains(origin);
 		}
 
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 			//triggers metamorph effect if positive only
 			if (positiveOnly){
-				GameScene.show(new ScrollOfMetamorphosis.WndMetamorphChoose());
+				if (!valid(origin, user, bolt, true)) return false;
+				ScrollOfMetamorphosis.openCursedMetamorphosis((Hero) user, origin);
 				return true;
 			}
 

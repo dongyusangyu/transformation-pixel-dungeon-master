@@ -60,6 +60,11 @@ import java.util.ArrayList;
 public class SpiritHawk extends ArmorAbility {
 
 	@Override
+	protected Char commandAlly() {
+		return getHawk();
+	}
+
+	@Override
 	public String targetingPrompt() {
 		if (getHawk() == null) {
 			return super.targetingPrompt();

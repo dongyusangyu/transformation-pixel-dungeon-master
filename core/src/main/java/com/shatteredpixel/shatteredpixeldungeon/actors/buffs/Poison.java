@@ -116,7 +116,7 @@ public class Poison extends Buff implements Hero.Doom, Buff.TotalDamage {
 	public boolean act() {
 		if (target.isAlive()) {
 			
-			target.damage( (int)(left / 3) + 1, this , DamageTag.PHYSICAL, DamageTag.POISON);
+			target.damageFromDebuff((int)(left / 3) + 1, this, DamageTag.PHYSICAL, DamageTag.POISON);
 			spend( TICK );
 			
 			if ((left -= TICK) <= 0) {

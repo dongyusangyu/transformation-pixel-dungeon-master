@@ -25,7 +25,7 @@ public class PrimordialHuntress extends PrimordialHero implements PhysicalRanged
 
     public PrimordialHuntress() { super(HeroClass.HUNTRESS); }
 
-    @Override public float attackDelay() { return 2f; }
+    @Override public float attackDelay() { return stagnationDelay(2f); }
     @Override public int damageRoll() {
         return rangedFrame ? Random.NormalIntRange(5, 30) : Random.NormalIntRange(3, 15);
     }

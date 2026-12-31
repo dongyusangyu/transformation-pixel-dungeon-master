@@ -45,7 +45,7 @@ public class PrimordialRogue extends PrimordialHero {
 
     @Override public float attackDelay() {
         Weapon weapon = weaponView();
-        return super.attackDelay() * (weapon == null ? 1f : weapon.delayFactor(this));
+        return super.attackDelay() * (weapon == null ? 1f : weaponAttackDelay(weapon));
     }
 
     @Override protected boolean canAttack(Char target) {

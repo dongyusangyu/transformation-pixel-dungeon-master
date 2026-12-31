@@ -200,6 +200,11 @@ public abstract class PrimordialHero extends DirectableAlly {
                 && WarEquipmentLoans.accepts(heroClass(), slot, loan.item()) ? loan.item() : null;
     }
 
+    @Override public Weapon primaryWeapon() {
+        Item item = heldEquipment(WarEquipmentLoans.Slot.WEAPON);
+        return item instanceof Weapon ? (Weapon) item : null;
+    }
+
     @Override public String description() {
         StringBuilder text = new StringBuilder(super.description());
         WarKnight knight = owner();

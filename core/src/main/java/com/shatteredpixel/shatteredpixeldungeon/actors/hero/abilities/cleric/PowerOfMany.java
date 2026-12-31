@@ -48,6 +48,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShaftParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfSirensSong;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrostbinding;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -76,32 +77,29 @@ public class PowerOfMany extends ArmorAbility {
 	}
 
 	@Override
+	protected Char commandAlly() {
+		return getPoweredAlly();
+	}
+
+	@Override
 	public String targetingPrompt() {
 		Char ally = getPoweredAlly();
 
-		boolean allyExists = ally != null;
-
-		if (Dungeon.hero.buff(PrismaticGuard.class) != null
-				&& Dungeon.hero.buff(PrismaticGuard.class).isEmpowered()){
-			allyExists = true;
-		}
-
-		if (Dungeon.hero.buff(WandOfLivingEarth.RockArmor.class) != null
-				&& Dungeon.hero.buff(WandOfLivingEarth.RockArmor.class).isEmpowered()){
-			allyExists = true;
-		}
-
-		if (Stasis.getStasisAlly() != null){
-			allyExists = true;
-		}
-
 		if (ally instanceof LightAlly){
 			return Messages.get(this, "prompt_ally");
-		} else if (!allyExists){
+		} else if (ally == null && !hasStoredAlly(Dungeon.hero)){
 			return Messages.get(this, "prompt_default");
 		} else {
 			return null;
 		}
+	}
+
+	private static boolean hasStoredAlly(Hero hero) {
+		PrismaticGuard guard = hero.buff(PrismaticGuard.class);
+		WandOfLivingEarth.RockArmor rock = hero.buff(WandOfLivingEarth.RockArmor.class);
+		WandOfFrostbinding.FrostArmor frost = hero.buff(WandOfFrostbinding.FrostArmor.class);
+		return Stasis.getStasisAlly() != null || (guard != null && guard.isEmpowered())
+				|| (rock != null && rock.isEmpowered()) || (frost != null && frost.isEmpowered());
 	}
 
 	public boolean useTargeting(){
@@ -113,29 +111,13 @@ public class PowerOfMany extends ArmorAbility {
 
 		Char ally = getPoweredAlly();
 
-		boolean allyExists = ally != null;
-
-		if (hero.buff(PrismaticGuard.class) != null
-				&& hero.buff(PrismaticGuard.class).isEmpowered()){
-			allyExists = true;
-		}
-
-		if (hero.buff(WandOfLivingEarth.RockArmor.class) != null
-				&& hero.buff(WandOfLivingEarth.RockArmor.class).isEmpowered()){
-			allyExists = true;
-		}
-
-		if (Stasis.getStasisAlly() != null){
-			allyExists = true;
-		}
-
 		if (ally instanceof LightAlly){
 			if (target == null){
 				return;
 			} else {
 				((LightAlly) ally).directTocell(target);
 			}
-		} else if (allyExists) {
+		} else if (ally != null || hasStoredAlly(hero)) {
 			GLog.w( Messages.get(this, "ally_exists"));
 		} else {
 			if (target == null){

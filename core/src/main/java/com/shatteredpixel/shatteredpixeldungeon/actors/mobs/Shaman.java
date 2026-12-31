@@ -99,7 +99,11 @@ public abstract class Shaman extends Mob implements MagicalRangedAttack {
 	}
 	
 	//used so resistances can differentiate between melee and magical attacks
-	public static class EarthenBolt{}
+	public static class EarthenBolt extends MagicalRangedAttack.SpellDamage {
+		public EarthenBolt() { this(null); }
+
+		public EarthenBolt(Char caster) { super(caster); }
+	}
 	
 	private void zap() {
 		spend( 1f );
@@ -115,7 +119,7 @@ public abstract class Shaman extends Mob implements MagicalRangedAttack {
 			
 			int dmg = templateDamageRoll(6, 15);
 			dmg = Math.round(dmg * AscensionChallenge.statModifier(this));
-			enemy.damage( dmg, new EarthenBolt() , DamageTag.MAGICAL);
+			enemy.damage( dmg, new EarthenBolt(this) , DamageTag.MAGICAL);
 			if (!enemy.isAlive() && enemy == Dungeon.hero) {
 				Badges.validateDeathFromEnemyMagic();
 				Dungeon.fail( this );

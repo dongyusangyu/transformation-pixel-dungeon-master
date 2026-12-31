@@ -271,11 +271,6 @@ public class VenomousSickle extends MeleeWeapon {
 	}
 
 	@Override
-	public String defaultAction() {
-		return canUseWeaponAbilityAction(Dungeon.hero) ? AC_ABILITY : defaultAction;
-	}
-
-	@Override
 	public String targetingPrompt() {
 		return null;
 	}

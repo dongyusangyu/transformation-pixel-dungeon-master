@@ -129,6 +129,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfFlock;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfIntuition;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfShock;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.BronzeWatch;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.CatalyticReagent;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ChaoticCenser;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.CrackedSpyglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.DimensionalSundial;
@@ -194,6 +195,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RoundShield;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RunicBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sai;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Scimitar;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.CavalryLance;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.ShadowCavalryLance;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sickle;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Spear;
@@ -315,6 +318,11 @@ public class Generator {
 			return new State(firstDeck, new EnumMap<>(categoryProbs), new EnumMap<>(defaultCategoryProbs),
 					items, new EnumMap<>(secondDecks), new EnumMap<>(seeds), new EnumMap<>(dropped),
 					new HashSet<>(claimedArtifacts), scrollDefaults, orderedArtifacts);
+		}
+
+		/** A private bonus pool must fall back to rings without claiming run artifacts. */
+		void excludeArtifacts() {
+			Arrays.fill(itemProbs.get(Category.ARTIFACT), 0);
 		}
 
 		/** Draws a base class only; attributes and exotic conversion are separate steps. */
@@ -610,10 +618,11 @@ public class Generator {
 					Scimitar.class,
 					RoundShield.class,
 					Sai.class,
-					Whip.class
+					Whip.class,
+					CavalryLance.class
 			};
-			WEP_T3.defaultProbs = new float[]{ 2, 2, 2, 2, 2, 2 };
-			WEP_T3.probs = WEP_T1.defaultProbs.clone();
+			WEP_T3.defaultProbs = new float[]{ 2, 2, 2, 2, 2, 2, 2 };
+			WEP_T3.probs = WEP_T3.defaultProbs.clone();
 			
 			WEP_T4.classes = new Class<?>[]{
 					Longsword.class,
@@ -622,9 +631,10 @@ public class Generator {
 					RunicBlade.class,
 					AssassinsBlade.class,
 					Crossbow.class,
-					Katana.class
+					Katana.class,
+					ShadowCavalryLance.class
 			};
-			WEP_T4.defaultProbs = new float[]{ 2, 2, 2, 2, 2, 2, 2 };
+			WEP_T4.defaultProbs = new float[]{ 2, 2, 2, 2, 2, 2, 2, 2 };
 			WEP_T4.probs = WEP_T4.defaultProbs.clone();
 			
 			WEP_T5.classes = new Class<?>[]{
@@ -815,9 +825,10 @@ public class Generator {
 					CrackedSpyglass.class,
 					MagicFeather.class,
 					TwinDemonEyes.class,
-					SpearShield.class
+					SpearShield.class,
+					CatalyticReagent.class
 			};
-			TRINKET.defaultProbs = new float[]{ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+			TRINKET.defaultProbs = new float[]{ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
 			TRINKET.probs = TRINKET.defaultProbs.clone();
 
 			for (Category cat : Category.values()){
@@ -1175,8 +1186,16 @@ public class Generator {
 	}
 
 	public static ArrayList<String> seededGenerationOrder(Category cat, int count, State state, boolean randomMode) {
-		if (state == null) throw new IllegalArgumentException("state");
 		ArrayList<String> result = new ArrayList<>();
+		for (Class<?> type : seededGenerationTypes(cat, count, state, randomMode)) {
+			result.add(Messages.get(type, "name"));
+		}
+		return result;
+	}
+
+	public static ArrayList<Class<?>> seededGenerationTypes(Category cat, int count, State state, boolean randomMode) {
+		if (state == null) throw new IllegalArgumentException("state");
+		ArrayList<Class<?>> result = new ArrayList<>();
 		if (cat == null || count <= 0 || cat.defaultProbs == null || cat.classes == null || state.seeds.get(cat) == null) {
 			return result;
 		}
@@ -1184,8 +1203,7 @@ public class Generator {
 		for (int i = 0; i < count; i++) {
 			Class<?> type = preview.nextClass(cat, randomMode, null);
 			if (type == null) break;
-			// Item.trueName() only resolves this key; constructors can consume RNG.
-			result.add(Messages.get(type, "name"));
+			result.add(type);
 		}
 		return result;
 	}
@@ -1708,6 +1726,15 @@ public class Generator {
 							? bundle.getStringArray(ARTIFACT_CLASSES) : null);
 				} else if (cat.defaultProbs != null && probs.length == cat.defaultProbs.length){
 					cat.probs = probs;
+				} else if (cat == Category.WEP_T3 && probs.length == 6 && cat.probs.length == 7){
+					// Cavalry Lance was appended; keep the depletion state of the original six.
+					System.arraycopy(probs, 0, cat.probs, 0, probs.length);
+				} else if (cat == Category.WEP_T4 && probs.length == 7 && cat.probs.length == 8){
+					// Shadow Cavalry Lance was appended; keep the depletion state of the original seven.
+					System.arraycopy(probs, 0, cat.probs, 0, probs.length);
+				} else if (cat == Category.TRINKET && probs.length == 22 && cat.probs.length == 23){
+					// Catalytic Reagent was appended; preserve the draw state of the original trinkets.
+					System.arraycopy(probs, 0, cat.probs, 0, probs.length);
 				}
 				if (bundle.contains(cat.name().toLowerCase() + CATEGORY_USING_PROBS2)){
 					cat.using2ndProbs = bundle.getBoolean(cat.name().toLowerCase() + CATEGORY_USING_PROBS2);

@@ -17,6 +17,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.MagicalRangedAttack;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogFist;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Beam;
@@ -452,7 +453,9 @@ public abstract class YogRealFist extends Mob {
             //ranged attack has no cooldown
         }
 
-        public static class LightRay{};
+        public static class LightRay extends MagicalRangedAttack.SpellDamage {
+            public LightRay(Char caster) { super(caster); }
+        }
 
         @Override
         protected void zap() {
@@ -460,7 +463,7 @@ public abstract class YogRealFist extends Mob {
 
 		if (hit(this, enemy, DamageTag.MAGICAL)) {
 
-                enemy.damage( Random.NormalIntRange(10, 20), new LightRay() , DamageTag.PHYSICAL);
+                enemy.damage( Random.NormalIntRange(10, 20), new LightRay(this) , DamageTag.PHYSICAL);
                 Buff.prolong( enemy, Blindness.class, Blindness.DURATION/2f );
 
                 if (!enemy.isAlive() && enemy == Dungeon.hero) {
@@ -516,7 +519,9 @@ public abstract class YogRealFist extends Mob {
         }
 
         //used so resistances can differentiate between melee and magical attacks
-        public static class DarkBolt{}
+        public static class DarkBolt extends MagicalRangedAttack.SpellDamage {
+            public DarkBolt(Char caster) { super(caster); }
+        }
 
         @Override
         protected void zap() {
@@ -524,7 +529,7 @@ public abstract class YogRealFist extends Mob {
 
 		if (hit(this, enemy, DamageTag.MAGICAL)) {
 
-                enemy.damage( Random.NormalIntRange(10, 20), new DarkBolt() , DamageTag.MAGICAL);
+                enemy.damage( Random.NormalIntRange(10, 20), new DarkBolt(this) , DamageTag.MAGICAL);
 
                 Light l = enemy.buff(Light.class);
                 if (l != null){

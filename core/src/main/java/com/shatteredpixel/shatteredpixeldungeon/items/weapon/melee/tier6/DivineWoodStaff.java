@@ -109,15 +109,6 @@ public class DivineWoodStaff extends MeleeWeapon implements WeaponSpecialAction 
 	}
 
 	@Override
-	public ArrayList<String> actions(Hero hero) {
-		ArrayList<String> actions = super.actions(hero);
-		if (hero != null && hero.belongings.weapon() == this && specialActionAvailable(hero)) {
-			actions.add(AC_CAST);
-		}
-		return actions;
-	}
-
-	@Override
 	public String actionName(String action, Hero hero) {
 		return AC_CAST.equals(action) ? Messages.get(this, "cast_name") : super.actionName(action, hero);
 	}
@@ -221,11 +212,6 @@ public class DivineWoodStaff extends MeleeWeapon implements WeaponSpecialAction 
 	}
 
 
-
-	@Override
-	public String defaultAction() {
-		return canUseWeaponAbilityAction(Dungeon.hero) ? AC_ABILITY : defaultAction;
-	}
 
 	@Override
 	public void afterHeroAttack(Hero hero, Char target, boolean hit) {

@@ -186,7 +186,7 @@ public class AlchemistsToolkit extends Artifact {
 		// Alchemy energy has no finite native full value.
 	}
 
-	/** Fractional part of the native energy, to capture with availableEnergy(). */
+	/** Fractional part of the native energy. */
 	public float battleChargeFraction() {
 		return partialCharge;
 	}
@@ -200,12 +200,7 @@ public class AlchemistsToolkit extends Artifact {
 		}
 	}
 
-	public void captureWarChargeFloor(String encounterToken) {
-		warChargeEncounter = encounterToken;
-		warChargeWhole = availableEnergy();
-		warChargeFraction = battleChargeFraction();
-	}
-
+	// Only older encounters stored a floor when they cleared the toolkit on entry.
 	public void settleWarChargeFloor(String encounterToken, boolean restore) {
 		if (!encounterToken.equals(warChargeEncounter)) return;
 		warChargeEncounter = null;

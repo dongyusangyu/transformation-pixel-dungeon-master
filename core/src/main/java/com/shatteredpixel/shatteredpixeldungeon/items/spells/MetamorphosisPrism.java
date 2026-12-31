@@ -3,6 +3,8 @@ package com.shatteredpixel.shatteredpixeldungeon.items.spells;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
+import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -14,6 +16,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.InventoryScroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.journal.TalentCatalog;
+import com.shatteredpixel.shatteredpixeldungeon.services.cloud.BalanceTelemetry;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
@@ -32,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Random;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -241,7 +245,9 @@ public class MetamorphosisPrism extends Spell {
 
 	public static void chooseReplacement(MetamorphosisPrism prism, Talent replacing, int tier) {
 		Hero hero = Dungeon.hero;
-		if (hero == null || !hero.isAlive()) {
+		WndBossTalentChoose source = WndBossTalentChoose.INSTANCE;
+		if (source == null || source.prism != prism || !source.agentMinCliCurrent()
+				|| talentTier(hero, replacing) != tier) {
 			return;
 		}
 		List<Talent> candidates;
@@ -255,26 +261,32 @@ public class MetamorphosisPrism extends Spell {
 			GLog.w(Messages.get(prism, "no_candidates"));
 			return;
 		}
-		if (WndBossTalentChoose.INSTANCE != null) {
-			WndBossTalentChoose.INSTANCE.hide();
+		// Commit the cost before revealing a roll, even if the process is killed.
+		Item spent = prism.detach(hero.belongings.backpack);
+		if (spent == null) return;
+		try {
+			if (GamesInProgress.curSlot > 0) Dungeon.saveAll();
+		} catch (IOException e) {
+			spent.collect(hero.belongings.backpack);
+			ShatteredPixelDungeon.reportException(e);
+			return;
 		}
+		source.hide();
 		GameScene.show(new WndBossTalentReplace(prism, replacing, tier, candidates));
 	}
 
 	public static void completeReplacement(
 			MetamorphosisPrism prism, Talent replacing, Talent replacement) {
 		Hero hero = Dungeon.hero;
-		if (hero == null || !hero.isAlive()
-				|| prism.quantity() <= 0
-				|| !hero.belongings.backpack.contains(prism)
+		WndBossTalentReplace window = WndBossTalentReplace.INSTANCE;
+		if (window == null || window.prism != prism || window.replacing != replacing
+				|| !window.agentMinCliCurrent() || !window.candidates.contains(replacement)
 				|| !replaceTalent(hero, replacing, replacement)) {
 			return;
 		}
 
-		if (WndBossTalentReplace.INSTANCE != null) {
-			WndBossTalentReplace.INSTANCE.hide();
-		}
-		prism.detach(hero.belongings.backpack);
+		BalanceTelemetry.decide(window.round, replacement);
+		window.hide();
 		hero.spend(1f);
 		hero.busy();
 		hero.sprite.operate(hero.pos);
@@ -293,7 +305,7 @@ public class MetamorphosisPrism extends Spell {
 		updateQuickslot();
 	}
 
-	private void confirmCancelation(Window chooseWindow) {
+	private void confirmCancelation(WndBossTalentReplace chooseWindow) {
 		GameScene.show(new WndOptions(new ItemSprite(this),
 				Messages.titleCase(name()),
 				Messages.get(MetamorphosisPrism.class, "cancel_warn"),
@@ -303,8 +315,8 @@ public class MetamorphosisPrism extends Spell {
 			protected void onSelect(int index) {
 				if (index == 0) {
 					Hero hero = Dungeon.hero;
-					if (hero != null && hero.belongings.backpack.contains(MetamorphosisPrism.this)) {
-						MetamorphosisPrism.this.detach(hero.belongings.backpack);
+					if (chooseWindow.agentMinCliCurrent()) {
+						BalanceTelemetry.decide(chooseWindow.round, null);
 						hero.spendAndNext(1f);
 						Catalog.countUse(MetamorphosisPrism.class);
 						updateQuickslot();
@@ -349,8 +361,7 @@ public class MetamorphosisPrism extends Spell {
 
 		@Override
 		public boolean agentMinCliCurrent() {
-			return super.agentMinCliCurrent() && curUser == talentOwner && curItem == prism
-					&& prism.quantity() > 0 && talentOwner.belongings.backpack.contains(prism);
+			return super.agentMinCliCurrent() && curUser == talentOwner && curItem == prism;
 		}
 	}
 
@@ -386,8 +397,14 @@ public class MetamorphosisPrism extends Spell {
 		}
 
 		@Override
+		public boolean agentMinCliCurrent() {
+			return INSTANCE == this && super.agentMinCliCurrent()
+					&& prism.quantity() > 0 && talentOwner.belongings.backpack.contains(prism);
+		}
+
+		@Override
 		public boolean agentMinCliOptionEnabled(Button button) {
-			return INSTANCE == this && super.agentMinCliOptionEnabled(button)
+			return super.agentMinCliOptionEnabled(button)
 					&& ((TalentButton) button).agentMinCliMetamorphTalentOwned();
 		}
 
@@ -409,8 +426,10 @@ public class MetamorphosisPrism extends Spell {
 	public static class WndBossTalentReplace extends PrismWindow {
 
 		public static WndBossTalentReplace INSTANCE;
+		private final String round;
 		public final Talent replacing;
 		private final int tier;
+		private final List<Talent> candidates;
 
 		public WndBossTalentReplace(
 				MetamorphosisPrism prism,
@@ -421,6 +440,7 @@ public class MetamorphosisPrism extends Spell {
 			INSTANCE = this;
 			this.replacing = replacing;
 			this.tier = tier;
+			this.candidates = candidates;
 
 			IconTitle title = new IconTitle(prism);
 			title.color(TITLE_COLOR);
@@ -442,6 +462,7 @@ public class MetamorphosisPrism extends Spell {
 				options.put(candidate, points);
 				TalentCatalog.countAppearance(candidate);
 			}
+			round = BalanceTelemetry.offer(tier, options.keySet(), true);
 
 			TalentsPane.TalentTierPane optionsPane = new TalentsPane.TalentTierPane(
 					options, tier, TalentButton.Mode.BOSS_METAMORPH_REPLACE);
@@ -454,9 +475,13 @@ public class MetamorphosisPrism extends Spell {
 		}
 
 		@Override
+		public boolean agentMinCliCurrent() {
+			return INSTANCE == this && super.agentMinCliCurrent() && talentTier(talentOwner, replacing) == tier;
+		}
+
+		@Override
 		public boolean agentMinCliOptionEnabled(Button button) {
-			return INSTANCE == this && super.agentMinCliOptionEnabled(button)
-					&& talentTier(talentOwner, replacing) == tier
+			return super.agentMinCliOptionEnabled(button)
 					&& !((TalentButton) button).agentMinCliMetamorphTalentOwned();
 		}
 

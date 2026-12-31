@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
+import com.watabou.utils.Random;
 
 public class Chill extends FlavourBuff {
 
@@ -40,6 +41,30 @@ public class Chill extends FlavourBuff {
 		Buff.detach( target, Burning.class );
 
 		return super.attachTo(target);
+	}
+
+	public static void fromFrostArmor(Char attacker, int duration) {
+		Chill chill = Buff.affect(attacker, Chill.class);
+		if (chill.target == null) return;
+		if (attacker.buff(Rime.class) != null) Buff.affect(attacker, Rime.FreezeAfterHit.class);
+		Buff.affect(attacker, Chill.class, duration);
+	}
+
+	@Override protected void spend(float time) {
+		super.spend(time);
+		if (time > 0) tryFreeze();
+	}
+
+	@Override protected void postpone(float time) {
+		super.postpone(time);
+		if (time > 0) tryFreeze();
+	}
+
+	private void tryFreeze() {
+		if (target != null && target.buff(Rime.class) != null
+				&& target.buff(Rime.FreezeAfterHit.class) == null && Random.Float() < 0.33f) {
+			Buff.affect(target, Rime.FreezeAfterHit.class);
+		}
 	}
 
 	//reduces speed by 10% for every turn remaining, capping at 50%

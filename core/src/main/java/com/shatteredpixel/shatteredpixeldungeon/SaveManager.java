@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon;
 
 import com.badlogic.gdx.Gdx;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
+import com.shatteredpixel.shatteredpixeldungeon.services.cloud.CloudRestoreIdentity;
 import com.watabou.noosa.Game;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.FileUtils;
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -76,6 +78,7 @@ public class SaveManager {
     private static final String LEGACY_GLOBAL_FILE = "global.json";
     private static final String CLOUD_DEVICE_ID_KEY = "cloud_device_id";
     private static final String CLOUD_PLAYER_UUID_KEY = "cloud_player_uuid";
+    private static final Pattern BADGE_ID = Pattern.compile("[A-Z][A-Z0-9_]*");
     private static final Pattern LEGACY_LEVEL_FILE = Pattern.compile("depth(\\d+)(?:-branch(\\d+))?\\.dat");
 	private static final Pattern LEVEL_KEY_PATTERN = Pattern.compile("depth_(-?\\d+)_(-?\\d+)");
 
@@ -549,7 +552,7 @@ public class SaveManager {
 				primaryFailure = e;
 			}
 			String checkpointFile = String.format(CHECKPOINT_FILE_PATTERN, slot);
-			if (FileUtils.fileExists(checkpointFile)) {
+			if (hasSaveDescriptor(checkpointFile)) {
 				try {
 					Bundle checkpoint = FileUtils.bundleFromFile(checkpointFile);
 					long checkpointRevision = checkpoint.getLong(SAVE_REVISION_KEY);
@@ -566,11 +569,11 @@ public class SaveManager {
 						deleteCheckpointFiles(slot);
 					}
 				} catch (IOException e) {
-					deleteCheckpointFiles(slot);
 					if (bundle == null) {
 						if (primaryFailure != null) e.addSuppressed(primaryFailure);
 						throw e;
 					}
+					deleteCheckpointFiles(slot);
 					Game.reportException(e);
 				}
 			}
@@ -690,9 +693,30 @@ public class SaveManager {
     public static boolean saveExists(int slot) {
         validateSlot(slot);
 
-		return FileUtils.fileExists(String.format(SAVE_FILE_PATTERN, slot))
-				|| FileUtils.fileExists(String.format(CHECKPOINT_FILE_PATTERN, slot));
+		return hasSaveDescriptor(String.format(SAVE_FILE_PATTERN, slot))
+				|| hasSaveDescriptor(String.format(CHECKPOINT_FILE_PATTERN, slot));
     }
+
+	private static boolean hasSaveDescriptor(String name) {
+		// An unreadable primary or a backup still occupies the slot until recovery or deletion.
+		return !FileUtils.getFileHandle(name + ".del").exists()
+				&& (FileUtils.getFileHandle(name).exists() || FileUtils.getFileHandle(name + ".bak").exists());
+	}
+
+	static boolean hasSaveFiles(int slot) {
+		validateSlot(slot);
+		return hasBundleFiles(String.format(SAVE_FILE_PATTERN, slot))
+				|| hasBundleFiles(String.format(CHECKPOINT_FILE_PATTERN, slot))
+				|| FileUtils.dirExists(levelDirectory(slot))
+				|| FileUtils.dirExists(eventDirectory(slot));
+	}
+
+	private static boolean hasBundleFiles(String name) {
+		return FileUtils.getFileHandle(name).exists()
+				|| FileUtils.getFileHandle(name + ".bak").exists()
+				|| FileUtils.getFileHandle(name + ".tmp").exists()
+				|| FileUtils.getFileHandle(name + ".del").exists();
+	}
 
     /**
      * 复制存档到新槽位
@@ -722,7 +746,7 @@ public class SaveManager {
         boolean blocked = false;
 
         try {
-            migrateLegacyGlobalData();
+            blocked = !migrateLegacyGlobalData();
 
             for (int slot = 1; slot <= MAX_SLOTS; slot++) {
                 if (!FileUtils.fileExists(GamesInProgress.gameFile(slot))) {
@@ -770,25 +794,22 @@ public class SaveManager {
         }
     }
 
-    private static void migrateLegacyGlobalData() {
+    private static boolean migrateLegacyGlobalData() {
         if (!FileUtils.fileExists(LEGACY_GLOBAL_FILE)) {
-            return;
+            return true;
         }
 
         try {
             Bundle global = FileUtils.bundleFromFile(LEGACY_GLOBAL_FILE);
-            String deviceID = global.getString(CLOUD_DEVICE_ID_KEY);
-            if (deviceID != null && !deviceID.isEmpty() && SPDSettings.cloudDeviceID() == null) {
-                SPDSettings.cloudDeviceID(deviceID);
+            String owner = CloudRestoreIdentity.normalize(SPDSettings.cloudPlayerUUID());
+            if (!"".equals(owner) && !matchesBadgeOwner(global.getString(CLOUD_PLAYER_UUID_KEY), true)) {
+                throw new IOException("Legacy global data belongs to a different account");
             }
-            String playerUUID = global.getString(CLOUD_PLAYER_UUID_KEY);
-            if (playerUUID != null && !playerUUID.isEmpty() && SPDSettings.cloudPlayerUUID() == null) {
-                SPDSettings.cloudPlayerUUID(playerUUID);
-            }
-            saveGlobal(global);
-			FileUtils.deleteBundleFile(LEGACY_GLOBAL_FILE);
+            writeGlobal(global, global.getString(CLOUD_PLAYER_UUID_KEY), true);
+            return FileUtils.deleteBundleFile(LEGACY_GLOBAL_FILE);
         } catch (Exception e) {
             Game.reportException(new RuntimeException("Legacy global data migration failed", e));
+            return false;
         }
     }
 
@@ -803,35 +824,136 @@ public class SaveManager {
      * @throws IOException 保存失败
      */
     public static void saveGlobal(Bundle bundle) throws IOException {
+        String owner = bundle.getString(CLOUD_PLAYER_UUID_KEY);
+        writeGlobal(bundle, owner, matchesBadgeOwner(owner, true));
+    }
+
+    public static void saveGlobal(Bundle bundle, String restoredUUID) throws IOException {
+        Badges.saveGlobal();
+        writeGlobalData(bundle, restoredUUID, cloudBadgeChanges(bundle, restoredUUID));
+    }
+
+    public static void validateCloudBadgeRestore(Bundle bundle, String restoredUUID) throws IOException {
+        // Check both snapshots before committing the one-use restore permission.
+        cloudBadgeChanges(bundle, restoredUUID);
+    }
+
+    private static Set<String> cloudBadgeChanges(Bundle bundle, String restoredUUID) throws IOException {
+        String owner = CloudRestoreIdentity.normalize(restoredUUID);
+        if (owner == null || owner.isEmpty() || bundle == null || bundle.isNull()) {
+            throw new IOException("Invalid cloud restore identity or global data");
+        }
+        boolean internal = CloudRestoreIdentity.INTERNAL_PLAYER_UUID.equals(owner);
+        boolean missing = bundle.getTyped(BADGES_KEY, Object.class) == null;
+        if (internal && missing) return null;
+
+        Bundle incoming = bundle.getBundle(BADGES_KEY);
+        Set<String> names = badgeNames(incoming);
+        // The server also encodes an empty ordinary badge list as an empty object.
+        if (!missing && names == null && (internal || incoming.isNull() || !incoming.getKeys().isEmpty())) {
+            throw new IOException("Invalid cloud badge data");
+        }
+        // Never carry debug unlocks from the internal tester into a regular account.
+        boolean merge = matchesBadgeOwner(owner, false) || (!internal && !SPDSettings.isInternalTester());
+        return badgeChanges(names, merge);
+    }
+
+    private static void writeGlobal(Bundle bundle, String owner, boolean mergeBadges) throws IOException {
+        Badges.saveGlobal();
+        Set<String> changes = preserveInternalBadges(bundle, owner) ? null
+                : badgeChanges(badgeNames(bundle.getBundle(BADGES_KEY)), mergeBadges);
+        writeGlobalData(bundle, owner, changes);
+    }
+
+    private static void writeGlobalData(Bundle bundle, String owner, Set<String> badges) throws IOException {
+        // A failed badge write must leave the original owner in place for a retry.
+        if (badges != null) {
+            Bundle saved = new Bundle();
+            saved.put(BADGES_KEY, badges.toArray(new String[0]));
+            FileUtils.bundleToFile(Badges.BADGES_FILE, saved);
+            Badges.reloadGlobal();
+        }
         if (bundle.contains(CLOUD_DEVICE_ID_KEY)) {
             SPDSettings.cloudDeviceID(bundle.getString(CLOUD_DEVICE_ID_KEY));
         }
-        if (bundle.contains(CLOUD_PLAYER_UUID_KEY)) {
-            SPDSettings.cloudPlayerUUID(bundle.getString(CLOUD_PLAYER_UUID_KEY));
+        if (!owner.isEmpty()) {
+            SPDSettings.cloudPlayerUUID(owner);
             if (SPDSettings.isInternalTester() && bundle.contains("internal_test")) {
                 Bundle internal = bundle.getBundle("internal_test");
                 if (internal.contains("catalog_mode")) SPDSettings.internalCatalogMode(internal.getInt("catalog_mode"));
             }
         }
-        if (bundle.contains(BADGES_KEY)) {
-            FileUtils.bundleToFile(Badges.BADGES_FILE, bundle.getBundle(BADGES_KEY));
-        }
         if (bundle.contains(RANKINGS_KEY)) {
             Bundle cloudRankings = bundle.getBundle(RANKINGS_KEY);
-            if (FileUtils.fileExists(Rankings.RANKINGS_FILE)) {
+            Bundle localRankings = null;
+            if (hasSaveDescriptor(Rankings.RANKINGS_FILE)) {
                 try {
-                    Bundle localRankings = FileUtils.bundleFromFile(Rankings.RANKINGS_FILE);
-                    Rankings.preserveLocalHeroHall(localRankings, cloudRankings);
+                    localRankings = FileUtils.bundleFromFile(Rankings.RANKINGS_FILE);
                 } catch (IOException ignored) {
                     // A damaged local ranking file should not block a valid cloud restore.
                 }
             }
+            Rankings.preserveLocalHeroHall(localRankings, cloudRankings);
             FileUtils.bundleToFile(Rankings.RANKINGS_FILE, cloudRankings);
             Rankings.INSTANCE.records = null;
         }
         if (bundle.contains(JOURNAL_KEY)) {
             FileUtils.bundleToFile(Journal.JOURNAL_FILE, bundle.getBundle(JOURNAL_KEY));
         }
+    }
+
+    private static boolean preserveInternalBadges(Bundle bundle, String owner) {
+        return !bundle.contains(BADGES_KEY)
+                && CloudRestoreIdentity.INTERNAL_PLAYER_UUID.equals(CloudRestoreIdentity.normalize(owner));
+    }
+
+    private static boolean matchesBadgeOwner(String owner, boolean allowLegacyBackup) {
+        String normalized = CloudRestoreIdentity.normalize(owner);
+        return normalized != null && (normalized.isEmpty() ? allowLegacyBackup
+                : normalized.equals(CloudRestoreIdentity.normalize(SPDSettings.cloudPlayerUUID())));
+    }
+
+    private static Set<String> badgeChanges(Set<String> names, boolean merge) throws IOException {
+        if (!merge) {
+            requireBadgeDataForAccountSwitch(names);
+        }
+        if (names == null || names.isEmpty()) return null;
+
+        if (merge) {
+            Set<String> local = localBadgeNames();
+            if (!local.addAll(names)) return null;
+            return local;
+        }
+        return names;
+    }
+
+    private static void requireBadgeDataForAccountSwitch(Set<String> names) throws IOException {
+        if ((names == null || names.isEmpty()) && !localBadgeNames().isEmpty()) {
+            throw new IOException("Cannot switch badge owner without a valid badge snapshot");
+        }
+    }
+
+    private static Set<String> localBadgeNames() throws IOException {
+        if (!FileUtils.fileExists(Badges.BADGES_FILE) && !FileUtils.fileExists(Badges.BADGES_FILE + ".bak")) {
+            return new LinkedHashSet<>();
+        }
+        Bundle stored = FileUtils.bundleFromFile(Badges.BADGES_FILE);
+        if (!stored.contains(BADGES_KEY)) return new LinkedHashSet<>();
+        Set<String> names = badgeNames(stored);
+        if (names == null) throw new IOException("Invalid local badge data");
+        return names;
+    }
+
+    private static Set<String> badgeNames(Bundle bundle) {
+        if (!bundle.contains(BADGES_KEY)) return null;
+        String[] names = bundle.getStringArray(BADGES_KEY);
+        if (names == null) return null;
+        Set<String> badges = new LinkedHashSet<>();
+        for (String name : names) {
+            if (name == null || !BADGE_ID.matcher(name).matches()) return null;
+            badges.add(name);
+        }
+        return badges;
     }
 
     /**

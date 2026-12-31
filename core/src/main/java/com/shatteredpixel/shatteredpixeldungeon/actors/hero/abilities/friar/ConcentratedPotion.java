@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.friar;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
@@ -53,6 +54,7 @@ public class ConcentratedPotion extends ArmorAbility {
         }
 
         float chargeUse = chargeUse(hero);
+        Invisibility.dispel(hero);
         sprayGun.loadConcentratedPotion(hero);
         armor.charge -= chargeUse;
         Talent.onArmorAbility(hero, chargeUse);

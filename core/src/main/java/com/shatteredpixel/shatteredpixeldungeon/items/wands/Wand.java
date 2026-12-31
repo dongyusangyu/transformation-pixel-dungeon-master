@@ -75,6 +75,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.TowerEquipmentRules;
 import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight;
@@ -84,6 +85,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRecharging;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.MagicFeather;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketEffects;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.WondrousResin;
@@ -100,6 +102,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
@@ -300,6 +303,36 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	public int curCharges = maxCharges;
 	public float partialCharge = 0f;
 
+	/** The current charge limit used for recharge and spell benefits. Stored charges are unchanged. */
+	public final int effectiveMaxCharges() {
+		if (castContext != null || !TowerEquipmentRules.applies(Dungeon.hero)) return maxCharges;
+		int persistentLevel = readPersistentLevel();
+		int effectiveLevel = towerPersistentLevel(persistentLevel);
+		if (persistentLevel == effectiveLevel) return maxCharges;
+		int staffBonus = staffOwner != null && staffOwner.wand() == this ? 1 : 0;
+		return Math.min(maxCharges, Math.min(10, capacityAtLevel(effectiveLevel) + staffBonus));
+	}
+
+	public final int usableCharges() {
+		int capacity = effectiveMaxCharges();
+		if (capacity == maxCharges) return curCharges;
+		int overcharge = Math.max(0, curCharges - maxCharges);
+		return Math.min(curCharges, capacity) + overcharge;
+	}
+
+	private int towerPersistentLevel(int persistentLevel) {
+		Item source = staffOwner != null && staffOwner.wand() == this ? staffOwner : this;
+		if (charger != null && charger.target != null) {
+			return TowerEquipmentRules.levelForOwner(charger.target, source, persistentLevel);
+		}
+		return TowerEquipmentRules.levelForHeroItem(source, persistentLevel);
+	}
+
+	protected final int persistentBenefitLevel() {
+		int level = level();
+		return castContext == null ? towerPersistentLevel(level) : level;
+	}
+
 	/** Clears stored charge without changing the native charger or its owner. */
 	public void clearBattleCharge() {
 		curCharges = 0;
@@ -498,10 +531,12 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 
 	public void gainCharge( float amt, boolean overcharge ){
+		int capacity = effectiveMaxCharges();
+		int limit = overcharge ? capacity + (int) amt : capacity;
+		if (capacity != maxCharges && curCharges >= limit) return;
 		partialCharge += amt;
 		while (partialCharge >= 1) {
-			if (overcharge) curCharges = Math.min(maxCharges+(int)amt, curCharges+1);
-			else curCharges = Math.min(maxCharges, curCharges+1);
+			curCharges = Math.min(limit, curCharges+1);
 			partialCharge--;
 			updateQuickslot();
 		}
@@ -587,7 +622,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 
 	@Override
 	protected void onThrow(int cell) {
-		WandOfCursedFlame converted = CursedFlameTrapConversion.transformThrownWand(this, cell);
+		Wand converted = CursedFlameTrapConversion.transformThrownWand(this, cell);
+		if (converted == null) converted = WandOfFrostbinding.convert(this, cell);
 		if (converted != null) {
 			super.onThrow(converted, cell);
 		} else {
@@ -667,9 +703,9 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		int cost = chargesPerCast();
 		FocusedCasting focus = owner == null ? null : owner.buff(FocusedCasting.class);
 		if (focus != null && owner.hasTalent(Talent.FOCUSED_CASTING) && isStaffWand(owner)) {
-			return FocusedCasting.canSpendCharge(curCharges, partialCharge, cost);
+			return FocusedCasting.canSpendCharge(usableCharges(), partialCharge, cost);
 		}
-		return curCharges >= cost;
+		return usableCharges() >= cost;
 	}
 
 	private boolean isStaffWand(Hero owner) {
@@ -703,11 +739,10 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 
 	@Override
 	public int image() {
-		if (hero != null && hero.randomMode && randomModeWandIndex(getClass()) >= 0) {
+		if (hero != null && hero.randomMode) {
 			applyRandomModeIcon();
-			return randomModeImageForClass(getClass());
-		}
-		if (hero != null && !hero.randomMode) {
+			if (randomModeWandIndex(getClass()) >= 0) return randomModeImageForClass(getClass());
+		} else {
 			icon = -1;
 		}
 		return super.image();
@@ -718,7 +753,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 
 	public boolean isKnown() {
-		return knownTypes != null && knownTypes.contains(getClass());
+		return isKnown(getClass());
 	}
 
 	public void setKnown() {
@@ -730,7 +765,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		if (knownTypes == null) {
 			knownTypes = new LinkedHashSet<>();
 		}
-		if (wandClass != null && !knownTypes.contains(wandClass)) {
+		if (randomModeWandIndex(wandClass) >= 0 && !knownTypes.contains(wandClass)) {
 			knownTypes.add(wandClass);
 			Item.updateQuickslot();
 		}
@@ -746,6 +781,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 
 	public static boolean isKnown(Class<? extends Wand> wandClass) {
+		// Crafted wands never take a shuffled appearance or a spot in the identification pool.
+		if (wandClass == WandOfFrostbinding.class || wandClass == WandOfCursedFlame.class) return true;
 		return wandClass != null && knownTypes != null && knownTypes.contains(wandClass);
 	}
 
@@ -819,6 +856,9 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	public String upgradeStat3(int level){
 		return null;
 	}
+
+	public String upgradeStat4(int level) { return null; }
+	public String upgradeStat5(int level) { return null; }
 	
 	@Override
 	public boolean isIdentified() {
@@ -831,7 +871,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	@Override
 	public String status() {
 		if (levelKnown) {
-			return (curChargeKnown ? curCharges : "?") + "/" + maxCharges;
+			return (curChargeKnown ? usableCharges() : "?") + "/" + effectiveMaxCharges();
 		} else {
 			return null;
 		}
@@ -844,10 +884,13 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 			curseInfusionBonus = false;
 			updateLevel();
 		}
+		return readPersistentLevel();
+	}
+
+	private int readPersistentLevel() {
 		int level = super.level();
-		if (curseInfusionBonus) level += 1 + level/6;
-		level += resinBonus;
-		return level;
+		if (cursed && curseInfusionBonus) level += 1 + level/6;
+		return level + resinBonus;
 	}
 
 	@Override
@@ -891,7 +934,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	public int buffedLvl() {
 		if (castContext != null) return castContext.effectiveLevel;
 		if (chaosCastLevel != null) return chaosCastLevel;
-		int lvl = super.buffedLvl();
+		int lvl = super.buffedLvl(persistentBenefitLevel());
 		boolean sharedStaffLevel = staffOwner != null && staffOwner.wand() == this;
 		boolean sharedLevelAlreadyDegraded = sharedStaffLevel
 				&& hero != null
@@ -925,7 +968,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 				lvl += 2;
 			}
 
-			if (curCharges == 1 && charger.target instanceof Hero && ((Hero)charger.target).hasTalent(Talent.DESPERATE_POWER)){
+			if (usableCharges() == 1 && charger.target instanceof Hero && ((Hero)charger.target).hasTalent(Talent.DESPERATE_POWER)){
 				lvl += ((Hero)charger.target).pointsInTalent(Talent.DESPERATE_POWER);
 			}
 
@@ -1052,7 +1095,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 
 		//inside staff
 		if (charger != null && charger.target == hero && !hero.belongings.contains(this)){
-			if (hero.hasTalent(Talent.EXCESS_CHARGE) && curCharges >= maxCharges){
+			if (hero.hasTalent(Talent.EXCESS_CHARGE) && usableCharges() >= effectiveMaxCharges()){
 				int shieldToGive = Math.round(buffedLvl()*0.67f* hero.pointsInTalent(Talent.EXCESS_CHARGE));
 				Buff.affect(hero, Barrier.class).setShield(shieldToGive);
 				hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shieldToGive), FloatingText.SHIELDING);
@@ -1316,6 +1359,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 
 	public static int randomModeIconForClass(Class<?> cl) {
 		if (cl == WandOfCursedFlame.class) return ItemSpriteSheet.Icons.WAND_CURSED_FLAME;
+		if (cl == WandOfFrostbinding.class) return ItemSpriteSheet.Icons.POTION_SNAPFREEZ;
 		int index = randomModeWandIndex(cl);
 		return index >= 0 ? RANDOM_MODE_WAND_ICONS[index] : -1;
 	}
@@ -1325,6 +1369,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 
 	private static int randomModeImageForClass(Class<?> cl, long seed) {
+		if (cl == WandOfFrostbinding.class) return EXItemSpriteSheet.WAND_FROSTBINDING;
+		if (cl == WandOfCursedFlame.class) return EXItemSpriteSheet.WAND_CURSED_FLAME;
 		int index = randomModeWandIndex(cl);
 		if (index < 0) return ItemSpriteSheet.WAND_MAGIC_MISSILE;
 
@@ -1417,16 +1463,17 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 							return;
 						}
 
-						if (curWand.curCharges == 0){
+						if (curWand.usableCharges() == 0){
 							GLog.w( Messages.get(Wand.class, "fizzles") );
 							return;
 						}
 
-						float shield = curUser.HT * (0.04f*curWand.curCharges);
+						int spentCharges = curWand.usableCharges();
+						float shield = curUser.HT * (0.04f * spentCharges);
 						if (curUser.pointsInTalent(Talent.SHIELD_BATTERY) == 2) shield *= 1.5f;
 						Buff.affect(curUser, Barrier.class).setShield(Math.round(shield));
 						curUser.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(Math.round(shield)), FloatingText.SHIELDING);
-						curWand.curCharges = 0;
+						curWand.curCharges -= spentCharges;
 						curUser.sprite.operate(curUser.pos);
 						Sample.INSTANCE.play(Assets.Sounds.CHARGEUP);
 						ScrollOfRecharging.charge(curUser);
@@ -1461,7 +1508,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 					//backup barrier logic
 					//This triggers before the wand zap, mostly so the barrier helps vs skeletons
 					if (curUser.hasTalent(Talent.BACKUP_BARRIER)
-							&& curWand.curCharges == curWand.chargesPerCast()
+							&& curWand.usableCharges() == curWand.chargesPerCast()
 							&& curWand.charger != null && curWand.charger.target == curUser){
 
 						//regular. If hero owns wand but it isn't in belongings it must be in the staff
@@ -1553,7 +1600,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		private static final float SCALING_CHARGE_ADDITION = 40f;
 		private static final float NORMAL_SCALE_FACTOR = 0.875f;
 
-		private static final float CHARGE_BUFF_BONUS = 0.25f;
+		public static final float CHARGE_BUFF_BONUS = 0.25f;
 
 		float scalingFactor = NORMAL_SCALE_FACTOR;
 
@@ -1571,16 +1618,17 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		
 		@Override
 		public boolean act() {
-			if (curCharges < maxCharges && target.buff(MagicImmune.class) == null)
-				recharge();
+			int capacity = effectiveMaxCharges();
+			if (curCharges < capacity && target.buff(MagicImmune.class) == null)
+				recharge(capacity);
 			
-			while (partialCharge >= 1 && curCharges < maxCharges) {
+			while (partialCharge >= 1 && curCharges < capacity) {
 				partialCharge--;
 				curCharges++;
 				updateQuickslot();
 			}
 			
-			if (curCharges == maxCharges){
+			if (curCharges == capacity){
 				partialCharge = 0;
 			}
 			
@@ -1589,9 +1637,9 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 			return true;
 		}
 
-		private void recharge(){
+		private void recharge(int capacity){
 			float chargeBefore = partialCharge;
-			int missingCharges = maxCharges - curCharges;
+			int missingCharges = capacity - curCharges;
 			missingCharges = Math.max(0, missingCharges);
 
 			float turnsToCharge = (float) (BASE_CHARGE_DELAY
@@ -1604,7 +1652,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 				gainCharge*=1f+0.2f/3*hero.pointsInTalent(Talent.LIGHT_READING);
 			}
 			//MagicFeather
-			MagicFeather feather = Dungeon.hero.belongings.getItem(MagicFeather.class);
+			MagicFeather feather = TrinketEffects.activeSource(Dungeon.hero, MagicFeather.class);
 			if (feather != null) {
 				gainCharge*=1f+0.075f*(1+feather.buffedLvl());
 			}
@@ -1629,15 +1677,16 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		}
 
 		public void gainCharge(float charge){
-			if (curCharges < maxCharges) {
+			int capacity = effectiveMaxCharges();
+			if (curCharges < capacity) {
 				partialCharge += charge;
 				while (partialCharge >= 1f) {
 					curCharges++;
 					partialCharge--;
 				}
-				if (curCharges >= maxCharges){
+				if (curCharges >= capacity){
 					partialCharge = 0;
-					curCharges = maxCharges;
+					curCharges = capacity;
 				}
 				updateQuickslot();
 			}

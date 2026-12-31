@@ -74,7 +74,7 @@ public class PoisonDartTrap extends Trap {
 
 			@Override
 			protected boolean act() {
-				Actor.remove(this);
+				Actor.removeButKeepCurrent(this);
 				Char target = Actor.findChar(pos);
 
 				if (target != null && !canTarget(target)){

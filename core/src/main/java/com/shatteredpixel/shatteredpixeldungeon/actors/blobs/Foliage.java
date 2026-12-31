@@ -48,8 +48,6 @@ public class Foliage extends Blob {
 		
 		boolean seen = false;
 
-		Fire fire = (Fire)Dungeon.level.blobs.get( Fire.class );
-
 		int cell;
 		for (int i = area.left; i < area.right; i++) {
 			for (int j = area.top; j < area.bottom; j++) {
@@ -62,11 +60,11 @@ public class Foliage extends Blob {
 					if (map[cell] == Terrain.EMBERS) {
 						//only turn terrain into grass if no fire is adjacent to it
 						boolean valid = true;
-						if (fire != null && fire.volume > 0) {
-							for (int k : PathFinder.NEIGHBOURS9) {
-								if (fire.cur[cell + k] > 0){
-									valid = false;
-								}
+						for (int k : PathFinder.NEIGHBOURS9) {
+							if (Blob.volumeAt(cell + k, Fire.class) > 0
+									|| Blob.volumeAt(cell + k, CursedFlame.class) > 0) {
+								valid = false;
+								break;
 							}
 						}
 						if (valid) {

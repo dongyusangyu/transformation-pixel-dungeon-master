@@ -43,11 +43,15 @@ import com.shatteredpixel.shatteredpixeldungeon.SaveManager;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.cloud.CloudRestoreIdentity;
+import com.shatteredpixel.shatteredpixeldungeon.services.cloud.BalanceTelemetry;
 import com.shatteredpixel.shatteredpixeldungeon.services.cloud.CloudSyncService;
 import com.shatteredpixel.shatteredpixeldungeon.services.news.News;
 import com.shatteredpixel.shatteredpixeldungeon.services.updates.Updates;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
+import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIcon;
+import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.CheckBox;
 import com.shatteredpixel.shatteredpixeldungeon.ui.GameLog;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
@@ -697,6 +701,8 @@ public class WndSettings extends WndTabbed {
 					String currentName = Messages.get(WndSettings.UITab.class,
 							current == SPDSettings.UIStyle.SPD ? "spd_style" : "transformation_style");
 					showDetail(new WndOptions(
+							new ItemSprite(current == SPDSettings.UIStyle.SPD
+									? EXItemSpriteSheet.SHATTERED_CHEST : EXItemSpriteSheet.TRANSFORMATION_CHEST),
 							Messages.get(WndSettings.UITab.class, "ui_style_settings"),
 							Messages.get(WndSettings.UITab.class, "ui_style_prompt", currentName),
 							Messages.get(WndSettings.UITab.class, "transformation_style"),
@@ -704,6 +710,17 @@ public class WndSettings extends WndTabbed {
 						{
 							optionControlId(0, "settings.style.transformation");
 							optionControlId(1, "settings.style.spd");
+						}
+
+						@Override
+						protected boolean hasIcon(int index) {
+							return true;
+						}
+
+						@Override
+						protected Image getIcon(int index) {
+							return new ItemSprite(index == 1
+									? EXItemSpriteSheet.SHATTERED_CHEST : EXItemSpriteSheet.TRANSFORMATION_CHEST);
 						}
 
 						@Override
@@ -772,7 +789,8 @@ public class WndSettings extends WndTabbed {
 			optScreenHunger = new RedButton(Messages.get(this, "hunger")) {
 				@Override
 				protected void onClick() {
-					showDetail(new WndOptions(Messages.get(WndSettings.UITab.class, "hunger_prompt"),
+					showDetail(new WndOptions(new BuffIcon(BuffIndicator.WELL_FED, true),
+							Messages.get(WndSettings.UITab.class, "hunger_prompt"),
 							Messages.get(WndSettings.UITab.class, "hunger_warning"),
 							Messages.get(WndSettings.UITab.class, "tpd"),
 							Messages.get(WndSettings.UITab.class, "tpd1"),
@@ -996,6 +1014,7 @@ public class WndSettings extends WndTabbed {
 		ColorBlock sep1;
 		RedButton btnUploadData;
 		RedButton btnSyncData;
+		RedButton btnBalance;
 		RedButton btnCloudUUID;
 		RedButton btnInternal;
 		private boolean internalAllowed;
@@ -1053,7 +1072,7 @@ public class WndSettings extends WndTabbed {
 			btnUploadData.icon(Icons.get(Icons.COPY));
 			add(btnUploadData);
 
-			btnCloudUUID = new RedButton("") {
+			btnCloudUUID = new RedButton(Messages.get(this, "cloud_uuid_copy")) {
 				@Override
 				protected void onClick() {
 					super.onClick();
@@ -1068,9 +1087,8 @@ public class WndSettings extends WndTabbed {
 			};
 			btnCloudUUID.icon(Icons.get(Icons.COPY));
 			add(btnCloudUUID);
-			updateCloudUUIDText();
 			if (com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage()) {
-				btnInternal = new RedButton("内部测试") {
+				btnInternal = new RedButton(Messages.get(DataTab.class, "internal")) {
 					@Override protected void onClick() { showInternalCatalog(); }
 				};
 				add(btnInternal);
@@ -1127,6 +1145,28 @@ public class WndSettings extends WndTabbed {
 			};
 			btnSyncData.icon(Icons.get(Icons.PASTE));
 			add(btnSyncData);
+			btnBalance = new RedButton(Messages.get(this, "balance")) {
+				@Override protected void onClick() {
+					if (BalanceTelemetry.enabled()) {
+						BalanceTelemetry.enable(false);
+					} else if (CloudSyncService.currentPlayerUUID().length() != 36) {
+						parent.add(new WndMessage(Messages.get(DataTab.class, "cloud_uuid_missing")));
+					} else {
+						ShatteredPixelDungeon.scene().addToFront(new WndOptions(
+								Icons.get(Icons.STATS), Messages.get(DataTab.class, "balance_title"),
+								Messages.get(DataTab.class, "balance_notice"),
+								Messages.get(DataTab.class, "sync_cancel"),
+								Messages.get(DataTab.class, "balance_agree")) {
+							@Override protected void onSelect(int index) {
+								if (index == 1) {
+									BalanceTelemetry.enable(true);
+								}
+							}
+						});
+					}
+				}
+			};
+			add(btnBalance);
 
 			sep2 = new ColorBlock(1, 1, 0xFF000000);
 			add(sep2);
@@ -1200,8 +1240,15 @@ public class WndSettings extends WndTabbed {
 				pos = chkBetas.bottom();
 			}
 
-			btnSyncData.setRect(0, pos + GAP, width, BTN_HEIGHT);
-			pos = btnSyncData.bottom();
+			float half = (width - GAP) / 2;
+			if (btnSyncData.reqWidth() <= half && btnBalance.reqWidth() <= half) {
+				btnSyncData.setRect(0, pos + GAP, half, BTN_HEIGHT);
+				btnBalance.setRect(btnSyncData.right() + GAP, btnSyncData.top(), half, BTN_HEIGHT);
+			} else {
+				btnSyncData.setRect(0, pos + GAP, width, BTN_HEIGHT);
+				btnBalance.setRect(0, btnSyncData.bottom() + GAP, width, BTN_HEIGHT);
+			}
+			pos = btnBalance.bottom();
 
 			sep2.size(width, 1);
 			sep2.y = pos + GAP;
@@ -1219,7 +1266,10 @@ public class WndSettings extends WndTabbed {
 
 		private void showInternalCatalog() {
 			if (!com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage()) return;
-			ShatteredPixelDungeon.scene().addToFront(new WndOptions("内部测试", "图鉴与徽章", "全开图鉴", "全关图鉴", "恢复图鉴", "输入指令") {
+			ShatteredPixelDungeon.scene().addToFront(new WndOptions(Messages.get(DataTab.class, "internal"),
+					Messages.get(DataTab.class, "internal_catalog"), Messages.get(DataTab.class, "internal_open"),
+					Messages.get(DataTab.class, "internal_close"), Messages.get(DataTab.class, "internal_restore"),
+					Messages.get(DataTab.class, "internal_command")) {
 				@Override public void update() {
 					super.update();
 					if (!com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage()) hide();
@@ -1227,7 +1277,9 @@ public class WndSettings extends WndTabbed {
 				@Override protected void onSelect(int index) {
 					if (!com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage()) return;
 					if (index < 3) runInternalCommand(new String[]{"图鉴全开", "图鉴全关", "图鉴恢复"}[index]);
-					else ShatteredPixelDungeon.scene().addToFront(new WndTextInput("内部测试", "输入图鉴指令", "", 32, false, "确定", "取消") {
+					else ShatteredPixelDungeon.scene().addToFront(new WndTextInput(Messages.get(DataTab.class, "internal"),
+							Messages.get(DataTab.class, "internal_input"), "", 32, false,
+							Messages.get(DataTab.class, "internal_confirm"), Messages.get(DataTab.class, "sync_cancel")) {
 						@Override public void update() {
 							super.update();
 							if (!com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage()) hide();
@@ -1245,7 +1297,7 @@ public class WndSettings extends WndTabbed {
 			if (allowed != internalAllowed) {
 				internalAllowed = allowed;
 				if (allowed && btnInternal == null) {
-					btnInternal = new RedButton("内部测试") {
+					btnInternal = new RedButton(Messages.get(DataTab.class, "internal")) {
 						@Override protected void onClick() { showInternalCatalog(); }
 					};
 					add(btnInternal);
@@ -1262,11 +1314,12 @@ public class WndSettings extends WndTabbed {
 		private void runInternalCommand(String text) {
 			if (!com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.canManage()) return;
 			if (!java.util.Arrays.asList("图鉴全开", "图鉴全关", "图鉴恢复").contains(text.trim())) {
-				ShatteredPixelDungeon.scene().addToFront(new WndMessage("未找到该指令"));
+				ShatteredPixelDungeon.scene().addToFront(new WndMessage(Messages.get(DataTab.class, "internal_unknown")));
 				return;
 			}
 			boolean success = com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.command(text);
-			String message = success ? new String[]{"图鉴已恢复", "图鉴与徽章已全开", "图鉴与徽章已全关"}[SPDSettings.internalCatalogMode()] : "保存失败";
+			String message = success ? Messages.get(DataTab.class, "internal_result_" + SPDSettings.internalCatalogMode())
+					: Messages.get(com.shatteredpixel.shatteredpixeldungeon.journal.InternalCatalog.class, "save_failed");
 			ShatteredPixelDungeon.scene().addToFront(new WndMessage(message));
 		}
 
@@ -1396,7 +1449,7 @@ public class WndSettings extends WndTabbed {
 			btnSyncData.enable(true);
 			btnSyncData.text(Messages.get(DataTab.class,
 					CloudSyncService.hasPendingRestore() ? "sync_pending" : "sync_data"));
-			updateCloudUUIDText();
+			layout();
 		}
 
 		private static String uploadResultMessage(CloudSyncService.UploadResult result) {
@@ -1426,15 +1479,6 @@ public class WndSettings extends WndTabbed {
 			return Messages.get(DataTab.class, key);
 		}
 
-		private void updateCloudUUIDText() {
-			if (btnCloudUUID != null) {
-				String uuid = CloudSyncService.currentPlayerUUID();
-				if (uuid == null || uuid.isEmpty()) {
-					uuid = Messages.get(this, "cloud_uuid_unassigned");
-				}
-				btnCloudUUID.text(Messages.get(this, "cloud_uuid_copy") + uuid);
-			}
-		}
 	}
 
 	private static class AudioTab extends Component {

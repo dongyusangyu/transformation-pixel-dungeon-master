@@ -63,8 +63,7 @@ public class WandOfFrost extends DamageWand {
 		return 8+5*lvl;
 	}
 
-	@Override
-	public void onZap(Ballistica bolt) {
+	static void freezeImpact(Ballistica bolt) {
 
 		Heap heap = Dungeon.level.heaps.get(bolt.collisionPos);
 		if (heap != null) {
@@ -90,6 +89,11 @@ public class WandOfFrost extends DamageWand {
 
 		}
 
+	}
+
+	@Override
+	public void onZap(Ballistica bolt) {
+		freezeImpact(bolt);
 		int iceHellPoints = heroCaster() == null ? 0 : heroCaster().pointsInTalent(Talent.ICE_HELL);
 		if (iceHellPoints >= 3 && Random.Float() < 0.5f){
 			for (int offset : PathFinder.NEIGHBOURS9){

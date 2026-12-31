@@ -132,6 +132,11 @@ public class TrinketCatalyst extends Item {
 
 		@Override
 		public Item brew(ArrayList<Item> ingredients) {
+			if (Dungeon.hero != null && Dungeon.hero.randomMode) {
+				ingredients.get(0).quantity(0);
+				Catalog.countUse(TrinketCatalyst.class);
+				return new MagicDice().identify(false);
+			}
 			//we silently re-add the catalyst so that we can clear it when a trinket is selected
 			//this way player isn't totally screwed if they quit the game while selecting
 			TrinketCatalyst newCata = (TrinketCatalyst) ingredients.get(0).duplicate();
@@ -151,6 +156,7 @@ public class TrinketCatalyst extends Item {
 
 		@Override
 		public Item sampleOutput(ArrayList<Item> ingredients) {
+			if (Dungeon.hero != null && Dungeon.hero.randomMode) return new MagicDice();
 			return new Trinket.PlaceHolder();
 		}
 	}
@@ -258,7 +264,7 @@ public class TrinketCatalyst extends Item {
 
 						Item result = item;
 						if (result instanceof RandomTrinket){
-							result = Generator.random(Generator.Category.TRINKET);
+							result = hero.randomMode ? new MagicDice() : Generator.random(Generator.Category.TRINKET);
 						}
 
 						Catalog.countUse(catalyst.getClass());

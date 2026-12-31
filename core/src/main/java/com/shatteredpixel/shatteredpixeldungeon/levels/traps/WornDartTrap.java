@@ -64,7 +64,7 @@ public class WornDartTrap extends Trap {
 
 			@Override
 			protected boolean act() {
-				Actor.remove(this);
+				Actor.removeButKeepCurrent(this);
 				Char target = Actor.findChar(pos);
 
 				//find the closest char that can be aimed at

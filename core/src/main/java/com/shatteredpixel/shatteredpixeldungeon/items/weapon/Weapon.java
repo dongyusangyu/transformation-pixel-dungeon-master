@@ -51,6 +51,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Smite;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.TowerEquipmentRules;
 import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
@@ -92,6 +93,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Venomo
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vampiric;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vorpal;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RunicBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Scimitar;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
@@ -196,7 +198,7 @@ abstract public class Weapon extends KindOfWeapon {
 		if (owner == null) throw new IllegalArgumentException("Missing equipment owner");
 		Weapon view = (Weapon) duplicate();
 		if (view == null) throw new IllegalStateException("Cannot create weapon execution view");
-		view.nativeExecution = new NativeExecution(owner, level());
+		view.nativeExecution = new NativeExecution(owner, TowerEquipmentRules.levelForOwner(owner, this, level()));
 		return view;
 	}
 
@@ -380,8 +382,9 @@ abstract public class Weapon extends KindOfWeapon {
 		 */
 		if (augment == Augment.MAGIC && attacker != defender && defender.isAlive() && !becameAlly
 				&& weaponTier() >= 1 && weaponTier() <= 5) {
-			defender.damage(Random.IntRange(weaponTier(), magicDamageMax()),
-					MagicAugmentDamage.class, DamageTag.MAGICAL);
+			int bonus = attacker instanceof Hero ? Hero.heroDamageUniformIntRange(weaponTier(), magicDamageMax())
+					: Random.IntRange(weaponTier(), magicDamageMax());
+			defender.damage(bonus, MagicAugmentDamage.class, DamageTag.MAGICAL);
 		}
 
 		//do not progress toward ID in the specific case of a missile weapon with no parent using
@@ -577,7 +580,7 @@ abstract public class Weapon extends KindOfWeapon {
 		if (augment == Augment.MAGIC) {
 			reach += magicReachBonus(RCH);
 		}
-		if(owner instanceof Hero && ((Hero) owner).pointsInTalent(Talent.ACCUMULATE_STEADILY)==3){
+		if (owner instanceof Hero && ((Hero) owner).hasAccumulatedReach()) {
 			reach+=1;
 		}
 		if (owner instanceof Hero && owner.buff(AscendedForm.AscendBuff.class) != null){
@@ -621,10 +624,11 @@ abstract public class Weapon extends KindOfWeapon {
 
 	@Override
 	public int level() {
-		int level = super.level();
-		if (curseInfusionBonus) level += 1 + level/6;
+		return levelWithCurseInfusion(super.level());
+	}
 
-		return level;
+	protected final int levelWithCurseInfusion(int baseLevel) {
+		return curseInfusionBonus ? baseLevel + 1 + baseLevel/6 : baseLevel;
 	}
 
 	@Override
@@ -640,15 +644,22 @@ abstract public class Weapon extends KindOfWeapon {
     }
 	@Override
 	public int buffedLvl() {
+		return buffedLvlFor(this);
+	}
+
+	protected int buffedLvlFor(Item recipient) {
 		if (nativeExecution != null) return effectiveWeaponLevel(nativeExecution.level);
 		int level = 0;
 		if (hero!=null && hero.buff(Equipment_Bless.Blessbuff.class)!=null){
 			level += hero.pointsInTalent(Talent.EQUIPMENT_BLESS);
 		}
-		if (hero!=null && hero.hasTalent(Talent.PROTECT_CURSE) && this.cursed){
+		// The bonus belongs to the main hand, not to a weapon borrowing its level.
+		if (hero != null && cursed && hero.belongings.weapon() == this
+				&& recipient != hero.belongings.secondWep()
+				&& !(this instanceof Tatteki) && !(this instanceof RitualDagger)) {
 			level += hero.pointsInTalent(Talent.PROTECT_CURSE);
 		}
-		return effectiveWeaponLevel(level+super.buffedLvl());
+		return effectiveWeaponLevel(level + super.buffedLvl(TowerEquipmentRules.levelForHeroItem(this, level())));
 	}
 	
 	@Override
@@ -1212,6 +1223,10 @@ protected int enchantmentValueBonus(long value) {
 			} else {
 				return (Enchantment) Reflection.newInstance(Random.element(enchants));
 			}
+		}
+
+		public boolean inCursePool() {
+			return Arrays.asList(pool(curses, 3)).contains(getClass());
 		}
 
 		@SuppressWarnings("unchecked")

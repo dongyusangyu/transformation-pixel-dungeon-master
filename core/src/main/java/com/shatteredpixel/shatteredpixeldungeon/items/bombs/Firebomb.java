@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items.bombs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
@@ -50,16 +51,16 @@ public class Firebomb extends Bomb {
 		
 		PathFinder.buildDistanceMap( cell, BArray.not( Dungeon.level.solid, null ), explosionRange() );
 		for (int i = 0; i < PathFinder.distance.length; i++) {
-			if (PathFinder.distance[i] < Integer.MAX_VALUE) {
-				if (Dungeon.level.pit[i]) {
-					GameScene.add(Blob.seed(i, 2, Fire.class));
-				} else {
-					GameScene.add(Blob.seed(i, 10, Fire.class));
-				}
-				CellEmitter.get(i).burst(FlameParticle.FACTORY, 5);
-			}
+			if (PathFinder.distance[i] < Integer.MAX_VALUE) ignite(i);
 		}
 		Sample.INSTANCE.play(Assets.Sounds.BURNING);
+	}
+
+	protected void ignite(int cell) {
+		GameScene.add(Blob.seed(cell, Dungeon.level.pit[cell] ? 2 : 10, Fire.class));
+		if (ShatteredPixelDungeon.scene() instanceof GameScene) {
+			CellEmitter.get(cell).burst(FlameParticle.FACTORY, 5);
+		}
 	}
 	
 	@Override

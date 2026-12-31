@@ -93,7 +93,7 @@ public class WarlockH extends MobHard implements Callback, MagicalRangedAttack {
             }
 
             int dmg = Random.NormalIntRange( 12, 18 );
-            enemy.damage( dmg, new DarkBolt() , DamageTag.MAGICAL);
+            enemy.damage( dmg, new DarkBolt(this) , DamageTag.MAGICAL);
 
             if (enemy == Dungeon.hero && !enemy.isAlive()) {
                 Dungeon.fail( getClass() );
@@ -178,7 +178,9 @@ public class WarlockH extends MobHard implements Callback, MagicalRangedAttack {
     }
 
     //used so resistances can differentiate between melee and magical attacks
-    public static class DarkBolt{}
+    public static class DarkBolt extends MagicalRangedAttack.SpellDamage {
+        public DarkBolt(Char caster) { super(caster); }
+    }
 
     @Override
     public void call() {

@@ -21,6 +21,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnchantment;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
@@ -182,7 +183,10 @@ public class AuxiliaryCore extends MeleeWeapon {
 		infuseWeapon(target);
 		consumeCore(hero);
 		Sample.INSTANCE.play(Assets.Sounds.EVOKE);
-		if (hero.sprite != null) hero.sprite.operate(hero.pos);
+		if (hero.sprite != null) {
+			hero.sprite.operate(hero.pos);
+			if (hero.sprite.parent != null) ScrollOfUpgrade.upgrade(hero);
+		}
 		GLog.p(Messages.get(this, "infused"), target.name());
 		hero.spendAndNext(Actor.TICK);
 	}

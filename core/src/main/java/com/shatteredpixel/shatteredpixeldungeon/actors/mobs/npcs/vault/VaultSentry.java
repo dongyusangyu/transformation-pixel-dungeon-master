@@ -39,6 +39,7 @@ import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.SentrySprite;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
@@ -97,7 +98,7 @@ public class VaultSentry extends NPC {
 		ArrayList<Integer> curZaps = new ArrayList<>();
 
 		if (curCooldown <= 0) {
-			com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell.clear(this);
+			TargetedCell.clear(this);
 			int[] scanDirsThisTurn = scanDirs[scanDirIdx];
 
 			boolean visible = false;
@@ -127,9 +128,9 @@ public class VaultSentry extends NPC {
 									&& ch.alignment == Alignment.ALLY
 									&& ch.invisible == 0) {
 								if (recentZaps.contains(ch.id())) {
-									ch.damage(Random.NormalIntRange(3, 6), new DM100.LightningBolt(), DamageTag.MAGICAL, DamageTag.ELECTRIC);
+									ch.damage(Random.NormalIntRange(3, 6), new DM100.LightningBolt(this), DamageTag.MAGICAL, DamageTag.ELECTRIC);
 								} else {
-									ch.damage(Random.NormalIntRange(6, 12), new DM100.LightningBolt(), DamageTag.MAGICAL, DamageTag.ELECTRIC);
+									ch.damage(Random.NormalIntRange(6, 12), new DM100.LightningBolt(this), DamageTag.MAGICAL, DamageTag.ELECTRIC);
 								}
 								curZaps.add(ch.id());
 								if (ch.sprite.visible || sprite.visible) {
@@ -210,7 +211,7 @@ public class VaultSentry extends NPC {
 						if (fieldOfView[cell]) {
 							//mainly to prevent the hero from auto-picking up items when targeted
 							Dungeon.hero.interrupt();
-							GameScene.targetedCell(this, cell, 0xFF0000, TICK);
+							GameScene.targetedCell(this, cell, TargetedCell.DEFAULT_COLOR, TICK);
 						}
 					}
 				}

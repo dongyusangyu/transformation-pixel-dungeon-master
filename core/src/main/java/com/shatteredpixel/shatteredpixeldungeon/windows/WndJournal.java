@@ -40,6 +40,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.quest.vault.VaultBossElemental;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.returnboss.BlacksmithBossMob;
 import com.shatteredpixel.shatteredpixeldungeon.custom.dict.DictionaryPane;
 import com.shatteredpixel.shatteredpixeldungeon.custom.seedfinder.SeedFindScene;
 import com.shatteredpixel.shatteredpixeldungeon.custom.seedfinder.SeedFinder;
@@ -50,6 +52,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.SpecialPackage;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotion;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
@@ -60,6 +63,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
@@ -112,6 +116,7 @@ import com.watabou.noosa.Gizmo;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.Visual;
 import com.watabou.noosa.ui.Component;
+import com.watabou.utils.GameMath;
 import com.watabou.utils.RectF;
 import com.watabou.utils.Reflection;
 import com.watabou.utils.Random;
@@ -150,7 +155,6 @@ public class WndJournal extends WndTabbed {
 	public static final int DICTIONARY_TAB_INDEX = 5;
 	public static int last_index = 0;
 	private static WndJournal INSTANCE = null;
-	private static String inputtext = "";
 	public WndJournal(){
 		if (INSTANCE != null){
 			INSTANCE.hide();
@@ -876,6 +880,8 @@ public class WndJournal extends WndTabbed {
 		private CatalogGrid grid;
 		private WndTextInput filter;
 		private String internalState;
+		private RenderedTextBlock catalogTitle;
+		private RedButton searchButton;
 		private RedButton talentSortButton;
 		private static TalentCatalog.SortMode talentSortMode = TalentCatalog.SortMode.DEFAULT;
 
@@ -910,9 +916,10 @@ public class WndJournal extends WndTabbed {
 
 					@Override
 					protected void onClick() {
-						currentItemIdx = idx;
-						updateList(true);
-
+						if (currentItemIdx != idx) {
+							currentItemIdx = idx;
+							updateList(true);
+						}
 					}
 				};
 				itemButtons[i].agentMinControlId(CATEGORY_PREFIX + CATEGORY_IDS[i]);
@@ -933,23 +940,55 @@ public class WndJournal extends WndTabbed {
 				}
 			};
 			add( grid );
-			talentSortButton = new RedButton("") {
+			catalogTitle = PixelScene.renderTextBlock(9);
+			catalogTitle.align(RenderedTextBlock.CENTER_ALIGN);
+			add(catalogTitle);
+
+			talentSortButton = new RedButton("", 7) {
 				@Override
 				protected void onClick() {
 					talentSortMode = talentSortMode.next();
-					updateTalentSortButton();
 					updateList(false);
 				}
 			};
 			talentSortButton.agentMinControlId("journal.catalog.sort");
+			talentSortButton.icon(Icons.get(Icons.BUFFS));
+			talentSortButton.multiline = true;
+			talentSortButton.textColor(Window.TITLE_COLOR);
 			add(talentSortButton);
+
+			searchButton = new RedButton("") {
+				@Override
+				public String agentMinControlText() {
+					return Messages.get(WndJournal.class, "find");
+				}
+
+				@Override
+				protected void onClick() {
+					filter = new WndTextInput(Messages.get(WndJournal.class, "filter"),
+							Messages.get(WndJournal.class, "prompt"), grid.query, 100, false,
+							Messages.get(WndJournal.class, "find"), Messages.get(WndJournal.class, "cancel")) {
+						@Override
+						public void onSelect(boolean positive, String text) {
+							if (positive && !grid.query.equals(text)) {
+								grid.query = text;
+								scrollPositions[currentItemIdx] = 0;
+								updateList(false);
+							}
+						}
+					};
+					filter.agentMinCliExpose("journal.catalog.query", "cancel");
+					ShatteredPixelDungeon.scene().addToFront(filter);
+				}
+			};
+			searchButton.agentMinControlId("journal.catalog.search");
+			searchButton.icon(Icons.get(Icons.MAGNIFY));
+			add(searchButton);
 		}
 		
 		@Override
 		protected void layout() {
 			super.layout();
-			lastItemIdx=-1;
-			inputtext = "";
 			int perRow = NUM_BUTTONS;
 			float buttonWidth = width()/perRow;
 			
@@ -960,17 +999,57 @@ public class WndJournal extends WndTabbed {
 				PixelScene.align(itemButtons[i]);
 			}
 			
-			updateTalentSortButton();
-			positionTalentSortButton();
-			grid.setRect(x, gridTop(), width, height - (gridTop() - y));
+			layoutCatalogRow();
 		}
-		
-		public void updateList(boolean isup) {
+
+		private void layoutCatalogRow() {
+			boolean talents = currentItemIdx == TALENT_IDX;
+			talentSortButton.visible = talentSortButton.active = talents;
+			catalogTitle.visible = !talents;
+			float top = itemButtons[NUM_BUTTONS-1].bottom() + 1;
+			float available = width - ITEM_HEIGHT - 2;
+			float rowHeight = ITEM_HEIGHT;
+			if (talents) {
+				talentSortButton.setRect(x, top, available, ITEM_HEIGHT);
+				talentSortButton.text(talentSortMode.title());
+				rowHeight = Math.max(rowHeight, talentSortButton.reqHeight());
+				talentSortButton.setSize(available, rowHeight);
+			} else {
+				catalogTitle.maxWidth((int)available);
+				rowHeight = Math.max(rowHeight, catalogTitle.height() + 2);
+				float left = Math.min((width - catalogTitle.width()) / 2, available - catalogTitle.width());
+				catalogTitle.setPos(x + left, top + (rowHeight - catalogTitle.height()) / 2);
+				PixelScene.align(catalogTitle);
+			}
+			searchButton.setRect(x + width - ITEM_HEIGHT, top, ITEM_HEIGHT, rowHeight);
+			float gridTop = searchButton.bottom() + 1;
+			grid.setRect(x, gridTop, width, height - (gridTop - y));
+		}
+
+		private void updateCatalogTitle() {
+			switch (currentItemIdx) {
+				case EQUIP_IDX:
+					catalogTitle.text(catalogHeader(Messages.get(this, "title_equipment"), Catalog.equipmentCatalogs));
+					break;
+				case CONSUM_IDX:
+					catalogTitle.text(catalogHeader(Messages.get(this, "title_consumables"), Catalog.consumableCatalogs));
+					break;
+				case BESTIARY_IDX:
+					catalogTitle.text(bestiaryHeader(Messages.get(this, "title_bestiary"), Bestiary.values()));
+					break;
+				case LORE_IDX:
+					catalogTitle.text(documentHeader(Messages.get(this, "title_lore"), Document.values()));
+					break;
+			}
+		}
+
+		public void updateList(boolean resetFilter) {
 			internalState = InternalCatalog.state();
+			if (resetFilter || currentItemIdx != lastItemIdx) grid.query = "";
+			lastItemIdx = currentItemIdx;
 			Random.pushGenerator(0L);
 			try {
 			grid.clear();
-			
 			for (int i = 0; i < NUM_BUTTONS; i++){
 				if (i == currentItemIdx){
 					itemButtons[i].icon().color(TITLE_COLOR);
@@ -978,33 +1057,10 @@ public class WndJournal extends WndTabbed {
 					itemButtons[i].icon().resetColor();
 				}
 			}
-			if(currentItemIdx == lastItemIdx && currentItemIdx!=LORE_IDX && isup){
-				filter = new WndTextInput("筛选内容", "请输入文本", inputtext,
-						100, false, "查找", "取消") {
-					@Override
-					public void onSelect(boolean positive, String text) {
-						if (positive){
-							inputtext = text;
-							updateList(false);
-
-						}
-						//updateList();
-					}
-				};
-				filter.agentMinCliExpose("journal.catalog.query", "cancel");
-				ShatteredPixelDungeon.scene().addToFront(filter);
-			}else if(currentItemIdx == lastItemIdx && currentItemIdx!=LORE_IDX){
-
-			}else{
-				inputtext = "";
-			}
-			lastItemIdx = currentItemIdx;
-			
-			grid.scrollTo( 0, 0 );
-
+			updateCatalogTitle();
+			grid.scrollTo(0, 0);
 
 			if (currentItemIdx == EQUIP_IDX) {
-				grid.addHeader(() -> catalogHeader(Messages.get(this, "title_equipment"), Catalog.equipmentCatalogs), 9, true);
 
 				for (Catalog catalog : Catalog.equipmentCatalogs){
 					grid.addHeader(() -> catalogHeader(Messages.titleCase(catalog.title()), java.util.Collections.singleton(catalog)) + ":", 7, false);
@@ -1012,7 +1068,6 @@ public class WndJournal extends WndTabbed {
 				}
 
 			} else if (currentItemIdx == CONSUM_IDX){
-				grid.addHeader(() -> catalogHeader(Messages.get(this, "title_consumables"), Catalog.consumableCatalogs), 9, true);
 
 				for (Catalog catalog : Catalog.consumableCatalogs){
 					grid.addHeader(() -> catalogHeader(Messages.titleCase(catalog.title()), java.util.Collections.singleton(catalog)) + ":", 7, false);
@@ -1020,7 +1075,6 @@ public class WndJournal extends WndTabbed {
 				}
 
 			} else if (currentItemIdx == BESTIARY_IDX){
-				grid.addHeader(() -> bestiaryHeader(Messages.get(this, "title_bestiary"), Bestiary.values()), 9, true);
 
 				for (Bestiary bestiary : Bestiary.values()){
 					grid.addHeader(() -> bestiaryHeader(Messages.titleCase(bestiary.title()), new Bestiary[]{bestiary}) + ":", 7, false);
@@ -1028,29 +1082,13 @@ public class WndJournal extends WndTabbed {
 				}
 
 			} else if (currentItemIdx == TALENT_IDX){
-				int totalItems = 0;
-				int totalSeen = 0;
-				/*
-				for (TalentCatalog talent: TalentCatalog.values()){
-					totalItems += talent.totalEntities();
-					totalSeen += talent.totalSeen();
-				}
-
-				 */
-
-
-
-				grid.addHeader("_" + Messages.get(this, "title_talent") + "_ " , 9, true);
-                updateTalentSortButton();
-                positionTalentSortButton();
-
+				grid.addHeader("_" + Messages.get(this, "title_talent") + "_", 9, true);
 				for (TalentCatalog talent: TalentCatalog.values()){
 					grid.addHeader("_" + Messages.titleCase(talent.title()) + "_ ", 7, true);
 					addGridTalent(grid, talent.entities(talentSortMode));
 				}
 
 			} else {
-				grid.addHeader(() -> documentHeader(Messages.get(this, "title_lore"), Document.values()), 9, true);
 				for (Document doc : Document.values()){
 					if (!doc.isLoreDoc()){
 						continue;
@@ -1060,37 +1098,9 @@ public class WndJournal extends WndTabbed {
 				}
 			}
 
-			positionTalentSortButton();
-			grid.setRect(x, gridTop(), width, height - (gridTop() - y));
-
+			layoutCatalogRow();
 			grid.scrollTo(0, scrollPositions[currentItemIdx]);
 			} finally { Random.popGenerator(); }
-		}
-
-		private float gridTop(){
-			if (currentItemIdx == TALENT_IDX && talentSortButton != null) {
-				return talentSortButton.bottom() + 1;
-			}
-			return itemButtons[NUM_BUTTONS-1].bottom() + 1;
-		}
-
-		private void updateTalentSortButton(){
-			if (talentSortButton == null) {
-				return;
-			}
-			boolean talentTab = currentItemIdx == TALENT_IDX;
-			talentSortButton.visible = talentSortButton.active = talentTab;
-			talentSortButton.text(Messages.get(TalentCatalog.class, "sort_button", talentSortMode.title()));
-			talentSortButton.textColor(Window.TITLE_COLOR);
-		}
-
-		private void positionTalentSortButton(){
-			if (talentSortButton != null && currentItemIdx == TALENT_IDX) {
-				talentSortButton.setRect(x, itemButtons[NUM_BUTTONS-1].bottom() + 1, width, 18);
-                talentSortButton.visible=true;
-			}else if(talentSortButton != null ){
-                talentSortButton.visible=false;
-            }
 		}
 		
 	}
@@ -1098,6 +1108,25 @@ public class WndJournal extends WndTabbed {
 	//also includes item-like things such as enchantments, glyphs, curses.
 	private static class CatalogGrid extends ScrollingGridPane {
 		private Window detail;
+		private VaultBossElemental elementalPreview;
+		private String query = "";
+
+		private boolean matches(String title, String desc) {
+			return query.isEmpty() || isReplacing() || title.contains(query) || desc.contains(query);
+		}
+
+		private VaultBossElemental elementalPreview() {
+			// Roll once per journal, independently of the fixed seed used on list rebuilds.
+			if (elementalPreview == null) {
+				Random.pushGenerator();
+				try {
+					elementalPreview = new VaultBossElemental();
+				} finally {
+					Random.popGenerator();
+				}
+			}
+			return elementalPreview;
+		}
 
 		private void open(Window window) {
 			detail = window;
@@ -1219,6 +1248,10 @@ public class WndJournal extends WndTabbed {
 								Catalog.useCount(itemClass));
 					} else if (item instanceof ClassArmor || item instanceof SpiritBow || item instanceof Tatteki || item instanceof RitualDagger){
 						desc += item.desc();
+					} else if (item instanceof SprayGun) {
+						desc = Messages.get(item, "desc_unloaded");
+					} else if (item instanceof InstructionTool) {
+						desc = Messages.get(item, "desc") + "\n\n" + Messages.get(item, "desc_equipped");
 					} else if (randomModeUnknownWand) {
 						desc += ((Wand) item).catalogInfo();
 					} else {
@@ -1231,7 +1264,7 @@ public class WndJournal extends WndTabbed {
 					}
 
 
-					if (!(item instanceof Treasures) && !(item instanceof SpecialPackage)
+					if (!(item instanceof Treasures) && !(item instanceof SpecialPackage) && !(item instanceof SprayGun)
 							&& Catalog.useCount(itemClass) > 1) {
 						if (item.isUpgradable() || item instanceof Artifact) {
 							desc += "\n\n" + Messages.get(CatalogTab.class, "upgrade_count", Catalog.useCount(itemClass));
@@ -1311,11 +1344,19 @@ public class WndJournal extends WndTabbed {
 			if (unidentifiedDisplay) {
 				gridItem.hardLightBG(2f, 1f, 2f);
 			}
-			if(title.contains(inputtext) || desc.contains(inputtext) || inputtext.length()==0 || grid.isReplacing()){
+			if (grid.matches(title, desc)) {
 				grid.addItem(gridItem);
 			}
 			//grid.addItem(gridItem);
 		}
+	}
+
+	private static void cropMobIcon(Image icon) {
+		if (icon.width() <= 17 && icon.height() <= 17) return;
+		RectF frame = icon.frame();
+		float dx = Math.max(0, frame.width() * (1f - 17f / icon.width()) / 2f);
+		float dy = Math.max(0, frame.height() * (1f - 17f / icon.height()) / 2f);
+		icon.frame(frame.set(frame.left + dx, frame.top + dy, frame.right - dx, frame.bottom - dy));
 	}
 
 	private static void addGridEntities(CatalogGrid grid, Collection<Class<?>> classes) {
@@ -1323,13 +1364,15 @@ public class WndJournal extends WndTabbed {
 
 			boolean seen = InternalCatalog.visible("entity:" + entityCls.getName(), Bestiary.isSeen(entityCls));
 			Mob mob = null;
+			CharSprite sprite = null;
 			Image icon = null;
 			String title = null;
 			String desc = null;
 
 			if (Mob.class.isAssignableFrom(entityCls)) {
 
-				mob = (Mob) Reflection.newInstance(entityCls);
+				mob = entityCls == VaultBossElemental.class
+						? grid.elementalPreview() : (Mob) Reflection.newInstance(entityCls);
 
 				if (mob instanceof Mimic || mob instanceof Pylon || mob instanceof CrystalSpire) {
 					mob.alignment = Char.Alignment.ENEMY;
@@ -1345,15 +1388,19 @@ public class WndJournal extends WndTabbed {
 					}
 				}
 
-				CharSprite sprite = mob.sprite();
+				sprite = mob.sprite();
+				// A journal preview must never fire combat animation callbacks.
+				sprite.listener = null;
 				sprite.idle();
 
 				icon = new Image(sprite);
+				cropMobIcon(icon);
 				if (seen) {
 					title = Messages.titleCase(mob.name());
 					desc = mob.description();
-					if (Bestiary.encounterCount(entityCls) > 1){
-						desc += "\n\n" + Messages.get(CatalogTab.class, "enemy_count", Bestiary.encounterCount(entityCls));
+					int defeats = Bestiary.encounterCount(entityCls);
+					if (defeats > 1 || (defeats == 1 && mob instanceof BlacksmithBossMob)){
+						desc += "\n\n" + Messages.get(CatalogTab.class, "enemy_count", defeats);
 					}
 				} else {
 					icon.lightness(0f);
@@ -1368,22 +1415,6 @@ public class WndJournal extends WndTabbed {
 					desc += "\n\n" + Messages.get(mob, "discover_hint");
 				}
 
-				//we have to clip the bounds of the sprite if it's too large
-				if (icon.width() >= 17 || icon.height() >= 17) {
-					RectF frame = icon.frame();
-
-					float wShrink = frame.width() * (1f - 17f / icon.width());
-					if (wShrink > 0) {
-						frame.left += wShrink / 2f;
-						frame.right -= wShrink / 2f;
-					}
-					float hShrink = frame.height() * (1f - 17f / icon.height());
-					if (hShrink > 0) {
-						frame.top += hShrink / 2f;
-						frame.bottom -= hShrink / 2f;
-					}
-					icon.frame(frame);
-				}
 			} else if (Trap.class.isAssignableFrom(entityCls)){
 
 				Trap trap = (Trap) Reflection.newInstance(entityCls);
@@ -1423,13 +1454,32 @@ public class WndJournal extends WndTabbed {
 			}
 
 			Mob finalMob = mob;
+			CharSprite animation = seen ? sprite : null;
 			String finalTitle = title;
 			String finalDesc = desc;
 			ScrollingGridPane.GridItem gridItem = new CatalogEntry(grid, icon, finalTitle) {
 				@Override
+				public void update() {
+					super.update();
+					if (animation == null || !icon.isVisible() || !SPDSettings.charAnimations()) return;
+					animation.update();
+					icon.copy(animation);
+					cropMobIcon(icon);
+					// Floating sprites can move vertically even with a single idle frame.
+					float restY = PixelScene.align(y + (height() - icon.height()) / 2f);
+					icon.y = GameMath.gate(y, restY + PixelScene.align(animation.y), bottom() - icon.height());
+				}
+
+				@Override
 				protected Window createDetail() {
-					Image image = seen && finalMob != null ? finalMob.sprite() : new Image(icon);
-					return new WndJournalItem(image, finalTitle, finalDesc);
+					// Sprite constructors can draw random numbers outside updateList.
+					Random.pushGenerator();
+					try {
+						Image image = seen && finalMob != null ? finalMob.sprite() : new Image(icon);
+						return new WndJournalItem(image, finalTitle, finalDesc);
+					} finally {
+						Random.popGenerator();
+					}
 				}
 			};
 			attachManagement(grid, gridItem, entityCls, true,
@@ -1437,7 +1487,7 @@ public class WndJournal extends WndTabbed {
 			if (!seen) {
 				gridItem.hardLightBG(2f, 1f, 2f);
 			}
-			if(title.contains(inputtext) || desc.contains(inputtext) || inputtext.length()==0 || grid.isReplacing()){
+			if (grid.matches(title, desc)) {
 				grid.addItem(gridItem);
 			}
 			//grid.addItem(gridItem);
@@ -1450,16 +1500,19 @@ public class WndJournal extends WndTabbed {
 
 	private static void addGridDocument(CatalogGrid grid, Document doc, String page) {
 
-			Image sprite = doc.pageSprite(page);
-
 			boolean seen = InternalCatalog.visible("document:" + doc.name() + ":" + page, doc.isPageFound(page));
+			String title = seen ? doc.pageTitle(page) : "???";
+			if (!grid.query.isEmpty() && !grid.matches(title, seen ? doc.pageBody(page) :
+					Messages.get(CatalogTab.class, "not_seen_lore") + "\n\n" + doc.discoverHint())) return;
+
+			Image sprite = doc.pageSprite(page);
 			boolean read = doc.isPageRead(page);
 
 			if (!seen){
 				sprite.lightness(0f);
 			}
 
-			ScrollingGridPane.GridItem gridItem = new CatalogEntry(grid, sprite, seen ? doc.pageTitle(page) : "???") {
+			ScrollingGridPane.GridItem gridItem = new CatalogEntry(grid, sprite, title) {
 				@Override
 				protected Window createDetail() {
 					Image sprite = new Image(icon);
@@ -1545,14 +1598,15 @@ public class WndJournal extends WndTabbed {
 			}
 
 			//gridItem.hardLightBG(1f, 1f, 2f);
-			if(title.contains(inputtext) || desc.contains(inputtext) || inputtext.length()==0 || grid.isReplacing()){
+			if (grid.matches(title, desc)) {
 				grid.addItem(gridItem);
 			}
 		}
 	}
 
 	private static String progressHeader(String title, int seen, int total) {
-		return "_" + title + "_ (" + (SPDSettings.isInternalTester() ? "可见 " : "") + seen + "/" + total + ")";
+		return Messages.get(WndJournal.class, SPDSettings.isInternalTester() ? "visible_progress" : "progress",
+				title, seen, total);
 	}
 
 	private static String catalogHeader(String title, Iterable<Catalog> catalogs) {
@@ -1604,12 +1658,13 @@ public class WndJournal extends WndTabbed {
 			if (!managementAvailable(grid)) return;
 			boolean seen = bestiary ? Bestiary.isSeen(Bestiary.canonicalClass(type)) : Catalog.isSeen(type);
 			ShatteredPixelDungeon.scene().addToFront(new WndOptions(Messages.get(type, "name"),
-					seen ? "已见过" : "未见过", "设为已见过", "设为未见过") {
+					Messages.get(WndJournal.class, seen ? "seen" : "unseen"),
+					Messages.get(WndJournal.class, "set_seen"), Messages.get(WndJournal.class, "set_unseen")) {
 				@Override public void update() { super.update(); if (!InternalCatalog.canManage()) hide(); }
 				@Override protected void onSelect(int index) {
 					if (!InternalCatalog.canManage()) return;
 					if (InternalCatalog.setSeen(type, bestiary, index == 0)) refreshEntry(grid, item, create);
-					else ShatteredPixelDungeon.scene().addToFront(new WndMessage("保存失败"));
+					else ShatteredPixelDungeon.scene().addToFront(new WndMessage(Messages.get(InternalCatalog.class, "save_failed")));
 				}
 			});
 		};
@@ -1620,7 +1675,9 @@ public class WndJournal extends WndTabbed {
 		if (!InternalCatalog.canManage()) return;
 		item.longClickAction = () -> {
 			if (!managementAvailable(grid)) return;
-			ShatteredPixelDungeon.scene().addToFront(new WndOptions(title, "显示设置", "显示", "隐藏", "恢复") {
+			ShatteredPixelDungeon.scene().addToFront(new WndOptions(title, Messages.get(WndJournal.class, "display_settings"),
+					Messages.get(WndJournal.class, "show"), Messages.get(WndJournal.class, "hide"),
+					Messages.get(WndJournal.class, "restore")) {
 				@Override public void update() { super.update(); if (!InternalCatalog.canManage()) hide(); }
 				@Override protected void onSelect(int index) {
 					if (!InternalCatalog.canManage()) return;
@@ -1635,7 +1692,12 @@ public class WndJournal extends WndTabbed {
 		Random.pushGenerator(0L);
 		try { grid.replaceItem(item, create); grid.refreshHeaders(); }
 		finally { Random.popGenerator(); }
-		if (grid.parent instanceof CatalogTab) ((CatalogTab) grid.parent).internalState = InternalCatalog.state();
+		if (grid.parent instanceof CatalogTab) {
+			CatalogTab tab = (CatalogTab) grid.parent;
+			tab.internalState = InternalCatalog.state();
+			tab.updateCatalogTitle();
+			tab.layoutCatalogRow();
+		}
 	}
 
 	private static String talentMetaStats(Talent talent) {

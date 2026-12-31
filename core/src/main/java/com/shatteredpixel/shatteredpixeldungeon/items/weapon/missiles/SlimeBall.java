@@ -3,16 +3,12 @@ package com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze;
-import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
-import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
-import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
-import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.Image;
 
 public class SlimeBall extends MissileWeapon{
@@ -41,19 +37,27 @@ public class SlimeBall extends MissileWeapon{
     @Override
     public int proc(Char attacker, Char defender, int damage ) {
         Buff.affect( defender, SlimeOoze.class,3);
-        defender.sprite.showStatus(CharSprite.WARNING, Messages.get(SlimeOoze.class, "name"));
         return super.proc( attacker, defender, damage );
     }
 
     public static class SlimeOoze extends FlavourBuff {
-        { type = buffType.NEGATIVE; }
+        {
+            type = buffType.NEGATIVE;
+            announced = true;
+        }
         public int icon() { return BuffIndicator.OOZE; }
         public void tintIcon(Image icon) { icon.hardlight(0f, 1f, 0.5f); }
-        @Override
-        public boolean attachTo(Char target) {
-            //target.sprite.showStatus(CharSprite.WARNING, Messages.get(this, "name"));
-            return super.attachTo(target);
+        public static int stagnation(Char ch) {
+            return ch.buff(SlimeOoze.class) != null && Actor.isHostile(Dungeon.hero, ch)
+                    ? Dungeon.hero.pointsInTalent(Talent.WATER_STAGNATION) : 0;
         }
 
+        public static float accuracyFactor(Char ch) {
+            return stagnation(ch) >= 2 ? 0.75f : 1f;
+        }
+
+        public static float evasionFactor(Char ch) {
+            return stagnation(ch) >= 3 ? 0.75f : 1f;
+        }
     }
 }

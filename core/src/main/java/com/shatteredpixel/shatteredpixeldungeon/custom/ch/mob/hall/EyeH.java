@@ -208,7 +208,9 @@ public class  EyeH extends MobHard implements MagicalRangedAttack {
     }
 
     //used so resistances can differentiate between melee and magical attacks
-    public static class DeathGaze{}
+    public static class DeathGaze extends MagicalRangedAttack.SpellDamage {
+        public DeathGaze(Char caster) { super(caster); }
+    }
 
     private boolean beginDeathGaze() {
         if (!beamCharged || beamCooldown > 0 || beam == null) {
@@ -251,7 +253,7 @@ public class  EyeH extends MobHard implements MagicalRangedAttack {
                     disintergrate((Hero) ch);
                 }
 
-                ch.damage( Random.NormalIntRange( 25, 40 ), new DeathGaze() , DamageTag.MAGICAL);
+                ch.damage( Random.NormalIntRange( 25, 40 ), new DeathGaze(this) , DamageTag.MAGICAL);
 
                 if (Dungeon.level.heroFOV[pos]) {
                     ch.sprite.flash();

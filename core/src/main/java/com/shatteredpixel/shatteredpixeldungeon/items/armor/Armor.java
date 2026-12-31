@@ -26,18 +26,23 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.NewCycleChallenges;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PlantPower;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FightStance;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightEquipmentSeal;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TowerArmorWear;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Momentum;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WaterSolidification;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.AuraOfProtection;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.BodyForm;
@@ -50,6 +55,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.TowerEquipmentRules;
 import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.AntiEntropy;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Bulk;
@@ -77,15 +83,19 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfArcana;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ParchmentScrap;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketEffects;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndUseItem;
 import com.watabou.noosa.particles.Emitter;
 import com.watabou.utils.Bundlable;
 import com.watabou.utils.Bundle;
@@ -140,7 +150,7 @@ public class Armor extends EquipableItem {
 		if (owner == null) throw new IllegalArgumentException("Missing equipment owner");
 		Armor view = (Armor) duplicate();
 		if (view == null) throw new IllegalStateException("Cannot create armor execution view");
-		view.nativeExecution = new NativeExecution(level());
+		view.nativeExecution = new NativeExecution(TowerEquipmentRules.levelForOwner(owner, this, level()));
 		return view;
 	}
 	
@@ -216,9 +226,28 @@ public class Armor extends EquipableItem {
 		seal = null;
 	}
 
+	private PlantPower.Kind plant() {
+		return SlimeArmor.canUse(Dungeon.hero, this) ? PlantPower.current(Dungeon.hero) : null;
+	}
+
+	@Override
+	public int image() {
+		PlantPower.Kind kind = plant();
+		return kind == null ? super.image() : EXItemSpriteSheet.slimeArmor(kind.slot, this instanceof SlimeGirlArmor);
+	}
+
 	@Override
 	public ArrayList<String> actions(Hero hero) {
 		ArrayList<String> actions = super.actions(hero);
+		if (this instanceof SlimeArmor || this instanceof SlimeGirlArmor) {
+			actions.remove(AC_DROP);
+			actions.remove(AC_THROW);
+			actions.remove(AC_UNEQUIP);
+			if (SlimeArmor.canUse(hero, this)) {
+				actions.add(SlimeArmor.AC_SPROUT);
+				if (PlantPower.current(hero) != null) actions.add(SlimeArmor.AC_POWER);
+			}
+		}
 		if (seal != null) actions.add(AC_DETACH);
 		return actions;
 	}
@@ -226,7 +255,16 @@ public class Armor extends EquipableItem {
 	@Override
 	public void execute(Hero hero, String action) {
 
+		if ((this instanceof SlimeArmor || this instanceof SlimeGirlArmor)
+				&& (AC_DROP.equals(action) || AC_THROW.equals(action) || AC_UNEQUIP.equals(action))) return;
 		super.execute(hero, action);
+
+		if (SlimeArmor.canUse(hero, this) && !WarCommander.protects(hero)) {
+			usesTargeting = false;
+			if (SlimeArmor.AC_SPROUT.equals(action)) SlimeArmor.selectSeed(hero, this);
+			else if (SlimeArmor.AC_POWER.equals(action)) PlantPower.activate(hero, this);
+			else if (BrokenSeal.AC_INFO.equals(action)) GameScene.show(new WndUseItem(null, this));
+		}
 
 		if (action.equals(AC_DETACH) && seal != null){
 			BrokenSeal.WarriorShield sealBuff = hero.buff(BrokenSeal.WarriorShield.class);
@@ -364,6 +402,7 @@ public class Armor extends EquipableItem {
 		if (super.doUnequip( hero, collect, single )) {
 
 			hero.belongings.armor = null;
+			WaterSolidification.sync(hero, true);
 			((HeroSprite)hero.sprite).updateArmor();
 
 			BrokenSeal.WarriorShield sealBuff = hero.buff(BrokenSeal.WarriorShield.class);
@@ -393,6 +432,43 @@ public class Armor extends EquipableItem {
 
 	public final int DRMax(){
 		return DRMax(buffedLvl());
+	}
+
+	public int rollWornDefense(Hero wearer) {
+		WornDefense range = wornDefense(wearer);
+		if (range.reroll) Random.NormalIntRange(range.baseMinimum, range.baseMaximum);
+		return Random.NormalIntRange(range.minimum, range.maximum);
+	}
+
+	private WornDefense wornDefense(Hero wearer) {
+		int minimum = DRMin();
+		int maximum = DRMax();
+		PlantPower.Active roots = SlimeArmor.canUse(wearer, this) ? PlantPower.Kind.EARTHROOT.active(wearer) : null;
+		if (roots != null) {
+			minimum += 1 + roots.level;
+			maximum += roots.tier + 2 * roots.level;
+		}
+		SpearShield set = TrinketEffects.activeSource(wearer, SpearShield.class);
+		int adjustedMin = set == null ? minimum : set.changeDrMin(minimum, maximum);
+		int adjustedMax = set == null ? maximum : set.changeDrMax(minimum, maximum);
+		return new WornDefense(minimum, maximum, adjustedMin,
+				TowerArmorWear.adjustMaximum(wearer, adjustedMin, adjustedMax), set != null);
+	}
+
+	private static final class WornDefense {
+		final int baseMinimum;
+		final int baseMaximum;
+		final int minimum;
+		final int maximum;
+		final boolean reroll;
+
+		WornDefense(int baseMinimum, int baseMaximum, int minimum, int maximum, boolean reroll) {
+			this.baseMinimum = baseMinimum;
+			this.baseMaximum = baseMaximum;
+			this.minimum = minimum;
+			this.maximum = maximum;
+			this.reroll = reroll;
+		}
 	}
 
 	public int DRMax(int lvl){
@@ -615,10 +691,10 @@ public class Armor extends EquipableItem {
 		if (hero!=null && hero.buff(Equipment_Bless.Blessbuff.class)!=null){
 			level += hero.pointsInTalent(Talent.EQUIPMENT_BLESS);
 		}
-        if (hero!=null && hero.hasTalent(Talent.PROTECT_CURSE) && this.cursed){
+        if (hero!=null && hero.hasTalent(Talent.PROTECT_CURSE) && this.cursed && isEquipped(hero)){
             level += hero.pointsInTalent(Talent.PROTECT_CURSE);
         }
-		return level+super.buffedLvl();
+		return level + super.buffedLvl(TowerEquipmentRules.levelForHeroItem(this, level()));
 	}
 	
 	@Override
@@ -786,7 +862,17 @@ public class Armor extends EquipableItem {
 		
 		if (levelKnown) {
 
-			info += "\n\n" + Messages.get(Armor.class, "curr_absorb", tier, DRMin(), DRMax(), STRReq());
+			int minimum = DRMin();
+			int maximum = DRMax();
+			if (isEquipped(hero)) {
+				boolean towerWear = Dungeon.isTowerChallenged(NewCycleChallenges.Option.NO_ARMOR);
+				if (towerWear || SlimeArmor.canUse(hero, this)) {
+					WornDefense range = wornDefense(hero);
+					minimum = towerWear ? range.minimum : range.baseMinimum;
+					maximum = towerWear ? range.maximum : range.baseMaximum;
+				}
+			}
+			info += "\n\n" + Messages.get(Armor.class, "curr_absorb", tier, minimum, maximum, STRReq());
 			
 			if (hero != null && STRReq() > hero.STR()) {
 				info += " " + Messages.get(Armor.class, "too_heavy");
@@ -838,6 +924,8 @@ public class Armor extends EquipableItem {
 			info += BrokenSeal.subclassEffectDescription();
 		}
 		
+		PlantPower.Kind plant = plant();
+		if (plant != null) info = Messages.format("%s%n%n%s", info, plant.armorText());
 		return info;
 	}
 
@@ -845,7 +933,7 @@ public class Armor extends EquipableItem {
 	public Emitter emitter() {
 		if (seal == null) return super.emitter();
 		Emitter emitter = new Emitter();
-		emitter.pos(ItemSpriteSheet.film.width(image)/2f + 2f, ItemSpriteSheet.film.height(image)/3f);
+		emitter.pos(EXItemSpriteSheet.frameWidth(image)/2f + 2f, EXItemSpriteSheet.frameHeight(image)/3f);
 		emitter.fillTarget = false;
 		emitter.pour(Speck.factory( Speck.RED_LIGHT ), 0.6f);
 		return emitter;

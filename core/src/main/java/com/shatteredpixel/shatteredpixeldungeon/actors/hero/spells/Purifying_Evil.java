@@ -73,7 +73,7 @@ public class Purifying_Evil extends TargetedClericSpell{
             }
         }
         if(hero.pointsInTalent(Talent.PURIFYING_EVIL)==3 && (ch.properties().contains(Char.Property.DEMONIC) || ch.properties().contains(Char.Property.UNDEAD))){
-            int dmg=hero.HT/5;
+            int dmg = hero.HT / 2;
             if(ch.properties().contains(Char.Property.BOSS)){
                 dmg/=2;
             }

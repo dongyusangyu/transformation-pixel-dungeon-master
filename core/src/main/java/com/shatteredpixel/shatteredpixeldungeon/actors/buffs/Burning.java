@@ -143,16 +143,13 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 				
 				Hero hero = (Hero)target;
 
-				hero.damage( damage, this , DamageTag.PHYSICAL, DamageTag.FIRE);
+				hero.damageFromDebuff(damage, this, DamageTag.PHYSICAL, DamageTag.FIRE);
 
 				burnIncrement++;
 
-				//at 4+ turns, there is a (turns-3)/3 chance an item burns\
-				int chance = burnIncrement - 3;
-				if(hero.pointsNegative(Talent.BONE_FIRE)==2){
-					chance *= 2;
-				}
-				if (Random.Int(3) < chance && !VaultLevel.isActive()){
+				// Keep actual turns in the save; Bone Fire halves the 4-6 turn window.
+				int progress = hero.pointsNegative(Talent.BONE_FIRE) == 2 ? 2 * burnIncrement : burnIncrement;
+				if (Random.Int(3) < progress - 3 && !VaultLevel.isActive()){
 					burnIncrement = 0;
 
 					ArrayList<Item> burnable = new ArrayList<>();
@@ -179,7 +176,7 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 				}
 				
 			} else {
-				target.damage( damage, this , DamageTag.PHYSICAL, DamageTag.FIRE);
+				target.damageFromDebuff(damage, this, DamageTag.PHYSICAL, DamageTag.FIRE);
 			}
 
 			// Final death removes this buff while damage is being resolved.

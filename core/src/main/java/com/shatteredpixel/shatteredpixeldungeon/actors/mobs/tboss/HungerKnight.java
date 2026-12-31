@@ -490,8 +490,12 @@ public class HungerKnight extends TowerBoss {
     @Override
     public float attackDelay() {
         ensureEquipment();
-        float delay = super.attackDelay() * weapon.delayFactor(this);
+        float delay = super.attackDelay() * weaponAttackDelay(weapon);
         return phase == Phase.EXHAUSTION ? delay * 0.75f : delay;
+    }
+
+    @Override public Weapon primaryWeapon() {
+        return weapon;
     }
 
     @Override

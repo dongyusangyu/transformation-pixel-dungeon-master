@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.particles.LeafParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Blindweed;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Firebloom;
@@ -200,7 +201,7 @@ public class SpiritBow extends Weapon {
 			info += "\n\n" + Messages.get(Weapon.class, "not_cursed");
 		}
 		
-		info += "\n\n" + Messages.get(MissileWeapon.class, "distance");
+		info += "\n\n" + Messages.get(Messages.lang() == Languages.CHI_SMPL ? SpiritBow.class : MissileWeapon.class, "distance");
 		
 		return info;
 	}
@@ -298,9 +299,7 @@ public class SpiritBow extends Weapon {
 
 	@Override
 	public int level() {
-		int level = Dungeon.hero == null ? 0 : Dungeon.hero.lvl/5;
-		if (curseInfusionBonus) level += 1 + level/6;
-		return level;
+		return levelWithCurseInfusion(Dungeon.hero == null ? 0 : Dungeon.hero.lvl/5);
 	}
 
 	@Override

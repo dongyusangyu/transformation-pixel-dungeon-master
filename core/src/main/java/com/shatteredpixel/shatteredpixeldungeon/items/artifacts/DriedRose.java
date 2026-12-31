@@ -232,7 +232,7 @@ public class DriedRose extends Artifact {
 				findGhost();
 			}
 			if (ghost != null && ghost != Stasis.getStasisAlly()){
-				GameScene.selectCell(ghostDirector);
+				GameScene.selectAllyCommand(ghost, ghostDirector);
 			}
 
 		} else if (action.equals(AC_OUTFIT) && canOutfit() && hero.belongings.contains(this)) {
@@ -248,7 +248,8 @@ public class DriedRose extends Artifact {
 			if (Stasis.getStasisAlly() instanceof GhostHero){
 				ghost = (GhostHero) Stasis.getStasisAlly();
 				ghostID = ghost.id();
-			} else {
+			} else if (ghostID <= 0 || !(Dungeon.level instanceof VaultLevel)) {
+				// On vault exit the original floor and its ghost load after the rose.
 				ghostID = 0;
 			}
 		}
@@ -725,6 +726,10 @@ public class DriedRose extends Artifact {
 			else                return null;
 		}
 
+		@Override public Weapon primaryWeapon() {
+			return weapon();
+		}
+
 		@Override
 		protected boolean act() {
 			updateRose();
@@ -759,7 +764,7 @@ public class DriedRose extends Artifact {
 		public float attackDelay() {
 			float delay = super.attackDelay();
 			if (weapon() != null){
-				delay *= weapon().delayFactor(this);
+				delay *= weaponAttackDelay(weapon());
 			}
 			return delay;
 		}

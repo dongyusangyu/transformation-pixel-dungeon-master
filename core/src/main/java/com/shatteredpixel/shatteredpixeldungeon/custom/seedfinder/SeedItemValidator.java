@@ -5,11 +5,14 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -19,8 +22,17 @@ final class SeedItemValidator {
     private static final int MAX_LEVEL = 5;
     private static final Pattern LEVEL = Pattern.compile("\\+([0-9]+)");
     private static final Pattern QUANTITY = Pattern.compile("(?:x|×)([0-9]+)$");
+    private static SeedItemValidator cached;
+    private final Languages language = Messages.lang();
     private final List<Name> names = new ArrayList<>();
     private final Set<String> searchableNames = new LinkedHashSet<>();
+    private final Map<Class<?>, Map<Class<?>, String>> equipmentNames = new HashMap<>();
+
+    // Reuse the localized names built for input validation when compiling the JNI query.
+    static synchronized SeedItemValidator current() {
+        if (cached == null || cached.language != Messages.lang()) cached = new SeedItemValidator();
+        return cached;
+    }
 
     private SeedItemValidator() {
         Set<Class<?>> types = new LinkedHashSet<>();
@@ -48,16 +60,27 @@ final class SeedItemValidator {
             names.add(new Name(name, type, weapon || armor));
             searchableNames.add(name);
             if (weapon || armor) {
+                Map<Class<?>, String> variants = new HashMap<>();
+                variants.put(null, name);
                 for (Class<?> modifier : weapon ? enchants : glyphs) {
-                    searchableNames.add(SeedQueryMatcher.normalize(Messages.get(modifier, "name", displayName)));
+                    String title = SeedQueryMatcher.normalize(Messages.get(modifier, "name", displayName));
+                    searchableNames.add(title);
+                    variants.put(modifier, title);
                 }
+                equipmentNames.put(type, variants);
             }
         }
     }
 
+    String normalizedName(Class<?> type, Class<?> effect) {
+        Map<Class<?>, String> variants = equipmentNames.get(type);
+        String name = variants == null ? null : variants.get(effect);
+        return name != null ? name : SeedQueryMatcher.normalize(SeedItemCondition.Entry.displayName(type, effect));
+    }
+
     static String validate(List<String> conditions) {
         if (conditions.isEmpty()) return null;
-        SeedItemValidator validator = new SeedItemValidator();
+        SeedItemValidator validator = current();
         StringBuilder errors = new StringBuilder();
         for (int i = 0; i < conditions.size(); i++) {
             String condition = conditions.get(i);

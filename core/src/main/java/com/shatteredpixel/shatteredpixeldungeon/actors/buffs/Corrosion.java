@@ -147,7 +147,7 @@ public class Corrosion extends Buff implements Hero.Doom, Buff.TotalDamage, Char
 	@Override
 	public boolean act() {
 		if (target.isAlive()) {
-			target.damage((int)damage, this, DamageTag.PHYSICAL, DamageTag.CORROSION);
+			target.damageFromDebuff((int)damage, this, DamageTag.PHYSICAL, DamageTag.CORROSION);
 			if (damage < (Dungeon.scalingDepth()/2)+2) {
 				damage++;
 			} else {

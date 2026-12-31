@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -172,8 +173,6 @@ public class HallowedGround extends TargetedClericSpell {
 
 			int cell;
 
-			Fire fire = (Fire)Dungeon.level.blobs.get( Fire.class );
-
 			ArrayList<Char> affected = new ArrayList<>();
 
 			// on avg, hallowed ground produces 9/17/25 tiles of grass, 100/67/50% of total tiles
@@ -185,7 +184,7 @@ public class HallowedGround extends TargetedClericSpell {
 					if (cur[cell] > 0) {
 
 						//fire destroys hallowed terrain
-						if (fire != null && fire.volume > 0 && fire.cur[cell] > 0){
+						if (Blob.volumeAt(cell, Fire.class) > 0 || Blob.volumeAt(cell, CursedFlame.class) > 0){
 							off[cell] = cur[cell] = 0;
 							continue;
 						}

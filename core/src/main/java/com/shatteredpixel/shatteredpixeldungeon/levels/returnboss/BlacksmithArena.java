@@ -6,6 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
+import com.watabou.utils.Rect;
 
 import java.util.Collections;
 import java.util.HashSet;
@@ -22,6 +23,8 @@ public interface BlacksmithArena {
     void unlockReturnArena();
     /** An opt-in test-mode participant; campaign arenas use the hero. */
     default Char standaloneCombatant() { return null; }
+    /** Only the metal gate has its own artwork; other sealed entrances remain walls. */
+    default Rect ironGate() { return null; }
     default int[] returnGateCells() { return new int[0]; }
 
     default boolean emptyCell(int cell, boolean large, Set<Integer> reserved) {

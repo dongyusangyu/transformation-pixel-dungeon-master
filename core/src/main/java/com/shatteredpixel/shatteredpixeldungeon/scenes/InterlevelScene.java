@@ -717,9 +717,6 @@ public class InterlevelScene extends PixelScene {
 
 			Dungeon.switchLevel( level, -1 );
 			if (rankingRestart) {
-				if (!GamesInProgress.gameExists(GamesInProgress.curSlot)) {
-					throw new IOException("Ranking restart save was not created");
-				}
 				RankingRestart.complete();
 			}
 		} catch (IOException | RuntimeException e) {
@@ -762,22 +759,7 @@ public class InterlevelScene extends PixelScene {
 			Level level = Dungeon.newLevel();
 			Dungeon.switchLevel( level, -1 );
 		} else {
-			Mob.holdAlliesForTransition(Dungeon.level, curTransition.destBranch);
-			Dungeon.saveAll();
-
-			Level level;
-			Dungeon.depth = curTransition.destDepth;
-			Dungeon.branch = curTransition.destBranch;
-
-			if (Dungeon.levelHasBeenGenerated(Dungeon.depth, Dungeon.branch)) {
-				level = Dungeon.loadLevel( GamesInProgress.curSlot );
-			} else {
-				level = Dungeon.newLevel();
-			}
-
-			LevelTransition destTransition = level.getTransition(curTransition.destType);
-			curTransition = null;
-			Dungeon.switchLevel( level, destTransition.cell() );
+			followTransition();
 		}
 
 	}
@@ -792,7 +774,9 @@ public class InterlevelScene extends PixelScene {
 		Dungeon.saveAll();
 
 		Level level;
-		Dungeon.depth = Dungeon.fallDepthForLocation(Dungeon.depth, Dungeon.branch);
+		int destinationDepth = Dungeon.fallDepthForLocation(Dungeon.depth, Dungeon.branch);
+		Dungeon.LevelDeparture departure = Dungeon.prepareLevelDeparture(destinationDepth, Dungeon.branch);
+		Dungeon.depth = destinationDepth;
 		if (Dungeon.levelHasBeenGenerated(Dungeon.depth, Dungeon.branch)) {
 			level = Dungeon.loadLevel( GamesInProgress.curSlot );
 		} else {
@@ -801,14 +785,19 @@ public class InterlevelScene extends PixelScene {
 		if (level.shouldResetForSafeArrival()) {
 			level = rebuildPreservingTowerBoss(level);
 		}
-		Dungeon.switchLevel( level, level.fallCell( fallIntoPit ));
+		Dungeon.switchLevel(level, level.fallCell(fallIntoPit), departure);
 	}
 
 	private void ascend() throws IOException {
+		followTransition();
+	}
+
+	private void followTransition() throws IOException {
 		Mob.holdAlliesForTransition(Dungeon.level, curTransition.destBranch);
 		Dungeon.saveAll();
 
 		Level level;
+		Dungeon.LevelDeparture departure = Dungeon.prepareLevelDeparture(curTransition.destDepth, curTransition.destBranch);
 		Dungeon.depth = curTransition.destDepth;
 		Dungeon.branch = curTransition.destBranch;
 
@@ -820,7 +809,7 @@ public class InterlevelScene extends PixelScene {
 
 		LevelTransition destTransition = level.getTransition(curTransition.destType);
 		curTransition = null;
-		Dungeon.switchLevel( level, destTransition.cell() );
+		Dungeon.switchLevel(level, destTransition.cell(), departure);
 	}
 	
 	private void returnTo() throws IOException {
@@ -848,7 +837,8 @@ public class InterlevelScene extends PixelScene {
 			return;
 		}
 
-		Dungeon.switchLevel(loadReturnLevel(), returnPos);
+		Dungeon.LevelDeparture departure = Dungeon.prepareLevelDeparture(returnDepth, returnBranch);
+		Dungeon.switchLevel(loadReturnLevel(), returnPos, departure);
 	}
 
 	private void testArenaTransition() throws IOException {
@@ -862,7 +852,8 @@ public class InterlevelScene extends PixelScene {
 		Dungeon.level.onBeforeLevelLeave();
 		Mob.clearHeldAllies();
 		Dungeon.saveAll();
-		Dungeon.switchLevel(loadReturnLevel(), returnPos);
+		Dungeon.LevelDeparture departure = Dungeon.prepareLevelDeparture(returnDepth, returnBranch);
+		Dungeon.switchLevel(loadReturnLevel(), returnPos, departure);
 	}
 
 	private Level loadReturnLevel() throws IOException {

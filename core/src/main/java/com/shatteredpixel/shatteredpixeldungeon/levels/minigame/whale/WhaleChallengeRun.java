@@ -5,7 +5,9 @@ import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.SaveManager;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MonkEnergy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Dongyusangyu;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
@@ -356,6 +358,14 @@ public final class WhaleChallengeRun {
         return true;
     }
 
+    static void awardMonkEnergy(Mob enemy) {
+        Hero hero = Dungeon.hero;
+        if (enemy != null && hero != null && hero.isAlive() && hero.subClass.is(HeroSubClass.MONK)) {
+            // The boss and its one school are finite; the timeout still blocks energy from ordinary mobs.
+            Buff.affect(hero, MonkEnergy.class).gainEnergy(enemy, true);
+        }
+    }
+
     /** True means no further actor may be scheduled. This method is also used after sprite callbacks. */
     public static boolean resolveActorBoundary() {
         WhaleChallengeSession current = liveSession();
@@ -373,6 +383,7 @@ public final class WhaleChallengeRun {
         if (current == null || !current.active() || current.id() != id || resultQueued) return;
         if (current.beginReturn(outcome) != outcome) return;
         resultQueued = true;
+        if (outcome == Outcome.VICTORY) awardMonkEnergy(((WhaleArenaLevel) Dungeon.level).boss());
         // There are no further battle actions. A restorable pending snapshot keeps the hero alive.
         Dungeon.hero.HP = Math.max(1, Math.min(Dungeon.hero.HT, current.entryHP()));
         WhaleAiRuntime.detachScene();

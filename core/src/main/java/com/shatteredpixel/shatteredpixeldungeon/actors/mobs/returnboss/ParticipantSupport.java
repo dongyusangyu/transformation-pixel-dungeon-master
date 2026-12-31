@@ -296,20 +296,18 @@ abstract class ParticipantSupport extends BlacksmithBossMob {
         int dx = Integer.signum(victim.pos % width - origin % width);
         int dy = Integer.signum(victim.pos / width - origin / width);
         if (dx == 0 && dy == 0) return;
-        for (int i = 0; i < 2 && victim.isAlive(); i++) {
-            int next = victim.pos + dx + dy * width;
-            if (!validCell(next) || Dungeon.level.solid[next]) {
-                Buff.affect(victim, Paralysis.class, 2f);
-                break;
-            }
-            if (Actor.findChar(next) != null || hasProp(victim, Property.LARGE)
-                    && !Dungeon.level.openSpace[next]) break;
-            if (victim.sprite == null) {
-                victim.pos = next;
-                Dungeon.level.occupyCell(victim);
-            } else {
-                victim.move(next, false);
-            }
+        int next = victim.pos + dx + dy * width;
+        if (!validCell(next) || Dungeon.level.solid[next]) {
+            Buff.affect(victim, Paralysis.class, 2f);
+            return;
+        }
+        if (Actor.findChar(next) != null || hasProp(victim, Property.LARGE)
+                && !Dungeon.level.openSpace[next]) return;
+        if (victim.sprite == null) {
+            victim.pos = next;
+            Dungeon.level.occupyCell(victim);
+        } else {
+            victim.move(next, false);
             if (victim.sprite != null) victim.sprite.place(victim.pos);
         }
     }

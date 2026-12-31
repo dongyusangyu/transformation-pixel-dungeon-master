@@ -261,11 +261,16 @@ public class Ratmogrify extends ArmorAbility {
 		}
 
 		public void makeAlly() {
+			if (allied) return;
 			allied = true;
 			alignment = Alignment.ALLY;
 			timeLeft = Float.POSITIVE_INFINITY;
-			Bestiary.setSeen(original.getClass());
-			Bestiary.countEncounter(original.getClass());
+			if (original != null) {
+				// The original sprite was removed when the rat replaced it.
+				original.sprite = null;
+				original.pos = pos;
+				AllyBuff.affectAndLoot(original, Dungeon.hero, ScrollOfSirensSong.Enthralled.class);
+			}
 		}
 
 		public int attackSkill(Char target) {
@@ -287,7 +292,7 @@ public class Ratmogrify extends ArmorAbility {
 
 		@Override
 		public float attackDelay() {
-			return original.attackDelay();
+			return stagnationDelay(original.attackDelay());
 		}
 
 		@Override

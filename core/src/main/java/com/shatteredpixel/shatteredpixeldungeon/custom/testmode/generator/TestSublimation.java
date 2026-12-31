@@ -107,7 +107,7 @@ public class TestSublimation extends TestGenerator {
         }
 
         private String infoBuilder() {
-            return Messages.get(this, "type_name", "_" + bossName(type) + "_");
+            return Messages.get(this, "type_name", "_" + ScrollOfSublimation.bossNameFor(type) + "_");
         }
 
         private void updateText() {
@@ -170,27 +170,6 @@ public class TestSublimation extends TestGenerator {
                     return spriteImage(new HuntressBossSprite());
                 case "GOO": default:
                     return spriteImage(new GooSprite());
-            }
-        }
-
-        private String bossName(String type){
-            switch (type){
-                case "TENGU":
-                    return "TENGU";
-                case "DM300":
-                    return "DM300";
-                case "DWARFKING":
-                    return "DWARFKING";
-                case "YOG":
-                    return "YOG";
-                case "WARRIOR":
-                    return "WARRIOR";
-                case "ROGUE":
-                    return "ROGUE";
-                case "HUNTRESS":
-                    return "HUNTRESS";
-                case "GOO": default:
-                    return "Goo";
             }
         }
 

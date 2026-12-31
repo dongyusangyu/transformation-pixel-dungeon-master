@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.ch.boss;
 
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.utils.I18NBundle;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
@@ -72,7 +73,7 @@ public class DR {
         if (value != null){
             return value;
         } else {
-            GLog.w("can't load %s", key);
+            GLog.w(Messages.get(DR.class, "load_error", key));
             return "NOT_FOUND";
         }
 

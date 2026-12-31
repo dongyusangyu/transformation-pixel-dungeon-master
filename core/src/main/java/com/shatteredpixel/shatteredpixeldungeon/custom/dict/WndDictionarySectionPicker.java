@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.dict;
 
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
@@ -18,7 +19,7 @@ public class WndDictionarySectionPicker extends Window {
         int height = 112;
         resize(width, height);
 
-        RedButton all = new RedButton("全部章节", 7) {
+        RedButton all = new RedButton(Messages.get(WndDictionarySectionPicker.class, "all"), 7) {
             @Override
             protected void onClick() {
                 hide();
@@ -33,7 +34,7 @@ public class WndDictionarySectionPicker extends Window {
         float buttonWidth = (width - 6) / 2f;
         for (int i = 1; i < SECTIONS.length; i++) {
             final String section = SECTIONS[i];
-            RedButton button = new RedButton(label(section), 7) {
+            RedButton button = new RedButton(DictionaryPane.sectionLabel(section), 7) {
                 @Override
                 protected void onClick() {
                     hide();
@@ -46,15 +47,5 @@ public class WndDictionarySectionPicker extends Window {
             button.setRect(2 + (index % 2) * (buttonWidth + 2), top + (index / 2) * 20,
                     buttonWidth, 18);
         }
-    }
-
-    private static String label(String section) {
-        if ("tower".equals(section)) return "高塔";
-        if ("boss".equals(section)) return "Boss";
-        if ("missile".equals(section)) return "投掷";
-        if ("melee".equals(section)) return "近战";
-        if ("enchant".equals(section)) return "附魔";
-        if ("quest".equals(section)) return "任务";
-        return "说明";
     }
 }

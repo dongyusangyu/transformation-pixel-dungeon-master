@@ -95,40 +95,11 @@ public class Waterskin extends Item {
 		if (action.equals( AC_DRINK )) {
 
 			if (volume > 0) {
-				
-				float missingHealthPercent = 1f - (hero.HP / (float)hero.HT);
-
-				int curShield = 0;
-				if (hero.buff(Barrier.class) != null) curShield = hero.buff(Barrier.class).shielding();
-				int maxShield = Math.round(hero.HT *0.2f*hero.pointsInTalent(Talent.SHIELDING_DEW));
-				if (hero.hasTalent(Talent.SHIELDING_DEW)){
-					float missingShieldPercent = 1f - (curShield / (float)maxShield);
-					missingShieldPercent *= 0.2f*hero.pointsInTalent(Talent.SHIELDING_DEW);
-					if (missingShieldPercent > 0){
-						missingHealthPercent += missingShieldPercent;
-					}
-				}
-				if(hero.hasTalent(Talent.JASMINE_TEA)){
-					Buff.affect(hero, Bless.class,hero.pointsInTalent(Talent.JASMINE_TEA)*2+1);
-				}
-				if(hero.pointsNegative(Talent.CHILL_WATER)*3> Random.Int(20)){
-					Buff.affect(hero, Chill.class,3);
-				}
-
-				
-				//trimming off 0.01 drops helps with floating point errors
-				int dropsNeeded = (int)Math.ceil((missingHealthPercent / 0.05f) - 0.01f);
-				dropsNeeded = (int)GameMath.gate(1, dropsNeeded, volume);
-				if(hero.hasTalent(Talent.QUALITY_ABSORPTION)){
-					int dropsNeeded1 = (int)Math.ceil((missingHealthPercent/(0.05f+ (float)((hero.pointsInTalent(Talent.QUALITY_ABSORPTION)+1)/hero.HT))) - 0.01f);
-					dropsNeeded1 = (int)GameMath.gate(1, dropsNeeded1, volume);
-					dropsNeeded=Math.max(1,dropsNeeded1);
-				}
-				if (Dewdrop.consumeDew(dropsNeeded, hero, true)){
-					volume -= dropsNeeded;
-					Catalog.countUses(Dewdrop.class, dropsNeeded);
+				int consumed = drinkDew(hero);
+				if (consumed > 0) {
+					Catalog.countUses(Dewdrop.class, consumed);
 					if(hero.pointsInTalent(Talent.WATER_ISFOOD)>=2){
-						Buff.affect(hero, Hunger.class).affectHunger(dropsNeeded*10);
+						Buff.affect(hero, Hunger.class).affectHunger(consumed*10);
 						if(hero.pointsInTalent(Talent.WATER_ISFOOD)==3){
 							Talent.onFoodEaten(hero,0,null);
 						}
@@ -148,6 +119,44 @@ public class Waterskin extends Item {
 				GLog.w( Messages.get(this, "empty") );
 			}
 
+		}
+	}
+
+	int drinkDew(Hero hero) {
+		if (volume <= 0) return 0;
+		boolean healingBlocked = Dewdrop.suppressesHealing(hero);
+		float missingHealthPercent = 1f - (hero.HP / (float) hero.HT);
+		if (hero.hasTalent(Talent.SHIELDING_DEW)) {
+			Barrier barrier = hero.buff(Barrier.class);
+			int currentShield = barrier == null ? 0 : barrier.shielding();
+			float strength = 0.2f * hero.pointsInTalent(Talent.SHIELDING_DEW);
+			int maxShield = Math.round(hero.HT * 0.2f * hero.pointsInTalent(Talent.SHIELDING_DEW));
+			float missingShieldPercent = (1f - currentShield / (float) maxShield) * strength;
+			if (missingShieldPercent > 0) missingHealthPercent += missingShieldPercent;
+		}
+		if (!healingBlocked) applyDrinkTalents(hero);
+
+		// Trimming off 0.01 drops helps with floating-point errors.
+		float restorationPerDrop = 0.05f;
+		if (hero.hasTalent(Talent.QUALITY_ABSORPTION)) {
+			restorationPerDrop += (hero.pointsInTalent(Talent.QUALITY_ABSORPTION) + 1) / hero.HT;
+		}
+		int drops = (int) Math.ceil(missingHealthPercent / restorationPerDrop - 0.01f);
+		drops = (int) GameMath.gate(1, drops, volume);
+		boolean hasDrinkBenefit = hero.hasTalent(Talent.JASMINE_TEA) || hero.pointsInTalent(Talent.WATER_ISFOOD) >= 2;
+		if (healingBlocked && hasDrinkBenefit && Dewdrop.availableShield(drops, hero) == 0) drops = 1;
+		if (!Dewdrop.consumeDew(drops, hero, !healingBlocked || hasDrinkBenefit)) return 0;
+		if (healingBlocked) applyDrinkTalents(hero);
+		volume -= drops;
+		return drops;
+	}
+
+	private void applyDrinkTalents(Hero hero) {
+		if (hero.hasTalent(Talent.JASMINE_TEA)) {
+			Buff.affect(hero, Bless.class, hero.pointsInTalent(Talent.JASMINE_TEA) * 2 + 1);
+		}
+		if (hero.pointsNegative(Talent.CHILL_WATER) * 3 > Random.Int(20)) {
+			Buff.affect(hero, Chill.class, 3);
 		}
 	}
 

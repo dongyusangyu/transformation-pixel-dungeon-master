@@ -22,6 +22,8 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
@@ -29,6 +31,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.BronzeWatch;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
@@ -39,6 +42,56 @@ import com.watabou.utils.Random;
 public class Ooze extends Buff implements Buff.TotalDamage {
 
 	public static final float DURATION = 20f;
+	private static final int CRITICAL_PERCENT = 15;
+	private int burstRadius;
+
+	private static int criticalDamage(Char victim, int damage) {
+		int points = Actor.isHostile(hero, victim) ? hero.pointsInTalent(Talent.ABYSSAL_CORROSION) : 0;
+		return points == 0 ? damage : damage * (points + 3) / 2;
+	}
+
+	public static int rollDamage(Char victim, int damage) {
+		int critical = criticalDamage(victim, damage);
+		return critical > damage && Random.Int(100) < CRITICAL_PERCENT ? critical : damage;
+	}
+
+	public static float expectedDamage(Char victim, int damage) {
+		return damage + (criticalDamage(victim, damage) - damage) * CRITICAL_PERCENT / 100f;
+	}
+
+	// Keep this instance as the cause so only a kill by the burst can spread ooze.
+	public void burst(int radius) {
+		if (radius <= 0 || target.buff(Ooze.class) != this || !Actor.isHostile(hero, target)) return;
+		Char victim = target;
+		int depth = Dungeon.scalingDepth();
+		int damage = (int) (depth < 5 ? left * 0.5f : left * depth / 5f);
+		detach();
+		if (damage <= 0) return;
+		burstRadius = radius;
+		try {
+			victim.damageFromDebuff(damage, this, DamageTag.PHYSICAL, DamageTag.OOZE);
+		} finally {
+			burstRadius = 0;
+		}
+	}
+
+	public void onBurstKill(Char victim) {
+		if (burstRadius == 0 || target != victim) return;
+		int width = Dungeon.level.width();
+		int cx = victim.pos % width, cy = victim.pos / width;
+		for (int y = Math.max(0, cy - burstRadius); y <= Math.min(Dungeon.level.height() - 1, cy + burstRadius); y++) {
+			for (int x = Math.max(0, cx - burstRadius); x <= Math.min(width - 1, cx + burstRadius); x++) {
+				int cell = y * width + x;
+				if (!Dungeon.level.solid[cell]) Splash.at(cell, 0x000000, 5);
+			}
+		}
+		for (Char ch : Actor.chars()) {
+			if (ch != victim && ch.isAlive() && Actor.isHostile(hero, ch)
+					&& Dungeon.level.distance(victim.pos, ch.pos) <= burstRadius) {
+				Buff.affect(ch, Ooze.class).set(DURATION);
+			}
+		}
+	}
 
 	{
 		type = buffType.NEGATIVE;
@@ -134,11 +187,11 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 			}
 			acted = true;
 			if (Dungeon.scalingDepth() > 5) {
-				target.damage(1 + Dungeon.scalingDepth() / 5, this, DamageTag.PHYSICAL, DamageTag.OOZE);
+				target.damageFromDebuff(1 + Dungeon.scalingDepth() / 5, this, DamageTag.PHYSICAL, DamageTag.OOZE);
 			} else if (Dungeon.scalingDepth() == 5){
-				target.damage(1, this, DamageTag.PHYSICAL, DamageTag.OOZE); //1 dmg per turn vs Goo
+				target.damageFromDebuff(1, this, DamageTag.PHYSICAL, DamageTag.OOZE); //1 dmg per turn vs Goo
 			} else if (Random.Int(2) == 0) {
-				target.damage(1, this, DamageTag.PHYSICAL, DamageTag.OOZE); //0.5 dmg per turn in sewers
+				target.damageFromDebuff(1, this, DamageTag.PHYSICAL, DamageTag.OOZE); //0.5 dmg per turn in sewers
 			}
 
 			if (!target.isAlive() && target == Dungeon.hero) {
